@@ -533,7 +533,12 @@ trait HasListExtensions
             return;
         }
 
-        $this->runHandler(fn (): mixed => app($action->handler)($records, $user, $this->listContext()));
+        $context = $this->listContext();
+        $closure = $action->action;
+
+        $this->runHandler($closure !== null
+            ? fn (): mixed => $closure($records, $user, $context)
+            : fn (): mixed => app((string) $action->handler)($records, $user, $context));
 
         $this->forgetList();
     }

@@ -1,0 +1,190 @@
+<?php
+
+use Hata\Forms\Components\TextInput;
+use Hata\Resources\Resources;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use Tests\Fixtures\Resources\Machine;
+use Tests\Fixtures\Resources\RelationManagers\MachineTagsRelationManager;
+use Tests\Fixtures\Resources\Tag;
+use Tests\Fixtures\Resources\TagResource;
+
+beforeEach(function () {
+    seedRolesAndPermissions();
+    app(Resources::class)->register(new TagResource);
+});
+
+function manyTag(string $name, ?Machine $machine = null, ?string $note = null): Tag
+{
+    $tag = new Tag;
+    $tag->forceFill(['name' => $name])->save();
+
+    if ($machine !== null) {
+        $machine->tags()->attach($tag->id, ['note' => $note]);
+    }
+
+    return $tag;
+}
+
+function manyNote(Machine $machine, Tag $tag): mixed
+{
+    return DB::table('fixture_machine_tag')->where('machine_id', $machine->id)->where('tag_id', $tag->id)->value('note');
+}
+
+it('gives a many-to-many manager attach, create, edit and detach, and keeps delete off', function () {
+    rmMachines([MachineTagsRelationManager::class]);
+    rmUser(rmAll());
+
+    expect(rmActions(rmManager(MachineTagsRelationManager::class, rmMachine())))->toBe([
+        'header' => ['attach', 'create'],
+        'record' => ['edit', 'detach'],
+        'bulk' => ['detach'],
+    ]);
+});
+
+it('attaches a record not yet attached, chosen by a search, with the pivot\'s fields', function () {
+    rmMachines([MachineTagsRelationManager::class]);
+    rmUser(rmAll());
+    $drill = rmMachine();
+    manyTag('Hand tool', $drill);
+    $heavy = manyTag('Heavy');
+    manyTag('Hardware');
+
+    $manager = rmManager(MachineTagsRelationManager::class, $drill)
+        ->call('runHeaderAction', 'attach')
+        ->assertSet('modalAction', 'attach')
+        ->assertSeeHtml('data-test="field-recordId"')
+        ->assertSeeHtml('data-test="field-note"');
+
+    expect(array_column($manager->instance()->searchFormSelect('recordId', 'h'), 'label'))->toBe(['Hardware', 'Heavy']);
+
+    $manager->set('data.recordId', (string) $heavy->id)
+        ->set('pivot.note', 'Lifts')
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertSet('showActionModal', false);
+
+    expect(manyNote($drill, $heavy))->toBe('Lifts');
+
+    // an attached one cannot be chosen again
+    rmManager(MachineTagsRelationManager::class, $drill)
+        ->call('runHeaderAction', 'attach')
+        ->set('data.recordId', (string) $heavy->id)
+        ->call('save')
+        ->assertHasErrors(['data.recordId']);
+});
+
+it('validates the pivot\'s fields with the form\'s', function () {
+    rmMachines([MachineTagsRelationManager::class]);
+    rmUser(rmAll());
+    $drill = rmMachine();
+    $heavy = manyTag('Heavy');
+
+    rmManager(MachineTagsRelationManager::class, $drill)
+        ->call('runHeaderAction', 'attach')
+        ->set('pivot.note', str_repeat('x', 60))
+        ->call('save')
+        ->assertHasErrors(['data.recordId', 'pivot.note']);
+
+    expect($drill->tags()->count())->toBe(0)->and($heavy->exists)->toBeTrue();
+});
+
+it('creates a related record and attaches it with the pivot\'s fields', function () {
+    rmMachines([MachineTagsRelationManager::class]);
+    rmUser(rmAll());
+    $drill = rmMachine();
+
+    rmManager(MachineTagsRelationManager::class, $drill)
+        ->call('runHeaderAction', 'create')
+        ->set('data.name', 'Cordless')
+        ->set('pivot.note', 'New')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    $cordless = Tag::query()->where('name', 'Cordless')->sole();
+    expect(manyNote($drill, $cordless))->toBe('New');
+});
+
+it('creates and attaches in one transaction: a failing attach leaves no related row', function () {
+    $broken = new class extends MachineTagsRelationManager
+    {
+        public function pivotForm(): array
+        {
+            return [TextInput::make('no_such_column')];
+        }
+    };
+    rmMachines([$broken::class]);
+    rmUser(rmAll());
+    $drill = rmMachine();
+
+    $manager = rmManager($broken::class, $drill)->call('runHeaderAction', 'create')->set('data.name', 'Ghost')->set('pivot.no_such_column', 'x');
+
+    expect(fn () => $manager->call('save'))->toThrow(QueryException::class)
+        ->and(Tag::query()->where('name', 'Ghost')->exists())->toBeFalse();
+});
+
+it('edits the related record and its pivot together', function () {
+    rmMachines([MachineTagsRelationManager::class]);
+    rmUser(rmAll());
+    $drill = rmMachine();
+    $heavy = manyTag('Heavy', $drill, 'Old');
+
+    rmManager(MachineTagsRelationManager::class, $drill)
+        ->call('runRowAction', 'edit', $heavy->id)
+        ->assertSet('data.name', 'Heavy')
+        ->assertSet('pivot.note', 'Old')
+        ->set('data.name', 'Heavy duty')
+        ->set('pivot.note', 'New')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($heavy->fresh()?->name)->toBe('Heavy duty')->and(manyNote($drill, $heavy))->toBe('New');
+});
+
+it('edits the pivot alone for a user who may edit the parent but not the related record', function () {
+    rmMachines([MachineTagsRelationManager::class]);
+    rmUser(array_values(array_diff(rmAll(), ['tags.edit'])));
+    $drill = rmMachine();
+    $heavy = manyTag('Heavy', $drill, 'Old');
+
+    $manager = rmManager(MachineTagsRelationManager::class, $drill)
+        ->call('runRowAction', 'edit', $heavy->id)
+        ->assertSet('pivot.note', 'Old')
+        ->assertDontSeeHtml('data-test="field-name"')
+        ->assertSeeHtml('data-test="field-note"');
+
+    expect($manager->instance()->modalHasForm())->toBeFalse();
+
+    $manager->set('data.name', 'Forged')->set('pivot.note', 'New')->call('save')->assertHasNoErrors();
+
+    expect($heavy->fresh()?->name)->toBe('Heavy')->and(manyNote($drill, $heavy))->toBe('New');
+});
+
+it('detaches a record, which stays', function () {
+    rmMachines([MachineTagsRelationManager::class]);
+    rmUser(rmAll());
+    $drill = rmMachine();
+    $heavy = manyTag('Heavy', $drill);
+    $other = manyTag('Other', rmMachine('Saw'));
+
+    rmManager(MachineTagsRelationManager::class, $drill)
+        ->call('runRowAction', 'detach', $heavy->id)
+        ->assertDispatched('hata-relations-changed')
+        // a tag of another machine is not in this manager
+        ->call('runRowAction', 'detach', $other->id);
+
+    expect($drill->tags()->count())->toBe(0)
+        ->and(Tag::query()->whereKey($heavy->id)->exists())->toBeTrue()
+        ->and(DB::table('fixture_machine_tag')->where('tag_id', $other->id)->count())->toBe(1);
+});
+
+it('has no create in pages mode on a many-to-many', function () {
+    $pages = new class extends MachineTagsRelationManager
+    {
+        protected static ?string $mode = 'pages';
+    };
+    rmMachines([$pages::class]);
+    rmUser(rmAll());
+
+    expect(rmActions(rmManager($pages::class, rmMachine()))['header'])->toBe(['attach']);
+});

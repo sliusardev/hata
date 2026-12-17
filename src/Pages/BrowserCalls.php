@@ -105,6 +105,11 @@ final class BrowserCalls
         'forceDelete',
         'confirmUnlink',
         'unlink',
+        // a relation manager's header actions and dialog
+        'runHeaderAction',
+        'confirmHeaderAction',
+        'runPendingHeaderAction',
+        'closeActionModal',
         // the media batch page
         'start',
         'pause',

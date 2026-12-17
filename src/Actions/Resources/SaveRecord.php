@@ -102,13 +102,16 @@ class SaveRecord
      *                                                                                            its author
      * @param  array{slug?: mixed}|null  $address  the Address card of a resource with public pages (null: the
      *                                             record's slug stays as it is)
+     * @param  array<string, mixed>  $fixed  attributes set after `mutateFormDataBeforeCreate()`/`mutateFormDataBeforeSave()`,
+     *                                       never from `$data` (a relation manager's tie to the parent: the foreign
+     *                                       key, or the morph type and id); their fields are left out of the form
      *
      * @throws AuthorizationException when the user may not create or edit the record, the resource is read-only, or the
      *                                translation's source is not a record of the resource the user may see
      * @throws ValidationException when the data breaks a field's rules, the language may not be taken, or a user who may not edit publishes
      * @throws FormCardFailed when `$alsoSave` throws
      */
-    public function handle(HataUser $actor, Resource $resource, ?Model $record, array $data, ?Closure $alsoSave = null, array $children = [], ?NewTranslation $translation = null, ?array $publication = null, ?array $address = null): Model
+    public function handle(HataUser $actor, Resource $resource, ?Model $record, array $data, ?Closure $alsoSave = null, array $children = [], ?NewTranslation $translation = null, ?array $publication = null, ?array $address = null, array $fixed = []): Model
     {
         if ($record !== null && ! $record instanceof ($resource::getModel())) {
             throw new InvalidArgumentException('The record ['.$record::class.'] is not a ['.$resource::getModel()."] of the resource [{$resource->key()}].");
@@ -143,7 +146,7 @@ class SaveRecord
         }
 
         $form = ResourceForm::for($resource);
-        $context = new FormContext($resource->target(), $resource->contentType(), $actor, $isNew, $resource, $translatable ? ($record?->getAttribute('locale') ?? $locale) : null, $record, $source);
+        $context = new FormContext($resource->target(), $resource->contentType(), $actor, $isNew, $resource, $translatable ? ($record?->getAttribute('locale') ?? $locale) : null, $record, $source, array_keys($fixed));
         // A new translatable record is validated in its language (`unique()`, the relationships' choices).
         $validatedFor = $record ?? ($translatable ? $resource->newModel()->setAttribute('locale', $locale) : null);
         $publishes = $resource->publishes() && $publication !== null;
@@ -185,7 +188,7 @@ class SaveRecord
 
         $slug = $addressed ? trim(is_string($address['slug'] ?? null) ? $address['slug'] : '') : null;
 
-        return RecordTransaction::run($record, function () use ($resource, $form, $context, $record, $isNew, $values, $rows, $alsoSave, $shared, $source, $takesShared, $writesShared, $published, $paths, $slug): Model {
+        return RecordTransaction::run($record, function () use ($resource, $form, $context, $record, $isNew, $values, $rows, $alsoSave, $shared, $source, $takesShared, $writesShared, $published, $paths, $slug, $fixed): Model {
             $stored = $form->dehydrate($values, $isNew ? null : $record, $context);
 
             if ($published !== null) {
@@ -203,6 +206,9 @@ class SaveRecord
 
             // the resource's say on what is written; a key it adds is written too (a request's never reaches here)
             $stored = $isNew ? $resource->mutateFormDataBeforeCreate($stored) : $resource->mutateFormDataBeforeSave($stored, $record);
+
+            // the tie to a parent, after the resource's say: neither the request nor a hook moves the record elsewhere
+            $stored = [...$stored, ...$fixed];
 
             // An editor's new translation writes its shared JSON columns to the whole group: from the source's column,
             // so a key no field declares (any more) is kept on every record.

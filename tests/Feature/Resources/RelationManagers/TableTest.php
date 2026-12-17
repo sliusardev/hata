@@ -160,7 +160,7 @@ it('takes a module\'s entries on the related resource and on relations.*, never 
     $columns = array_map(fn (TableColumn $column): string => $column->key, $instance->listColumns);
 
     expect($columns)->toContain('name', 'power-note')->not->toContain('status', 'removal', 'everywhere')
-        ->and(array_map(fn (RowAction $action): string => $action->key, $instance->listRowActions))->toBe(['audit']);
+        ->and(array_map(fn (RowAction $action): string => $action->key, $instance->listRowActions))->toBe(['edit', 'delete', 'audit']);
 });
 
 it('takes the related resource\'s record actions, and runs one on a record of the relation', function () {
@@ -197,7 +197,7 @@ it('takes the related resource\'s record actions, and runs one on a record of th
     $manager = tableManager($bosch, $class, 'table-makers');
     $actions = array_map(fn (RowAction $action): string => $action->key, $manager->instance()->listRowActions);
 
-    expect($actions)->toBe(['ping']);
+    expect($actions)->toBe(['edit', 'delete', 'ping']);
 
     $manager->call('runRowAction', 'ping', $drill->id)->assertDispatched('toast-show');
 });

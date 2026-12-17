@@ -5,6 +5,7 @@ namespace Hata\Tables\Actions;
 use Closure;
 use Hata\Contracts\HataUser;
 use Hata\Pages\Page;
+use Hata\Resources\RelationManagers\RelationManager;
 use Hata\Resources\Resource;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Admin\Lists\RowAction;
@@ -64,6 +65,10 @@ final class Action
      * @var 'menu'|'button'|'link'|'icon'
      */
     private string $display = 'menu';
+
+    private bool $header = false;
+
+    private ?Closure $visibleIn = null;
 
     private function __construct(public readonly string $name) {}
 
@@ -227,13 +232,49 @@ final class Action
     }
 
     /**
+     * A header action of a relation manager (Hata's name: Filament lists them in `headerActions()`): drawn as a button
+     * over the manager's table, not on a row; its `visible()`, `hidden()` and `authorize()` closures receive the
+     * parent record. Only a relation manager's `actions()` takes one.
+     */
+    public function header(bool $condition = true): self
+    {
+        $this->header = $condition;
+
+        return $this;
+    }
+
+    public function isHeader(): bool
+    {
+        return $this->header;
+    }
+
+    /**
+     * The views of the list it shows in (`Closure(ListContext): bool`); by default every view but the trash.
+     *
+     * @internal Hata's automatic actions of a manager's trash tab
+     *
+     * @param  Closure(ListContext): bool  $visibleIn
+     */
+    public function visibleIn(Closure $visibleIn): self
+    {
+        $this->visibleIn = $visibleIn;
+
+        return $this;
+    }
+
+    /**
      * The action as the row action registry holds it, under the owner's target, at this order.
      *
-     * @throws InvalidArgumentException when it neither links nor runs, does both, or is an icon button without an icon
+     * @throws InvalidArgumentException when it neither links nor runs, does both, is an icon button without an icon,
+     *                                  or is a header action outside a relation manager
      */
-    public function toRowAction(Page|Resource|TableWidget $owner, int $order): RowAction
+    public function toRowAction(Page|Resource|TableWidget|RelationManager $owner, int $order): RowAction
     {
         $where = 'The record action ['.$this->name.'] of ['.$owner::class.']';
+
+        if ($this->header && ! $owner instanceof RelationManager) {
+            throw new InvalidArgumentException("{$where} is a header() action: only a relation manager's actions() has a header. Remove header().");
+        }
 
         if (($this->url === null) === ($this->action === null)) {
             throw new InvalidArgumentException("{$where} needs either url() or action(), not both or neither.");
@@ -248,12 +289,13 @@ final class Action
         return new RowAction(
             key: $this->name,
             label: $this->label ?? match (true) {
-                $owner instanceof TableWidget => Str::headline($this->name),
+                $owner instanceof TableWidget, $owner instanceof RelationManager => Str::headline($this->name),
                 $owner instanceof Page => "hata_pages.{$owner->key()}.actions.{$this->name}",
                 default => "hata_resources.{$owner->key()}.actions.{$this->name}",
             },
             icon: $this->icon ?? '',
             url: $this->url,
+            visibleIn: $this->visibleIn,
             permission: $authorize instanceof Closure
                 ? fn (HataUser $user, Model $record): bool => (bool) $authorize($record, $user)
                 : $authorize,

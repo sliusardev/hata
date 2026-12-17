@@ -467,12 +467,19 @@ class Form implements Htmlable
     }
 
     /**
-     * Whether the field is left out of the form of the record (`hidden()`/`visible()`), with the context given or
-     * else the bound form's.
+     * Whether the field is left out of the form of the record (`hidden()`/`visible()`, or an attribute the context
+     * fixes: `FormContext::$fixed`), with the context given or else the bound form's.
      */
     public function isFieldHidden(Field $field, ?Model $record = null, ?FormContext $context = null): bool
     {
-        return $field->declaresVisibility() && $field->isHidden($record, $this->contextOr($context));
+        $context = $this->contextOr($context);
+
+        // a field of an attribute the form may not set (a relation manager's tie to the parent) is not drawn, validated or saved
+        if ($context !== null && $context->fixed !== [] && in_array($field->name, $context->fixed, true)) {
+            return true;
+        }
+
+        return $field->declaresVisibility() && $field->isHidden($record, $context);
     }
 
     /**

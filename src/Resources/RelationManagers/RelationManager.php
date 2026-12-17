@@ -4,6 +4,9 @@ namespace Hata\Resources\RelationManagers;
 
 use Closure;
 use Hata\Contracts\HataUser;
+use Hata\Forms\Concerns\InteractsWithForm;
+use Hata\Forms\Form;
+use Hata\Livewire\Admin\Concerns\ChoosesRelatedRecords;
 use Hata\Livewire\Admin\Concerns\HandlesRecordTable;
 use Hata\Livewire\Admin\Concerns\HasListExtensions;
 use Hata\Livewire\Admin\Concerns\HasListTabs;
@@ -11,6 +14,8 @@ use Hata\Models\Concerns\HasSearchIndex;
 use Hata\Panels\Concerns\InteractsWithPanel;
 use Hata\Panels\CurrentPanel;
 use Hata\Resources\Concerns\Searchable;
+use Hata\Resources\RelationManagers\Concerns\HasActionModal;
+use Hata\Resources\RelationManagers\Concerns\HasRelationActions;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceGroup;
 use Hata\Resources\Resources;
@@ -77,12 +82,23 @@ use ReflectionMethod;
  * @property-read list<RowAction> $listRowActions
  * @property-read list<BulkAction> $listBulkActions
  * @property-read TableView $table
+ * @property-read Form $form
  */
 abstract class RelationManager extends Component
 {
+    use ChoosesRelatedRecords;
     use HandlesRecordTable;
+    use HasActionModal, InteractsWithForm {
+        HasActionModal::formRecord insteadof InteractsWithForm;
+        HasActionModal::mountInteractsWithForm insteadof InteractsWithForm;
+        HasActionModal::renderingInteractsWithForm insteadof InteractsWithForm;
+        HasActionModal::saveAndGo insteadof InteractsWithForm;
+        InteractsWithForm::__get as private formProperty;
+        InteractsWithForm::renderingInteractsWithForm as private renderingForm;
+    }
     use HasListExtensions;
     use HasListTabs;
+    use HasRelationActions;
     use InteractsWithPanel;
     use InteractsWithTable;
     use WithoutUrlPagination;
@@ -137,6 +153,18 @@ abstract class RelationManager extends Component
      * Whether the tabs start from the built-in ones (`getTabs()` changes them); false makes `getTabs()` the whole list.
      */
     protected static bool $automaticTabs = true;
+
+    /**
+     * Where the manager creates and edits its records: `'modal'` (its dialog) or `'pages'` (the related resource's
+     * pages, `?return=` back here); null (the default) lets the rules decide (`RelationManagerMode::decide()`). Pages
+     * needs a related resource; a modal over translatable records is refused.
+     */
+    protected static ?string $mode = null;
+
+    /**
+     * False drops every automatic action (create, edit, delete, attach, …): only the ones `actions()` adds remain.
+     */
+    protected static bool $automaticActions = true;
 
     /**
      * The key of the parent's resource.
@@ -237,6 +265,14 @@ abstract class RelationManager extends Component
     }
 
     /**
+     * The mode `$mode` forces, or null.
+     */
+    final public static function forcedMode(): ?RelationManagerMode
+    {
+        return static::$mode !== null ? RelationManagerMode::from(static::$mode) : null;
+    }
+
+    /**
      * Whether the tab's badge is the count (`$showsCount`).
      */
     final public static function showsCount(): bool
@@ -319,8 +355,12 @@ abstract class RelationManager extends Component
     }
 
     /**
-     * The override map of the manager's actions, keyed by action name. None yet: the automatic actions come with the
-     * manager's dialogs.
+     * The override map of the manager's actions (`AutomaticActions`), keyed by action name: `true` turns an optional one
+     * on (`'dissociate' => true`), `false` drops one (`'delete' => false`), a closure changes one (`'create' => fn
+     * (Action $action) => $action->label('Add')`; it turns an optional one on too). Listed without a key, an
+     * `Action::make('import')->header()` adds a header action, a plain `Action::make(...)` a record action and a
+     * `BulkAction::make('archive')` a bulk action. The automatic actions keep their permissions under a closure's
+     * changes; a header action's closures get the parent record.
      *
      * @return array<int|string, mixed>
      */
@@ -682,13 +722,14 @@ abstract class RelationManager extends Component
     }
 
     /**
-     * `$this->table` (`InteractsWithTable`); every other property as Livewire serves it.
+     * `$this->table` (`InteractsWithTable`), `$this->form` (the dialog's, `InteractsWithForm`); every other property as
+     * Livewire serves it.
      *
      * @param  string  $property
      */
     public function __get($property): mixed
     {
-        return $property === 'table' ? $this->tableView() : parent::__get($property);
+        return $property === 'table' ? $this->tableView() : $this->formProperty($property);
     }
 
     /**
@@ -817,8 +858,9 @@ abstract class RelationManager extends Component
     protected function makeListTabs(): array
     {
         // the trash tab of a related model with a trash comes with its actions (restore, delete for good)
-        $tabs = TabSet::resolve(TabSet::defaults(), $this->getTabs(), static::$automaticTabs, $this->target(), $this->listUser());
-        TabSet::ensureTrashIsKept($tabs, false, $this->target());
+        $trashes = $this->hasTrash();
+        $tabs = TabSet::resolve(TabSet::defaults(trashes: $trashes), $this->getTabs(), static::$automaticTabs, $this->target(), $this->listUser());
+        TabSet::ensureTrashIsKept($tabs, $trashes, $this->target());
 
         return $tabs;
     }
@@ -913,7 +955,7 @@ abstract class RelationManager extends Component
      */
     private function compiled(): array
     {
-        return $this->compiled ??= RelationEntries::compile($this, $this->relatedResource(), $this->relation(), $this->table(), $this->filters(), static::$hidesInverseRelation);
+        return $this->compiled ??= RelationEntries::compile($this, $this->relatedResource(), $this->relation(), $this->table(), $this->filters(), static::$hidesInverseRelation, $this->actionSet()['record'], $this->actionSet()['bulk']);
     }
 
     /**

@@ -78,6 +78,9 @@
     $addressTitle = $addressTitle !== null && collect($mainGroups)->contains(fn (array $group): bool => collect($group['fields'])->contains(fn ($groupField): bool => $groupField->name === $addressTitle && ! $resourceForm->isFieldHidden($groupField, $record, $this->formCardContext))) ? $addressTitle : null;
     $addressOwnCard = $addressCard !== null && ! $addressAside && $addressTitle === null;
     $viewOnSite = $this->viewOnSite;
+    // opened from a relation manager (`?return=`): back to the parent, and a new record tied to it
+    $returnAddress = $this->returnAddress();
+    $tied = $returnAddress !== null && $record === null;
     $hasSide = $sideGroups !== [] || $canDelete || $translates || $publishes || $addressAside || collect($formCards)->contains(fn ($formCard) => in_array($formCard->area, ['side-top', 'side'], true));
     $card = 'rounded-xl border border-zinc-200 bg-white shadow-xs dark:border-zinc-700 dark:bg-zinc-900/40';
     $config = [
@@ -121,8 +124,8 @@
     <div class="mb-6 space-y-6">
         <x-hata::admin.page-header
             :heading="$record !== null ? $resource->getRecordTitle($record) : $resource->newRecordHeading()"
-            :back-url="$resource->formBackLabel() !== null ? $resource->getUrl() : null"
-            :back-label="$resource->formBackLabel()"
+            :back-url="$returnAddress?->url() ?? ($resource->formBackLabel() !== null ? $resource->getUrl() : null)"
+            :back-label="$returnAddress?->title() ?? $resource->formBackLabel()"
         >
             @if ($showsBadge || $trashed || ($translates && $this->translationSlots !== []) || ($recordState !== null && $recordState !== Hata\Enums\EntryState::Published))
                 <x-slot:below>
@@ -169,6 +172,12 @@
                 </x-slot:actions>
             @endif
         </x-hata::admin.page-header>
+        @if ($tied)
+            {{-- the parent a new record is added to from its relation manager: fixed, its field left out of the form --}}
+            <flux:callout icon="link" color="zinc" data-test="return-tie">
+                <flux:callout.text>{{ __('hata::resources.relations.adding_to', ['title' => $returnAddress->title()]) }}</flux:callout.text>
+            </flux:callout>
+        @endif
     </div>
 
     @if ($combined)

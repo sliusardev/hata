@@ -11,7 +11,8 @@ use Hata\Support\Admin\Registry\HasChanges;
  * One button of a list's bulk bar, after Hata's own. `$handler` is the name of a class the container resolves and
  * calls once, as `__invoke(Collection $records, HataUser $actor, ListContext $context): ?string` (the context may be
  * left out of the signature), with the selected records of the list's view; the returned text is shown as a success
- * toast (null: none).
+ * toast (null: none). Instead of a handler, `$action` may be a `Closure(Collection, HataUser, ListContext): mixed`
+ * called the same way (what `Hata\Tables\Actions\BulkAction::make()` compiles into).
  *
  * `$label` is a translation key or a plain string. `$visibleIn` is a `Closure(ListContext): bool`; without it the
  * action is not shown in the trash. `$permission` is checked for the user when the actions are listed (there is no
@@ -27,7 +28,7 @@ final readonly class BulkAction implements Entry
     use HasChanges;
 
     /**
-     * @param  class-string  $handler
+     * @param  class-string|null  $handler
      * @param  (Closure(ListContext): bool)|null  $visibleIn
      * @param  string|Closure(HataUser, ListContext): bool|null  $permission
      */
@@ -35,13 +36,14 @@ final readonly class BulkAction implements Entry
         public string $key,
         public string $label,
         public string $icon,
-        public string $handler,
+        public ?string $handler,
         public ?Closure $visibleIn = null,
         public string|Closure|null $permission = null,
         public int $order = 100,
         public bool $danger = false,
         public bool $requiresConfirmation = false,
         public ?string $modalDescription = null,
+        public ?Closure $action = null,
     ) {}
 
     /**

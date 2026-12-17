@@ -13,4 +13,5 @@ enum FormPlace: string
     case ThemeSettings = 'theme settings';
     case Page = 'page';
     case DashboardFilters = 'dashboard filters';
+    case RelationManager = 'relation manager';
 }

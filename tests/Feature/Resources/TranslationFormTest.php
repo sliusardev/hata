@@ -357,18 +357,16 @@ it('hides the language card on a one-language site', function () {
     expect(Product::query()->where('name', 'Saw')->sole()->locale)->toBe('en');
 });
 
-it('takes a related parent of the new record\'s language from the address', function () {
+it('takes the new record\'s language from the address, but no related parent', function () {
     $user = User::factory()->withPermissions(['admin.access', 'products.view', 'products.create'])->create();
     $this->actingAs($user);
     $tools = formCategory('Tools');
     $instruments = formCategory('Інструменти', 'uk', $tools->translation_group);
 
+    // a parent is tied through a relation manager's ?return=, never taken from the address
     productCreateForm(['category_id' => (string) $instruments->id, 'locale' => 'uk'])
         ->assertSet('locale', 'uk')
-        ->assertSet('data.category_id', (string) $instruments->id);
-
-    // A category of another language is not this product's to take.
-    productCreateForm(['category_id' => (string) $instruments->id, 'locale' => 'en'])->assertSet('data.category_id', '');
+        ->assertSet('data.category_id', '');
 });
 
 it('offers only active languages for a new record or translation, and keeps a record in a switched-off language editable', function () {

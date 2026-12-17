@@ -250,6 +250,14 @@ class HasManyRepeater extends Field
         return false;
     }
 
+    /**
+     * Its rows are saved with the record by the resource's form page, which a relation manager's dialog is not.
+     */
+    protected function problemInRelationManager(): ?string
+    {
+        return "is a relationship Repeater (rows saved with the record by its resource's form page), which a relation manager's dialog cannot save. Remove it, or let the manager open the related resource's pages (remove form()).";
+    }
+
     public function canSitIn(RowPlace $place): bool
     {
         return false;

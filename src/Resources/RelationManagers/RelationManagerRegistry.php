@@ -63,8 +63,9 @@ final class RelationManagerRegistry
      *
      * @throws ResourceRegistrationException when a manager is not a `RelationManager`, its relation is missing or of a
      *                                       kind no manager takes, a relationship is listed twice, its related resource is
-     *                                       not registered or of another model, or it declares its own `form()` over
-     *                                       translatable records
+     *                                       not registered or of another model, it declares its own `form()` or
+     *                                       forces the dialog over translatable records, or forces pages without a
+     *                                       related resource
      */
     public function for(Resource $resource, ?Resources $resources = null): array
     {
@@ -202,8 +203,20 @@ final class RelationManagerRegistry
                 }
             }
 
-            if ($manager::declaresForm() && in_array(Translatable::class, class_uses_recursive($related), true)) {
+            $translatable = in_array(Translatable::class, class_uses_recursive($related), true);
+
+            if ($manager::declaresForm() && $translatable) {
                 throw new ResourceRegistrationException("{$where} declares its own form(), but its records are translatable: they are created and edited on their resource's pages. Remove form().");
+            }
+
+            $mode = $manager::forcedMode();
+
+            if ($mode === RelationManagerMode::Modal && $translatable) {
+                throw new ResourceRegistrationException("{$where} forces the dialog (\$mode = 'modal'), but its records are translatable: they are created and edited on their resource's pages. Remove \$mode.");
+            }
+
+            if ($mode === RelationManagerMode::Pages && ($named !== null ? $resources->byClass($named) : $resources->forModel($related)) === null) {
+                throw new ResourceRegistrationException("{$where} opens the related resource's pages (\$mode = 'pages'), but its related model has no resource. Remove \$mode, or register a resource for [".$related::class.'].');
             }
         }
     }

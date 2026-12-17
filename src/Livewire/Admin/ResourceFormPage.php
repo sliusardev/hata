@@ -22,6 +22,7 @@ use Hata\Forms\Components\Terms;
 use Hata\Forms\Concerns\InteractsWithForm;
 use Hata\Forms\Form;
 use Hata\Hata;
+use Hata\Livewire\Admin\Concerns\ChoosesRelatedRecords;
 use Hata\Livewire\Admin\Concerns\HasFormExtensions;
 use Hata\Livewire\Admin\Concerns\HasMenuItemsTree;
 use Hata\Livewire\Admin\Concerns\ShowsRelationManagers;
@@ -31,6 +32,7 @@ use Hata\Models\Entry;
 use Hata\Panels\Concerns\InteractsWithPanel;
 use Hata\Panels\CurrentPanel;
 use Hata\Resources\NewTranslation;
+use Hata\Resources\RelationManagers\ReturnAddress;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
 use Hata\Resources\Resources;
@@ -78,8 +80,9 @@ use Livewire\Component;
  * read-only, as every user does on a read-only resource (`Resource::readOnly()`, which has no create page), and
  * every write of a read-only form is a 403. A `BelongsToSelect` field is decided once, when the page opens, to be a select
  * (its choices read on every render, one query each) or a search dialog (`searchRelated()`, and on a render only the
- * chosen record's name); the create page takes its first value from the query string
- * (`?maker_id=5`) when the record is one of its choices. The rows of a `HasManyRepeater` field are `children[<relation>]`,
+ * chosen record's name). Opened from a relation manager in pages mode (`?return=`, `ReturnAddress`), the page goes
+ * back to the parent: its back link names the parent, a new record is tied to it (the foreign key, or the morph pair,
+ * set by `SaveRecord` and its field left out) and its Save goes back, as does Delete; a saved record's Save stays. The rows of a `HasManyRepeater` field are `children[<relation>]`,
  * read when the page opens (one query per relation) and changed only in the page's state by `addChildRow()`,
  * `removeChildRow()` and `moveChildRow()` until Save. Under the record on the edit page, the resource's relation
  * managers (`ShowsRelationManagers`): a tab each, only the open one mounted, each its own component, so its search,
@@ -123,6 +126,7 @@ use Livewire\Component;
  */
 abstract class ResourceFormPage extends Component implements HasPageWidgets
 {
+    use ChoosesRelatedRecords;
     use DrawsPageWidgets;
     use HasFormExtensions;
     use HasMenuItemsTree;
@@ -141,6 +145,20 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
      */
     #[Locked]
     public ?int $recordId = null;
+
+    /**
+     * The parent's edit page this page goes back to (`?return=`, given by a relation manager in pages mode), as
+     * accepted when the page opened (`ReturnAddress`); empty without one. Read again on every request that uses it.
+     */
+    #[Locked]
+    public string $returnTo = '';
+
+    /**
+     * This request's reading of `returnTo`.
+     */
+    private ?ReturnAddress $returnAddress = null;
+
+    private bool $returnRead = false;
 
     /**
      * The rows of the `HasManyRepeater` fields: relation → list of `{id: ?int, …sub-field values}`.
@@ -207,40 +225,6 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
     public ?int $unlinkId = null;
 
     /**
-     * Whether each `BelongsToSelect` field searches its records in a dialog (more than `BelongsToSelect::SELECT_LIMIT`
-     * of them) rather than offering them in a select, by field name: decided once when the page opens, so a later
-     * render of a dialog field never reads its choices again.
-     *
-     * @var array<string, bool>
-     */
-    #[Locked]
-    public array $relatedSearch = [];
-
-    /**
-     * The choices of the `BelongsToSelect` fields for this render, by field name.
-     *
-     * @var array<string, array<int, string>>
-     */
-    private array $relatedOptions = [];
-
-    /**
-     * The name of the related record each `BelongsToSelect` field stores when it is not among its choices (in the
-     * trash), by field name, read once per request (null: none to add).
-     *
-     * @var array<string, string|null>
-     */
-    private array $storedChoices = [];
-
-    /**
-     * The public paths of the choices of the `BelongsToSelect` fields that file the record under a parent on the
-     * public site (`addressParentKeys()`), read with the choices in the same query, by field name: the Address card's
-     * prefix follows the select in the browser through them (`data-path`).
-     *
-     * @var array<string, array<int, string>>
-     */
-    private array $relatedPaths = [];
-
-    /**
      * Whether the saved record is public, once asked in a request (recordIsPublic()).
      */
     private ?bool $recordPublic = null;
@@ -253,6 +237,12 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
         $saved = $this->record;
 
         abort_unless($this->resource->allows($saved === null ? 'create' : 'view', $this->user(), $saved), 403);
+
+        $return = request()->query('return');
+
+        if (is_string($return) && ReturnAddress::parse($return, app(CurrentPanel::class)->get(), $this->resource) !== null) {
+            $this->returnTo = $return;
+        }
 
         if ($this->resource->isTranslatable()) {
             $this->locale = $saved !== null ? (string) $saved->getAttribute('locale') : app(ContentLocales::class)->defaultCode();
@@ -783,7 +773,8 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
 
             Toast::success(__('hata::resources.form.created', ['title' => $this->resource->getRecordTitle($saved)]));
 
-            $this->redirect($this->resource->getUrl('edit', ['record' => $saved->getKey()]), navigate: true);
+            // opened from a relation manager: back to the parent, its tab open
+            $this->redirect($this->returnAddress()?->url() ?? $this->resource->getUrl('edit', ['record' => $saved->getKey()]), navigate: true);
 
             return;
         }
@@ -865,7 +856,7 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
 
         Toast::success(is_string($message) && $message !== '' ? $message : __('hata::resources.messages.deleted', ['title' => $this->resource->getRecordTitle($record)]));
 
-        $this->redirect($this->resource->getUrl(), navigate: true);
+        $this->redirect($this->returnAddress()?->url() ?? $this->resource->getUrl(), navigate: true);
     }
 
     /**
@@ -913,157 +904,36 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
         $this->children[$field] = $rows;
     }
 
-    /**
-     * Up to `BelongsToSelect::SEARCH_LIMIT` records the relation's field may choose that match the term, in order, for its
-     * search dialog. One query; nothing for a read-only form or a relation the form has no field for.
-     *
-     * A field that files the record under a parent on the public site also gives each record's path (`path`), for
-     * the Address card's prefix.
-     *
-     * @return list<array{id: int, label: string, path?: string}>
-     */
-    #[Renderless]
-    public function searchRelated(string $field, string $term): array
+    protected function choosingResource(): Resource
     {
-        $relation = $this->form->belongsTo($field);
-
-        if ($relation === null || $this->readOnly()) {
-            return [];
-        }
-
-        $found = [];
-
-        $paths = $this->isAddressParent($relation) ? [] : null;
-
-        foreach ($relation->search($this->resource, $this->choosingRecord(), mb_substr($term, 0, 100), $paths) as $id => $label) {
-            $found[] = ['id' => $id, 'label' => $label, ...($paths !== null ? ['path' => $paths[$id] ?? ''] : [])];
-        }
-
-        return $found;
+        return $this->resource;
     }
 
-    /**
-     * Whether a `BelongsToSelect` field searches its records in a dialog, as decided when the page opened (or on its
-     * first render, for a page that opened without the base `mount()`).
-     */
-    public function relatedSearches(BelongsToSelect $field): bool
+    protected function choosingStored(): ?Model
     {
-        if (! array_key_exists($field->name, $this->relatedSearch)) {
-            $this->decideRelatedMode($field);
-        }
-
-        return $this->relatedSearch[$field->name];
+        return $this->record;
     }
 
-    /**
-     * The choices of a select `BelongsToSelect` field (key => display value, at most `BelongsToSelect::SELECT_LIMIT`),
-     * read once per render; none for a field that searches in a dialog, which never reads them.
-     *
-     * @return array<int, string>
-     */
-    public function relatedOptions(BelongsToSelect $field): array
+    protected function choosingReadOnly(): bool
     {
-        if ($this->relatedSearches($field)) {
-            return [];
-        }
-
-        $options = $this->relatedOptions[$field->name] ??= $this->readOptions($field);
-        $options = array_slice($options, 0, BelongsToSelect::SELECT_LIMIT, true);
-        $stored = $this->record?->getOriginal($field->name);
-
-        // The record keeps a related record that can no longer be chosen (in the trash): offer it, marked, so the
-        // select still shows it.
-        if (is_numeric($stored) && ! array_key_exists((int) $stored, $options)) {
-            if (! array_key_exists($field->name, $this->storedChoices)) {
-                $this->storedChoices[$field->name] = $field->chosenLabel($this->resource, $this->record, $stored);
-            }
-
-            $label = $this->storedChoices[$field->name];
-
-            if ($label !== null) {
-                $options = [(int) $stored => $label] + $options;
-            }
-        }
-
-        return $options;
+        return $this->readOnly();
     }
 
-    /**
-     * The public paths of a select field's choices (key => path), when the field files the record under a parent on
-     * the public site; empty otherwise. Read with the choices (`relatedOptions()`), no query of its own.
-     *
-     * @return array<int, string>
-     */
-    public function relatedPaths(BelongsToSelect $field): array
+    protected function choosingLanguage(): Language
     {
-        return $this->relatedPaths[$field->name] ?? [];
+        return $this->language();
     }
 
-    /**
-     * The foreign keys that file the record under a parent on the public site (its tree's, the `under()` one's),
-     * for a resource with public pages; none otherwise. In memory.
-     *
-     * @return list<string>
-     */
-    public function addressParentKeys(): array
+    protected function choosingUser(): HataUser
     {
-        return $this->resource->hasPublicPages() ? app(ResourcePaths::class)->parentKeys($this->resource, $this->resource->newModel()) : [];
-    }
-
-    /**
-     * Why a select `BelongsToSelect` field that follows the record's language offers nothing: no related record in
-     * that language yet. The hint names the related resource and links to its form in that language for a user who
-     * may create one; null while the field has choices, searches in a dialog, does not follow the language, or the
-     * form is read-only. No query beyond the field's choices.
-     *
-     * @return array{text: string, url: string|null}|null
-     */
-    public function relatedEmptyHint(BelongsToSelect $field): ?array
-    {
-        if ($this->readOnly() || ! $field->followsLanguage($this->resource) || $this->relatedSearches($field) || $this->relatedOptions($field) !== []) {
-            return null;
-        }
-
-        $related = app(Resources::class)->forModel($field->relatedModel($this->resource->newModel()));
-        $language = $this->language();
-        $url = $related !== null && $related->allows('create', $this->user()) ? $this->relatedUrl($related, 'create', ['locale' => $language->code]) : null;
-
-        return [
-            'text' => (string) __('hata::resources.belongs_to.empty_language', [
-                'items' => $related?->pluralModelLabel() ?? $this->form->labelFor($field),
-                'language' => $language->native,
-            ]),
-            'url' => $url,
-        ];
-    }
-
-    /**
-     * The display value of the record a `BelongsToSelect` field holds, for its closed dialog field: one query, none while
-     * it holds nothing.
-     */
-    public function relatedLabel(BelongsToSelect $field): ?string
-    {
-        return $field->chosenLabel($this->resource, $this->choosingRecord(), $this->data[$field->name] ?? null);
-    }
-
-    /**
-     * The address of a page of a related resource in the form's panel (the current one); null when the panel does not
-     * list the resource (or it has no such page), so a link never leads out of the panel.
-     *
-     * @param  array<string, mixed>  $parameters
-     */
-    private function relatedUrl(Resource $related, string $page, array $parameters): ?string
-    {
-        $panel = app(CurrentPanel::class)->get();
-
-        return $related->hasPage($page, $panel) ? $related->getUrl($page, $parameters, $panel) : null;
+        return $this->user();
     }
 
     /**
      * What a relationship's choices are read for: the saved record, or on the create page a new model in the chosen
      * language (a translatable resource), whose choices follow that language.
      */
-    private function choosingRecord(): ?Model
+    protected function choosingRecord(): ?Model
     {
         if ($this->recordId !== null) {
             $record = $this->record;
@@ -1122,7 +992,7 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
     /**
      * Fills the form and its rows, on mount and after a save: the resource's `beforeFill()`, then the form state of
      * the saved record (through `mutateFormDataBeforeFill()`), else a new record's defaults with the translation's
-     * copied values and the parents the address names, then `afterFill()`, whose state the form takes. The folded
+     * copied values, then `afterFill()`, whose state the form takes. The folded
      * items are those the final state starts with (a translation's copied blocks folded as the source's open); after
      * a save the items keep the keys they were saved with and the editor's folds (`Form::withRowKeysOf()`), so an
      * open block stays open with its editors mounted.
@@ -1143,10 +1013,6 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
             $this->children = [...$this->children, ...$state['children']];
         }
 
-        if ($saved === null) {
-            $this->prefillRelations();
-        }
-
         $this->data = $resource->afterFill($this->data, $saved);
 
         if ($before !== null) {
@@ -1158,68 +1024,6 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
 
         // a new translation's copied blocks of an unknown kind are stored ones too
         $this->keptRows = $this->form->keptRowsOf($this->data);
-    }
-
-    /**
-     * Decides once, when the page opens, whether each `BelongsToSelect` field is a select or a search dialog: one query of
-     * its choices each, kept for the first render of a select.
-     */
-    private function decideRelatedModes(): void
-    {
-        foreach ($this->form->valueFields() as $field) {
-            if ($field instanceof BelongsToSelect) {
-                $this->decideRelatedMode($field);
-            }
-        }
-    }
-
-    private function decideRelatedMode(BelongsToSelect $field): void
-    {
-        $options = $this->readOptions($field);
-        $this->relatedSearch[$field->name] = count($options) > BelongsToSelect::SELECT_LIMIT;
-
-        if (! $this->relatedSearch[$field->name]) {
-            $this->relatedOptions[$field->name] = $options;
-        }
-    }
-
-    /**
-     * A select field's choices (one query), with their paths kept in `relatedPaths` for a field that files the record
-     * under a parent on the public site.
-     *
-     * @return array<int, string>
-     */
-    private function readOptions(BelongsToSelect $field): array
-    {
-        if (! $this->isAddressParent($field)) {
-            return $field->options($this->resource, $this->choosingRecord());
-        }
-
-        $paths = [];
-        $options = $field->options($this->resource, $this->choosingRecord(), $paths);
-        $this->relatedPaths[$field->name] = $paths;
-
-        return $options;
-    }
-
-    private function isAddressParent(BelongsToSelect $field): bool
-    {
-        return in_array($field->name, $this->addressParentKeys(), true);
-    }
-
-    /**
-     * Takes each `BelongsToSelect` field's value from the query string under its foreign key, when it names a record the
-     * field may choose and the field is not disabled; anything else is ignored.
-     */
-    private function prefillRelations(): void
-    {
-        foreach ($this->form->valueFields() as $field) {
-            $value = request()->query($field->name);
-
-            if ($field instanceof BelongsToSelect && is_string($value) && ! $this->fieldReadOnly($field) && $field->allows($this->resource, $this->choosingRecord(), $value)) {
-                $this->data[$field->name] = $field->toForm($value);
-            }
-        }
     }
 
     /**
@@ -1251,7 +1055,41 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
     {
         $resource = $this->resource;
 
-        return new FormContext($resource->target(), $resource->contentType(), $this->user(), $this->recordId === null, $resource, $resource->isTranslatable() && $this->locale !== '' ? $this->locale : null, $this->record, $this->source);
+        return new FormContext($resource->target(), $resource->contentType(), $this->user(), $this->recordId === null, $resource, $resource->isTranslatable() && $this->locale !== '' ? $this->locale : null, $this->record, $this->source, array_keys($this->tie()));
+    }
+
+    /**
+     * The parent page this page goes back to (`returnTo`, read again: the parent may be gone or no longer the user's);
+     * null without one.
+     */
+    public function returnAddress(): ?ReturnAddress
+    {
+        if ($this->returnTo === '') {
+            return null;
+        }
+
+        if (! $this->returnRead) {
+            $this->returnRead = true;
+            $this->returnAddress = ReturnAddress::parse($this->returnTo, app(CurrentPanel::class)->get(), $this->resource);
+        }
+
+        return $this->returnAddress;
+    }
+
+    /**
+     * What ties a new record to the parent it is added to from a relation manager (its foreign key, or morph type and
+     * id): set by `SaveRecord` after the resource's hooks, its fields left out of the form; none on an edit page or
+     * without a return. 404 on a create page whose parent is no longer there.
+     *
+     * @return array<string, mixed>
+     */
+    public function tie(): array
+    {
+        if ($this->recordId !== null || $this->returnTo === '') {
+            return [];
+        }
+
+        return ($this->returnAddress() ?? abort(404))->fixed();
     }
 
     /**
@@ -1281,7 +1119,7 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
         }
 
         try {
-            return app(SaveRecord::class)->handle($user, $this->resource, $record, $this->data, fn (Model $saved) => $this->saveCardsHoldingMenuDepth($saved), $this->children, $this->newTranslation($record), $this->resource->publishesInForm() ? $this->publication : null, $this->addressForSave($record));
+            return app(SaveRecord::class)->handle($user, $this->resource, $record, $this->data, fn (Model $saved) => $this->saveCardsHoldingMenuDepth($saved), $this->children, $this->newTranslation($record), $this->resource->publishesInForm() ? $this->publication : null, $this->addressForSave($record), $this->tie());
         } catch (ValidationException $exception) {
             // a refused save may have left values (a new language) on the loaded record: load the stored one again
             unset($this->record);

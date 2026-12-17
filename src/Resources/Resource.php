@@ -744,7 +744,7 @@ abstract class Resource
 
     /**
      * Called once the form page filled its form (Filament's name), with its state (a new record's: defaults, a
-     * translation's copied values, a prefilled parent); what it returns is the form's state.
+     * translation's copied values); what it returns is the form's state. A relation manager's dialog calls it too.
      *
      * @param  array<string, mixed>  $state
      * @return array<string, mixed>

@@ -154,8 +154,25 @@ public function getRelations(): array
 }
 ```
 
-Its columns and filters are the equipment resource's. Count it in the list with
-`TextColumn::make('equipment_count')->counts('equipment')->sortable()`.
+Its columns and filters are the equipment resource's, and it comes with its actions: Create over the table, Edit and
+Delete on each row (Attach and Detach on a many-to-many). A plain equipment resource opens them in a side dialog, saved
+through the resource's own hooks and validation, the category already set; a translatable or published one, or one
+whose form has tabs, opens its own create and edit pages, which come back to the category's tab after Save. Change the
+actions as Filament does, by name:
+
+```php
+public function actions(): array
+{
+    return [
+        'delete' => false,                                                  // no Delete here
+        'dissociate' => true,                                               // turn an optional one on
+        'create' => fn (Action $action) => $action->label('Add equipment'),
+        Action::make('import')->header()->action(fn (Category $category) => ...),
+    ];
+}
+```
+
+Count it in the list with `TextColumn::make('equipment_count')->counts('equipment')->sortable()`.
 
 The names are Filament's (decision 94): fields come from `Hata\Forms\Components`, columns from `Hata\Tables\Columns`
 and filters from `Hata\Tables\Filters`. The form's fields, sections and validation are walked through in

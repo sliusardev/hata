@@ -8,6 +8,7 @@ use Hata\Resources\ResourceGroup;
 use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use LogicException;
 
@@ -64,9 +65,13 @@ final class RelationQuery
         $wheres = $base->getQuery()->wheres;
         $table = $base->getModel()->getTable();
         $alias = self::aliasOf($query->getQuery(), $table);
+        // the trash stays a scope of the relation's query, so the manager's trash tab can lift it (`RecordTrash::only()`)
+        $keepsTrashScope = $this->keepsTrashScope($query);
 
         if ($wheres === []) {
-            return $query->withoutGlobalScopes();
+            $query->withoutGlobalScopes();
+
+            return $keepsTrashScope ? $query->withGlobalScope(SoftDeletingScope::class, new SoftDeletingScope) : $query;
         }
 
         $source = $base->getQuery()->cloneWithout([]);
@@ -79,7 +84,19 @@ final class RelationQuery
         // grouped: an `or` in the resource's query never widens the relation's
         $query->getQuery()->addNestedWhereQuery($source);
 
-        return $query;
+        return $keepsTrashScope ? $query->withGlobalScope(SoftDeletingScope::class, new SoftDeletingScope) : $query;
+    }
+
+    /**
+     * Whether the related model has a trash that both the relation's query and the resource's base leave in place.
+     *
+     * @param  Builder<Model>  $query
+     */
+    private function keepsTrashScope(Builder $query): bool
+    {
+        return $query->getModel()::hasGlobalScope(SoftDeletingScope::class)
+            && ! in_array(SoftDeletingScope::class, $query->removedScopes(), true)
+            && ! in_array(SoftDeletingScope::class, $this->base()->removedScopes(), true);
     }
 
     /**
@@ -93,7 +110,8 @@ final class RelationQuery
             return $this->applied;
         }
 
-        $applied = $this->base()->applyScopes();
+        // the trash is left to the relation's query (`constrain()`), not read into the base's wheres
+        $applied = $this->base()->withoutGlobalScope(SoftDeletingScope::class)->applyScopes();
         $query = $applied->getQuery();
         $what = match (true) {
             ! empty($query->joins) => 'a join',

@@ -1,0 +1,219 @@
+<?php
+
+use Hata\Exceptions\ResourceRegistrationException;
+use Hata\Forms\Components\Repeater;
+use Hata\Forms\Components\Tab;
+use Hata\Forms\Components\Tabs;
+use Hata\Forms\Components\TextInput;
+use Hata\Hata;
+use Hata\Resources\Concerns\Publishable;
+use Hata\Resources\PublicAddress;
+use Hata\Resources\RelationManagers\RelationManagerMode;
+use Hata\Resources\RelationManagers\RelationManagerRegistry;
+use Hata\Resources\Resources;
+use Hata\Support\Admin\Forms\FormCard;
+use Livewire\Livewire;
+use Tests\Fixtures\Content\NavigationsBlockType;
+use Tests\Fixtures\Resources\Machine;
+use Tests\Fixtures\Resources\MachineResource;
+use Tests\Fixtures\Resources\Maker;
+use Tests\Fixtures\Resources\Part;
+use Tests\Fixtures\Resources\PartResource;
+use Tests\Fixtures\Resources\ProductCategoryResource;
+use Tests\Fixtures\Resources\ProductResource;
+use Tests\Fixtures\Resources\RelationManagers\DocumentsRelationManager;
+use Tests\Fixtures\Resources\RelationManagers\MachinesRelationManager;
+
+beforeEach(function () {
+    seedRolesAndPermissions();
+});
+
+function pagesMaker(string $name = 'Bosch'): Maker
+{
+    $maker = new Maker;
+    $maker->forceFill(['name' => $name])->save();
+
+    return $maker;
+}
+
+function pagesUser(): void
+{
+    rmUser(['makers.view', 'makers.edit', 'machines.view', 'machines.create', 'machines.edit', 'machines.delete']);
+}
+
+function pagesReturn(Maker $maker): string
+{
+    return "/admin/resources/makers/{$maker->id}/edit?relation=machines";
+}
+
+class PublishedPart extends Part
+{
+    use Publishable;
+}
+
+it('opens a plain related resource in the dialog, and its pages for each trigger', function (Closure $resource) {
+    $related = $resource();
+
+    expect(RelationManagerMode::decide(new PartResource, false))->toBe(RelationManagerMode::Modal)
+        ->and(RelationManagerMode::decide($related, false))->toBe(RelationManagerMode::Pages)
+        // its own form() always opens the dialog
+        ->and(RelationManagerMode::decide($related, true))->toBe(RelationManagerMode::Modal)
+        ->and(RelationManagerMode::decide(null, false))->toBe(RelationManagerMode::None);
+})->with([
+    'translatable' => fn () => new ProductCategoryResource,
+    'publishes' => fn () => new class extends PartResource
+    {
+        public static string $model = PublishedPart::class;
+
+        public function key(): string
+        {
+            return 'published-parts';
+        }
+    },
+    'a public address' => fn () => new class extends PartResource
+    {
+        public function key(): string
+        {
+            return 'addressed-parts';
+        }
+
+        public function publicAddress(): ?PublicAddress
+        {
+            return PublicAddress::base('parts');
+        }
+    },
+    'tabs' => fn () => new class extends PartResource
+    {
+        public function key(): string
+        {
+            return 'tabbed-parts';
+        }
+
+        public function form(): array
+        {
+            return [Tabs::make()->tabs([Tab::make('Main')->schema([TextInput::make('name')])])];
+        }
+    },
+    'an aside field' => fn () => new class extends PartResource
+    {
+        public function key(): string
+        {
+            return 'aside-parts';
+        }
+
+        public function form(): array
+        {
+            return [TextInput::make('name'), TextInput::make('sku')->aside()];
+        }
+    },
+    'a relationship repeater' => fn () => new MachineResource,
+    'form cards' => function () {
+        Hata::formCards('resources.carded-parts')->add(FormCard::info('stock', 'hata::partials.admin.relations.loading'));
+
+        return new class extends PartResource
+        {
+            public function key(): string
+            {
+                return 'carded-parts';
+            }
+        };
+    },
+    'menu items (a content type)' => fn () => new NavigationsBlockType,
+]);
+
+it('refuses a forced dialog over translatable records, and forced pages without a related resource', function () {
+    app(Resources::class)->register(new ProductResource);
+
+    $modal = new class extends MachinesRelationManager
+    {
+        protected static string $relationship = 'products';
+
+        protected static ?string $mode = 'modal';
+    };
+
+    $pages = new class extends DocumentsRelationManager
+    {
+        protected static ?string $mode = 'pages';
+    };
+
+    expect(fn () => app(RelationManagerRegistry::class)->for(new class($modal::class) extends ProductCategoryResource
+    {
+        public function __construct(private string $manager) {}
+
+        public function key(): string
+        {
+            return 'forced-categories';
+        }
+
+        public function getRelations(): array
+        {
+            return [$this->manager];
+        }
+    }))->toThrow(ResourceRegistrationException::class, "its records are translatable: they are created and edited on their resource's pages");
+
+    expect(fn () => app(RelationManagerRegistry::class)->for(new class($pages::class) extends MachineResource
+    {
+        public function __construct(private string $manager) {}
+
+        public function key(): string
+        {
+            return 'forced-machines';
+        }
+
+        public function getRelations(): array
+        {
+            return [$this->manager];
+        }
+    }))->toThrow(ResourceRegistrationException::class, 'opens the related resource\'s pages ($mode = \'pages\'), but its related model has no resource');
+});
+
+it('refuses an own form() holding a relationship repeater, naming the field', function () {
+    $manager = new class extends DocumentsRelationManager
+    {
+        public function form(): array
+        {
+            return [TextInput::make('title'), Repeater::make('specs')->relationship()->schema([TextInput::make('name')])];
+        }
+    };
+    rmMachines([$manager::class]);
+    rmUser(rmAll());
+
+    expect(fn () => rmManager($manager::class, rmMachine())->call('runHeaderAction', 'create'))
+        ->toThrow(InvalidArgumentException::class, 'The field [specs] of the relation manager');
+});
+
+it('links create and edit to the related resource\'s pages with the way back', function () {
+    pagesUser();
+    $bosch = pagesMaker();
+    $drill = new Machine;
+    $drill->forceFill(['name' => 'Drill', 'maker_id' => $bosch->id])->save();
+
+    $manager = Livewire::test(MachinesRelationManager::class, ['ownerResource' => 'makers', 'ownerKey' => $bosch->id]);
+    $instance = $manager->instance();
+    $return = urlencode(pagesReturn($bosch));
+
+    expect($instance->mode())->toBe(RelationManagerMode::Pages)
+        ->and($instance->headerActions()[0]->urlFor($bosch, (fn () => $this->listContext())->call($instance)))->toBe(route('admin.resources.create', ['resource' => 'machines', 'return' => pagesReturn($bosch)]))
+        ->and($manager->html())->toContain("machines/create?return={$return}")
+        ->toContain("machines/{$drill->id}/edit?return={$return}");
+});
+
+it('ties a new record to the parent on the create page, hides its field and ignores a forged value', function () {
+    pagesUser();
+    $bosch = pagesMaker('Bosch');
+    $makita = pagesMaker('Makita');
+
+    Livewire::withQueryParams(['return' => pagesReturn($bosch)])
+        ->test('hata::admin.resources.create', ['resource' => 'machines'])
+        ->assertSet('returnTo', pagesReturn($bosch))
+        ->assertSeeHtml('data-test="return-tie"')
+        ->assertSee('Bosch')
+        ->assertDontSeeHtml('data-test="field-maker_id"')
+        ->set('data.name', 'Drill')
+        ->set('data.maker_id', (string) $makita->id)
+        ->call('save')
+        ->assertHasNoErrors()
+        ->assertRedirect(route('admin.resources.edit', ['resource' => 'makers', 'record' => $bosch->id, 'relation' => 'machines']));
+
+    expect(Machine::query()->where('name', 'Drill')->sole()->maker_id)->toBe($bosch->id);
+});

@@ -46,9 +46,11 @@ final class RelationEntries
      * @param  list<Column|TableColumn>  $table  the manager's `table()`
      * @param  list<Filter>  $filters  the manager's `filters()`
      * @param  Relation<Model, Model, mixed>  $relation  the manager's relation
+     * @param  list<RowAction>  $actions  the manager's own record actions (`HasRelationActions`), before the related resource's
+     * @param  list<BulkAction>  $bulk  the manager's own bulk actions, before the related resource's
      * @return array{columns: list<TableColumn>, filters: list<TableFilter>, actions: list<RowAction>, bulk: list<BulkAction>}
      */
-    public static function compile(RelationManager $manager, ?Resource $related, Relation $relation, array $table, array $filters, bool $hidesInverse): array
+    public static function compile(RelationManager $manager, ?Resource $related, Relation $relation, array $table, array $filters, bool $hidesInverse, array $actions = [], array $bulk = []): array
     {
         $links = $related === null ? [] : self::linksOf($related);
         $columns = [];
@@ -82,8 +84,8 @@ final class RelationEntries
         return [
             'columns' => $columns,
             'filters' => $ownFilters,
-            'actions' => $links === [] ? [] : app(RowActions::class)->resolveLinks($links)->all(),
-            'bulk' => $links === [] ? [] : app(BulkActions::class)->resolveLinks($links)->all(),
+            'actions' => [...$actions, ...($links === [] ? [] : app(RowActions::class)->resolveLinks($links)->all())],
+            'bulk' => [...$bulk, ...($links === [] ? [] : app(BulkActions::class)->resolveLinks($links)->all())],
         ];
     }
 

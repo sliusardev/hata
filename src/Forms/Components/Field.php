@@ -691,16 +691,22 @@ abstract class Field
             return $problem;
         }
 
+        if ($place === FormPlace::RelationManager && ($problem = $this->problemInRelationManager()) !== null) {
+            return $problem;
+        }
+
         $resource = $place === FormPlace::Resource;
         $content = $place === FormPlace::ContentType;
         $theme = $place === FormPlace::ThemeSettings;
-        $page = $place === FormPlace::Page;
+        // a relation manager's own form takes what a page's form takes (its dialog has an operation: create or edit)
+        $page = $place === FormPlace::Page || $place === FormPlace::RelationManager;
         $noun = match ($place) {
             FormPlace::Resource => 'resource',
             FormPlace::ContentType => 'content type',
             FormPlace::ThemeSettings => 'theme setting',
             FormPlace::Page => 'page form',
             FormPlace::DashboardFilters => 'dashboard filter',
+            FormPlace::RelationManager => "relation manager's form",
         };
 
         return match (true) {
@@ -720,6 +726,20 @@ abstract class Field
             $this->afterStateUpdatedJs !== null && $theme => "uses afterStateUpdatedJs(): only a resource's, a content type's or a page's field may (a {$noun}'s form runs no field code). Remove afterStateUpdatedJs().",
             $this->declaredStateHooks() !== [] && $theme => 'uses '.self::methodList($this->declaredStateHooks()).": only a resource's, a content type's or a page's field may (a {$noun}'s form runs no field code). Remove ".self::removeWhat($this->declaredStateHooks()).'.',
             $this->columnSpan !== [] && $theme => "uses columnSpan(): only a resource's, a content type's or a page's field may (a {$noun}'s fields are drawn one under another). Remove columnSpan().",
+            default => null,
+        };
+    }
+
+    /**
+     * What a relation manager's own form refuses (`FormPlace::RelationManager`): its dialog saves the record through the
+     * relation, on the shared form core alone, so nothing that only a resource's form page draws or saves (a side
+     * column, links to content records); a relationship field is refused after this as on a page's form.
+     */
+    protected function problemInRelationManager(): ?string
+    {
+        return match (true) {
+            $this->holdsLinks() => "links to content records (Link, MenuItems), which a relation manager's dialog cannot save. Remove the field, or let the manager open the related resource's pages (remove form()).",
+            $this->isAside => "uses aside(): a relation manager's dialog has no side column. Remove aside().",
             default => null,
         };
     }

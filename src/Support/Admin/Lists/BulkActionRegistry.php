@@ -19,7 +19,7 @@ final class BulkActionRegistry extends Registry
 
     public function describe(Entry $entry): string
     {
-        return "handler [{$entry->handler}]".($entry->isConfirmationRequired() ? ', confirmed' : '');
+        return ($entry->handler !== null ? "handler [{$entry->handler}]" : 'action closure').($entry->isConfirmationRequired() ? ', confirmed' : '');
     }
 
     /**
@@ -37,6 +37,14 @@ final class BulkActionRegistry extends Registry
 
     protected function validate(Entry $entry): ?string
     {
+        if (($entry->handler === null) === ($entry->action === null)) {
+            return 'it needs either a handler or an action closure, not both or neither';
+        }
+
+        if ($entry->handler === null) {
+            return null;
+        }
+
         if (! class_exists($entry->handler)) {
             return "its handler [{$entry->handler}] is not a class";
         }
