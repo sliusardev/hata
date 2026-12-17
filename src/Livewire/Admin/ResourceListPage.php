@@ -142,7 +142,8 @@ abstract class ResourceListPage extends Component implements HasPageWidgets
         $this->authorizeList();
         $locale = $this->filters['locale'] ?? '';
         $redirect = $this->resource->getListRedirectUrl(array_filter([
-            'tab' => $this->activeTab,
+            // the default tab is out of the address
+            'tab' => $this->activeTab === $this->defaultTabKey() ? '' : $this->activeTab,
             'q' => $this->search,
             'locale' => is_string($locale) ? $locale : '',
             'sort' => $this->sort,
@@ -166,18 +167,23 @@ abstract class ResourceListPage extends Component implements HasPageWidgets
      * for one with a trash), changed by the resource's `getTabs()` and a module's `Hata::tabs()` on its target.
      *
      * @return array<string, Tab>
+     *
+     * @throws \LogicException when a trash tab is on a resource without a trash
      */
     protected function makeListTabs(): array
     {
         $resource = $this->resource;
 
-        return TabSet::resolve(
+        $tabs = TabSet::resolve(
             TabSet::defaults($resource->publishes() && $resource->publishesInForm(), $resource->trashes()),
             $resource->getTabs(),
             $resource->hasAutomaticTabs(),
             $resource->target(),
             $this->listUser(),
         );
+        TabSet::ensureTrashIsKept($tabs, $resource->trashes(), $resource->target());
+
+        return $tabs;
     }
 
     protected function defaultActiveTab(): ?string
@@ -596,8 +602,8 @@ abstract class ResourceListPage extends Component implements HasPageWidgets
     }
 
     /**
-     * How many records "Empty the trash" deletes: what the Trash tab shows with its filters (the language included),
-     * not the search, which hides the button, nor a filter that narrows the rows only.
+     * How many records "Empty the trash" deletes: what the Trash tab shows with its own narrowing and its filters (the
+     * language included), not the search, which hides the button, nor a filter that narrows the rows only.
      */
     public function trashCount(): int
     {
@@ -608,7 +614,21 @@ abstract class ResourceListPage extends Component implements HasPageWidgets
         }
 
         // a group's: what `EmptyRecordTrash` empties, the trash of the members the user sees and may delete from
-        return $this->applyFilters(RecordTrash::only($resource instanceof ResourceGroup ? $resource->membersQuery($resource->trashMembers($this->listUser())) : $resource->recordQuery()), rows: false)->count();
+        return $this->inEmptiedTrash(RecordTrash::only($resource instanceof ResourceGroup ? $resource->membersQuery($resource->trashMembers($this->listUser())) : $resource->recordQuery()))->count();
+    }
+
+    /**
+     * The trash narrowed to what "Empty the trash" deletes: the open trash tab's own narrowing (a site's
+     * `modifyQueryUsing()` on it) and the filters, not the search nor a filter that narrows the rows only.
+     *
+     * @param  Builder<Model>  $query
+     * @return Builder<*>
+     */
+    private function inEmptiedTrash(Builder $query): Builder
+    {
+        $tab = $this->openTab();
+
+        return $this->applyFilters($tab !== null && $tab->isTrash() ? $tab->applyTo($query) : $query, rows: false);
     }
 
     /**
@@ -657,7 +677,7 @@ abstract class ResourceListPage extends Component implements HasPageWidgets
         abort_unless($this->resource->trashes() && $this->inTrashTab() && trim($this->search) === '', 404);
         abort_unless($this->resource->allows('delete', $this->listUser()) && $this->emptiesSomething(), 403);
 
-        $removed = $emptyTrash->handle($this->listUser(), $this->resource, fn (Builder $query) => $this->applyFilters($query, rows: false));
+        $removed = $emptyTrash->handle($this->listUser(), $this->resource, fn (Builder $query) => $this->inEmptiedTrash($query));
 
         $this->showEmptyTrashModal = false;
         $this->selected = [];

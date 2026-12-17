@@ -9,6 +9,7 @@ use Hata\Support\Admin\Lists\TableTabs;
 use Hata\Support\Content\PublicationStates;
 use Illuminate\Database\Eloquent\Builder;
 use InvalidArgumentException;
+use LogicException;
 
 /**
  * The tabs of one table, in order: the built-in ones (`defaults()`), changed by the owner's `getTabs()` map (`false`
@@ -101,5 +102,22 @@ final class TabSet
         }
 
         return $resolved + $trash;
+    }
+
+    /**
+     * Refuses a trash tab (`Tab::trash()`) on a table with no trash: its query would read a `deleted_at` the table
+     * lacks.
+     *
+     * @param  array<string, Tab>  $tabs
+     *
+     * @throws LogicException naming the tab and the target
+     */
+    public static function ensureTrashIsKept(array $tabs, bool $trashes, string $target): void
+    {
+        foreach ($trashes ? [] : $tabs as $key => $tab) {
+            if ($tab->isTrash()) {
+                throw new LogicException("The tab [{$key}] of [{$target}] is a Tab::trash(), but its records have no trash: the model needs SoftDeletes (a table of records() has none). Remove the tab.");
+            }
+        }
     }
 }

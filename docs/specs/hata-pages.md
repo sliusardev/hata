@@ -667,7 +667,8 @@ The demo's `App\Hata\Pages\CompanyProfilePage` (`/admin/company-profile`) is a f
 
 - **Tabs.** `getTabs()`, `getDefaultActiveTab()` and `protected static bool $automaticTabs` work as a resource's list's
   ([resources](resources.md), "The list", "Tabs": `Hata\Tables\Tab`, `TabSet`, the trait `HasListTabs`): an override
-  map over the one built-in tab, `all`, so a page that adds a tab gets All and its tab; `$automaticTabs = false` makes
+  map over the one built-in tab, `all`, so a page that adds a tab gets All and its tab (a page without a table, its
+  compiled columns, has no tabs at all, whatever a module adds); `$automaticTabs = false` makes
   the map the whole list. The open tab is `$activeTab`, `?tab=` in the address (left out for the default tab); a
   module changes the tabs with `Hata::tabs('pages.<key>')` or `pages.*`. With two tabs or more the page's view draws
   the bar over the table (`partials/admin/lists/tabs`; a page with a view of its own includes it with `tabs()`,
@@ -676,9 +677,11 @@ The demo's `App\Hata\Pages\CompanyProfilePage` (`/admin/company-profile`) is a f
   scalar subquery each (`tabCounts()`), with the filters but not a rows-only one. On a table of `records()` there is no
   query: `records()` reads the open tab's key in `$this->activeTab` and narrows its array itself, `modifyQueryUsing()`
   is not applied, All is not counted, and a tab with `badge()` and no argument is refused (`LogicException`, naming the
-  page and the tab: give it a value or a closure). A page with one tab draws no bar, counts nothing and leaves
-  `$activeTab` and the address as they are, so a form's tabs kept under `?tab=` (`persistTabInQueryString()`) are not
-  disturbed; a page with both table tabs and form tabs gives the form's another key.
+  page and the tab: give it a value or a closure), and so is a `Tab::trash()` on an array or on a model without
+  `SoftDeletes`. A page with one tab draws no bar, counts nothing and leaves `$activeTab` and the address as they are,
+  so a form's tabs kept under `?tab=` (`persistTabInQueryString()`) are not disturbed; a page with a tab bar and form
+  tabs kept under `tab` is refused (`LogicException` naming the page and the form's tabs: give the form's another
+  key).
 
   ```php
   public function getTabs(): array

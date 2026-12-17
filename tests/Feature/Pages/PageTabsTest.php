@@ -1,6 +1,9 @@
 <?php
 
 use App\Models\User;
+use Hata\Forms\Components\Tab as FormTab;
+use Hata\Forms\Components\Tabs;
+use Hata\Forms\Components\TextInput;
 use Hata\Hata;
 use Hata\Pages\Page;
 use Hata\Tables\Columns\TextColumn;
@@ -53,6 +56,11 @@ class PageTabsTestArrayPage extends Page
      */
     public static bool $countsThemes = false;
 
+    /**
+     * Whether the page adds a trash tab (refused: an array has no trash).
+     */
+    public static bool $trash = false;
+
     public function key(): string
     {
         return 'tabbed-array';
@@ -72,6 +80,7 @@ class PageTabsTestArrayPage extends Page
     {
         return [
             'themes' => self::$countsThemes ? Tab::make('Themes')->badge() : Tab::make('Themes')->badge(1),
+            ...(self::$trash ? ['bin' => Tab::trash()] : []),
         ];
     }
 
@@ -86,10 +95,72 @@ class PageTabsTestArrayPage extends Page
     }
 }
 
+/**
+ * A page with a form only.
+ */
+class PageTabsTestFormPage extends Page
+{
+    public function key(): string
+    {
+        return 'tabbed-form-only';
+    }
+
+    public function permission(): ?string
+    {
+        return null;
+    }
+
+    public function form(): array
+    {
+        return [TextInput::make('a')];
+    }
+
+    public function save(): void
+    {
+        $this->form->getState();
+    }
+}
+
+/**
+ * The machines' page with a form whose tabs keep theirs under `?tab=` too.
+ */
+class PageTabsTestClashPage extends PageTabsTestMachinesPage
+{
+    public function key(): string
+    {
+        return 'tabbed-clash';
+    }
+
+    public function form(): array
+    {
+        return [Tabs::make('Sections')->tabs([FormTab::make('One')->schema([TextInput::make('a')])])->persistTabInQueryString()];
+    }
+
+    public function save(): void
+    {
+        $this->form->getState();
+    }
+}
+
+/**
+ * The exception a page's mount throws, out of the view `Livewire::test()` mounts it in.
+ */
+function pageTabsError(string $page): ?Throwable
+{
+    try {
+        Livewire::test($page);
+    } catch (ViewException $exception) {
+        return $exception->getPrevious();
+    }
+
+    return null;
+}
+
 beforeEach(function () {
     seedRolesAndPermissions();
     PageTabsTestArrayPage::$countsThemes = false;
-    Hata::pages()->add(PageTabsTestMachinesPage::class)->add(PageTabsTestArrayPage::class);
+    PageTabsTestArrayPage::$trash = false;
+    Hata::pages()->add(PageTabsTestMachinesPage::class)->add(PageTabsTestArrayPage::class)->add(PageTabsTestFormPage::class)->add(PageTabsTestClashPage::class);
     test()->actingAs(User::factory()->withPermissions(['admin.access'])->create());
 });
 
@@ -143,14 +214,28 @@ it('lets a page of records() read the open tab', function () {
 it('refuses a counted tab on a page of records()', function () {
     PageTabsTestArrayPage::$countsThemes = true;
 
-    try {
-        Livewire::test(PageTabsTestArrayPage::class);
-        $error = null;
-    } catch (ViewException $exception) {
-        // Livewire::test() mounts the page in a view
-        $error = $exception->getPrevious();
-    }
+    $error = pageTabsError(PageTabsTestArrayPage::class);
 
     expect($error)->toBeInstanceOf(LogicException::class)
         ->and($error?->getMessage())->toContain('The page [tabbed-array] shows records(), so its tab [themes] cannot count its records');
+});
+
+it('refuses a trash tab on a page of records()', function () {
+    PageTabsTestArrayPage::$trash = true;
+
+    expect(pageTabsError(PageTabsTestArrayPage::class)?->getMessage())->toContain('The tab [bin] of [pages.tabbed-array] is a Tab::trash(), but its records have no trash');
+});
+
+it('gives a page without a table no tabs, whatever a module adds', function () {
+    Hata::tabs('pages.*')->add('extra', fn (): Tab => Tab::make('Extra'));
+
+    $page = Livewire::withQueryParams(['tab' => 'extra'])->test(PageTabsTestFormPage::class)->assertOk()->assertDontSeeHtml('data-test="tab-extra"');
+
+    expect($page->instance()->tabs())->toBe([])
+        // the address is left as it is (a form's tabs may keep theirs there)
+        ->and($page->get('activeTab'))->toBe('extra');
+});
+
+it('refuses table tabs and form tabs under one query string key', function () {
+    expect(pageTabsError(PageTabsTestClashPage::class)?->getMessage())->toContain('The page [tabbed-clash] has table tabs, which keep the open tab under the query string key [tab]');
 });

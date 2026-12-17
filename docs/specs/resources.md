@@ -399,14 +399,17 @@ list's own authorization passed (a user without `view`, `edit` or `create` gets 
 | `badge(int\|string\|Closure\|null $badge = null)` | called with no argument, the badge is the tab's count, read in the list's one count query; a value or a `Closure(): int\|string\|null` shows that; `null` none (the default for an added tab) |
 | `badgeColor(string)` | a Flux badge color; `zinc` (the default) draws the plain count, as the built-in tabs do |
 | `visible(Closure(HataUser): bool)`, `hidden(...)` | whether the tab shows for the user |
-| `Tab::trash(?string $label = null)` | Hata's: the records in the trash (`onlyTrashed()`), the trash's columns, row and bulk actions, empty state and "Empty the trash", counted, drawn last |
+| `Tab::trash(?string $label = null)` | Hata's: the records in the trash (`onlyTrashed()`), the trash's columns, row and bulk actions, empty state and "Empty the trash", counted, drawn last; on a resource without a trash it is refused (`LogicException` naming the tab and the target) |
 
 The list opens on `getDefaultActiveTab()` (Filament's name) when it is one of its tabs, else the first; that tab is left
 out of the address (the `?tab=` binding's `except` is the default tab), an unknown key (an old `?tab=all` link after
 `'all' => false`) opens the default without an error, and a click on a tab sets `activeTab` (back to a known key or the
-default). A list with one tab or none draws no tab bar, counts nothing and leaves `$activeTab` and the address as they
-are (its records are the one tab's). The open tab narrows everything the list reaches: its rows, its row and bulk
-actions (a record outside the tab answers as gone), the Delete dialog; `ListContext::$tab` is its key and
+default; a list whose `getListRedirectUrl()` answers gets the open tab in its query, the default left out). A list
+with one tab or none draws no tab bar, counts nothing and leaves `$activeTab` and the address as they are, on load and
+on a change (its records are the one tab's). The open tab narrows everything the list reaches: its rows, its row and bulk
+actions (a record outside the tab answers as gone), the Delete dialog, and "Empty the trash" on a trash tab narrowed by
+the site (`'trash' => fn (Tab $tab) => $tab->modifyQueryUsing(...)`: it deletes for good, and counts, only what the tab
+shows with its filters); `ListContext::$tab` is its key and
 `ListContext::isTrash()` (`$trash`) whether it is a `Tab::trash()`, which every trash-only column and action asks. The
 counts (`counts()`) are one query with a scalar subquery per counted tab (`countsAsBadge()`), each over the resource's
 `getEloquentQuery()` with the filters (the language included) but neither the search nor a rows-only filter; a site's

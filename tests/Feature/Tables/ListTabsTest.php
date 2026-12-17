@@ -32,6 +32,11 @@ class ListTabsTestProductResource extends ProductResource
 
     public static ?string $defaultTab = null;
 
+    /**
+     * Whether the list sends its view to another address (as a block type's list does).
+     */
+    public static bool $redirects = false;
+
     public function key(): string
     {
         return 'products';
@@ -45,6 +50,11 @@ class ListTabsTestProductResource extends ProductResource
     public function getDefaultActiveTab(): ?string
     {
         return self::$defaultTab;
+    }
+
+    public function getListRedirectUrl(array $query = []): ?string
+    {
+        return self::$redirects ? '/elsewhere?'.http_build_query($query) : null;
     }
 }
 
@@ -64,6 +74,7 @@ beforeEach(function () {
     ]);
     ListTabsTestProductResource::$tabs = null;
     ListTabsTestProductResource::$defaultTab = null;
+    ListTabsTestProductResource::$redirects = false;
     app(Resources::class)->register(new ProductCategoryResource);
     Cache::put('resources.prune_trash.products', true, now()->addHour());
     Carbon::setTestNow('2026-12-10 10:00:00');
@@ -295,4 +306,80 @@ it('follows Tab::trash() for the trash, whatever its key', function () {
 
     expect(tabsContext($list))->tab->toBe('bin')->isTrash()->toBeTrue()
         ->and($list->instance()->canEmptyTrash())->toBeTrue();
+});
+
+it('empties only what a narrowed trash tab shows', function () {
+    ListTabsTestProductResource::$tabs = fn (): array => [
+        'trash' => fn (Tab $tab) => $tab->modifyQueryUsing(fn (Builder $query) => $query->where('name', 'like', 'R%')),
+    ];
+    $products = tabsProducts();
+    $old = tabsProduct('Old saw', ['deleted_at' => now()->subDay()]);
+
+    $list = tabsList(['tab' => 'trash'])
+        ->assertSeeHtml('data-test="list-row-'.$products['rasp']->id.'"')
+        ->assertDontSeeHtml('data-test="list-row-'.$old->id.'"');
+
+    expect($list->instance()->trashCount())->toBe(1)
+        ->and($list->instance()->counts()['trash'])->toBe(1);
+
+    $list->call('confirmEmptyTrash')->call('emptyTrash');
+
+    expect(Product::withTrashed()->find($products['rasp']->id))->toBeNull()
+        ->and(Product::withTrashed()->find($old->id))->not->toBeNull();
+});
+
+it('refuses a trash tab on a resource without a trash', function () {
+    test()->actingAs(User::factory()->withPermissions(['admin.access', 'machines.view'])->create());
+    Hata::tabs('resources.machines')->add('bin', fn (): Tab => Tab::trash());
+
+    expect(fn () => Livewire::test('hata::admin.resources.index', ['resource' => 'machines']))
+        ->toThrow(ViewException::class, 'The tab [bin] of [resources.machines] is a Tab::trash(), but its records have no trash');
+});
+
+it('shows a tab only to the users its visible() and hidden() let see it', function () {
+    ListTabsTestProductResource::$tabs = fn (): array => [
+        'mine' => Tab::make('Mine')->visible(fn (User $user): bool => false),
+        'theirs' => Tab::make('Theirs')->hidden(fn (User $user): bool => false),
+        'nobody' => Tab::make('Nobody')->hidden(fn (User $user): bool => true),
+    ];
+
+    $list = tabsList(['tab' => 'mine']);
+
+    expect(array_keys($list->instance()->tabs()))->toBe(['all', 'published', 'drafts', 'scheduled', 'theirs', 'trash']);
+    // a hidden tab's key in the address opens the default tab
+    $list->assertSet('activeTab', 'all')->assertDontSee('Mine')->assertSee('Theirs');
+});
+
+it('opens the first tab when the default tab is dropped', function () {
+    ListTabsTestProductResource::$tabs = fn (): array => ['all' => false];
+    ListTabsTestProductResource::$defaultTab = 'all';
+
+    expect(tabsList()->assertSet('activeTab', 'published')->effects['url']['activeTab']['except'])->toBe('published');
+});
+
+it('renders a list with a counted tab of its own in one count query', function () {
+    ListTabsTestProductResource::$tabs = fn (): array => [
+        'dr' => Tab::make('Dr')->modifyQueryUsing(fn (Builder $query) => $query->where('name', 'like', 'Dr%'))->badge(),
+    ];
+    tabsProducts();
+    app(Resources::class)->register(new ListTabsTestProductResource);
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    tabsList()->assertSeeHtml('data-test="tab-badge-dr"');
+    $counts = array_filter(DB::getQueryLog(), fn (array $query): bool => str_contains($query['query'], 'tab_0'));
+    DB::disableQueryLog();
+
+    expect($counts)->toHaveCount(1)
+        ->and(array_values($counts)[0]['query'])->toContain('tab_5');
+});
+
+it('leaves the default tab out of the address it redirects to', function () {
+    ListTabsTestProductResource::$redirects = true;
+    app(Resources::class)->register(new ListTabsTestProductResource);
+
+    Livewire::withQueryParams(['tab' => 'all', 'q' => 'saw'])->test('hata::admin.resources.index', ['resource' => 'products'])
+        ->assertRedirect('/elsewhere?q=saw');
+    Livewire::withQueryParams(['tab' => 'drafts'])->test('hata::admin.resources.index', ['resource' => 'products'])
+        ->assertRedirect('/elsewhere?tab=drafts');
 });

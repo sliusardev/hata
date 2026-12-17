@@ -12,6 +12,7 @@ use Hata\Forms\Components\Tabs;
 use Hata\Forms\Concerns\InteractsWithForm;
 use Hata\Forms\Form;
 use Hata\Forms\FormPlace;
+use Hata\Forms\Schema;
 use Hata\Livewire\Admin\Concerns\HasFormExtensions;
 use Hata\Livewire\Admin\Concerns\HasListExtensions;
 use Hata\Livewire\Admin\Concerns\HasListTabs;
@@ -27,6 +28,7 @@ use Hata\Support\Admin\Forms\FormCard;
 use Hata\Support\Admin\Forms\FormCards;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Admin\Lists\ListContext;
+use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Admin\PageWidgets;
 use Hata\Support\Translation\VendorTranslations;
 use Hata\Tables\Actions\Action;
@@ -48,6 +50,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Pagination\LengthAwarePaginator as Paginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -865,23 +868,25 @@ abstract class Page extends Component implements HasPageWidgets
 
     /**
      * The table's tabs: the built-in All (not counted on a table of `records()`) changed by `getTabs()` and a
-     * module's `Hata::tabs('pages.<key>')` (a page without a table draws none).
+     * module's `Hata::tabs('pages.<key>')`; none for a page without a table.
      *
      * @return array<string, Tab>
      *
-     * @throws LogicException when a tab of a `records()` table counts its records (`badge()` with no argument)
+     * @throws LogicException when a tab of a `records()` table counts its records (`badge()` with no argument), a trash
+     *                        tab is on records without a trash, or the form's tabs keep theirs under `?tab=`
      */
     protected function makeListTabs(): array
     {
         $user = Auth::user();
 
-        // not `listColumns`: the columns ask the list's context, which names the open tab
-        if (! $user instanceof HataUser) {
+        // the compiled columns, not `listColumns`: those ask the list's context, which names the open tab
+        if (! $user instanceof HataUser || app(TableColumns::class)->resolve($this->target())->all() === []) {
             return [];
         }
 
         $arrayRecords = $this->declaresRecords();
         $tabs = TabSet::resolve(TabSet::defaults(counted: ! $arrayRecords), $this->getTabs(), static::$automaticTabs, $this->target(), $user);
+        TabSet::ensureTrashIsKept($tabs, ! $arrayRecords && isset(class_uses_recursive($this->recordClass())[SoftDeletes::class]), $this->target());
 
         foreach ($arrayRecords ? $tabs : [] as $key => $tab) {
             if ($tab->countsAsBadge()) {
@@ -889,7 +894,26 @@ abstract class Page extends Component implements HasPageWidgets
             }
         }
 
+        if (count($tabs) > 1) {
+            $this->ensureFormTabsKeepOffTab();
+        }
+
         return $tabs;
+    }
+
+    /**
+     * The table's tab bar keeps the open tab under `?tab=`: a form's `Tabs` persisted under the same key would
+     * overwrite it in the address.
+     *
+     * @throws LogicException naming the page and the form's tabs
+     */
+    private function ensureFormTabsKeepOffTab(): void
+    {
+        foreach (Schema::containers($this->formComponents()) as $component) {
+            if ($component instanceof Tabs && $component->queryKey === 'tab') {
+                throw new LogicException("The page [{$this->key()}] has table tabs, which keep the open tab under the query string key [tab], and its form's tabs [{$component->displayName()}] keep theirs under the same key. Give the form's tabs another key: persistTabInQueryString('…').");
+            }
+        }
     }
 
     protected function defaultActiveTab(): ?string

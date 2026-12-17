@@ -707,7 +707,7 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
     {
         $record = $this->record;
 
-        return $record !== null && $this->trashed() && ($this->trashAction($key)?->allows($this->user(), $record, $this->listContext('trash')) ?? false);
+        return $record !== null && $this->trashed() && ($this->trashAction($key)?->allows($this->user(), $record, $this->listContext(trash: true)) ?? false);
     }
 
     /**
@@ -1636,7 +1636,7 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
      */
     private function trashAction(string $key): ?RowAction
     {
-        foreach (app(RowActions::class)->for($this->user(), $this->listContext('trash')) as $action) {
+        foreach (app(RowActions::class)->for($this->user(), $this->listContext(trash: true)) as $action) {
             if ($action->key === $key && ! $action->isLink()) {
                 return $action;
             }
@@ -1653,7 +1653,7 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
     {
         $record = $this->record ?? abort(404);
         $user = $this->user();
-        $context = $this->listContext('trash');
+        $context = $this->listContext(trash: true);
         $action = $this->trashed() ? $this->trashAction($key) : null;
 
         abort_if($action === null, 404);
@@ -1682,9 +1682,9 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
     /**
      * What the list's row actions are told: the resource's list, in the tab (`all`, or `trash` for a record there).
      */
-    private function listContext(string $tab = 'all'): ListContext
+    private function listContext(bool $trash = false): ListContext
     {
-        return new ListContext($this->resource->target(), null, $tab, resource: $this->resource);
+        return new ListContext($this->resource->target(), null, $trash ? 'trash' : 'all', resource: $this->resource, trash: $trash);
     }
 
     /**

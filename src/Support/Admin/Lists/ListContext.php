@@ -21,11 +21,8 @@ final readonly class ListContext
      */
     public array $types;
 
-    public bool $trash;
-
     /**
      * @param  list<ContentType>  $types  Left empty, the list holds `$type` alone (or nothing typed).
-     * @param  bool|null  $trash  Left null, the tab keyed `trash` is the trash.
      */
     public function __construct(
         public string $target,
@@ -34,10 +31,9 @@ final readonly class ListContext
         array $types = [],
         public ?Resource $resource = null,
         public ?string $locale = null,
-        ?bool $trash = null,
+        public bool $trash = false,
     ) {
         $this->types = $types === [] && $type !== null ? [$type] : $types;
-        $this->trash = $trash ?? $tab === 'trash';
     }
 
     /**

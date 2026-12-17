@@ -101,6 +101,9 @@ trait HasListTabs
 
         $this->activeTab = $this->openTabKey();
 
+        // Livewire's dynamic query string (`queryStringHasListTabs()`) is read before the component's `mount()`, when a
+        // resource's list does not know its resource yet, so the default tab is set on the `#[Url]` binding here,
+        // before the mount's dehydrate sends it to the browser (`BaseUrl::$except`, a public property).
         foreach ($this->getAttributes() as $attribute) {
             if ($attribute instanceof BaseUrl && $attribute->getName() === 'activeTab') {
                 $attribute->except = $this->defaultTabKey();
@@ -108,9 +111,15 @@ trait HasListTabs
         }
     }
 
+    /**
+     * A known tab, else the default one; as on mount, a list without a tab bar keeps the value as it was set.
+     */
     public function updatedActiveTab(): void
     {
-        $this->activeTab = $this->showsTabs() ? $this->openTabKey() : '';
+        if ($this->showsTabs()) {
+            $this->activeTab = $this->openTabKey();
+        }
+
         $this->selected = [];
         $this->resetPage();
     }
