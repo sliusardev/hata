@@ -1,3 +1,4 @@
+import hataChart from './chart-widget.js';
 import contentWidth from './content-width.js';
 import copyText from './copy-text.js';
 import formTabs from './form-tabs.js';
@@ -27,6 +28,7 @@ contentWidth();
 
 document.addEventListener('alpine:init', () => {
     window.Alpine.data('formTabs', formTabs);
+    window.Alpine.data('hataChart', hataChart);
     window.Alpine.data('mediaCropper', mediaCropper);
     window.Alpine.data('mediaFolderTiles', mediaFolderTiles);
     window.Alpine.data('mediaMarquee', mediaMarquee);

@@ -9,10 +9,12 @@ use Pest\Browser\Api\AwaitableWebpage;
 use Pest\Browser\Api\Webpage;
 use Pest\Browser\Playwright\Page;
 use Tests\Fixtures\Content\LandingType;
+use Tests\Fixtures\Pages\ChartsDashboard;
 use Tests\Fixtures\Pages\LiveFiltersDashboard;
 use Tests\Fixtures\Widgets\FiltersWidget;
 use Tests\Fixtures\Widgets\HelloWidget;
 use Tests\Fixtures\Widgets\LazyFiltersWidget;
+use Tests\Fixtures\Widgets\SalesChartWidget;
 use Tests\TestCase;
 
 /**
@@ -35,14 +37,16 @@ abstract class BrowserTestCase extends TestCase
         parent::defineEnvironment($app);
 
         $app['config']->set('hata.content.types', [...(array) $app['config']->get('hata.content.types'), LandingType::class]);
-        // a second dashboard (its own key, so the admin's stays Hata's) with a filter and a lazy widget
-        $app['config']->set('hata.pages', [...(array) $app['config']->get('hata.pages'), LiveFiltersDashboard::class]);
+        // second dashboards (their own keys, so the admin's stays Hata's): a filter and a lazy widget; a chart
+        $app['config']->set('hata.pages', [...(array) $app['config']->get('hata.pages'), LiveFiltersDashboard::class, ChartsDashboard::class]);
         $app->booted(function (): void {
             // fixture components live outside the host's Livewire namespace: named here, so updates find them
             HelloWidget::register();
             Livewire::component('test-live-filters-dashboard', LiveFiltersDashboard::class);
             Livewire::component('test-lazy-filters-widget', LazyFiltersWidget::class);
             Livewire::component('test-filters-widget', FiltersWidget::class);
+            Livewire::component('test-charts-dashboard', ChartsDashboard::class);
+            Livewire::component('test-sales-chart-widget', SalesChartWidget::class);
         });
     }
 

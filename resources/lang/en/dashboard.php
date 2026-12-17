@@ -25,6 +25,7 @@ return [
             'published' => 'Published',
         ],
     ],
+    'chart_filter' => 'Chart filter',
     'widget_failed' => 'This widget could not be loaded.',
 
 ];

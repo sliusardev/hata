@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use Hata\Content\Types\PostsType;
+use Hata\Enums\SystemRole;
 use Hata\Models\Entry;
 use Hata\Support\Content\ContentTypes;
 use Illuminate\Support\Facades\DB;
@@ -32,8 +33,24 @@ it('the content widget counts published and draft records per visible type in on
         $component = Livewire::test('hata::admin.widgets.content');
     });
 
-    $component->assertSee('Pages')->assertSeeInOrder(['2', '1'])->assertSee(route('admin.content.index', 'pages'), false);
+    // a stat of the pages type: its total, what is published and what is a draft, a link to its list
+    $component->assertSeeInOrder(['Pages', '3', '2 published · 1 draft'])
+        ->assertSeeHtml('href="'.route('admin.content.index', 'pages').'" wire:navigate');
     expect($queries)->toBe(1);
+});
+
+it('the content widget is a stat per routable type, with no chart', function () {
+    app(ContentTypes::class)->register(new PostsType);
+    Entry::factory()->count(2)->create(['type' => 'posts', 'status' => 'draft']);
+    $this->actingAs(User::factory()->withRole(SystemRole::SuperAdmin->value)->create());
+
+    $html = Livewire::test('hata::admin.widgets.content')
+        ->assertSeeInOrder(['Pages', '0 published · 0 drafts', 'Posts', '2', '0 published · 2 drafts'])
+        ->html();
+
+    expect(substr_count($html, 'data-test="stat"'))->toBe(2)
+        ->and($html)->toContain('data-columns="2"')
+        ->and($html)->not->toContain('hataChart');
 });
 
 it('renders the widget body as markup inside the card, not as escaped text', function () {

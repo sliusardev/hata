@@ -1,0 +1,222 @@
+<?php
+
+namespace Hata\Widgets\StatsOverviewWidget;
+
+use Hata\Widgets\Sparkline;
+use Hata\Widgets\WidgetColor;
+use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\View\ComponentAttributeBag;
+use InvalidArgumentException;
+
+/**
+ * One tile of a `StatsOverviewWidget` (Filament's names): a label, a value, and optionally a line under it with an
+ * icon, a colour, an icon by the label, a sparkline, a link and attributes of its own.
+ *
+ * Colours are `WidgetColor::NAMES`; another one throws when it is set. `color()` colours the description and the
+ * sparkline, `descriptionColor()` and `chartColor()` each one alone.
+ */
+final class Stat
+{
+    private ?string $description = null;
+
+    private ?string $descriptionIcon = null;
+
+    private string $descriptionIconPosition = 'after';
+
+    private ?string $descriptionColor = null;
+
+    private ?string $color = null;
+
+    private ?string $icon = null;
+
+    /**
+     * @var array<array-key, int|float>|null
+     */
+    private ?array $chart = null;
+
+    private ?string $chartColor = null;
+
+    private ?string $url = null;
+
+    private bool $shouldOpenUrlInNewTab = false;
+
+    /**
+     * @var array<string, mixed>
+     */
+    private array $extraAttributes = [];
+
+    private function __construct(
+        private readonly string $label,
+        private readonly string|int|float|Htmlable $value,
+    ) {}
+
+    public static function make(string $label, string|int|float|Htmlable $value): self
+    {
+        return new self($label, $value);
+    }
+
+    public function description(?string $description): self
+    {
+        $this->description = $description;
+
+        return $this;
+    }
+
+    /**
+     * A Flux icon by the description, `'before'` or `'after'` it.
+     *
+     * @throws InvalidArgumentException for another position
+     */
+    public function descriptionIcon(?string $icon, string $position = 'after'): self
+    {
+        if (! in_array($position, ['before', 'after'], true)) {
+            throw new InvalidArgumentException("The stat's description icon goes [before] or [after] the description, not [{$position}].");
+        }
+
+        $this->descriptionIcon = $icon;
+        $this->descriptionIconPosition = $position;
+
+        return $this;
+    }
+
+    public function descriptionColor(?string $color): self
+    {
+        $this->descriptionColor = WidgetColor::check($color);
+
+        return $this;
+    }
+
+    public function color(?string $color): self
+    {
+        $this->color = WidgetColor::check($color);
+
+        return $this;
+    }
+
+    public function icon(?string $icon): self
+    {
+        $this->icon = $icon;
+
+        return $this;
+    }
+
+    /**
+     * The sparkline's points, in order (the keys are not read); fewer than two draw nothing.
+     *
+     * @param  array<array-key, int|float>|null  $points
+     */
+    public function chart(?array $points): self
+    {
+        $this->chart = $points;
+
+        return $this;
+    }
+
+    public function chartColor(?string $color): self
+    {
+        $this->chartColor = WidgetColor::check($color);
+
+        return $this;
+    }
+
+    public function url(?string $url, bool $shouldOpenInNewTab = false): self
+    {
+        $this->url = $url;
+        $this->shouldOpenUrlInNewTab = $shouldOpenInNewTab;
+
+        return $this;
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes  attributes of the tile's element
+     */
+    public function extraAttributes(array $attributes): self
+    {
+        $this->extraAttributes = [...$this->extraAttributes, ...$attributes];
+
+        return $this;
+    }
+
+    public function getLabel(): string
+    {
+        return $this->label;
+    }
+
+    public function getValue(): string|int|float|Htmlable
+    {
+        return $this->value;
+    }
+
+    public function getDescription(): ?string
+    {
+        return $this->description;
+    }
+
+    public function getDescriptionIcon(): ?string
+    {
+        return $this->descriptionIcon;
+    }
+
+    public function getDescriptionIconPosition(): string
+    {
+        return $this->descriptionIconPosition;
+    }
+
+    /**
+     * The classes of the description: its own colour, else the stat's, else gray.
+     */
+    public function descriptionClasses(): string
+    {
+        return WidgetColor::text($this->descriptionColor ?? $this->color ?? 'gray');
+    }
+
+    public function getIcon(): ?string
+    {
+        return $this->icon;
+    }
+
+    /**
+     * The sparkline's polyline in a 100 × 24 box (`Sparkline::path()`), or null for none.
+     */
+    public function chartPath(): ?string
+    {
+        return $this->chart === null ? null : Sparkline::path($this->chart);
+    }
+
+    /**
+     * The classes of the sparkline: its own colour, else the stat's, else the panel's accent.
+     */
+    public function chartClasses(): string
+    {
+        return WidgetColor::graphic($this->chartColor ?? $this->color ?? 'primary');
+    }
+
+    public function getUrl(): ?string
+    {
+        return $this->url;
+    }
+
+    public function shouldOpenUrlInNewTab(): bool
+    {
+        return $this->shouldOpenUrlInNewTab;
+    }
+
+    /**
+     * The attributes that make the tile a link: a new tab, or Livewire's navigation in the admin.
+     *
+     * @return array<string, string|bool>
+     */
+    public function linkAttributes(): array
+    {
+        return match (true) {
+            $this->url === null => [],
+            $this->shouldOpenUrlInNewTab => ['href' => $this->url, 'target' => '_blank', 'rel' => 'noopener'],
+            default => ['href' => $this->url, 'wire:navigate' => true],
+        };
+    }
+
+    public function extraAttributeBag(): ComponentAttributeBag
+    {
+        return new ComponentAttributeBag($this->extraAttributes);
+    }
+}

@@ -1,7 +1,8 @@
 {{--
     The card of a widget (Hata\Widgets\Widget): its heading with the icon and the line under it, then the widget's
-    content, the loading shape (`loading`: the lazy placeholder) or the error card (`failed`). `poll` (`10s`) makes
-    the card the widget's polling root (`wire:poll.10s`); the placeholder never polls.
+    content, the loading shape (`loading`: the lazy placeholder) or the error card (`failed`); `controls` (a chart's
+    filter) end the heading row. `poll` (`10s`) makes the card the widget's polling root (`wire:poll.10s`); the
+    placeholder never polls.
 --}}
 @props([
     'heading' => null,
@@ -10,12 +11,13 @@
     'loading' => false,
     'failed' => false,
     'content' => null,
+    'controls' => null,
     'poll' => null,
 ])
 
 <div class="h-full" @if ($poll !== null) wire:poll.{{ $poll }} @endif>
     <flux:card class="flex h-full min-h-40 flex-col gap-5 p-5!">
-        @if (filled($heading) || $icon)
+        @if (filled($heading) || $icon || $controls)
             <div class="flex items-center gap-3">
                 @if ($icon)
                     <div class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-accent-content dark:bg-accent/15">
@@ -30,6 +32,9 @@
                         <flux:text class="mt-0.5 truncate text-sm">{{ $description }}</flux:text>
                     @endif
                 </div>
+                @if ($controls)
+                    <div class="ms-auto shrink-0">{!! $controls !!}</div>
+                @endif
             </div>
         @endif
 

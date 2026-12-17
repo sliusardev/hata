@@ -150,10 +150,22 @@ abstract class Widget extends Component
      */
     abstract protected function body(): View;
 
+    /**
+     * What sits at the end of the card's heading row (a chart's filter), or null for nothing. Rendered with the body,
+     * never in the placeholder.
+     */
+    protected function headerControls(): ?View
+    {
+        return null;
+    }
+
     public function render(): View
     {
+        $controls = null;
+
         try {
             $content = $this->body();
+            $controls = $this->headerControls();
             $failed = false;
         } catch (Throwable $exception) {
             if (app()->environment('local', 'testing')) {
@@ -170,6 +182,7 @@ abstract class Widget extends Component
             'description' => $this->safely($this->getDescription(...), 'description'),
             'icon' => $this->icon(),
             'content' => $content,
+            'controls' => $controls,
             'failed' => $failed,
             'poll' => $this->safely($this->pollModifier(...), 'polling interval'),
         ]);
