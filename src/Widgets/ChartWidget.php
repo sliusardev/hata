@@ -68,6 +68,28 @@ abstract class ChartWidget extends Widget
         return null;
     }
 
+    /**
+     * The filters of this render: `getFilters()` called once, however often they are read.
+     *
+     * @var array<string, string>|null
+     */
+    private ?array $cachedFilters = null;
+
+    private bool $filtersCached = false;
+
+    /**
+     * @return array<string, string>|null
+     */
+    protected function getCachedFilters(): ?array
+    {
+        if (! $this->filtersCached) {
+            $this->cachedFilters = $this->getFilters();
+            $this->filtersCached = true;
+        }
+
+        return $this->cachedFilters;
+    }
+
     protected function body(): View
     {
         $type = $this->getType();
@@ -76,26 +98,30 @@ abstract class ChartWidget extends Widget
             throw new InvalidArgumentException("The chart type [{$type}] of [".static::class.'] is not known: use one of '.implode(', ', self::TYPES).'.');
         }
 
-        $filters = $this->getFilters();
+        $this->filtersCached = false;
+        $filters = $this->getCachedFilters();
 
         if ($filters !== null && $filters !== [] && ($this->filter === null || ! array_key_exists($this->filter, $filters))) {
             $this->filter = (string) array_key_first($filters);
         }
 
+        $config = [
+            'type' => $type,
+            'data' => $this->getData(),
+            'options' => $this->getOptions(),
+            'color' => WidgetColor::check($this->color),
+        ];
+
         return view('hata::partials.admin.widgets.chart', [
-            'config' => RawJs::encode([
-                'type' => $type,
-                'data' => $this->getData(),
-                'options' => $this->getOptions(),
-                'color' => WidgetColor::check($this->color),
-            ]),
+            'config' => RawJs::encode($config),
+            'js' => RawJs::isIn($config),
             'maxHeight' => $this->maxHeight,
         ]);
     }
 
     protected function headerControls(): ?View
     {
-        $filters = $this->getFilters();
+        $filters = $this->getCachedFilters();
 
         return $filters === null || $filters === [] ? null : view('hata::partials.admin.widgets.chart-filter', ['filters' => $filters]);
     }

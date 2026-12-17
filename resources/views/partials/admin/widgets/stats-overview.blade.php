@@ -14,12 +14,10 @@
                 @php($tag = $stat->getUrl() === null ? 'div' : 'a')
                 @php($path = $stat->chartPath())
                 <li class="min-w-0">
-                    <{{ $tag }} {{ $stat->extraAttributeBag()->merge($stat->linkAttributes())->class([
+                    <{{ $tag }} {{ $stat->extraAttributeBag()->merge($stat->defaultAttributes())->class([
                         'group relative flex h-full flex-col gap-3 overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50/60 p-4 dark:border-zinc-700 dark:bg-white/[0.03]',
                         'transition hover:border-accent/40 hover:bg-white hover:shadow-sm dark:hover:border-accent/40 dark:hover:bg-white/[0.06]' => $tag === 'a',
-                    ]) }}
-                        data-test="stat"
-                    >
+                    ]) }}>
                         <div class="flex items-center justify-between gap-3">
                             <span class="flex min-w-0 items-center gap-2 text-sm font-medium text-zinc-600 dark:text-zinc-300">
                                 @if ($stat->getIcon())

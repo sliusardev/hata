@@ -13,8 +13,6 @@ return [
         'empty' => 'Записів ще немає',
         'content' => [
             'title' => 'Контент',
-            'published' => 'Опубліковано',
-            'drafts' => 'Чернетки',
             'published_count' => ':count опубліковано',
             'drafts_count' => ':count чернетка|:count чернетки|:count чернеток',
             'terms' => 'Завжди опубліковані',

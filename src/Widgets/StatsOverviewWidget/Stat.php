@@ -7,6 +7,7 @@ use Hata\Widgets\WidgetColor;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\View\ComponentAttributeBag;
 use InvalidArgumentException;
+use Stringable;
 
 /**
  * One tile of a `StatsOverviewWidget` (Filament's names): a label, a value, and optionally a line under it with an
@@ -184,11 +185,11 @@ final class Stat
     }
 
     /**
-     * The classes of the sparkline: its own colour, else the stat's, else the panel's accent.
+     * The classes of the sparkline: its own colour, else the stat's, else gray (Filament's).
      */
     public function chartClasses(): string
     {
-        return WidgetColor::graphic($this->chartColor ?? $this->color ?? 'primary');
+        return WidgetColor::graphic($this->chartColor ?? $this->color ?? 'gray');
     }
 
     public function getUrl(): ?string
@@ -202,21 +203,29 @@ final class Stat
     }
 
     /**
-     * The attributes that make the tile a link: a new tab, or Livewire's navigation in the admin.
+     * The tile's attributes under its own (`extraAttributeBag()`, whose values win): its test hook and, with a url,
+     * what makes it a link, in a new tab or by Livewire's navigation in the admin. Escaped by the bag's `merge()`.
      *
      * @return array<string, string|bool>
      */
-    public function linkAttributes(): array
+    public function defaultAttributes(): array
     {
-        return match (true) {
+        return ['data-test' => 'stat', ...match (true) {
             $this->url === null => [],
             $this->shouldOpenUrlInNewTab => ['href' => $this->url, 'target' => '_blank', 'rel' => 'noopener'],
             default => ['href' => $this->url, 'wire:navigate' => true],
-        };
+        }];
     }
 
+    /**
+     * The tile's own attributes, their values escaped (a bag only escapes `"`), so one taken from a record cannot leave
+     * its attribute.
+     */
     public function extraAttributeBag(): ComponentAttributeBag
     {
-        return new ComponentAttributeBag($this->extraAttributes);
+        return new ComponentAttributeBag(array_map(
+            fn (mixed $value): mixed => is_string($value) || $value instanceof Stringable ? e((string) $value) : $value,
+            $this->extraAttributes,
+        ));
     }
 }

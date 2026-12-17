@@ -9,14 +9,15 @@ final class Sparkline
 {
     /**
      * The `points` attribute of the polyline of `$points` in a `$width` × `$height` box: spread evenly across the width,
-     * the lowest at the bottom and the highest at the top; equal points are a flat line at mid height. Null for fewer
-     * than two points (no line to draw).
+     * the lowest at the bottom and the highest at the top; equal points are a flat line at mid height. Points that are
+     * not finite are left out. Null for fewer than two points (no line to draw).
      *
      * @param  array<array-key, int|float>  $points
      */
     public static function path(array $points, int $width = 100, int $height = 24): ?string
     {
-        $values = array_map(floatval(...), array_values($points));
+        // a point that is not a finite number (INF, NAN) has no place on the line
+        $values = array_values(array_filter(array_map(floatval(...), $points), is_finite(...)));
         $count = count($values);
 
         if ($count < 2) {

@@ -30,6 +30,14 @@ final readonly class RawJs implements Htmlable, Stringable
     }
 
     /**
+     * Whether `$value` is a `RawJs` or holds one at any depth: then `encode()` gives JavaScript, else plain JSON.
+     */
+    public static function isIn(mixed $value): bool
+    {
+        return $value instanceof self || (is_array($value) && array_any($value, self::isIn(...)));
+    }
+
+    /**
      * `$value` as a JavaScript expression: JSON, with each `RawJs` in it (at any depth, or the value itself) written out
      * unquoted.
      *

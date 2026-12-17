@@ -15,7 +15,17 @@ it('renders the canvas, kept by Livewire, and the chart config', function () {
     expect($html)->toContain('x-data="hataChart"')
         ->and($html)->toMatch('/<div wire:ignore[^>]*>\s*<canvas/')
         ->and($html)->toContain('data-chart-config="{&quot;type&quot;:&quot;bar&quot;,&quot;data&quot;:{&quot;labels&quot;:[&quot;A&quot;,&quot;B&quot;]')
-        ->and($html)->toContain('&quot;options&quot;:null');
+        ->and($html)->toContain('&quot;options&quot;:null')
+        // plain JSON, read without evaluating it
+        ->and($html)->not->toContain('data-chart-js');
+});
+
+it('asks the filters once per render', function () {
+    SalesChartWidget::$filterCalls = 0;
+
+    Livewire::test(SalesChartWidget::class);
+
+    expect(SalesChartWidget::$filterCalls)->toBe(1);
 });
 
 it('shows a filter select only when the widget has filters', function () {
@@ -45,8 +55,9 @@ it('falls back to the first filter for a value it does not offer', function () {
 });
 
 it('passes raw JavaScript through unquoted', function () {
-    // as the whole options
+    // as the whole options, flagged as JavaScript
     Livewire::test(SalesChartWidget::class)
+        ->assertSeeHtml('data-chart-js')
         ->assertSeeHtml('&quot;options&quot;:{
     scales: {
         y: { ticks: { callback: (value) =&gt; value + &#039; UAH&#039; } },

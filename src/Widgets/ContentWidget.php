@@ -78,6 +78,8 @@ class ContentWidget extends StatsOverviewWidget
                     ? trans_choice('hata::dashboard.widgets.content.published_count', $published, ['count' => $published])
                         .' · '.trans_choice('hata::dashboard.widgets.content.drafts_count', $drafts, ['count' => $drafts])
                     : __('hata::dashboard.widgets.content.terms'))
+                // drafts waiting to be published stand out
+                ->descriptionColor($drafts > 0 ? 'warning' : null)
                 ->url($type->adminListUrl());
         }
 

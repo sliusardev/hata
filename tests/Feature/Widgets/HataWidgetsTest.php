@@ -49,6 +49,8 @@ it('the content widget is a stat per routable type, with no chart', function () 
         ->html();
 
     expect(substr_count($html, 'data-test="stat"'))->toBe(2)
+        // the drafts of posts stand out, the pages have none
+        ->and(substr_count($html, 'text-amber-600 dark:text-amber-400'))->toBe(1)
         ->and($html)->toContain('data-columns="2"')
         ->and($html)->not->toContain('hataChart');
 });

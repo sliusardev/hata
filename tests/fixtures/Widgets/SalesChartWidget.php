@@ -10,6 +10,8 @@ use Hata\Widgets\ChartWidget;
  */
 class SalesChartWidget extends ChartWidget
 {
+    public static int $filterCalls = 0;
+
     protected ?string $heading = 'Sales-Title';
 
     protected ?string $maxHeight = '260px';
@@ -23,6 +25,8 @@ class SalesChartWidget extends ChartWidget
 
     protected function getFilters(): ?array
     {
+        self::$filterCalls++;
+
         return ['week' => 'This week', 'year' => 'This year'];
     }
 

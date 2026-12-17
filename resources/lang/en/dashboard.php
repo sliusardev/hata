@@ -13,8 +13,6 @@ return [
         'empty' => 'No records yet',
         'content' => [
             'title' => 'Content',
-            'published' => 'Published',
-            'drafts' => 'Drafts',
             'published_count' => ':count published',
             'drafts_count' => ':count draft|:count drafts',
             'terms' => 'Always published',

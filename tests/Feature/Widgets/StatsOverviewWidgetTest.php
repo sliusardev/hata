@@ -92,3 +92,26 @@ it('loads no chart script', function () {
         ->assertDontSeeHtml('hataChart')
         ->assertDontSeeHtml('<canvas');
 });
+
+it('gives each tile its attributes once, its own over the defaults, escaped', function () {
+    OrdersStatsWidget::$stats = [
+        Stat::make('Own', 1)->extraAttributes(['data-test' => 'own-stat', 'title' => '"><script>alert(1)</script>']),
+        Stat::make('Plain', 2),
+    ];
+
+    $html = Livewire::test(OrdersStatsWidget::class)->html();
+
+    expect($html)->toContain('data-test="own-stat"')
+        ->and(substr_count($html, 'data-test="stat"'))->toBe(1)
+        ->and(preg_match('/<div[^>]*data-test="own-stat"[^>]*>/', $html, $tile))->toBe(1)
+        ->and(substr_count($tile[0], 'data-test='))->toBe(1)
+        ->and($html)->toContain('title="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"')
+        ->and($html)->not->toContain('<script>alert(1)');
+});
+
+it('draws a sparkline in gray unless a colour is given', function () {
+    OrdersStatsWidget::$stats = [Stat::make('Gray', 1)->chart([1, 2])];
+
+    expect(Livewire::test(OrdersStatsWidget::class)->html())
+        ->toMatch('/<svg data-test="stat-chart" class="[^"]*text-zinc-400 dark:text-zinc-500/');
+});

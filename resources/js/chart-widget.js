@@ -1,8 +1,8 @@
 /**
  * The chart of a ChartWidget (`hata::partials.admin.widgets.chart`): `x-data="hataChart"` on the element whose
- * `data-chart-config` is the chart's config as a JavaScript expression (JSON, with the widget's raw JS functions in it):
- * `{type, data, options, color}`. Chart.js is `chart.js`, a chunk imported when the first chart of the page starts; a
- * failed import is forgotten, so the next chart tries again.
+ * `data-chart-config` is the chart's config, `{type, data, options, color}`: JSON, or with `data-chart-js` a JavaScript
+ * expression (JSON with the widget's raw JS functions in it). Chart.js is `chart.js`, a chunk imported when the first
+ * chart of the page starts; a failed import is forgotten, so the next chart tries again.
  *
  * The canvas is kept by Livewire (`wire:ignore`); after an update of the widget (its filter, a poll, the dashboard's
  * filters) Livewire changes the attribute, and the chart takes the new data and options in place, not redrawn on a new
@@ -91,14 +91,14 @@ function colourDatasets(config, scheme) {
 /**
  * The Chart.js config of the attribute's text, with Hata's defaults.
  */
-function prepare(text, scheme) {
-    const config = new Function(`return (${text});`)();
+function prepare(text, raw, scheme) {
+    // JSON unless the widget wrote raw JS into it (RawJs), which only a function can read
+    const config = raw ? new Function(`return (${text});`)() : JSON.parse(text);
     const options = config.options && !Array.isArray(config.options) ? config.options : {};
 
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
         options.animation ??= false;
     }
-    options.maintainAspectRatio ??= true;
 
     colourDatasets(config, scheme);
 
@@ -116,8 +116,9 @@ export default function hataChart() {
 
     return {
         init() {
-            loadChart()
-                .then((loaded) => {
+            // a failed import is let go (and forgotten, so the next chart tries again); a failed draw is not (draw())
+            loadChart().then(
+                (loaded) => {
                     if (destroyed) {
                         return;
                     }
@@ -135,8 +136,9 @@ export default function hataChart() {
                     });
                     scheme.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
                     observers = [config, scheme];
-                })
-                .catch(() => {});
+                },
+                () => {},
+            );
         },
 
         /**
@@ -152,20 +154,26 @@ export default function hataChart() {
 
             drawn = text;
             dark = document.documentElement.classList.contains('dark');
-            const scheme = readScheme(this.$el);
-            module.applyTheme(scheme);
-            const config = prepare(text, scheme);
 
-            if (chart && chart.config.type === config.type) {
-                chart.data = config.data;
-                chart.options = config.options;
-                chart.update();
+            // the first draw and every update alike: a broken config (the site's raw JS) is reported, never silent
+            try {
+                const scheme = readScheme(this.$el);
+                module.applyTheme(scheme);
+                const config = prepare(text, this.$el.hasAttribute('data-chart-js'), scheme);
 
-                return;
+                if (chart && chart.config.type === config.type) {
+                    chart.data = config.data;
+                    chart.options = config.options;
+                    chart.update();
+
+                    return;
+                }
+
+                chart?.destroy();
+                chart = module.createChart(this.$refs.canvas, config);
+            } catch (error) {
+                console.error('Hata: the chart could not be drawn.', error);
             }
-
-            chart?.destroy();
-            chart = module.createChart(this.$refs.canvas, config);
         },
 
         destroy() {

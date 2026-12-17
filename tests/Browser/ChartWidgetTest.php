@@ -58,3 +58,18 @@ it('never loads the chart script on a page of stats', function () {
     expect($page->script(CHART_CHUNK_LOADED))->toBeFalse();
     $page->assertNoJavaScriptErrors();
 });
+
+it('reports a chart whose config throws, not leaving the card blank in silence', function () {
+    $page = visit(route('admin.pages.broken-chart-board'))->assertSee('Broken-Chart');
+    $this->withInitScript($page, <<<'JS'
+        window.chartErrors = [];
+        const error = console.error;
+        console.error = (...args) => {
+            window.chartErrors.push(args.map((arg) => String(arg?.message ?? arg)).join(' '));
+            error(...args);
+        };
+        JS);
+
+    $this->waitUntil($page, 'window.chartErrors.some((line) => line.includes("broken-chart-options"))');
+    expect($page->script('window.chartErrors.join("|")'))->toContain('the chart could not be drawn');
+});

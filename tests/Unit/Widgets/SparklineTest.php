@@ -17,3 +17,8 @@ it('scales points into the box', function () {
     expect(Sparkline::path([0, 10, 5, 2.5]))->toBe('0,24 33.33,0 66.67,12 100,18')
         ->and(Sparkline::path(['a' => -4, 'b' => 4], 10, 8))->toBe('0,8 10,0');
 });
+
+it('leaves out points that are not finite', function () {
+    expect(Sparkline::path([INF, 0, NAN, 10]))->toBe('0,24 100,0')
+        ->and(Sparkline::path([1, INF, -INF, NAN]))->toBeNull();
+});
