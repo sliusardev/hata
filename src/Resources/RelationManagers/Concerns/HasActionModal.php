@@ -8,6 +8,8 @@ use Hata\Actions\Resources\SaveRecord;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\FormCardFailed;
 use Hata\Exceptions\ProtectedActionException;
+use Hata\Forms\Components\Field;
+use Hata\Forms\Components\Placeholder;
 use Hata\Forms\Components\Select;
 use Hata\Forms\Form;
 use Hata\Forms\FormPlace;
@@ -17,6 +19,7 @@ use Hata\Resources\ResourceForm;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Localization\Language;
+use Hata\Support\Translation\VendorTranslations;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -24,6 +27,8 @@ use Illuminate\Database\Eloquent\Relations\HasOneOrMany;
 use Illuminate\Database\Eloquent\Relations\MorphOneOrMany;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Lang;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use Livewire\Attributes\Locked;
@@ -232,7 +237,7 @@ trait HasActionModal
             return null;
         }
 
-        return $this->boundPivotForm ??= Form::make($this->pivotForm(), FormPlace::RelationPivot, 'the pivot form of the relation manager ['.static::class.']')
+        return $this->boundPivotForm ??= $this->labelled(Form::make($this->pivotForm(), FormPlace::RelationPivot, 'the pivot form of the relation manager ['.static::class.']'))
             ->statePath('pivot')
             ->livewire($this, fn (): FormContext => $this->formContext());
     }
@@ -299,12 +304,59 @@ trait HasActionModal
         $where = 'the relation manager ['.static::class.']';
 
         return match (true) {
-            $this->modalAction === 'attach', $this->modalAction === 'associate' => Form::make([$this->linkSelect()], FormPlace::RelationManager, $where),
+            $this->modalAction === 'attach', $this->modalAction === 'associate' => $this->labelled(Form::make([$this->linkSelect()], FormPlace::RelationManager, $where)),
             $this->modalAction === '', $this->modalPivotOnly() => Form::make([], FormPlace::RelationManager, $where),
-            static::declaresForm() => Form::make($this->form(), FormPlace::RelationManager, $where),
+            static::declaresForm() => $this->labelled(Form::make($this->form(), FormPlace::RelationManager, $where)),
             $this->relatedResource() !== null => ResourceForm::for($this->relatedResource()),
             default => Form::make([], FormPlace::RelationManager, $where),
         };
+    }
+
+    /**
+     * Labels the manager's own `form()` and `pivotForm()` (`Form::labelsUsing()`): a field's `label()`, else the site's
+     * `hata_resources.<owner key>.relations.<relationship>.fields.<name>`, else, with a related resource, its
+     * `hata_resources.<related key>.fields.<name>` (the lines its own form reads), else the headline of the field's
+     * name (`phone_number` → "Phone Number"), never a raw key. A relationship field is named by its relation
+     * (`ResourceForm::labelName()`). A `Placeholder`'s heading is its `label()`, else the first of those lines, else none.
+     */
+    private function labelled(Form $form): Form
+    {
+        $lines = function (string $name): array {
+            $related = $this->relatedResource();
+
+            return array_values(array_filter([
+                'hata_resources.'.$this->ownerResource.'.relations.'.static::$relationship.'.fields.'.$name,
+                $related !== null ? 'hata_resources.'.$related->key().'.fields.'.$name : null,
+            ]));
+        };
+        $found = function (string $name) use ($lines): ?string {
+            foreach ($lines($name) as $line) {
+                if (Lang::has($line)) {
+                    return $line;
+                }
+            }
+
+            return null;
+        };
+
+        return $form->labelsUsing(
+            function (Field $field) use ($found): string {
+                $name = ResourceForm::labelName($field);
+                $line = $field->labelKey ?? $found($name);
+
+                return $line !== null ? VendorTranslations::fieldLabel($line) : Str::headline($name);
+            },
+            function (Placeholder $field) use ($found): ?string {
+                if ($field->labelKey !== null) {
+                    return $field->heading();
+                }
+
+                $line = $found($field->name);
+
+                return $line !== null ? VendorTranslations::label($line) : null;
+            },
+            fn (Field $field): string => $field->labelKey ?? $found(ResourceForm::labelName($field)) ?? $lines(ResourceForm::labelName($field))[0],
+        );
     }
 
     protected function formContext(): FormContext

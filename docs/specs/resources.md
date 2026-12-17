@@ -229,6 +229,11 @@ return [
   relation's name), unless it sets one.
 - A `Section` is labelled by the key it is made with.
 - A `Placeholder`'s heading is its `label()`, else `hata_resources.<key>.fields.<name>` when that line exists, else none.
+- A relation manager's own `form()` and `pivotForm()` (and the attach/associate select) are labelled by the field's
+  `label()`, else `hata_resources.<owner key>.relations.<relationship>.fields.<name>` (the relation's own line, so a
+  site can name a field differently under one relation), else, with a related resource, its
+  `hata_resources.<related key>.fields.<name>`, else the headline of the field's name (`serial_number` → "Serial
+  Number"), never a raw key. A `Placeholder` there reads the same two lines, else has no heading.
 
 The file is `hata_resources.php`, not `resources.php`: Laravel reads a key without a dot (`__('Resources')`) as a whole
 group file, so a site file named like a plain label would turn that label into an array. Hata draws its labels through
