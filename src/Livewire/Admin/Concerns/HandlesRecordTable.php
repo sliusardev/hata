@@ -20,7 +20,8 @@ use LogicException;
  * address; `Hata\Widgets\TableWidget`: a widget, in its own state): a page of records with the columns' eager loads,
  * and the chosen sort applied only when it names a sortable column of the table (anything else in the address or a
  * forged `sortBy()` falls back to the default order). The component answers the chosen column and direction
- * (`chosenSortColumn()`, `chosenSortDirection()`) and keeps a new choice (`chooseSort()`); it uses `WithPagination`.
+ * (`chosenSortColumn()`, `chosenSortDirection()`) and keeps a new choice (`chooseSort()`); it uses `WithPagination`,
+ * which gives `getPage()` and `resetPage()`.
  *
  * The cost is the query's page, its count and one query per eager-loaded relation, whatever the number of rows
  * (`tableRecords()`), or the query alone, with no count (`tableRecordsAll()`). Records from an array go through
@@ -48,6 +49,22 @@ trait HandlesRecordTable
      * Keeps a chosen column and direction.
      */
     abstract protected function chooseSort(string $column, string $direction): void;
+
+    /**
+     * The current page (Livewire's `WithPagination`, which the component uses).
+     *
+     * @param  string  $pageName
+     * @return int
+     */
+    abstract public function getPage($pageName = 'page');
+
+    /**
+     * Back to the first page (Livewire's `WithPagination`).
+     *
+     * @param  string  $pageName
+     * @return void
+     */
+    abstract public function resetPage($pageName = 'page');
 
     /**
      * Sorts by a column, ascending first; the same column again flips the direction, and so does the column the

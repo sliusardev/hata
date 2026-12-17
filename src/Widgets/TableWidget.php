@@ -40,7 +40,7 @@ use ReflectionMethod;
  * `emptyStateHeading()`, `emptyStateDescription()` and `emptyStateIcon()`. A column or action without a label is
  * named by its name, as Filament does (`created_at` → "Created At").
  *
- * Its columns and record actions are compiled once per process, on the widget's first use, and read through the list
+ * Its columns and record actions are compiled on each request of the widget (code, no query), and read through the list
  * registries under `widgets.<key>` (`Widget::key()`) as the widget's own, so a module adds, changes or removes them
  * with `Hata::columns('widgets.<key>')` and `Hata::rowActions('widgets.<key>')`. The table is the shared one
  * (`TableView`), drawn in the card without its frame: no search, no filters bar and no bulk actions. Its sort and
@@ -90,11 +90,12 @@ abstract class TableWidget extends Widget
     public array $filters = [];
 
     /**
-     * Each widget class's own columns and record actions, compiled from its declaration once per process.
+     * The widget's own columns and record actions, compiled from its declaration once per instance (a request), so
+     * their closures see this widget (its `$record`, its filters). Not public: never in the state.
      *
-     * @var array<class-string<self>, array{columns: list<TableColumn>, actions: list<RowAction>}>
+     * @var array{columns: list<TableColumn>, actions: list<RowAction>}|null
      */
-    private static array $compiled = [];
+    private ?array $compiled = null;
 
     /**
      * The page of records read in this request, until `forgetList()`. Not public: never in the state.
@@ -439,14 +440,15 @@ abstract class TableWidget extends Widget
     }
 
     /**
-     * The widget's own columns and record actions, compiled from `table()` and `recordActions()` once per process.
+     * The widget's own columns and record actions, compiled from `table()` and `recordActions()` once per instance:
+     * code only, no query.
      *
      * @return array{columns: list<TableColumn>, actions: list<RowAction>}
      */
     private function compiled(): array
     {
-        if (isset(self::$compiled[static::class])) {
-            return self::$compiled[static::class];
+        if ($this->compiled !== null) {
+            return $this->compiled;
         }
 
         $columns = [];
@@ -461,7 +463,7 @@ abstract class TableWidget extends Widget
             $actions[] = $action->toRowAction($this, 200 + $index * 10);
         }
 
-        return self::$compiled[static::class] = ['columns' => $columns, 'actions' => $actions];
+        return $this->compiled = ['columns' => $columns, 'actions' => $actions];
     }
 
     /**

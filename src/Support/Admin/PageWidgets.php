@@ -19,6 +19,7 @@ use Hata\Widgets\WidgetGrid;
  * a resource's `getRecordHeaderWidgets()`, …) come first, so a module changes or removes them by key as its own.
  *
  * Reading them is code only, never a query: a page with none of its own and nothing registered skips the registry.
+ * A widget's `canView()` is asked once, by the grid (`grids()`); `for()` checks only an entry's own `$permission`.
  *
  * @extends TargetedRegistry<PageWidgetRegistry>
  */
@@ -43,10 +44,20 @@ final class PageWidgets extends TargetedRegistry
             return ['header' => [], 'footer' => []];
         }
 
-        $own = [
-            ...array_map(fn (string|WidgetEntry $widget): WidgetEntry => self::entry($widget)->header(), $header),
-            ...array_map(fn (string|WidgetEntry $widget): WidgetEntry => self::entry($widget)->footer(), $footer),
-        ];
+        $own = [];
+
+        foreach ([...array_map(fn (string|WidgetEntry $widget): WidgetEntry => self::entry($widget)->header(), $header), ...array_map(fn (string|WidgetEntry $widget): WidgetEntry => self::entry($widget)->footer(), $footer)] as $entry) {
+            if (isset($own[$entry->key])) {
+                // one key is one entry: a second would replace the first unseen
+                $this->report("The page widget [{$entry->component}] is listed twice on [{$target}] under the key [{$entry->key}]: list it once, or give the second a key of its own (new WidgetEntry(...)).");
+
+                continue;
+            }
+
+            $own[$entry->key] = $entry;
+        }
+
+        $own = array_values($own);
         $entries = $this->resolve($target, $own)->entriesFor($user);
 
         return [

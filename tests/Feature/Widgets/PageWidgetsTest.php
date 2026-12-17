@@ -73,9 +73,15 @@ it('draws an edit page\'s record widgets, each given the record; the create page
 
     $html = Livewire::test('hata::admin.resources.edit', ['resource' => 'widget-machines', 'record' => $machine->id])->html();
 
+    $form = substr($html, strpos($html, '<form id="record-form" wire:submit="save"'));
+    $form = substr($form, 0, strpos($form, '</form>'));
+
     expect($html)->toContain('Echo-Record:'.$machine->id)
         ->and($html)->toContain('Footer-Body')
-        ->and(strpos($html, 'Echo-Heading'))->toBeLessThan(strpos($html, 'Footer-Body'));
+        ->and(strpos($html, 'Echo-Heading'))->toBeLessThan(strpos($html, '<form id="record-form" wire:submit="save"'))
+        ->and(strpos($html, 'data-test="save-record"'))->toBeLessThan(strpos($html, 'Echo-Heading'))
+        ->and($form)->not->toContain('data-test="widget-grid"')
+        ->and($form)->not->toContain('Echo-Heading');
 
     Livewire::test('hata::admin.resources.create', ['resource' => 'widget-machines'])
         ->assertDontSee('Echo-Heading')
@@ -156,20 +162,35 @@ it('refuses a target that is not a page, a list or an edit page', function () {
 })->throws(LogicException::class, 'page widget target [widgets.latest-orders] is not valid');
 
 it('keeps a list and a page without widgets at their queries, and draws no grid', function () {
-    Hata::pages()->add(WidgetsPage::class);
     widgetAdmin();
     Machine::query()->forceCreate(['name' => 'Press']);
-    $render = fn () => Livewire::test('hata::admin.resources.index', ['resource' => 'widget-machines'])->html();
-    $render();
+    $list = fn () => Livewire::test('hata::admin.resources.index', ['resource' => 'widget-machines'])->html();
+    $page = fn () => $this->get(route('admin.pages.reports'))->assertOk()->getContent();
+    $list();
+    $page();
 
-    $before = pageWidgetQueries($render);
+    $listBefore = pageWidgetQueries($list);
+    $pageBefore = pageWidgetQueries($page);
     // widgets elsewhere: another list, another page
     Hata::widgets(['resources.users', 'pages.widgets'])->add(WidgetEntry::make(EchoWidget::class));
-    $after = pageWidgetQueries($render);
 
-    expect($after)->toBe($before)
-        ->and($render())->not->toContain('data-test="widget-grid"')
-        ->and($this->get(route('admin.pages.reports'))->getContent())->not->toContain('data-test="widget-grid"');
+    expect(pageWidgetQueries($list))->toBe($listBefore)
+        ->and(pageWidgetQueries($page))->toBe($pageBefore)
+        ->and($list())->not->toContain('data-test="widget-grid"')
+        ->and($page())->not->toContain('data-test="widget-grid"');
+});
+
+it('refuses the same widget twice on one page, naming its class', function () {
+    app(PageWidgets::class)->for(widgetAdmin(), 'resources.widget-machines', [EchoWidget::class], [EchoWidget::class]);
+})->throws(LogicException::class, EchoWidget::class);
+
+it('asks a widget\'s canView() once when it lists the page\'s widgets', function () {
+    widgetAdmin();
+    EchoWidget::$canViewCalls = 0;
+
+    app(PageWidgets::class)->grids(auth()->user(), 'resources.widget-machines', [EchoWidget::class], [], 2, 2, fn (): array => []);
+
+    expect(EchoWidget::$canViewCalls)->toBe(1);
 });
 
 it('asks no query to list the widgets of a list', function () {

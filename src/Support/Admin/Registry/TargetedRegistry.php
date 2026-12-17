@@ -11,7 +11,8 @@ use Hata\Support\Content\ContentTypes;
  * for form cards), every content list (`content.*`), the lists of records (`content.@records`), of taxonomies
  * (`content.@taxonomies`) or of block types (`content.@blocks`), one content type (`content.posts`), every resource
  * (`resources.*`), one resource (`resources.machines`; Hata's users are `resources.users`), every Hata page's table
- * (`pages.*`), one page's (`pages.reports`) or a table widget's (`widgets.latest-orders`).
+ * (`pages.*`), one page's (`pages.reports`) or, for the columns and row actions only, a table widget's
+ * (`widgets.latest-orders`).
  *
  * `add()`, `remove()` and `modify()` are recorded per target, in call order, and nothing is decided until a list asks
  * for its own registry: `resolve()` replays the calls of the target's chain (`content.*`, then its group, then the
@@ -26,7 +27,9 @@ use Hata\Support\Content\ContentTypes;
  */
 abstract class TargetedRegistry
 {
-    use ReportsMistakes;
+    use ReportsMistakes {
+        report as protected;
+    }
 
     /**
      * The targets that are not under `content`. Add a target here to open it to every targeted registry.
@@ -63,7 +66,9 @@ abstract class TargetedRegistry
         $valid = [];
 
         foreach ((array) $targets as $target) {
-            if ($this->validTarget($target)) {
+            if (str_starts_with($target, 'widgets.') && ! $this->readsWidgetTargets()) {
+                $this->report("The {$this->name()} target [{$target}] is not valid: a table widget reads only its columns and row actions.");
+            } elseif ($this->validTarget($target)) {
                 $valid[] = $target;
             } else {
                 $this->report("The {$this->name()} target [{$target}] is not valid: use {$this->validTargets()}.");
@@ -74,11 +79,20 @@ abstract class TargetedRegistry
     }
 
     /**
+     * Whether a table widget's target (`widgets.<key>`) is read from this registry: the columns' and the row actions'
+     * only; the others refuse it.
+     */
+    protected function readsWidgetTargets(): bool
+    {
+        return false;
+    }
+
+    /**
      * The targets the registry accepts, for the message of a mistake.
      */
     protected function validTargets(): string
     {
-        return implode(', ', [...static::PLAIN_TARGETS, 'content.*', 'content.@records', 'content.@taxonomies', 'content.@blocks', 'content.<type key>', 'resources.*', 'resources.<resource key>', 'pages.*', 'pages.<page key>', 'widgets.<widget key>']);
+        return implode(', ', [...static::PLAIN_TARGETS, 'content.*', 'content.@records', 'content.@taxonomies', 'content.@blocks', 'content.<type key>', 'resources.*', 'resources.<resource key>', 'pages.*', 'pages.<page key>', ...($this->readsWidgetTargets() ? ['widgets.<widget key>'] : [])]);
     }
 
     /**
@@ -220,6 +234,6 @@ abstract class TargetedRegistry
             || preg_match('/\Aresources\.[a-z0-9-]+\z/', $target) === 1
             || $target === 'pages.*'
             || preg_match('/\Apages\.[a-z0-9]+(-[a-z0-9]+)*\z/', $target) === 1
-            || preg_match('/\Awidgets\.[a-z0-9]+(-[a-z0-9]+)*\z/', $target) === 1;
+            || ($this->readsWidgetTargets() && preg_match('/\Awidgets\.[a-z0-9]+(-[a-z0-9]+)*\z/', $target) === 1);
     }
 }

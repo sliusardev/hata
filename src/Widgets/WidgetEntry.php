@@ -14,8 +14,9 @@ use InvalidArgumentException;
  * resource); a module adds one to a page it does not own with `Hata::widgets('resources.users')->add(...)`.
  *
  * `WidgetEntry::make(OrdersWidget::class)` reads it from the class, as `DashboardWidget::make()` does: the key
- * (`Widget::key()`: `OrdersWidget` → `orders`), the order (`$sort`), the span (`$columnSpan`) and who sees it
- * (`canView()`); `header()` (the default) and `footer()` say where it is drawn. The constructor is there for
+ * (`Widget::key()`: `OrdersWidget` → `orders`), the order (`$sort`) and the span (`$columnSpan`); who sees it is the
+ * class's `canView()`, asked once by the grid that draws it (`$permission` stays null; set one for a check of its
+ * own). `header()` (the default) and `footer()` say where it is drawn. The constructor is there for
  * overrides. `$permission` works as for the menu items; `$position` is `header` or `footer`.
  */
 final readonly class WidgetEntry implements Entry
@@ -38,7 +39,8 @@ final readonly class WidgetEntry implements Entry
     ) {}
 
     /**
-     * The entry of a widget class, read from it as `DashboardWidget::make()` reads one; over the page.
+     * The entry of a widget class, read from it as `DashboardWidget::make()` reads one (its `canView()` left to the
+     * grid); over the page.
      *
      * @param  class-string<Widget>  $class
      *
@@ -53,7 +55,8 @@ final readonly class WidgetEntry implements Entry
         return new self(
             key: $class::key(),
             component: $class,
-            permission: fn (HataUser $user): bool => DashboardWidget::canViewAs($class, $user),
+            // `canView()` is asked by the grid that draws it, once per render
+            permission: null,
             columnSpan: (new $class)->getColumnSpan(),
             order: $class::getSort(),
         );

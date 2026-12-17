@@ -32,8 +32,10 @@
     translation, the language card first in the side column (partials/admin/resources/language-card), and on the edit
     page the translation picker (`hata::resource-translation-picker`) and the unlink dialog.
 
-    On the edit page: the record's header widgets (the resource's `getRecordHeaderWidgets()` and a module's,
-    `<target>.record`) under the header, its footer widgets after the form, each in its grid
+    The header stands before the `<form>` (its Save submits it with form="record-form"). On the edit page: the record's
+    header widgets (the resource's `getRecordHeaderWidgets()` and a module's, `<target>.record`) under the header and
+    outside the form, as Filament's, so a widget's own input or form never submits the record; its footer widgets
+    after the form, each in its grid
     (partials/admin/widgets/grid) and given the record; a page without widgets draws neither.
 
     What the browser does without a request (the leave-page warning, Ctrl/Cmd+S, scrolling to the first error) is the
@@ -108,7 +110,8 @@
     data-readonly="{{ $readOnly ? 'true' : 'false' }}"
     data-test="record-form"
 >
-    <form wire:submit="save" x-ref="form" class="space-y-6" novalidate>
+    {{-- the header and the record's header widgets stand before the form, so a widget's input or form never submits the record (Save is the form's through form="record-form") --}}
+    <div class="mb-6 space-y-6">
         <x-hata::admin.page-header
             :heading="$record !== null ? $resource->getRecordTitle($record) : $resource->newRecordHeading()"
             :back-url="$resource->formBackLabel() !== null ? $resource->getUrl() : null"
@@ -148,7 +151,7 @@
                         <flux:button variant="primary" icon="arrow-uturn-left" wire:click="restore" data-test="restore-record">{{ __('hata::resources.actions.restore') }}</flux:button>
                     @endif
                     @unless ($readOnly)
-                        <flux:button type="submit" variant="primary" data-test="save-record">
+                        <flux:button type="submit" form="record-form" variant="primary" data-test="save-record">
                             @if ($publishes)
                                 <span x-text="saveLabel()">{{ __('hata::forms.save') }}</span>
                             @else
@@ -163,7 +166,9 @@
         @if ($headerWidgets !== null)
             {{ $headerWidgets->render() }}
         @endif
+    </div>
 
+    <form id="record-form" wire:submit="save" x-ref="form" class="space-y-6" novalidate>
         @if ($translates && $source !== null)
             {{-- A new translation of a record (an empty form, or a copy of it): nothing is stored until Save. --}}
             <flux:callout icon="language" data-test="translation-callout">
@@ -252,7 +257,7 @@
     </form>
 
     @if ($footerWidgets !== null)
-        {{ $footerWidgets->render() }}
+        <div class="mt-6">{{ $footerWidgets->render() }}</div>
     @endif
 
     @if ($canDelete)

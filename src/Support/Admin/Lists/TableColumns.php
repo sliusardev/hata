@@ -42,6 +42,14 @@ final class TableColumns extends TargetedRegistry
         ));
     }
 
+    /**
+     * A table widget's columns and actions are read under `widgets.<key>`.
+     */
+    protected function readsWidgetTargets(): bool
+    {
+        return true;
+    }
+
     protected function newRegistry(): Registry
     {
         return new TableColumnRegistry;

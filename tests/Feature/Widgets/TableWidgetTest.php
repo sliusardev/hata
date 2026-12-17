@@ -3,13 +3,14 @@
 use App\Models\Order;
 use App\Models\User;
 use Hata\Hata;
-use Hata\Support\Admin\Lists\BulkAction;
+use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Admin\Lists\TableColumn;
-use Hata\Support\Admin\Lists\TableFilter;
 use Hata\Testing\AssertsListQueries;
+use Illuminate\Database\Eloquent\Model;
 use Livewire\Livewire;
 use Tests\Fixtures\Widgets\LatestOrdersWidget;
 use Tests\Fixtures\Widgets\PlanetsTableWidget;
+use Tests\Fixtures\Widgets\RecordNotesWidget;
 
 uses(AssertsListQueries::class);
 
@@ -17,6 +18,7 @@ beforeEach(function () {
     seedRolesAndPermissions();
     LatestOrdersWidget::$pages = 5;
     LatestOrdersWidget::$allowArchive = true;
+    LatestOrdersWidget::$only = null;
     LatestOrdersWidget::$archived = [];
     PlanetsTableWidget::$rows = [];
     $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
@@ -127,16 +129,59 @@ it('lets a module change and remove its own columns by key', function () {
         ->assertDontSee('Placed-At');
 });
 
-it('has no search, filters bar or bulk bar, even when a module aims one at it', function () {
+it('has no search, filters bar or bulk bar', function () {
     widgetOrders(2);
-    Hata::filters('widgets.latest-orders')->add(new TableFilter('mine', 'Mine', fn (): array => ['1' => 'Yes'], fn () => null));
-    Hata::bulkActions('widgets.latest-orders')->add(new BulkAction('wipe', 'Wipe', 'trash', 'App\\Wipe'));
 
     Livewire::test(LatestOrdersWidget::class)
         ->assertDontSeeHtml('data-test="list-search"')
-        ->assertDontSeeHtml('data-test="list-filter-mine"')
+        ->assertDontSeeHtml('data-test="list-filter-')
         ->assertDontSeeHtml('data-test="bulk-bar"')
         ->assertDontSeeHtml('data-test="select-all"');
+});
+
+it('refuses a filter, a bulk action or a form card aimed at a table widget, which reads none', function (string $registry) {
+    Hata::{$registry}('widgets.latest-orders');
+})->with(['filters', 'bulkActions', 'formCards'])->throws(LogicException::class, 'a table widget reads only its columns and row actions');
+
+it('runs nothing for a record outside its query', function () {
+    widgetOrders(2);
+    LatestOrdersWidget::$only = 'Order-1';
+    $outside = Order::query()->where('title', 'Order-2')->first();
+
+    Livewire::test(LatestOrdersWidget::class)
+        ->assertDontSee('Order-2')
+        ->call('runRowAction', 'archive', $outside->id)
+        ->assertDispatched('toast-show', recordGoneToast());
+
+    expect(LatestOrdersWidget::$archived)->toBe([]);
+});
+
+it('runs a row action a module adds under widgets.<key>', function () {
+    widgetOrders(1);
+    $order = Order::query()->first();
+    $ran = [];
+    Hata::rowActions('widgets.latest-orders')->add(new RowAction('ping', 'Ping-Action', 'bolt', action: function (Model $record) use (&$ran): string {
+        $ran[] = $record->getKey();
+
+        return 'Pinged';
+    }));
+
+    Livewire::test(LatestOrdersWidget::class)
+        ->assertSee('Ping-Action')
+        ->call('runRowAction', 'ping', $order->id)
+        ->assertDispatched('toast-show');
+
+    expect($ran)->toBe([$order->id]);
+});
+
+it('reads its columns for each instance, so two of one widget show their own record', function () {
+    Order::query()->create(['title' => 'Row']);
+    [$first, $second] = [Order::query()->create(['title' => 'A']), Order::query()->create(['title' => 'B'])];
+
+    Livewire::test(RecordNotesWidget::class, ['record' => $first])->assertSee('Row@record-'.$first->id);
+    Livewire::test(RecordNotesWidget::class, ['record' => $second])
+        ->assertSee('Row@record-'.$second->id)
+        ->assertDontSee('Row@record-'.$first->id);
 });
 
 it('reads its rows with the same queries whatever their number', function () {

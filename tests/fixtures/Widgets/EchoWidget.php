@@ -15,6 +15,18 @@ class EchoWidget extends Widget
 
     protected static bool $isLazy = false;
 
+    /**
+     * How often `canView()` was asked; a test resets it.
+     */
+    public static int $canViewCalls = 0;
+
+    public static function canView(): bool
+    {
+        self::$canViewCalls++;
+
+        return true;
+    }
+
     protected function body(): View
     {
         view()->addNamespace('widget-fixtures', dirname(__DIR__, 3).'/workbench/resources/views/widgets');

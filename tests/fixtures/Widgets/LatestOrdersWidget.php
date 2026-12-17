@@ -6,6 +6,7 @@ use App\Models\Order;
 use Hata\Tables\Actions\Action;
 use Hata\Tables\Columns\TextColumn;
 use Hata\Widgets\TableWidget;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -21,6 +22,11 @@ class LatestOrdersWidget extends TableWidget
      * What `perPage()` answers; a test resets it.
      */
     public static int|false $pages = 5;
+
+    /**
+     * The only title the widget's query reaches, or null for every order; a test resets it.
+     */
+    public static ?string $only = null;
 
     /**
      * Whether the action `archive` is allowed; a test resets it.
@@ -40,6 +46,11 @@ class LatestOrdersWidget extends TableWidget
             TextColumn::make('title')->label('Order-Title')->sortable(),
             TextColumn::make('created_at')->label('Placed-At')->date(),
         ];
+    }
+
+    public function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->when(self::$only !== null, fn (Builder $query) => $query->where('title', self::$only));
     }
 
     public function perPage(): int|false

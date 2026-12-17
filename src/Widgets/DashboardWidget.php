@@ -62,11 +62,9 @@ final readonly class DashboardWidget implements Entry
      * `canView()` of the class as the user: it reads the signed-in user, so for another user that user is signed in
      * for the call and the signed-in one put back.
      *
-     * @internal Shared with `WidgetEntry::make()`.
-     *
      * @param  class-string<Widget>  $class
      */
-    public static function canViewAs(string $class, HataUser $user): bool
+    private static function canViewAs(string $class, HataUser $user): bool
     {
         $current = Auth::user();
 
