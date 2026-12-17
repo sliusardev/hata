@@ -3,7 +3,11 @@
 use App\Models\User;
 use Hata\Hata;
 use Hata\Support\Admin\DashboardWidgets;
+use Hata\Widgets\ContentWidget;
 use Hata\Widgets\DashboardWidget;
+use Hata\Widgets\NoticeWidget;
+use Hata\Widgets\RecentChangesWidget;
+use Hata\Widgets\WidgetGrid;
 use Illuminate\Support\Facades\Log;
 use Livewire\Livewire;
 use Tests\Fixtures\Widgets\BrokenTitleWidget;
@@ -12,6 +16,7 @@ use Tests\Fixtures\Widgets\EchoWidget;
 use Tests\Fixtures\Widgets\HelloWidget;
 use Tests\Fixtures\Widgets\HiddenWidget;
 use Tests\Fixtures\Widgets\PollingWidget;
+use Tests\Fixtures\Widgets\StillWidget;
 use Tests\Fixtures\Widgets\WideWidget;
 
 beforeEach(function () {
@@ -237,4 +242,32 @@ it('asks a widget\'s canView() once while the dashboard lists, draws and mounts 
     $this->get(route('admin.dashboard'))->assertOk()->assertSee('Echo-Heading');
 
     expect(EchoWidget::$canViewCalls)->toBe(1);
+});
+
+it('keys a lazy widget by the filters it is told, and tells a widget that ignores them none, under a key of its own', function () {
+    $grid = fn (array $filters) => new WidgetGrid(2, [
+        DashboardWidget::make(HelloWidget::class),
+        DashboardWidget::make(StillWidget::class),
+    ], ['pageFilters' => $filters, 'tableFilters' => ['state' => 'on']]);
+    [$week, $month] = [$grid(['period' => '7d']), $grid(['period' => '30d'])];
+    $hello = DashboardWidget::make(HelloWidget::class);
+    $still = DashboardWidget::make(StillWidget::class);
+
+    // a widget that reads the filters is drawn anew when they change, with them
+    expect($week->cell($hello)['key'])->toStartWith('widget-hello-')
+        ->and($week->cell($hello)['key'])->not->toBe($month->cell($hello)['key'])
+        ->and($month->cell($hello)['params']['pageFilters'])->toBe(['period' => '30d'])
+        ->and($month->cell($hello)['params']['tableFilters'])->toBe(['state' => 'on'])
+        // one that ignores them keeps its key, and so its own state, and is told no filters (nothing to re-render for)
+        ->and($week->cell($still)['key'])->toBe('widget-still')
+        ->and($month->cell($still)['key'])->toBe('widget-still')
+        ->and($month->cell($still)['params']['pageFilters'])->toBe([])
+        ->and($month->cell($still)['params']['tableFilters'])->toBe([])
+        ->and($month->cell($still)['params']['lazy.bundle'])->toBe('on-load');
+
+    // Hata's own widgets that read no filters opt out
+    expect(ContentWidget::reactsToFilters())->toBeFalse()
+        ->and(RecentChangesWidget::reactsToFilters())->toBeFalse()
+        ->and(NoticeWidget::reactsToFilters())->toBeFalse()
+        ->and(HelloWidget::reactsToFilters())->toBeTrue();
 });

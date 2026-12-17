@@ -206,7 +206,10 @@ admin.
   its traits declare is refused as Livewire refuses a missing one (`MethodNotFoundException`), even where a page
   overrides it, so `$wire.getTableRecords()` cannot hand the browser every stored attribute of the records. A method a
   page adds of its own (a public `save()`, an action its view calls) is Livewire's to allow, as on any component: keep
-  helpers that return records `protected`. Checked in a `before('call')` hook, ahead of Livewire's own.
+  helpers that return records `protected`. Checked in a `before('call')` hook, ahead of Livewire's own. The rule is
+  one for every engine component (`BrowserCalls::BASES`): the pages, the resource list (`ResourceListPage`) and form
+  (`ResourceFormPage`), a theme's settings (`ThemeSettingsPage`), the media batch page and every widget base
+  ([widgets](widgets.md), "Security"); a new public method on any of them is refused until it is listed in `ACTIONS`.
 - **Record keys from the browser:** a key the browser sends is looked up within the page's scopes; on a model with an
   integer key, a key that is not an integer (`'abc'`, `'1.5'`, out of range) is a record that is gone (the shared
   toast), never a database error (`HasListExtensions::keyFits()`).
@@ -889,8 +892,8 @@ Code only: no query; `form()` is not read there. A page's own queries
 are its own. Hata's own two pages (Themes and Maintenance) cost about 0.12 ms together (measured with `hrtime` over 500
 builds on PHP 8.5: Themes 0.085 ms, Maintenance 0.03 ms), so they are built eagerly like a site's.
 
-- **Every Livewire call** of any component passes `BrowserCalls::guard()` (Browser calls, above): one `instanceof`,
-  and for a page one array lookup; the list of the base's methods is read once per process.
+- **Every Livewire call** of any component passes `BrowserCalls::guard()` (Browser calls, above): one array lookup by
+  the component's class; the refused methods of a class's bases are read by reflection once per class and process.
 
 - **A page without a form**: nothing more. `data` is an empty array in its state; `form()` returns `[]`, read once on
   each of its requests (code only).

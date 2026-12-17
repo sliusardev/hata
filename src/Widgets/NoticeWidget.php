@@ -36,6 +36,8 @@ abstract class NoticeWidget extends Widget
 
     protected static bool $isLazy = false;
 
+    protected static bool $reactsToFilters = false;
+
     protected int|string|array $columnSpan = 'full';
 
     /**

@@ -144,3 +144,34 @@ it('leaves out an unbuilt admin asset even when the cache store is down', functi
     expect($html)->toContain('resources/css/admin.css is not built in public/vendor/unbuilt')
         ->not->toContain('vendor/unbuilt/assets');
 });
+
+it('asks the cache about an unbuilt admin asset once per build state, however often the head is drawn', function (?array $manifest) {
+    File::deleteDirectory(public_path('vendor/unbuilt'));
+
+    if ($manifest !== null) {
+        File::ensureDirectoryExists(public_path('vendor/unbuilt/.vite'));
+        File::put(public_path('vendor/unbuilt/.vite/manifest.json'), json_encode($manifest));
+    }
+
+    app(AdminAssets::class)->add('vendor/unbuilt', ['resources/css/admin.css']);
+    Cache::shouldReceive('add')->once()->andReturn(true);
+    Log::spy();
+
+    foreach (range(1, 3) as $ignored) {
+        expect(app(AdminAssets::class)->tags()->toHtml())->not->toContain('vendor/unbuilt/assets');
+    }
+
+    Log::shouldHaveReceived('warning')->once();
+
+    // a rebuild is a new state: the missing entry is asked about again
+    if ($manifest !== null) {
+        File::put(public_path('vendor/unbuilt/.vite/manifest.json'), json_encode($manifest));
+        touch(public_path('vendor/unbuilt/.vite/manifest.json'), time() + 10);
+        clearstatcache();
+        Cache::shouldReceive('add')->once()->andReturn(false);
+        app(AdminAssets::class)->tags();
+    }
+})->with([
+    'no manifest' => [null],
+    'a manifest without the entry' => [['resources/css/built.css' => ['file' => 'assets/built-1.css', 'src' => 'resources/css/built.css', 'isEntry' => true]]],
+]);

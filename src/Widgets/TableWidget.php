@@ -55,18 +55,18 @@ use ReflectionMethod;
  */
 abstract class TableWidget extends Widget
 {
-    /**
-     * The Ukrainian and Russian letters in alphabet order (Ukrainian first where they differ: і, ї, є, ґ in their places),
-     * for the order without ext-intl (`fallbackSortKey()`).
-     */
-    private const string CYRILLIC_ORDER = 'абвгґдеёєжзиіїйклмнопрстуфхцчшщъыьэюя';
-
     use HandlesRecordTable;
     use HasListExtensions;
     use InteractsWithTable;
     use StartsOnFirstPage;
     use WithoutUrlPagination;
     use WithPagination;
+
+    /**
+     * The Ukrainian and Russian letters in alphabet order (Ukrainian first where they differ: і, ї, є, ґ in their places),
+     * for the order without ext-intl (`fallbackSortKey()`).
+     */
+    private const string CYRILLIC_ORDER = 'абвгґдеёєжзиіїйклмнопрстуфхцчшщъыьэюя';
 
     /**
      * The model whose records `table()` shows; for a table of `records()`, unset (a plain `Hata\Tables\Record`) or a

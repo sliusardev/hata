@@ -29,6 +29,7 @@ from `md` and 3 from `xl` (Filament: 2); a table widget has no search, filters b
 | `protected int\|string\|array $columnSpan = 1` / `getColumnSpan()` | the grid columns it takes: `1` to `12`, `'full'`, or per breakpoint (`['md' => 2, 'xl' => 1]`; `sm`, `md`, `lg`, `xl`, `2xl`). Read from a fresh instance when the widget is listed by its class |
 | `protected ?string $pollingInterval = null` / `getPollingInterval()` | `'10s'`, `'500ms'`: `wire:poll.<interval>` on the card's root; null never polls. Anything else (`/\A[1-9]\d*(ms\|s)\z/` fails) throws an `InvalidArgumentException` naming the widget (left out and logged outside `local`/`testing`). The placeholder never polls; Livewire does not poll a hidden tab |
 | `protected static bool $isLazy = true` / `static isLazy()` | true loads it right after the page, in the grid's one bundled request; false renders it in the page's own request |
+| `protected static bool $reactsToFilters = true` / `static reactsToFilters()` | false: the widget reads no filters, is told none, and a filter change of the page or the list leaves it (its key and state) alone |
 | `public static function key(): string` | its key where it is listed by its class and its table's target: the class name without `Widget`, in kebab case (`LatestOrdersWidget` → `latest-orders`); overridable |
 | `abstract protected function body(): View` | the content, without the card: all data work belongs here |
 | `protected function headerControls(): ?View` | what sits at the end of the card's heading row (a chart's filter select); null by default. Rendered with the body, never in the placeholder or on the error card |
@@ -83,7 +84,7 @@ footer grid. `new WidgetGrid(int|array $columns, list<DashboardWidget> $widgets,
   with and Livewire hands no reactive change to a component that has not loaded, so a changed filter draws every lazy
   widget anew under a new key, with the new state (its placeholder, then one bundled load), whether the old one had
   loaded or was still loading. A widget with `$isLazy` false keeps its key and takes the change through its reactive
-  props, in place.
+  props, in place. A widget with `$reactsToFilters` false is told no filters and keeps its key (Known limits).
 - **A widget that hides itself in the browser** (an empty notice, a dismissed one: `data-hata-hidden` on its root)
   takes no room: its cell, a grid with no visible cell, and a header or footer area (`.hata-widget-area`) with none
   are `display: none` (four CSS rules, each one `:has()` level deep; a cell's one child is its widget's root).
@@ -470,7 +471,20 @@ requests are guarded too. Their Livewire names, `hata::admin.widgets.content` an
   `canView()` (Hata's own widgets mirror their entries' checks there). `make()` builds the permission from
   `canView()` (dashboard) or leaves it to the grid (page widgets), so a class-made entry has no such gap.
 - A table widget's records are those of its panel-scoped `getEloquentQuery()`; a forged record key outside it runs
-  nothing.
+  nothing. A panel's `modifyRecordQueryUsing()` narrows the table and its row actions too (an empty table, a refused
+  action).
+- **The browser calls only a widget's actions.** Every public method of the widget bases (`Widget`, `TableWidget`,
+  `ChartWidget`, `StatsOverviewWidget`, `NoticeWidget`) and their traits is refused to a Livewire call
+  (`MethodNotFoundException`) unless it is one the views call (a table's `sortBy`, pagination, `confirmRowAction`,
+  `runRowAction`, `runPendingRowAction`), even where a widget overrides it: `$wire.records()` or
+  `$wire.getTableRecords()` cannot hand the browser attributes no column shows. The same rule as a page's
+  (`Hata\Pages\BrowserCalls`, [hata-pages](hata-pages.md), "Browser calls"); a widget's own public methods are
+  Livewire's to allow, so keep a helper that returns data `protected`. A chart's `$filter` is a property, set as usual.
+- **`$record` on an edit page's widget** is the page's record, handed down when the grid draws it and re-read by its key
+  on each of the widget's requests (Livewire's model synthesizer, `newQueryForRestoration()`), without the resource's
+  `recordQuery()` or the panel's scope. The key is in the signed snapshot, so only a user who was shown the widget with
+  that record can replay it, and `canView()` runs again; a widget that must not outlive a lost access checks it in
+  `canView()` or its `body()`. To revisit with tenancy.
 - A string in a stat's attributes, a stat's label and description, a notice's string message and a chart's options
   are escaped (attribute values with `e()`, text by Blade, the chart's config by the attribute); `Htmlable` values and
   `RawJs` are the site's own markup and code, printed as given.
@@ -490,8 +504,9 @@ requests are guarded too. Their Livewire names, `hata::admin.widgets.content` an
   no request of its own (not lazy). Hata's `content` and `recent-changes`: one query each.
 - **Polling**: none unless `$pollingInterval` is set; then one request per widget per interval while the tab is
   visible.
-- **A filter change on a dashboard**: one Livewire request for the page (non-lazy widgets re-render in it) and one
-  bundled request for every lazy widget, re-mounted with the new state.
+- **A filter change on a dashboard or a list**: one Livewire request for the page (non-lazy widgets that read the
+  filters re-render in it) and one bundled request for the lazy widgets that read them, re-mounted with the new state;
+  none for a widget with `$reactsToFilters` false.
 
 ## The generator: `hata:widget`
 
@@ -569,7 +584,10 @@ Then `npm run build` (or `npm run dev` while working) builds it into `public/bui
 after Hata's own tags. **Until it is built** the admin still answers: `AdminAssets::tags()` draws the registered
 entries in one call and, only when that throws (no manifest, an entry missing from it), each entry on its own, leaving
 out a missing one with a log warning (once an hour per entry, through the cache; when the cache is down, each time)
-and, with `app.debug`, an HTML comment naming it. No cost on the happy path. `Hata::assets()->add(string
+and, with `app.debug`, an HTML comment naming it. No cost on the happy path. While unbuilt: a missing manifest is seen
+with one `is_file()` and Vite is not asked; an entry missing from a manifest costs Vite's two exceptions; and the
+hourly check is one `Cache::add` per missing entry and request (a query on the database store), asked once per build
+state in the singleton's life (a manifest rebuilt is asked again). `Hata::assets()->add(string
 $buildDirectory, array $entries, ?string $hotFile = null, ?string $manifestFilename = null)` is unchanged; with no
 hot file it follows Laravel's default `public/hot`, which is right for the site's own `build` entry.
 
@@ -577,7 +595,11 @@ hot file it follows Laravel's default `public/hot`, which is right for the site'
 
 - One dashboard class serves every panel unless a panel lists its own replacement; a panel cannot serve a second
   dashboard under the key `dashboard`.
-- A lazy widget is re-mounted (its skeleton shows) on every dashboard filter change; a non-lazy one updates in place.
+- A lazy widget is re-mounted (its skeleton shows) on every filter change of the dashboard or of the list it sits on,
+  and so loses its own state (a chart's `$filter`, a table widget's sort and page); a non-lazy one updates in place. A
+  widget that reads no filters sets `protected static bool $reactsToFilters = false`: it is told none (empty
+  `$pageFilters` and `$tableFilters`) and keeps its key, so a filter change neither re-mounts nor re-renders it and costs
+  it no request. Hata's `content`, `recent-changes` and every `NoticeWidget` do.
 - `Widget::icon()` is not guarded: keep it a constant.
 - A page with a bare view gets fallback grids only when its markup has one closed root element.
 - The media library draws no header or footer widgets until it moves to the shared API (item 8).
@@ -590,7 +612,8 @@ hot file it follows Laravel's default `public/hot`, which is right for the site'
 `tests/Feature/Widgets/`: `DashboardWidgetsTest` (the base, entries, grid variables, polling, failures, 403),
 `DashboardPageTest` (the page at the root with no query, replacement and its refusals, a second dashboard, filters
 passed and kept, invalid kept values dropped, nested names), `StatsOverviewWidgetTest`, `ChartWidgetTest`,
-`TableWidgetTest`, `NoticeWidgetTest`, `PageWidgetsTest` (lists, edit pages, pages, `Hata::widgets()`, refusals, no
+`TableWidgetTest`, `NoticeWidgetTest`, `WidgetCallsTest` (the browser refused every widget base's API, its actions
+allowed), `PageWidgetsTest` (lists, edit pages, pages, `Hata::widgets()`, refusals, no
 widgets = no cost), `WidgetsEverywhereTest` (27 screens, the fallback), `HataWidgetsTest` (`content`,
 `recent-changes`), `MakeWidgetTest`; `tests/Unit/Widgets/SparklineTest.php`; `tests/Panels/PanelDashboardTest.php`
 (per-panel dashboards); `tests/Feature/Install/InstallCommandTest.php`, `HostFilesTest` and `AssetsTest` (the admin

@@ -67,6 +67,12 @@ abstract class Widget extends Component
     protected static bool $isLazy = true;
 
     /**
+     * Whether the widget reads the page's or the list's filters (`$pageFilters`, `$tableFilters`); false tells it none,
+     * so a filter change neither re-renders it nor (when lazy) re-mounts it with a fresh state.
+     */
+    protected static bool $reactsToFilters = true;
+
+    /**
      * The dashboard's filters form state (Filament's `InteractsWithPageFilters`), by field name.
      *
      * @var array<string, mixed>
@@ -154,6 +160,11 @@ abstract class Widget extends Component
     public static function isLazy(): bool
     {
         return static::$isLazy;
+    }
+
+    public static function reactsToFilters(): bool
+    {
+        return static::$reactsToFilters;
     }
 
     /**

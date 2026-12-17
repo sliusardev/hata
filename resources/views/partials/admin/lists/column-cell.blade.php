@@ -23,6 +23,8 @@
 @php
     // `cellGiven`: the list read the value already (`records`, the first column), so it is not read twice
     $cellValue = ($cellGiven ?? false) ? $cellGivenValue : ($column->value instanceof \Closure ? ($column->value)($record, $context) : null);
+    // a Stringable that is not markup is text, as the list casts the first column's (`records`)
+    $cellValue = $cellValue instanceof \Stringable && ! $cellValue instanceof \Illuminate\Contracts\Support\Htmlable ? (string) $cellValue : $cellValue;
     $cellEmpty = $column->value instanceof \Closure && ($cellValue === null || $cellValue === '');
     $cellTooltip = $column->tooltip !== null && $column->value instanceof \Closure && ! $cellEmpty ? ($column->tooltip)($record, $context) : null;
     $cellTooltip = $cellTooltip === '' ? null : $cellTooltip;

@@ -3,6 +3,7 @@
 use App\Models\Order;
 use App\Models\User;
 use Hata\Hata;
+use Hata\Panels\CurrentPanel;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Admin\Lists\TableColumn;
@@ -215,6 +216,35 @@ it('runs nothing for a record outside its query', function () {
         ->assertDispatched('toast-show', recordGoneToast());
 
     expect(LatestOrdersWidget::$archived)->toBe([]);
+});
+
+it('reaches only the records the panel lets it, its table empty and a row action refused', function () {
+    widgetOrders(2);
+    $order = Order::query()->firstOrFail();
+    $owners = [];
+    // the seam tenancy will use: every record query of the engine in the admin finds nothing
+    Hata::panel('admin')->modifyRecordQueryUsing(function ($query, $owner) use (&$owners) {
+        $owners[] = $owner::class;
+
+        return $query->whereRaw('1 = 0');
+    });
+
+    // as the admin's route and Livewire's update route (persistent `ServePanel`) set it
+    app(CurrentPanel::class)->set(Hata::panel('admin'));
+
+    try {
+        Livewire::test(LatestOrdersWidget::class)
+            ->assertDontSee('Order-1')
+            ->assertDontSee('Order-2')
+            ->assertSee(__('hata::resources.table.empty.title'))
+            ->call('runRowAction', 'archive', $order->id)
+            ->assertDispatched('toast-show', recordGoneToast());
+    } finally {
+        Hata::panel('admin')->modifyRecordQueryUsing(null);
+    }
+
+    expect(LatestOrdersWidget::$archived)->toBe([])
+        ->and(array_unique($owners))->toBe([LatestOrdersWidget::class]);
 });
 
 it('runs a row action a module adds under widgets.<key>', function () {

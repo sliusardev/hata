@@ -373,6 +373,14 @@ switched-off content type). The address keeps the search (`q`), the sort (`sort`
 instead, with the list's view (`tab`, `q`, `locale`, `sort`, `dir`; a block type's list is All blocks, `?filter[type]=<key>`), once the
 list's own authorization passed (a user without `view`, `edit` or `create` gets 403, not the redirect).
 
+**Browser calls.** The list's and the form's public methods are their API for their code and views (`records()`,
+`resource()`, `abilities()`, `relatedOptions()`, `formGroups()`…), never the browser's: a Livewire call reaches only
+the actions their views call (the table's sort, filters, pages and record and bulk actions, the form's save, rows,
+menu items, related search and the record's dialogs), listed in `Hata\Pages\BrowserCalls::ACTIONS`; any other public
+method of `ResourceListPage`, `ResourceFormPage` and their traits is refused as a missing one
+(`MethodNotFoundException`), the same rule as a Hata page's ([hata-pages](hata-pages.md), "Browser calls").
+`deleteSelected()` is one of them: the bulk bar deletes through `runBulkAction('delete')`.
+
 **A tree** (`treeRelation()`: a resource whose public address is `nestedIn()` a parent, and the hierarchical content
 types; **a change since 2026-12-14 for an existing tree resource**, whose list was flat by its `defaultSort()`) is listed in tree order by default on every tab but the Trash (`Hata\Support\Resources\RecordTree::sort()`:
 the stored `path` with `/` read as a space, so `about/team` comes right after `about` and before `about-us`, then the

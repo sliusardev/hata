@@ -6,6 +6,7 @@ use Hata\Pages\Page;
 use Hata\Pages\Pages;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\Lists\ListContext;
+use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Permissions\PermissionRegistry;
 use Hata\Tables\Columns\Column;
@@ -330,6 +331,23 @@ test('a table whose first column is text flows: long values clamp to one line an
         ->and($html)->not->toContain('max-w-56')
         ->and($html)->not->toContain('w-full max-w-0')
         ->and(substr_count($html, 'data-cell-clamp'))->toBe(1);
+});
+
+test('a Stringable value of a module\'s later column is text like a string: clamped in a flowing table', function () {
+    $maker = columnTextSetUp();
+    columnTextMachine(COLUMN_TEXT_LONG, ['maker_id' => $maker->id, 'model' => 'X-1']);
+
+    // a module's column hands its value to the cell as given (a page column's is cast by `Column::text()`)
+    $added = fn () => Hata::columns('pages.'.(new ColumnTextTestPage)->key())
+        ->add(new TableColumn('long', 'Long', fn ($record) => Str::of((string) $record->name)));
+    ColumnTextTestPage::$columns = [TextColumn::make('model')];
+    app()->instance(TableColumns::class, new TableColumns);
+    $added();
+    app()->instance(Pages::class, new Pages(app(PermissionRegistry::class)));
+    Hata::pages()->add(ColumnTextTestPage::class);
+    $html = Livewire::test(ColumnTextTestPage::class)->html();
+
+    expect($html)->toMatch('/<span[^>]*min-w-24[^>]*title="'.preg_quote(e(COLUMN_TEXT_LONG), '/').'"[^>]*data-cell-clamp/');
 });
 
 test('a list flows whatever its first row holds: an empty first value does not switch it to the leftover layout', function () {

@@ -94,11 +94,14 @@ final readonly class WidgetGrid
             }
 
             $lazy = ! $isWidget || $class::isLazy();
+            // a widget that ignores the filters is told none, so a filter change neither re-renders nor re-mounts it
+            $reacts = ! $isWidget || $class::reactsToFilters();
+            $params = $reacts ? $props : [...$props, ...self::REACTIVE_PROPS];
             $drawn[] = $widget;
             $cells[$widget->key] = [
                 'component' => $widget->component,
-                'params' => $lazy ? [...$props, 'lazy.bundle' => 'on-load'] : $props,
-                'key' => 'widget-'.$widget->key.($lazy ? '-'.$stateKey : ''),
+                'params' => $lazy ? [...$params, 'lazy.bundle' => 'on-load'] : $params,
+                'key' => 'widget-'.$widget->key.($lazy && $reacts ? '-'.$stateKey : ''),
             ];
         }
 
@@ -158,8 +161,10 @@ final readonly class WidgetGrid
      * on load), and its key carries a hash of the state it is told (`pageFilters`, `tableFilters`): a placeholder
      * keeps the parameters it was drawn with until it loads, and Livewire hands no reactive change to a component
      * that has not loaded, so a changed filter draws every lazy widget anew, with the new state, whether it had loaded
-     * or not (its placeholder, then the one bundled load). A widget rendered with the page (`$isLazy` false) keeps its
-     * key and takes the change through its reactive props.
+     * or not (its placeholder, then the one bundled load), and it loses its own state (a chart's `$filter`, a table's
+     * sort and page). A widget rendered with the page (`$isLazy` false) keeps its key and takes the change through its
+     * reactive props. A widget that ignores the filters (`$reactsToFilters` false) is told none (empty `pageFilters`
+     * and `tableFilters`) and keeps its key: a filter change does not touch it.
      *
      * @return array{component: string, params: array<string, mixed>, key: string}
      */

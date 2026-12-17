@@ -31,6 +31,8 @@ class ContentWidget extends StatsOverviewWidget
 
     protected static ?int $sort = 10;
 
+    protected static bool $reactsToFilters = false;
+
     /**
      * Its own requests are refused for a user who may list no active routable type (`mayViewAnyRoutableType()`).
      */

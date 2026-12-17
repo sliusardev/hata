@@ -32,6 +32,8 @@ class RecentChangesWidget extends TableWidget
 
     protected static ?int $sort = 20;
 
+    protected static bool $reactsToFilters = false;
+
     /**
      * Its own requests are refused for a user who may list no active content type (`mayViewAnyType()`).
      */

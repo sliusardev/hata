@@ -7,6 +7,7 @@ use Hata\Support\Settings\SiteSettings;
 use Hata\Themes\ThemeRepository;
 use Hata\Themes\ThemeSettings;
 use Illuminate\Support\Facades\File;
+use Livewire\Exceptions\MethodNotFoundException;
 use Livewire\Livewire;
 
 const SETTINGS_PAGE_MANIFEST = <<<'PHP'
@@ -303,3 +304,12 @@ it('keeps the Themes item of the sidebar current, and links back to the themes p
         ->and($link?->hasAttribute('data-current'))->toBeTrue()
         ->and($html)->toContain('href="'.route('admin.pages.themes').'"');
 });
+
+it('refuses the browser the settings page\'s own helpers, and still saves and edits rows', function (string $method) {
+    $this->actingAs(themeSettingsManager());
+
+    expect(fn () => Livewire::test('hata::admin.themes.settings', ['key' => 'nyam'])->call($method))
+        ->toThrow(MethodNotFoundException::class);
+
+    Livewire::test('hata::admin.themes.settings', ['key' => 'nyam'])->call('save')->assertOk()->assertHasNoErrors();
+})->with(['theme', 'formGroups', 'editorImages', 'readOnlyMedia', 'richTextNames', 'formLocale', 'fieldReadOnly', 'mountInteractsWithForm', 'boot']);

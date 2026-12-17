@@ -441,7 +441,7 @@ class HataServiceProvider extends ServiceProvider
         Livewire::addPersistentMiddleware(ServePanel::class);
         // A resource's replaced page keeps its resource's permission check on its update requests.
         Livewire::addPersistentMiddleware(AuthorizeResourcePage::class);
-        // The browser calls only a Hata page's actions, never its declaration or its records (`BrowserCalls`).
+        // The browser calls only the actions of Hata's engine components (pages, resource screens, widgets), never their declaration or records (`BrowserCalls`).
         before('call', fn (mixed $component, mixed $method) => BrowserCalls::guard($component, $method));
         // A screen's header and footer widgets its view did not draw go into its root element (`HasPageWidgets`).
         on('render', fn (mixed $component) => PageWidgetsFallback::listen($component));
