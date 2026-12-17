@@ -18,6 +18,8 @@
 
         <x-hata::flash-toast />
 
+        @include('hata::partials.collapsed-cards-script')
+
         @fluxScripts
     </body>
 </html>

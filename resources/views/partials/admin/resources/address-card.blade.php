@@ -6,12 +6,12 @@
 --}}
 <x-hata::admin.collapsible-card
     :heading="__('hata::resources.form.address.title')"
-    heading-class="mb-4"
+    :spacing="4"
     :collapsible="$this->resource->collapsibleSideCards()"
     :store-key="$this->collapseStoreKey('address')"
-    :errored="$errors->has('address.slug')"
+    :error-keys="array_values(array_filter($errors->keys(), fn (string $errorKey): bool => str_starts_with($errorKey, 'address.')))"
     :class="$card.' p-5'"
-    wire:key="resource-address{{ $errors->has('address.slug') ? '-errored' : '' }}"
+    wire:key="resource-address"
     data-test="resource-address"
 >
     @include('hata::partials.admin.resources.address-field', ['readOnly' => $readOnly, 'address' => $address, 'inCard' => true])

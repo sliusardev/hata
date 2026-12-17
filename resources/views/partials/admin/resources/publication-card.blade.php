@@ -17,9 +17,9 @@
     :heading="__('hata::resources.form.publication.title')"
     :collapsible="$this->resource->collapsibleSideCards()"
     :store-key="$this->collapseStoreKey('publication')"
-    :errored="$errors->hasAny(['publication.status', 'publication.published_at', 'publication.author_id'])"
+    :error-keys="array_values(array_filter($errors->keys(), fn (string $errorKey): bool => str_starts_with($errorKey, 'publication.')))"
     :class="$card.' p-5'"
-    wire:key="publication-card{{ $errors->hasAny(['publication.status', 'publication.published_at', 'publication.author_id']) ? '-errored' : '' }}"
+    wire:key="publication-card"
     data-test="publication-card"
 >
 <div class="space-y-5">

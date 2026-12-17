@@ -67,6 +67,8 @@
         <x-hata::flash-toast />
         @include('hata::partials.media-direct-probe')
 
+        @include('hata::partials.collapsed-cards-script')
+
         @fluxScripts
     </body>
 </html>

@@ -43,7 +43,7 @@ it('folds the side cards under their headings: Publication open, Language and tr
 });
 
 it('draws a folded card open while it holds an error', function () {
-    $html = Blade::render('<x-hata::admin.collapsible-card heading="Language" collapsible collapsed :errored="true" store-key="k">Inside</x-hata::admin.collapsible-card>');
+    $html = Blade::render('<x-hata::admin.collapsible-card heading="Language" collapsible collapsed :error-keys="[\'locale\']" store-key="k">Inside</x-hata::admin.collapsible-card>');
 
     expect($html)->toContain('data-collapsed="false"')
         ->not->toContain('style="display: none"');
@@ -85,4 +85,8 @@ it('folds a form card with a heading, unless collapsible: false, and leaves one 
         ->and(sideCardTag($html, 'form-card-fixed'))->not->toContain('data-collapsible')
         ->and($html)->toContain('Fixed')
         ->and(sideCardTag($html, 'form-card-bare'))->not->toContain('data-collapsible');
+});
+
+it('applies the kept states before the page is painted, with a script in the layout', function () {
+    $this->get('/admin')->assertOk()->assertSee("document.querySelectorAll('[data-collapse-key]:not([data-errored])')", false);
 });

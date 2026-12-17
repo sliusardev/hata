@@ -88,7 +88,7 @@ it('draws the loose field, the section with columns, the tabs and the aside sect
 
     // the section card, its description, its grid and the spans
     expect(containerTag($html, 'form-section-main'))->toContain('class="'.$card.' p-5"')
-        ->and($html)->toContain('data-test="form-section-description"')
+        ->and($html)->toContain('data-test="card-description"')
         ->and($html)->toContain('<div class="grid gap-6 grid-cols-1 lg:grid-cols-3">')
         ->and($html)->toMatch('/<div\s+class="lg:col-span-2"\s+wire:key="field-model"\s+data-test="field-model"/')
         ->and($html)->toMatch('/<div\s+class="col-span-full"\s+wire:key="field-power"\s+data-test="field-power"/');

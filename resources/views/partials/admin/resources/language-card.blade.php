@@ -25,13 +25,13 @@
 
 <x-hata::admin.collapsible-card
     :heading="__('hata::content.form.language.title')"
-    heading-class="mb-3"
+    :spacing="3"
     :collapsible="$this->resource->collapsibleSideCards()"
     collapsed
     :store-key="$this->collapseStoreKey('language')"
-    :errored="$errors->has('locale')"
+    :error-keys="$errors->has('locale') ? ['locale'] : []"
     :class="$card.' p-5'"
-    wire:key="translations-card{{ $errors->has('locale') ? '-errored' : '' }}"
+    wire:key="translations-card"
     data-test="translations-card"
 >
     <x-slot:aside>

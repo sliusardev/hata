@@ -57,7 +57,7 @@ it('makes a collapsible section\'s heading a button that folds the card, open un
         ->toContain('data-collapsed="false"')
         ->not->toContain('data-collapse-key')
         ->and($advanced)->toContain('data-collapsed="true"')
-        ->toContain('data-collapse-key="hata.collapsed.pages.collapsible-cards.section.Advanced"')
+        ->toContain('data-collapse-key="hata.collapsed.pages.collapsible-cards.section.Advanced@form-main-1"')
         // a plain section keeps its plain heading
         ->and(collapsibleTag($html, 'form-section-plain'))->not->toContain('data-collapsible')
         ->and($html)->toMatch('/data-test="form-section-server".*?<button[^>]*aria-expanded="true"[^>]*data-test="card-toggle"/s')
@@ -69,20 +69,26 @@ it('makes a collapsible section\'s heading a button that folds the card, open un
 it('draws a folded card open while it holds a validation error', function () {
     $html = Livewire::test(CollapsibleCardsPage::class)->call('save')->assertHasErrors(['data.port'])->html();
 
+    // drawn open, with its wire:key kept and a marker keyed by its errors that opens it in the browser
     expect(collapsibleTag($html, 'form-section-advanced'))->toContain('data-collapsed="false"')
-        ->toContain('-errored');
+        ->toContain('wire:key="form-main-group-1"')
+        ->toContain('data-errored')
+        ->and($html)->toMatch('/<span hidden wire:key="card-[0-9a-f]+-errors-[0-9a-f]{32}" x-init="open = true"><\/span>/');
 });
 
 it('makes a section collapsible through collapsed() and persistCollapsed()', function () {
     expect(Section::make('A')->isCollapsible)->toBeFalse()
         ->and(Section::make('A')->collapsed()->isCollapsible)->toBeTrue()
         ->and(Section::make('A')->persistCollapsed()->isCollapsible)->toBeTrue()
-        ->and(Section::make('hata_resources.machines.sections.main')->collapseKey())->toBe('section.hata_resources.machines.sections.main');
+        ->and(Section::make('hata_resources.machines.sections.main')->collapseKey())->toBe('section.hata_resources.machines.sections.main')
+        ->and(Section::make('Main')->collapseKey('form-side-0'))->toBe('section.Main@form-side-0');
 });
 
-it('names the heading button Collapse or Expand, with the chevron at its end', function () {
+it('puts the button inside the heading, saying Collapse or Expand, with the chevron at its end', function () {
     $html = Livewire::test(CollapsibleCardsPage::class)->html();
 
-    expect($html)->toMatch('/data-test="form-section-server".*?<button[^>]*aria-label="Server: Collapse"[^>]*title="Collapse".*?data-test="card-chevron"/s')
-        ->toMatch('/data-test="form-section-advanced".*?<button[^>]*aria-label="Advanced: Expand"[^>]*title="Expand"/s');
+    // the heading holds the button (the accordion pattern); its state is screen-reader text, not a label over it
+    expect($html)->toMatch('/data-test="form-section-server".*?<h2[^>]*>\s*<button[^>]*title="Collapse"[^>]*data-test="card-toggle".*?<span class="sr-only"[^>]*>Collapse<\/span>.*?data-test="card-chevron"/s')
+        ->toMatch('/data-test="form-section-advanced".*?<button[^>]*title="Expand".*?<span class="sr-only"[^>]*>Expand<\/span>/s')
+        ->not->toContain('aria-label="Server');
 });

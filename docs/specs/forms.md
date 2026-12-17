@@ -1091,10 +1091,15 @@ the cards of the area `side`, and Delete ([resources](resources.md), "The form")
 | `columns(int\|array $columns)` | a grid of the fields (Filament's name): a number of columns from the `lg` breakpoint up, one below it (a phone stacks them), or a number per breakpoint (`['default' => 1, 'md' => 2]`, breakpoints `default`, `sm`, `md`, `lg`, `xl`, `2xl`, 1 to 12; anything else throws). Without it the fields stack as before |
 | `collapsible(bool $on = true)` | the heading becomes a button (`aria-expanded`, a chevron) that folds the card in the browser (Alpine and its collapse plugin, no request; the fields stay in the page, so their values and the leave-page warning stay) (Filament's name) |
 | `collapsed(bool $on = true)` | starts the card folded; makes it collapsible (Filament's name) |
-| `persistCollapsed(bool $on = true)` | keeps the open or folded state in `localStorage` under `hata.collapsed.<form target>.section.<heading key>` (the form's `FormContext::$target`: `resources.<key>`, `content.<type>`, `pages.<key>`, …; `InteractsWithForm::collapseStoreKey()`), read back when the card is drawn; makes it collapsible (Filament's name) |
+| `persistCollapsed(bool $on = true)` | keeps the open or folded state in `localStorage` under `hata.collapsed.<form target>.section.<heading key>@<place>` (the form's `FormContext::$target`: `resources.<key>`, `content.<type>`, `pages.<key>`, …, and the section's place in the form; `InteractsWithForm::collapseStoreKey()`); makes it collapsible (Filament's name). The key is per form, not per record or panel: an editor's preference, the same on every record of the form |
 
-A collapsible card holding a validation error of one of its fields (`data.<name>`, nested keys too) is drawn open,
-whatever was kept, under a new `wire:key` so the browser draws its state again. Every form on the shared core takes them
+The kept state is applied before the page is painted by an inline script at the end of the layout
+(`partials/collapsed-cards-script`), so it never flashes the server's default, and by Alpine when it starts. A
+collapsible card opens when a validation error of one of its fields (`data.<name>`, nested keys too) appears: a small
+marker keyed by the card's error keys, drawn only then, sets it open; the card keeps its `wire:key`, so once the error
+is fixed it stays as the user left it. The heading is an `h2` holding the button (the accordion pattern): the whole
+heading row, a chevron at its end that follows `aria-expanded`, a "Collapse"/"Expand" tooltip and screen-reader text.
+A section that does not fold is drawn by the same component, so `collapsible()` changes nothing but the fold. Every form on the shared core takes them
 (resources, content types, Hata pages, theme settings, a relation manager's dialog); the card is drawn by
 `<x-hata::admin.collapsible-card>` (heading, icon, description, an `aside` slot at the heading's end), which the
 resource form's side cards and the form cards with a heading use too ([resources](resources.md), "The form"). No query,

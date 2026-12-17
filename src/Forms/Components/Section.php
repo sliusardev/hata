@@ -121,7 +121,7 @@ class Section implements Container
 
     /**
      * Keeps the card's open or folded state in the browser (Filament's name), under
-     * `hata.collapsed.<form target>.section.<heading key>`; it makes the card collapsible.
+     * `hata.collapsed.<form target>.section.<heading key>@<place>` (`collapseKey()`); it makes the card collapsible.
      */
     public function persistCollapsed(bool $condition = true): static
     {
@@ -132,11 +132,14 @@ class Section implements Container
     }
 
     /**
-     * The key the card's state is kept under in the form's scope: `section.` and its heading key.
+     * The key the card's state is kept under in the form's scope: `section.`, its heading key and its place in the form
+     * (`$at`, the form view's group key), so two sections of one heading keep their own.
      */
-    public function collapseKey(): string
+    public function collapseKey(string $at = ''): string
     {
-        return 'section.'.(preg_replace('/[^A-Za-z0-9._-]+/', '-', $this->labelKey) ?? $this->labelKey);
+        $key = 'section.'.(preg_replace('/[^A-Za-z0-9._-]+/', '-', $this->labelKey) ?? $this->labelKey);
+
+        return $at === '' ? $key : $key.'@'.$at;
     }
 
     /**

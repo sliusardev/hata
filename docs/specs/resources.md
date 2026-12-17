@@ -969,8 +969,8 @@ are `hata::forms.*`.
   card when `addressPlacement()` is `aside` (each below), the fields and sections sent there with `aside()`, the form
   cards of the area `side`, and Delete.
   **Folding.** The side cards fold under their headings (`<x-hata::admin.collapsible-card>`, Alpine, no request), each
-  kept folded or open in the browser under `hata.collapsed.<target>.publication|language|address` and drawn open while
-  it holds an error (`publication.*`, `locale`, `address.slug`): the Publication card and the Address card start open,
+  kept folded or open in the browser under `hata.collapsed.<target>.publication|language|address` (per form, shared by
+  every record: a preference) and opening when an error of it appears (`publication.*`, `locale`, `address.*`): the Publication card and the Address card start open,
   the language card folded (owner 2026-12-17; its heading still shows the record's language code and the
   translations' count). `collapsibleSideCards(): bool` (true) turns it off for a resource. A form card with a `heading`
   folds the same way (`hata.collapsed.<target>.card.<key>`) unless `collapsible: false`; one without a heading draws its
