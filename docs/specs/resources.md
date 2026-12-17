@@ -389,6 +389,7 @@ resource's own record actions.
 | `protected static ?string $recordTitleAttribute` | the attribute that names a related record (else the related resource's title) |
 | `protected static bool $showsCount = true` | whether the tab's badge is the count; `getBadge(Model $owner): ?string` gives another badge |
 | `protected static bool $automaticTabs = true` | as a resource's: false makes `getTabs()` the whole list |
+| `protected static bool $hidesInverseRelation = true` | leaves out the column and filter that point back to the parent ("The table") |
 | `table(): array` | columns; empty takes the related resource's (its `table()` and a module's columns on `resources.<related key>`) |
 | `filters(): array` | filters; empty takes the related resource's |
 | `defaultSort()`, `perPage()` (10), `emptyStateHeading()`, `emptyStateDescription()`, `emptyStateIcon()` | as a resource's; `defaultSort()` null orders by the related resource's default (`applyDefaultSort()`), else the newest first |
@@ -427,13 +428,24 @@ are.
 
 **Which records.** The manager's query (`getRelationshipQuery()`) is the relation's query (the related model's columns
 alone on a pivot or through relation), narrowed by the related resource's base query (its `recordQuery()`: the panel's
-scope; a group's over the members the user may view) and then `modifyQueryUsing()`. The base's where constraints are
-merged in one nested group, so an `or` in them cannot widen the relation, and the global scopes it removes are removed;
-its joins and selects are not carried. A row action's record is found in that same query (else the "record gone" toast).
+scope; a group's over the members the user may view) and then `modifyQueryUsing()` (`RelationQuery`). The base is
+taken with its global scopes applied: its where constraints are merged in one nested group, so an `or` in them cannot
+widen the relation, and the relation's query drops its own global scopes, which the base then holds. A base that
+narrows by a join, a union or a grouping cannot be carried and is refused at first use (a `LogicException` naming the
+manager and the related resource; narrow with where constraints, or the manager with `modifyQueryUsing()`). In the
+count of a self-relation, which Laravel runs over an aliased table, the base's constraints qualified by the table are
+requalified by the alias (a raw where keeps what it says). A row action's record is found in that same query (else the
+"record gone" toast).
 
 **The table.** The related resource's declared columns, filters and record actions and a module's entries on
 `resources.<related key>` (and a content type's own targets), but never Hata's generic list entries of `resources.*` and
-`content.*` (Edit, Delete, publish, restore, the status and removal columns): the manager's own actions replace them.
+`content.*` (Edit, Delete, publish, restore, the status and removal columns): the manager's own actions replace them. On a
+`hasMany` or `morphMany` manager the column and the filter that point back to the parent (in a maker's machines,
+`maker.name` and the maker filter, or one named by the foreign key) always show the same parent and are left out
+(`RelationEntries`): the inverse is a relation of the related model declared with a `BelongsTo` (or `MorphTo`) return
+type over the manager's foreign key (and morph type); a method without that return type is never called.
+`protected static bool $hidesInverseRelation = false` keeps them (Hata's name: Filament's `$inverseRelationship` names
+the inverse relation for another purpose).
 Everything is compiled under the manager's target `relations.<resource key>.<relationship>`, so a module adds, changes
 or removes columns, filters, actions and tabs there or under `relations.*`. The first column links to the related
 record's edit page in the current panel for a user who may view it (a group's row: its member's). Search reads the

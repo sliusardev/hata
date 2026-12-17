@@ -33,6 +33,16 @@ class Maker extends Model
     }
 
     /**
+     * The makers that are this one's brands (a self-relation).
+     *
+     * @return HasMany<Maker, $this>
+     */
+    public function children(): HasMany
+    {
+        return $this->hasMany(Maker::class, 'parent_id');
+    }
+
+    /**
      * @return HasMany<Machine, $this>
      */
     public function machines(): HasMany

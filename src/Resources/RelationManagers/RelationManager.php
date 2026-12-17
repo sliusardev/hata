@@ -128,6 +128,12 @@ abstract class RelationManager extends Component
     protected static bool $showsCount = true;
 
     /**
+     * Whether a column or filter that points back to the parent through the inverse relation (`maker.name`, the maker
+     * filter in a maker's machines) is left out: it always shows the same parent. False keeps it.
+     */
+    protected static bool $hidesInverseRelation = true;
+
+    /**
      * Whether the tabs start from the built-in ones (`getTabs()` changes them); false makes `getTabs()` the whole list.
      */
     protected static bool $automaticTabs = true;
@@ -167,6 +173,13 @@ abstract class RelationManager extends Component
      * `asc` or `desc`.
      */
     public string $tableSortDirection = '';
+
+    /**
+     * The related resource's base query over the manager's queries, once built. Not public: never in the state.
+     */
+    private ?RelationQuery $relationQueryInstance = null;
+
+    private bool $relationQueryBuilt = false;
 
     /**
      * The parent's resource and record, read once per request (or given by the edit page). Not public: never in the
@@ -517,11 +530,7 @@ abstract class RelationManager extends Component
             $query->select($query->getModel()->qualifyColumn('*'));
         }
 
-        $related = $this->relatedResource();
-
-        if ($related !== null) {
-            $query->with($this->relatedBaseQuery($related)->getEagerLoads());
-        }
+        $query->with($this->relationQuery()?->eagerLoads() ?? []);
 
         return $this->constrain($query);
     }
@@ -537,16 +546,7 @@ abstract class RelationManager extends Component
      */
     final public function constrain(Builder $query): Builder
     {
-        $related = $this->relatedResource();
-
-        if ($related !== null) {
-            $base = $this->relatedBaseQuery($related);
-            $query->withoutGlobalScopes($base->removedScopes());
-            // grouped: an `or` in the resource's query never widens the relation's
-            $query->where(fn (Builder $nested) => $nested->mergeConstraintsFrom($base));
-        }
-
-        return $this->modifyQueryUsing($query);
+        return $this->modifyQueryUsing($this->relationQuery()?->constrain($query) ?? $query);
     }
 
     /**
@@ -891,63 +891,29 @@ abstract class RelationManager extends Component
     }
 
     /**
-     * The related resource's base query: a group's over the members the user may view.
-     *
-     * @return Builder<Model>
+     * The related resource's base query laid over the manager's queries (`RelationQuery`), once per instance; null
+     * without a related resource.
      */
-    private function relatedBaseQuery(Resource $related): Builder
+    private function relationQuery(): ?RelationQuery
     {
-        return $related instanceof ResourceGroup ? $related->membersQuery($related->allowedMembers('view', $this->listUser())) : $related->recordQuery();
+        if ($this->relationQueryBuilt) {
+            return $this->relationQueryInstance;
+        }
+
+        $related = $this->relatedResource();
+        $this->relationQueryBuilt = true;
+
+        return $this->relationQueryInstance = $related === null ? null : new RelationQuery($related, $this->listUser(), static::class);
     }
 
     /**
-     * The manager's own columns, filters, record and bulk actions: its `table()` and `filters()` when it declares them,
-     * else the related resource's as its own target leaves them (`resolveLinks()`: its declared entries and a module's,
-     * never those of `resources.*`). Compiled once per instance: code only, no query.
+     * The manager's own columns, filters, record and bulk actions (`RelationEntries`), once per instance.
      *
      * @return array{columns: list<TableColumn>, filters: list<TableFilter>, actions: list<RowAction>, bulk: list<BulkAction>}
      */
     private function compiled(): array
     {
-        if ($this->compiled !== null) {
-            return $this->compiled;
-        }
-
-        $related = $this->relatedResource();
-        $links = $related === null ? [] : self::linksOf($related);
-        $columns = [];
-        $filters = [];
-
-        foreach ($this->table() as $index => $column) {
-            $order = ($index + 1) * 10;
-            $columns[] = match (true) {
-                $column instanceof TableColumn => $column->with(order: $order),
-                $related !== null => $column->toTableColumn($related, $order),
-                default => Column::forTable([$column])[0]->with(order: $order),
-            };
-        }
-
-        foreach ($this->filters() as $index => $filter) {
-            $filters[] = $filter->toTableFilter($related ?? $this, ($index + 1) * 10);
-        }
-
-        return $this->compiled = [
-            'columns' => $columns !== [] || $links === [] ? $columns : app(TableColumns::class)->resolveLinks($links)->all(),
-            'filters' => $filters !== [] || $links === [] ? $filters : app(TableFilters::class)->resolveLinks($links)->all(),
-            'actions' => $links === [] ? [] : app(RowActions::class)->resolveLinks($links)->all(),
-            'bulk' => $links === [] ? [] : app(BulkActions::class)->resolveLinks($links)->all(),
-        ];
-    }
-
-    /**
-     * The related resource's own targets, from the widest to the narrowest, without the ones every resource or content
-     * list answers (`resources.*`, `content.*`): `resources.machines`; a content type's group and its own.
-     *
-     * @return list<string>
-     */
-    private static function linksOf(Resource $related): array
-    {
-        return array_reverse(array_values(array_filter($related->targets(), fn (string $target): bool => ! str_ends_with($target, '.*'))));
+        return $this->compiled ??= RelationEntries::compile($this, $this->relatedResource(), $this->relation(), $this->table(), $this->filters(), static::$hidesInverseRelation);
     }
 
     /**

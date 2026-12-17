@@ -111,7 +111,7 @@ function tableMakers(string $manager, string $key = 'table-makers'): string
     return $manager;
 }
 
-it('draws the related resource\'s columns and filters over the relation\'s records, each linked to its edit page', function () {
+it('draws the related resource\'s columns and filters over the relation\'s records, each linked to its edit page, without those pointing back to the parent', function () {
     tableManagerUser();
     $bosch = tableMaker();
     $drill = tableMachine('Drill', $bosch, ['featured' => true]);
@@ -125,9 +125,26 @@ it('draws the related resource\'s columns and filters over the relation\'s recor
 
     $instance = $manager->instance();
 
-    expect(array_map(fn (TableColumn $column): string => $column->key, $instance->listColumns))->toBe(['name', 'maker.name', 'featured', 'updated_at'])
-        ->and(array_map(fn (TableFilter $filter): string => $filter->key, $instance->listFilters))->toBe(['maker', 'featured'])
+    expect(array_map(fn (TableColumn $column): string => $column->key, $instance->listColumns))->toBe(['name', 'featured', 'updated_at'])
+        ->and(array_map(fn (TableFilter $filter): string => $filter->key, $instance->listFilters))->toBe(['featured'])
         ->and($instance->target())->toBe('relations.makers.machines');
+});
+
+it('keeps the column and the filter of the inverse relation when the manager asks for them', function () {
+    tableManagerUser();
+    $class = tableMakers(get_class(new class extends RelationManager
+    {
+        protected static string $relationship = 'machines';
+
+        protected static bool $hidesInverseRelation = false;
+    }));
+    $bosch = tableMaker();
+    tableMachine('Drill', $bosch);
+
+    $instance = tableManager($bosch, $class, 'table-makers')->assertSee('Drill')->instance();
+
+    expect(array_map(fn (TableColumn $column): string => $column->key, $instance->listColumns))->toBe(['name', 'maker.name', 'featured', 'updated_at'])
+        ->and(array_map(fn (TableFilter $filter): string => $filter->key, $instance->listFilters))->toBe(['maker', 'featured']);
 });
 
 it('takes a module\'s entries on the related resource and on relations.*, never Hata\'s generic list entries', function () {

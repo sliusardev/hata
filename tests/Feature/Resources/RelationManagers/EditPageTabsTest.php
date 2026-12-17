@@ -107,9 +107,11 @@ it('adds no query and no markup to an edit page without managers', function () {
     tabbedMachines([SpecsRelationManager::class]);
     $machine = tabbedMachine();
 
-    tabbedEdit($machine, 'plain-machines')
+    $plainPage = tabbedEdit($machine, 'plain-machines')
         ->assertDontSeeHtml('data-test="relation-managers"')
         ->assertDontSeeHtml('data-test="relation-tabs"');
+
+    expect($plainPage->effects['url'] ?? [])->not->toHaveKey('relation');
 
     $plain = tabbedQueries(fn () => tabbedEdit($machine, 'plain-machines')->html());
     $managed = tabbedQueries(fn () => tabbedEdit($machine)->html());
@@ -153,6 +155,9 @@ it('draws a tab per manager, opens the first, and opens the one ?relation= names
         ->set('relation', 'tags')
         ->assertSeeHtml('data-test="relation-manager-loading-tags"')
         ->assertDontSeeHtml('data-test="relation-manager-loading-specs"');
+
+    // the page binds ?relation= when it mounts, so the browser keeps the open tab in the address as it switches
+    expect(tabbedEdit($machine)->effects['url']['relation'] ?? null)->toMatchArray(['as' => 'relation', 'except' => '']);
 
     // an unknown relationship opens the first tab
     tabbedEdit($machine, query: ['relation' => 'gadgets'])->assertSeeHtml('data-test="relation-manager-loading-tags"');

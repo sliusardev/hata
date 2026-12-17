@@ -54,6 +54,9 @@ trait ShowsRelationManagers
             return;
         }
 
+        // Livewire's `queryString()` (and `queryString<Trait>()`) is read before the component's `mount()`, when the
+        // resource and its record are not known yet, so it cannot tell whether the page has managers: the binding is
+        // added here, and the first value read from the request by hand (the attribute's own read has passed).
         $this->setPropertyAttribute('relation', new BaseUrl(as: 'relation', except: ''));
         $query = request()->query('relation');
         $this->relation = is_string($query) ? $query : '';

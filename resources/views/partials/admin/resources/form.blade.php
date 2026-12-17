@@ -56,7 +56,7 @@
     $formCards = $this->formCards;
     $formContext = $this->formCardContext;
     $relationTabs = $this->relationTabs;
-    $combined = $relationTabs !== [] && $resource->hasCombinedRelationManagerTabsWithContent();
+    $combined = $this->combinesRelationTabs();
     $openRelation = $relationTabs !== [] ? $this->openRelation() : '';
     $formOpen = ! $combined || $openRelation === '';
     $canDelete = $this->canDelete;

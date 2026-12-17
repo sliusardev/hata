@@ -48,7 +48,7 @@
                     data-test="relation-tab-{{ $tabKey }}"
                 >
                     @if ($tab['icon'] !== null)
-                        <flux:icon :name="$tab['icon']" variant="micro" class="text-zinc-400" />
+                        <flux:icon :icon="$tab['icon']" variant="micro" class="text-zinc-400" />
                     @endif
                     {{ $tab['label'] }}
                     @if ($tab['badge'] !== null)

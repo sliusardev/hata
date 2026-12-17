@@ -2,21 +2,29 @@
 
 use App\Models\User;
 use Hata\Contracts\HataUser;
+use Hata\Models\Entry;
 use Hata\Resources\RelationManagers\RelationManager;
 use Hata\Resources\Resources;
+use Hata\Support\Content\ContentTypes;
 use Hata\Tables\Actions\Action;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Exceptions\MethodNotFoundException;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
+use Tests\Fixtures\Content\BannersBlockType;
+use Tests\Fixtures\Content\TeasersBlockType;
+use Tests\Fixtures\Resources\AuthorResource;
 use Tests\Fixtures\Resources\Machine;
 use Tests\Fixtures\Resources\MachineResource;
 use Tests\Fixtures\Resources\Maker;
 use Tests\Fixtures\Resources\MakerResource;
+use Tests\Fixtures\Resources\PromoBlocksResource;
+use Tests\Fixtures\Resources\RelationManagers\AuthorPromosRelationManager;
 use Tests\Fixtures\Resources\RelationManagers\MachinesRelationManager;
 use Tests\Fixtures\Resources\RelationManagers\SpecsRelationManager;
 
@@ -243,4 +251,60 @@ it('still lets the browser sort, search, filter, page and switch tabs', function
         ->call('previousPage')->assertOk()
         ->set('activeTab', 'all')->assertOk()
         ->call('$refresh')->assertOk();
+});
+
+it('refuses the browser a change of the parent\'s key or resource', function (string $property, mixed $value) {
+    securityUser();
+    $bosch = securityMaker();
+
+    expect(fn () => securityManager($bosch->id)->set($property, $value))
+        ->toThrow(CannotUpdateLockedPropertyException::class);
+})->with([
+    'ownerKey' => ['ownerKey', 999],
+    'ownerResource' => ['ownerResource', 'machines'],
+]);
+
+it('lists and counts only the members of a group the user may view', function () {
+    app(ContentTypes::class)->register(new BannersBlockType);
+    app(ContentTypes::class)->register(new TeasersBlockType);
+    app(Resources::class)->register(new PromoBlocksResource);
+    app(Resources::class)->register(new AuthorResource);
+    $author = User::factory()->withPermissions(['admin.access', 'banners.view'])->create();
+    $this->actingAs($author);
+    Entry::factory()->create(['type' => 'banners', 'title' => 'Big sale', 'author_id' => $author->id]);
+    Entry::factory()->create(['type' => 'teasers', 'title' => 'New in', 'author_id' => $author->id]);
+
+    Livewire::test(AuthorPromosRelationManager::class, ['ownerResource' => 'authors', 'ownerKey' => $author->id])
+        ->assertSee('Big sale')
+        ->assertDontSee('New in');
+
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'authors', 'record' => $author->id])
+        ->assertSeeHtml('data-test="relation-badge-promos">1<');
+});
+
+it('shows a manager without a related resource to a user with the parent\'s permission alone', function () {
+    securityUser(['machines.view']);
+    app(Resources::class)->register(new class extends MachineResource
+    {
+        public function key(): string
+        {
+            return 'spec-machines';
+        }
+
+        public function getRelations(): array
+        {
+            return [SpecsRelationManager::class];
+        }
+
+        public function can(string $action, HataUser $user, ?Model $record = null): bool
+        {
+            return Gate::forUser($user)->allows('machines.'.$action);
+        }
+    });
+    $lathe = new Machine;
+    $lathe->forceFill(['name' => 'Lathe'])->save();
+
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'spec-machines', 'record' => $lathe->id])
+        ->assertSeeHtml('data-test="relation-managers"');
+    Livewire::test(SpecsRelationManager::class, ['ownerResource' => 'spec-machines', 'ownerKey' => $lathe->id])->assertOk();
 });
