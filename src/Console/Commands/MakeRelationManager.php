@@ -13,7 +13,7 @@ use Illuminate\Support\Str;
 use Throwable;
 
 #[Signature('hata:relation-manager
-    {resource : The resource, such as Equipment or EquipmentResource (app/Hata/Resources/EquipmentResource.php)}
+    {resource : The resource, such as Equipment or EquipmentResource (app/Hata/Resources/EquipmentResource.php; not in a subfolder)}
     {relationship : The relation method on the resource\'s model, such as parts}
     {--attach : A many-to-many manager with a pivot form}
     {--form : An own form() and table() rather than the related resource\'s}
@@ -87,17 +87,17 @@ class MakeRelationManager extends Command
     }
 
     /**
-     * Why the relation cannot have a manager, when the resource's class is loaded: its model has no such relation, a
-     * manager does not take its kind, or `--attach` is given for one that is not many-to-many. Null when it can, or
-     * when the class is not loaded (nothing to check without running the site's code).
+     * Why the relation cannot have a manager, when the resource's class loads (the site's autoloader): its model has
+     * no such relation, a manager does not take its kind, or `--attach` is given for one that is not many-to-many.
+     * Null when it can, or when the class or its model cannot be loaded (nothing to check).
      */
     private function relationProblem(string $resource, string $relationship): ?string
     {
-        if (! class_exists($resource, false) || ! is_subclass_of($resource, Resource::class)) {
-            return null;
-        }
-
         try {
+            if (! class_exists($resource) || ! is_subclass_of($resource, Resource::class)) {
+                return null;
+            }
+
             $model = $resource::getModel();
             $instance = new $model;
             $relation = method_exists($instance, $relationship) ? $instance->{$relationship}() : null;

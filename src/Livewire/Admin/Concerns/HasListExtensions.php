@@ -554,11 +554,29 @@ trait HasListExtensions
     }
 
     /**
-     * @return list<int>
+     * The selected keys as the model keys them: positive integers for an integer key, else non-empty strings (a ULID,
+     * a UUID); anything else the browser sent is dropped.
+     *
+     * @return list<int|string>
      */
     protected function selectedIds(): array
     {
-        return array_values(array_unique(array_filter(array_map(intval(...), $this->selected), fn (int $id): bool => $id > 0)));
+        $integer = in_array($this->recordQuery()->getModel()->getKeyType(), ['int', 'integer'], true);
+        $ids = [];
+
+        foreach ($this->selected as $id) {
+            if ($integer) {
+                $id = filter_var($id, FILTER_VALIDATE_INT);
+
+                if (is_int($id) && $id > 0) {
+                    $ids[] = $id;
+                }
+            } elseif ($id !== '' && strlen($id) <= 255) {
+                $ids[] = $id;
+            }
+        }
+
+        return array_values(array_unique($ids));
     }
 
     /**

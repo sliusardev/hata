@@ -211,3 +211,26 @@ it('leaves a getRelations() it cannot read alone and prints the line to add', fu
 
     expect(File::get($this->root."/app/Hata/Resources/{$resource}.php"))->toBe($before);
 });
+
+it('checks the relation of a resource it loads through the autoloader, without the class loaded first', function () {
+    $resource = relationManagerResource($this->root);
+    $root = $this->root;
+    $autoload = function (string $class) use ($root): void {
+        $file = $root.'/app/'.str_replace('\\', '/', substr($class, strlen('App\\'))).'.php';
+
+        if (str_starts_with($class, 'App\\Hata\\Resources\\') && is_file($file)) {
+            require $file;
+        }
+    };
+    spl_autoload_register($autoload);
+
+    try {
+        expect(class_exists("App\\Hata\\Resources\\{$resource}", false))->toBeFalse();
+
+        $this->artisan('hata:relation-manager', ['resource' => $resource, 'relationship' => 'wheels'])
+            ->expectsOutputToContain('has no relation [wheels]')
+            ->assertFailed();
+    } finally {
+        spl_autoload_unregister($autoload);
+    }
+});

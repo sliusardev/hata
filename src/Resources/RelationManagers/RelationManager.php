@@ -13,7 +13,6 @@ use Hata\Livewire\Admin\Concerns\HasListExtensions;
 use Hata\Livewire\Admin\Concerns\HasListTabs;
 use Hata\Models\Concerns\HasSearchIndex;
 use Hata\Panels\Concerns\InteractsWithPanel;
-use Hata\Panels\CurrentPanel;
 use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\RelationManagers\Concerns\HasActionModal;
 use Hata\Resources\RelationManagers\Concerns\HasRelationActions;
@@ -42,6 +41,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Computed;
@@ -489,12 +489,20 @@ abstract class RelationManager extends Component
     }
 
     /**
-     * The tab's label: `$title`, else the related resource's `pluralModelLabel()`, else the relationship made readable.
+     * The tab's label: `$title`, else the site's `hata_resources.<owner key>.relations.<relationship>.label` (as the
+     * manager's form fields are named under the relation first), else the related resource's `pluralModelLabel()`,
+     * else the relationship made readable.
      */
     public function getTitle(): string
     {
         if (static::$title !== null) {
             return VendorTranslations::label(static::$title);
+        }
+
+        $line = 'hata_resources.'.$this->ownerResource.'.relations.'.static::$relationship.'.label';
+
+        if (Lang::has($line)) {
+            return VendorTranslations::label($line);
         }
 
         return $this->relatedResource()?->pluralModelLabel() ?? Str::headline(static::$relationship);
@@ -810,8 +818,9 @@ abstract class RelationManager extends Component
     }
 
     /**
-     * The address the first column links to: the related record's edit page in the current panel, for a user it
-     * opens for (`view`); on a group, its member's. None without a related resource.
+     * The address the first column links to: the related record's edit page in the current panel with the way back
+     * to this tab (`relatedPageUrl()`, as the `edit` action's), for a user it opens for (`view`); on a group, its
+     * member's. None without a related resource.
      *
      * @return Closure(Model): ?string
      */
@@ -819,14 +828,11 @@ abstract class RelationManager extends Component
     {
         $related = $this->relatedResource();
         $user = $this->listUser();
-        $panel = app(CurrentPanel::class)->get();
 
-        return function (Model $record) use ($related, $user, $panel): ?string {
+        return function (Model $record) use ($related, $user): ?string {
             $owner = $related instanceof ResourceGroup ? $related->memberFor($record) : $related;
 
-            return $owner !== null && $owner->hasPage('edit', $panel) && $owner->allows('view', $user, $record)
-                ? $owner->getUrl('edit', ['record' => $record->getKey()], $panel)
-                : null;
+            return $owner !== null && $owner->allows('view', $user, $record) ? $this->relatedPageUrl('edit', $record) : null;
         };
     }
 

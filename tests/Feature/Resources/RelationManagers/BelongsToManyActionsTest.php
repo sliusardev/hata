@@ -59,7 +59,7 @@ it('attaches a record not yet attached, chosen by a search, with the pivot\'s fi
         ->assertSeeHtml('data-test="field-recordId"')
         ->assertSeeHtml('data-test="field-note"');
 
-    expect(array_column($manager->instance()->searchFormSelect('recordId', 'h'), 'label'))->toBe(['Hardware', 'Heavy']);
+    expect(array_values($manager->instance()->linkableOptions('h')))->toBe(['Hardware', 'Heavy']);
 
     $manager->set('data.recordId', (string) $heavy->id)
         ->set('pivot.note', 'Lifts')
@@ -277,4 +277,54 @@ it('refuses a forged attach, detach or bulk detach without edit on the parent, a
 
     expect($drill->tags()->pluck('name')->all())->toBe(['Heavy'])
         ->and($light->fresh())->not->toBeNull();
+});
+
+it('searches the records to attach without regard to case, taking % and _ literally', function () {
+    rmMachines([MachineTagsRelationManager::class]);
+    rmUser(rmAll());
+    manyTag('Heavy Duty');
+    manyTag('100% steel');
+    manyTag('100 steel');
+    manyTag('a_b');
+    manyTag('axb');
+
+    $manager = rmManager(MachineTagsRelationManager::class, rmMachine())->call('runHeaderAction', 'attach')->instance();
+    $labels = fn (string $search): array => array_values($manager->linkableOptions($search));
+
+    expect($labels('heavy duty'))->toBe(['Heavy Duty'])
+        ->and($labels('HEAVY'))->toBe(['Heavy Duty'])
+        ->and($labels('0%'))->toBe(['100% steel'])
+        ->and($labels('a_'))->toBe(['a_b']);
+});
+
+it('refuses a second submit of a record attached in the meantime, leaving one pivot row', function () {
+    rmMachines([MachineTagsRelationManager::class]);
+    rmUser(rmAll());
+    $drill = rmMachine();
+    $heavy = manyTag('Heavy');
+
+    $dialog = rmManager(MachineTagsRelationManager::class, $drill)
+        ->call('runHeaderAction', 'attach')
+        ->set('data.recordId', (string) $heavy->id);
+
+    // the first submit (another tab, a double click) attached it after this dialog opened
+    $drill->tags()->attach($heavy->id, ['note' => 'First']);
+
+    $dialog->call('save')->assertHasErrors(['data.recordId']);
+
+    expect($drill->tags()->whereKey($heavy->id)->count())->toBe(1)
+        ->and(manyNote($drill, $heavy))->toBe('First');
+});
+
+it('searches on the server once there are more records to attach than one search answers', function () {
+    rmMachines([MachineTagsRelationManager::class]);
+    rmUser(rmAll());
+    foreach (range(1, Select::SEARCH_RESULTS_LIMIT) as $number) {
+        manyTag(sprintf('Tag %02d', $number));
+    }
+
+    $manager = rmManager(MachineTagsRelationManager::class, rmMachine())->call('runHeaderAction', 'attach');
+
+    expect($manager->instance()->searchFormSelect('recordId', 'Tag 07'))->toBe([['value' => (string) Tag::query()->where('name', 'Tag 07')->value('id'), 'label' => 'Tag 07']])
+        ->and($manager->html())->not->toContain('Tag 49');
 });

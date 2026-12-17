@@ -121,7 +121,7 @@ it('draws the related resource\'s columns and filters over the relation\'s recor
         ->assertSeeHtml('data-test="relation-manager"')
         ->assertSee('Drill')
         ->assertDontSee('Saw')
-        ->assertSeeHtml('href="'.route('admin.resources.edit', ['resource' => 'machines', 'record' => $drill->id]).'"');
+        ->assertSeeHtml('href="'.route('admin.resources.edit', ['resource' => 'machines', 'record' => $drill->id]).'?return=');
 
     $instance = $manager->instance();
 
@@ -311,7 +311,7 @@ it('lists a content type\'s records only, named in $relatedResource, each linked
     tableManager($author, AuthorPagesRelationManager::class, 'authors')
         ->assertSee('About us')
         ->assertDontSee('A post')
-        ->assertSeeHtml('href="'.app(Resources::class)->get('pages')->getUrl('edit', ['record' => $page->id]).'"');
+        ->assertSeeHtml('href="'.app(Resources::class)->get('pages')->getUrl('edit', ['record' => $page->id]).'?return=');
 });
 
 it('links each row of a group named in $relatedResource to its own member', function () {
@@ -329,8 +329,8 @@ it('links each row of a group named in $relatedResource to its own member', func
         ->assertSee('Big sale')
         ->assertSee('New in')
         ->assertDontSee('About us')
-        ->assertSeeHtml('href="'.app(Resources::class)->get('banners')->getUrl('edit', ['record' => $banner->id]).'"')
-        ->assertSeeHtml('href="'.app(Resources::class)->get('teasers')->getUrl('edit', ['record' => $teaser->id]).'"');
+        ->assertSeeHtml('href="'.app(Resources::class)->get('banners')->getUrl('edit', ['record' => $banner->id]).'?return=')
+        ->assertSeeHtml('href="'.app(Resources::class)->get('teasers')->getUrl('edit', ['record' => $teaser->id]).'?return=');
 });
 
 it('says when the relation holds no record yet', function () {

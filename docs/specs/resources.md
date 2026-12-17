@@ -229,6 +229,8 @@ return [
   relation's name), unless it sets one.
 - A `Section` is labelled by the key it is made with.
 - A `Placeholder`'s heading is its `label()`, else `hata_resources.<key>.fields.<name>` when that line exists, else none.
+- A relation manager's tab is `$title`, else `hata_resources.<owner key>.relations.<relationship>.label`, else the
+  related resource's plural, else the relationship made readable.
 - A relation manager's own `form()` and `pivotForm()` (and the attach/associate select) are labelled by the field's
   `label()`, else `hata_resources.<owner key>.relations.<relationship>.fields.<name>` (the relation's own line, so a
   site can name a field differently under one relation), else, with a related resource, its
@@ -392,7 +394,7 @@ an own `form()` and `table()` ([package](package.md), "Commands").
 |---|---|
 | `protected static string $relationship` | the relation method on the parent model: `hasMany`, `morphMany`, `belongsToMany`, `morphToMany` or `hasManyThrough` (`RelationKind`) |
 | `protected static ?string $relatedResource` | the related resource's class; null finds it by the related model (`Resources::forModel()`). A content type or a resource group (which share `Entry`) is named here |
-| `protected static ?string $title`, `$icon` | the tab's label (a translation key or text; else the related resource's `pluralModelLabel()`, else the relationship made readable) and Flux icon (else the related resource's `navigationIcon()`) |
+| `protected static ?string $title`, `$icon` | the tab's label (a translation key or text; else the site's `hata_resources.<owner key>.relations.<relationship>.label`, else the related resource's `pluralModelLabel()`, else the relationship made readable) and Flux icon (else the related resource's `navigationIcon()`) |
 | `protected static ?string $recordTitleAttribute` | the attribute that names a related record (else the related resource's title) |
 | `protected static bool $showsCount = true` | whether the tab's badge is the count; `getBadge(Model $owner): ?string` gives another badge |
 | `protected static bool $automaticTabs = true` | as a resource's: false makes `getTabs()` the whole list |
@@ -454,7 +456,9 @@ widen the relation, and the relation's query drops its own global scopes, which 
 narrows by a join, a union or a grouping cannot be carried and is refused at first use (a `LogicException` naming the
 manager and the related resource; narrow with where constraints, or the manager with `modifyQueryUsing()`). In the
 count of a self-relation, which Laravel runs over an aliased table, the base's constraints qualified by the table are
-requalified by the alias (a raw where keeps what it says). A row action's record is found in that same query (else the
+requalified by the alias (a raw where keeps what it says), inside nested groups and the subqueries of `whereHas()` and
+`whereExists()` over another table or an alias; a subquery over the related table itself, unaliased, cannot be told
+from the outer query and is refused (a `LogicException` naming the manager and the related resource). A row action's record is found in that same query (else the
 "record gone" toast).
 
 **The table.** The related resource's declared columns, filters and record actions and a module's entries on
@@ -468,7 +472,8 @@ type over the manager's foreign key (and morph type); a method without that retu
 the inverse relation for another purpose).
 Everything is compiled under the manager's target `relations.<resource key>.<relationship>`, so a module adds, changes
 or removes columns, filters, actions and tabs there or under `relations.*`. The first column links to the related
-record's edit page in the current panel for a user who may view it (a group's row: its member's). Search reads the
+record's edit page in the current panel, with `?return=` as the `edit` action's link, for a user who may view it (a
+group's row: its member's). Search reads the
 related model's search index (`Searchable`, `HasSearchIndex`); search, sort, filters, the page and the open tab stay in
 the component's state, out of the page's address. `ListContext::$relation` (`RelationContext`: `owner`,
 `ownerResource`, `relationship`) tells a column or action it is drawn in a manager; `ListContext::$resource` is the
@@ -582,10 +587,15 @@ it, Cancel and Save. The form uses the form core (`InteractsWithForm` on the man
 - **Many-to-many:** create runs `SaveRecord` and the attach with the pivot in its `$alsoSave`, one transaction (a
   failing attach leaves no related row); edit saves the related form and the pivot together. A user with `edit` on
   the parent but not on the related record edits the pivot alone (the related form is not drawn or saved).
-- **Attach** (and **associate**): a searchable select (`Select::getSearchResultsUsing()`, 50 a page) of the related
-  resource's records (its `recordQuery()`) not yet related to the parent, searched over `$recordTitleAttribute` (else
-  the related resource's title attribute), with the pivot's fields; a record that is no longer one of them is an
-  error on the select.
+- **Attach** (and **associate**): a select of the related resource's records (its `recordQuery()`) not yet related to
+  the parent, with the pivot's fields. Fewer than `Select::SEARCH_RESULTS_LIMIT` (50) are its own options, in the page
+  (searched in the browser above seven, as any select; one query while the dialog is open); more, and it searches on
+  the server as the user types (`Select::getSearchResultsUsing()`, 50 an answer), as a relationship `Select` does
+  (`ResourceSearch::narrow()`: a `Searchable` model's search index, else `$recordTitleAttribute`, else the related
+  resource's title attribute, lowercased by the database; `%` and `_` are text). A record that is no longer one of
+  them is an error on the select. Save locks the parent's row while it reads the choice again and links it, and
+  attaches with `syncWithoutDetaching()`, so a second submit of the same choice is refused, never a second pivot row
+  (a pivot's unique key that refuses one is the same error).
 - The dialog's action and record are locked (`modalAction`, `modalRecordKey`); Save checks again that the action is
   one the user may run here and the record is in the manager's query. After a save: a success toast, the flyout closed,
   the table and the edit page's badges read again.
@@ -600,7 +610,8 @@ reads the return (`ReturnAddress`):
 - it is accepted only as a path of the current panel that is the edit page of a resource of that panel listing such a
   manager (the address `getUrl('edit')` gives the record it names is this very path; never compared by prefix; no
   route is matched, so nothing is bound and a cached route list is not read through), of a parent the user may
-  view or edit, whose `?relation=` names a manager that resource lists over the child's model; anything else (another
+  view or edit, whose `?relation=` names a manager that resource lists whose related resource is the child (or a group holding it):
+the same model is not enough, since content types share `Entry`; anything else (another
   site, a scheme-relative or backslashed address, another panel, another page) is ignored;
 - the back link reads the parent's model label and title ("Maker: Bosch") and leads there; a new record's Save and
   Delete go there; an existing record's Save stays; for the back link `view` or `edit` on the parent is enough;

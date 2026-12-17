@@ -321,13 +321,16 @@ trait HasRelationActions
 
         $records = $records instanceof Model ? [$records] : $records->all();
 
+        $restored = 0;
+
         foreach ($records as $record) {
             if (RecordTrash::isTrashed($record) && method_exists($record, 'restore')) {
                 $record->restore();
+                $restored++;
             }
         }
 
-        return $this->changed(trans_choice('hata::resources.relations.messages.restored', count($records), ['count' => count($records)]));
+        return $this->changed(trans_choice('hata::resources.relations.messages.restored', $restored, ['count' => $restored]));
     }
 
     /**
@@ -345,15 +348,21 @@ trait HasRelationActions
 
         $records = $records instanceof Model ? [$records] : $records->all();
 
-        DB::transaction(function () use ($records): void {
+        // only the records in the trash are deleted, and counted: a record restored meanwhile is left
+        $deleted = DB::transaction(function () use ($records): int {
+            $deleted = 0;
+
             foreach ($records as $record) {
                 if (RecordTrash::isTrashed($record)) {
                     $this->refusedWhenInUse(fn () => $record->forceDelete(), $record);
+                    $deleted++;
                 }
             }
+
+            return $deleted;
         });
 
-        return $this->changed(trans_choice('hata::resources.relations.messages.deleted', count($records), ['count' => count($records)]));
+        return $this->changed(trans_choice('hata::resources.relations.messages.deleted', $deleted, ['count' => $deleted]));
     }
 
     /**

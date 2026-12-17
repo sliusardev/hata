@@ -10,6 +10,7 @@ use Hata\Tables\Columns\TextColumn;
 use Hata\Tables\Filters\SelectFilter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Livewire\Livewire;
 use Tests\Fixtures\Resources\Machine;
 use Tests\Fixtures\Resources\MachineResource;
@@ -122,6 +123,32 @@ it('counts a self-relation over the related resource\'s qualified constraints as
         ->assertSeeHtml('data-test="relation-badge-children">1<');
 });
 
+it('carries a related resource\'s whereHas() onto a self-relation, correlated with the aliased table', function () {
+    app(Resources::class)->register(new DrillMakersResource);
+    $parent = Maker::query()->forceCreate(['name' => 'Group']);
+    $withDrill = Maker::query()->forceCreate(['name' => 'Drill brand', 'parent_id' => $parent->id]);
+    Maker::query()->forceCreate(['name' => 'Saw brand', 'parent_id' => $parent->id]);
+    (new Machine)->forceFill(['name' => 'Drill', 'maker_id' => $withDrill->id])->save();
+    // the parent makes a drill too: a requalification that kept the outer table would list every child
+    (new Machine)->forceFill(['name' => 'Drill', 'maker_id' => $parent->id])->save();
+
+    Livewire::test(DrillMakersChildrenRelationManager::class, ['ownerResource' => 'drill-makers', 'ownerKey' => $parent->id])
+        ->assertSee('Drill brand')
+        ->assertDontSee('Saw brand');
+
+    // the tab's count runs over the aliased table: the subquery is correlated with the child, not the parent
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'drill-makers', 'record' => $parent->id])
+        ->assertSeeHtml('data-test="relation-badge-children">1<');
+});
+
+it('refuses a self-relation whose related resource narrows by a subquery over the same table', function () {
+    app(Resources::class)->register(new SubqueryMakersResource);
+    $parent = Maker::query()->forceCreate(['name' => 'Group']);
+
+    expect(fn () => Livewire::test('hata::admin.resources.edit', ['resource' => 'subquery-makers', 'record' => $parent->id]))
+        ->toThrow('has a subquery over the same table');
+});
+
 it('refuses a related resource that narrows by a join, naming it, instead of widening', function () {
     app(Resources::class)->register(new class extends MachineResource
     {
@@ -223,4 +250,74 @@ class JoinedMachinesRelationManager extends RelationManager
     {
         return app(Resources::class)->get('joined-machines');
     }
+}
+
+class DrillMakersResource extends MakerResource
+{
+    public function key(): string
+    {
+        return 'drill-makers';
+    }
+
+    public function getPages(): array
+    {
+        return [];
+    }
+
+    public function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->whereHas('machines', fn (Builder $query) => $query->where('name', 'Drill'));
+    }
+
+    public function getRelations(): array
+    {
+        return [DrillMakersChildrenRelationManager::class];
+    }
+
+    public function can(string $action, HataUser $user, ?Model $record = null): bool
+    {
+        return true;
+    }
+}
+
+class DrillMakersChildrenRelationManager extends RelationManager
+{
+    protected static string $relationship = 'children';
+
+    protected static ?string $relatedResource = DrillMakersResource::class;
+}
+
+class SubqueryMakersResource extends MakerResource
+{
+    public function key(): string
+    {
+        return 'subquery-makers';
+    }
+
+    public function getPages(): array
+    {
+        return [];
+    }
+
+    public function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->whereExists(fn (QueryBuilder $query) => $query->selectRaw('1')->from('fixture_makers')->where('fixture_makers.name', '!=', ''));
+    }
+
+    public function getRelations(): array
+    {
+        return [SubqueryMakersChildrenRelationManager::class];
+    }
+
+    public function can(string $action, HataUser $user, ?Model $record = null): bool
+    {
+        return true;
+    }
+}
+
+class SubqueryMakersChildrenRelationManager extends RelationManager
+{
+    protected static string $relationship = 'children';
+
+    protected static ?string $relatedResource = SubqueryMakersResource::class;
 }

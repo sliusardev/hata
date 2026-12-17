@@ -273,7 +273,9 @@ it('links create and edit to the related resource\'s pages with the way back', f
     expect($instance->mode())->toBe(RelationManagerMode::Pages)
         ->and($instance->headerActions()[0]->urlFor($bosch, (fn () => $this->listContext())->call($instance)))->toBe(route('admin.resources.create', ['resource' => 'machines', 'return' => pagesReturn($bosch)]))
         ->and($manager->html())->toContain("machines/create?return={$return}")
-        ->toContain("machines/{$drill->id}/edit?return={$return}");
+        ->toContain("machines/{$drill->id}/edit?return={$return}")
+        // the first column's link keeps the way back too
+        ->and((fn () => $this->rowUrl())->call($instance)($drill))->toBe(route('admin.resources.edit', ['resource' => 'machines', 'record' => $drill->id, 'return' => pagesReturn($bosch)]));
 });
 
 it('ties a new record to the parent on the create page, hides its field and ignores a forged value', function () {
@@ -296,4 +298,29 @@ it('ties a new record to the parent on the create page, hides its field and igno
         ->assertRedirect(route('admin.resources.edit', ['resource' => 'makers', 'record' => $bosch->id, 'relation' => 'machines']));
 
     expect(Machine::query()->where('name', 'Drill')->sole()->maker_id)->toBe($bosch->id);
+});
+
+it('searches the records to associate through the search index, without regard to case in Cyrillic', function () {
+    $manager = new class extends MachinesRelationManager
+    {
+        public function actions(): array
+        {
+            return ['associate' => true];
+        }
+    };
+    app(Resources::class)->register(pagesOwner(MakerResource::class, 'search-makers', $manager::class));
+    rmUser(['search-makers.view', 'search-makers.edit', 'machines.view', 'machines.edit']);
+    $bosch = pagesMaker();
+    foreach (['Дриль Бош', 'Пилка', 'Drill'] as $name) {
+        $machine = new Machine;
+        $machine->forceFill(['name' => $name])->fillSearchIndex([$name]);
+        $machine->save();
+    }
+
+    $found = Livewire::test($manager::class, ['ownerResource' => 'search-makers', 'ownerKey' => $bosch->id])
+        ->call('runHeaderAction', 'associate')
+        ->instance();
+
+    expect(array_values($found->linkableOptions('бош')))->toBe(['Дриль Бош'])
+        ->and(array_values($found->linkableOptions('ДРИЛЬ')))->toBe(['Дриль Бош']);
 });

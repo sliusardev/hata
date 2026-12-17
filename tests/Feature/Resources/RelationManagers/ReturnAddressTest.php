@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
 use Livewire\Livewire;
 use Tests\Fixtures\Resources\Machine;
+use Tests\Fixtures\Resources\MachineResource;
 use Tests\Fixtures\Resources\Maker;
 
 beforeEach(function () {
@@ -37,6 +38,22 @@ it('accepts the parent\'s edit page of a relation over the child\'s model', func
         ->and($address?->title())->toBe('Bosch')
         ->and($address?->fixed())->toBe(['maker_id' => $bosch->id])
         ->and($address?->url())->toBe(route('admin.resources.edit', ['resource' => 'makers', 'record' => $bosch->id, 'relation' => 'machines']));
+});
+
+it('refuses another resource over the same model as the child: only the manager\'s related resource is tied', function () {
+    $bosch = returnMaker();
+    $sibling = new class extends MachineResource
+    {
+        public function key(): string
+        {
+            return 'other-machines';
+        }
+    };
+    app(Resources::class)->register($sibling);
+    $return = "/admin/resources/makers/{$bosch->id}/edit?relation=machines";
+
+    expect(ReturnAddress::parse($return, app(Panels::class)->admin(), app(Resources::class)->get('other-machines')))->toBeNull()
+        ->and(returnParse($return))->not->toBeNull();
 });
 
 it('ignores any other address', function (Closure $return) {

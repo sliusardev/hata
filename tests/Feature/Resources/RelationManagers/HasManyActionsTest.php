@@ -158,10 +158,10 @@ it('turns associate and dissociate on with true, and runs them', function () {
         'bulk' => ['delete', 'dissociate'],
     ]);
 
-    $found = $testable->call('runHeaderAction', 'associate')->assertSet('modalAction', 'associate')->instance()->searchFormSelect('recordId', '');
+    $found = $testable->call('runHeaderAction', 'associate')->assertSet('modalAction', 'associate')->instance()->linkableOptions('');
 
     // the parts not on this machine: loose and on another machine, never its own
-    expect(array_column($found, 'label'))->toBe(['Blade', 'Loose nut']);
+    expect(array_values($found))->toBe(['Blade', 'Loose nut']);
 
     $testable->set('data.recordId', (string) $loose->id)->call('save')->assertHasNoErrors();
     $testable->call('runRowAction', 'dissociate', $bolt->id);

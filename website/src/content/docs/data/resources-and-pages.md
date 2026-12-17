@@ -179,7 +179,8 @@ public function actions(): array
 A many-to-many manager edits the pivot's columns beside the record with `pivotForm()` (each column in the relation's
 `withPivot()`), and a manager without a related resource declares its own `form()` and `table()`. Their labels come
 from `hata_resources.<resource>.relations.<relationship>.fields.<name>`, else the related resource's lines, else the
-field's name made readable:
+field's name made readable; the tab's own name, from `hata_resources.<resource>.relations.<relationship>.label`, else
+the related resource's plural:
 
 ```php
 class TagsRelationManager extends RelationManager

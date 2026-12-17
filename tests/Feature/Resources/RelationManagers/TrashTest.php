@@ -1,6 +1,8 @@
 <?php
 
+use Hata\Resources\Resource;
 use Hata\Resources\Resources;
+use Illuminate\Database\Eloquent\Collection;
 use Tests\Fixtures\Resources\Part;
 use Tests\Fixtures\Resources\PartResource;
 use Tests\Fixtures\Resources\RelationManagers\PartsRelationManager;
@@ -103,4 +105,30 @@ it('draws the toolbar row for the header actions alone when the manager has no s
         ->assertDontSeeHtml('data-test="list-filter-')
         ->assertSeeHtml('data-test="list-toolbar-actions"')
         ->assertSeeHtml('data-test="relation-action-create"');
+});
+
+it('counts only the records it restores or deletes for good, on a manager without a related resource', function () {
+    $manager = new class extends PartsRelationManager
+    {
+        public function relatedResource(): ?Resource
+        {
+            return null;
+        }
+    };
+    $user = rmUser(rmAll());
+    $drill = rmMachine();
+    $old = rmPart('Old', $drill);
+    $live = rmPart('Live', $drill);
+    $old->delete();
+    $instance = rmManager(PartsRelationManager::class, $drill)->instance();
+    $other = new $manager;
+    $other->ownerResource = $instance->ownerResource;
+    $other->ownerKey = $instance->ownerKey;
+    $context = (fn () => $this->listContext())->call($instance);
+
+    $trashed = Part::withTrashed()->findOrFail($old->id);
+
+    expect($other->forceDeleteRecords(new Collection([$trashed, $live]), $user, $context))->toBe('1 record deleted.')
+        ->and(Part::query()->find($live->id))->not->toBeNull()
+        ->and($other->restoreRecords(new Collection([$live]), $user, $context))->toBe('0 records restored.');
 });

@@ -77,7 +77,7 @@ final class RelationQuery
         $source = $base->getQuery()->cloneWithout([]);
 
         if ($alias !== null) {
-            $source->wheres = self::requalify($wheres, $table, $alias);
+            $source->wheres = $this->requalify($wheres, $table, $alias);
         }
 
         $query->withoutGlobalScopes();
@@ -152,12 +152,15 @@ final class RelationQuery
     }
 
     /**
-     * The wheres with a column qualified by the table qualified by the alias instead, nested groups included.
+     * The wheres with a column qualified by the table qualified by the alias instead, nested groups included, and the
+     * correlated columns of a subquery (`whereHas()`, `whereExists()`, `whereIn()` of a query) over another table or an
+     * alias of it (Laravel aliases a `whereHas()` of the model to itself). A subquery over the related table itself,
+     * unaliased, is refused: its own columns and the outer ones read alike, so which to swap cannot be told.
      *
      * @param  array<int, array<string, mixed>>  $wheres
      * @return array<int, array<string, mixed>>
      */
-    private static function requalify(array $wheres, string $table, string $alias): array
+    private function requalify(array $wheres, string $table, string $alias): array
     {
         $prefix = $table.'.';
         $swap = fn (mixed $column): mixed => is_string($column) && str_starts_with($column, $prefix) ? $alias.'.'.substr($column, strlen($prefix)) : $column;
@@ -169,9 +172,15 @@ final class RelationQuery
                 }
             }
 
-            if (($where['type'] ?? null) === 'Nested' && ($where['query'] ?? null) instanceof QueryBuilder) {
+            if (($where['query'] ?? null) instanceof QueryBuilder) {
+                $from = $where['query']->from;
+
+                if (($where['type'] ?? null) !== 'Nested' && (! is_string($from) || strcasecmp($from, $table) === 0)) {
+                    throw new LogicException("The relation manager [{$this->manager}] cannot narrow its records by the related resource [{$this->related->key()}]: on a relation of the model to itself, its getEloquentQuery() has a subquery over the same table, whose columns cannot be told from the relation's. Narrow it without that subquery, or narrow the manager with modifyQueryUsing().");
+                }
+
                 $nested = clone $where['query'];
-                $nested->wheres = self::requalify($nested->wheres, $table, $alias);
+                $nested->wheres = $this->requalify($nested->wheres, $table, $alias);
                 $where['query'] = $nested;
             }
 

@@ -5,6 +5,7 @@ namespace Hata\Resources\RelationManagers;
 use Hata\Contracts\HataUser;
 use Hata\Panels\Panel;
 use Hata\Resources\Resource;
+use Hata\Resources\ResourceGroup;
 use Hata\Resources\Resources;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasOneOrMany;
@@ -250,7 +251,8 @@ final readonly class ReturnAddress
     }
 
     /**
-     * The manager the parent's resource lists for the relationship, when its related model is the child's.
+     * The manager the parent's resource lists for the relationship, when its related resource is the child (or a group
+     * holding it): the same model is not enough, since content types share `Entry`.
      *
      * @return class-string<RelationManager>|null
      */
@@ -263,7 +265,24 @@ final readonly class ReturnAddress
 
             $relation = $owner->newModel()->{$relationship}();
 
-            return $relation instanceof Relation && $relation->getRelated()::class === $child::getModel() ? $manager : null;
+            if (! $relation instanceof Relation || $relation->getRelated()::class !== $child::getModel()) {
+                return null;
+            }
+
+            // the manager's own related resource (`$relatedResource`, else the related model's), or a member of that
+            // group: another resource over the same model (a sibling content type, all `Entry`) is not tied
+            $resources = app(Resources::class);
+            $named = $manager::relatedResourceClass();
+            $related = $named !== null ? $resources->byClass($named) : $resources->forModel($relation->getRelated());
+            $candidates = $related instanceof ResourceGroup ? $related->members() : array_filter([$related]);
+
+            foreach ($candidates as $candidate) {
+                if ($candidate->key() === $child->key()) {
+                    return $manager;
+                }
+            }
+
+            return null;
         }
 
         return null;

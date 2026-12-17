@@ -19,6 +19,7 @@ use Hata\Resources\ResourceForm;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Localization\Language;
+use Hata\Support\Resources\ResourceSearch;
 use Hata\Support\Translation\VendorTranslations;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -26,6 +27,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasOneOrMany;
 use Illuminate\Database\Eloquent\Relations\MorphOneOrMany;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Str;
@@ -278,7 +280,9 @@ trait HasActionModal
 
     /**
      * The records the attach or associate select may choose: the related resource's (or model's) not yet related to
-     * the parent, searched over the title attribute, 50 at most, by title.
+     * the parent, searched as a relationship `Select` searches (`ResourceSearch::narrow()`: the search index of a
+     * `Searchable` model, else the title attribute, case-insensitive in any alphabet, `%` and `_` taken literally), 50
+     * at most, by title.
      *
      * @return array<int|string, string>
      */
@@ -289,7 +293,7 @@ trait HasActionModal
         $search = trim($search);
 
         if ($search !== '') {
-            $query->where($query->getModel()->qualifyColumn($attribute), 'like', '%'.addcslashes($search, '%_\\').'%');
+            ResourceSearch::narrow($query, $search, $attribute);
         }
 
         return $query->orderBy($query->getModel()->qualifyColumn($attribute))
@@ -324,10 +328,13 @@ trait HasActionModal
         $lines = function (string $name): array {
             $related = $this->relatedResource();
 
-            return array_values(array_filter([
-                'hata_resources.'.$this->ownerResource.'.relations.'.static::$relationship.'.fields.'.$name,
-                $related !== null ? 'hata_resources.'.$related->key().'.fields.'.$name : null,
-            ]));
+            $lines = ['hata_resources.'.$this->ownerResource.'.relations.'.static::$relationship.'.fields.'.$name];
+
+            if ($related !== null) {
+                $lines[] = 'hata_resources.'.$related->key().'.fields.'.$name;
+            }
+
+            return $lines;
         };
         $found = function (string $name) use ($lines): ?string {
             foreach ($lines($name) as $line) {
@@ -497,24 +504,36 @@ trait HasActionModal
         // both forms validated once each, their errors shown together
         [$state, $pivot] = $this->validatedTogether(fn (): array => $this->form->getState(), fn (): array => $pivotForm?->validateState($this->pivot) ?? []);
         $key = $state['recordId'] ?? null;
-        $model = $this->linkableQuery()->getModel();
-        $record = (is_int($key) || is_string($key)) && static::keyFits($model, $key) ? $this->linkableQuery()->whereKey($key)->first() : null;
+        $refused = fn (): ValidationException => ValidationException::withMessages([Form::STATE_PATH.'.recordId' => __('hata::resources.relations.modal.not_linkable')]);
 
-        if ($record === null) {
-            throw ValidationException::withMessages([Form::STATE_PATH.'.recordId' => __('hata::resources.relations.modal.not_linkable')]);
+        // the parent's row locked while the choice is read again and linked, so a second submit of the same choice
+        // (a double click, two tabs) waits and then finds it linked; a pivot's unique key still refuses it, as text
+        try {
+            return DB::transaction(function () use ($key, $pivot, $refused): string {
+                $parent = $this->ownerRecord();
+                $parent->newQuery()->whereKey($parent->getKey())->lockForUpdate()->first();
+                $model = $this->linkableQuery()->getModel();
+                $record = (is_int($key) || is_string($key)) && static::keyFits($model, $key) ? $this->linkableQuery()->whereKey($key)->first() : null;
+
+                if ($record === null) {
+                    throw $refused();
+                }
+
+                $relation = $this->ownerRelation();
+
+                if ($relation instanceof BelongsToMany) {
+                    $relation->syncWithoutDetaching([$record->getKey() => $pivot]);
+
+                    return (string) __('hata::resources.relations.messages.attached', ['title' => $this->recordTitle($record)]);
+                }
+
+                $record->forceFill($this->tieAttributes())->save();
+
+                return (string) __('hata::resources.relations.messages.associated', ['title' => $this->recordTitle($record)]);
+            });
+        } catch (UniqueConstraintViolationException) {
+            throw $refused();
         }
-
-        $relation = $this->ownerRelation();
-
-        if ($relation instanceof BelongsToMany) {
-            $relation->attach($record->getKey(), $pivot);
-
-            return (string) __('hata::resources.relations.messages.attached', ['title' => $this->recordTitle($record)]);
-        }
-
-        $record->forceFill($this->tieAttributes())->save();
-
-        return (string) __('hata::resources.relations.messages.associated', ['title' => $this->recordTitle($record)]);
     }
 
     /**
@@ -643,13 +662,22 @@ trait HasActionModal
     }
 
     /**
-     * The select of the record to attach or associate.
+     * The select of the record to attach or associate: with fewer choices than one search answers
+     * (`Select::SEARCH_RESULTS_LIMIT`) they are its options, all in the page (searched in the browser above seven, as
+     * any select); with more, it searches on the server as the user types. One query while the dialog is open.
      */
     private function linkSelect(): Select
     {
-        return Select::make('recordId')
+        $select = Select::make('recordId')
             ->label($this->relatedResource()?->modelLabel() ?? $this->getTitle())
-            ->required()
+            ->required();
+        $first = $this->linkableOptions('');
+
+        if (count($first) < Select::SEARCH_RESULTS_LIMIT) {
+            return $select->options($first);
+        }
+
+        return $select
             ->getSearchResultsUsing(fn (string $search): array => $this->linkableOptions($search))
             ->getOptionLabelUsing(function (mixed $value): ?string {
                 $model = $this->linkableQuery()->getModel();
