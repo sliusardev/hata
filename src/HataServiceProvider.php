@@ -17,6 +17,7 @@ use Hata\Console\Commands\MakeContentType;
 use Hata\Console\Commands\MakeHomeType;
 use Hata\Console\Commands\MakePage;
 use Hata\Console\Commands\MakePanel;
+use Hata\Console\Commands\MakeRelationManager;
 use Hata\Console\Commands\MakeResource;
 use Hata\Console\Commands\MakeTheme;
 use Hata\Console\Commands\MakeWidget;
@@ -421,6 +422,7 @@ class HataServiceProvider extends ServiceProvider
             MakeCluster::class,
             MakePage::class,
             MakePanel::class,
+            MakeRelationManager::class,
             MakeResource::class,
             MakeTheme::class,
             MoveMediaDisk::class,

@@ -382,6 +382,10 @@ That is a whole manager when the related model has a resource: its table (column
 resource's, and its automatic actions create, edit and delete the related records in a dialog or on the related
 resource's own pages ("Actions", "Modes").
 
+`php artisan hata:relation-manager Equipment parts` writes `app/Hata/Resources/EquipmentResource/RelationManagers/PartsRelationManager.php`
+and adds it to `EquipmentResource::getRelations()`; `--attach` scaffolds a many-to-many manager's `pivotForm()`, `--form`
+an own `form()` and `table()` ([package](package.md), "Commands").
+
 **Declaring** (Filament's names; instance methods, as Hata's `Resource` has them):
 
 | Member | Meaning |
