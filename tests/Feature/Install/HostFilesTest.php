@@ -480,6 +480,18 @@ describe('addAdminCss', function () {
     });
 });
 
+it('references Hata\'s theme tokens from a file the package archive ships', function () {
+    preg_match("~@import '\\.\\./\\.\\./vendor/sliusardev/hata/([^']+)' theme\\(reference\\);~", File::get(Hata\Hata::path('stubs/admin-css.stub')), $import);
+    $file = $import[1] ?? '';
+
+    exec('git -C '.escapeshellarg(Hata\Hata::path()).' check-attr export-ignore -- '.escapeshellarg($file), $attributes);
+
+    expect($file)->toBe('resources/theme-tokens.css')
+        ->and(Hata\Hata::path($file))->toBeFile()
+        ->and(File::get(Hata\Hata::path($file)))->toContain('@theme {', '--color-accent:', '--color-sidebar:')->not->toContain('@layer')
+        ->and(implode("\n", $attributes))->toEndWith('export-ignore: unspecified');
+});
+
 describe('addAdminCssToVite', function () {
     it('adds the entry to the input list of the skeleton, in its quotes and layout', function (string $input, string $expected) {
         $path = hostFile('vite.config.js', fn (string $source) => str_replace("input: ['resources/css/app.css', 'resources/js/app.js'],", $input, $source));
@@ -527,6 +539,20 @@ describe('registerAdminCss', function () {
         File::put($path, File::get(Hata\Hata::path('stubs/hata-provider.stub')));
 
         expect(app(HostFiles::class)->registerAdminCss($path)->status)->toBe(HostFileStatus::AlreadyDone);
+
+        foreach ([
+            "Hata::assets()->add('build', ['resources/js/admin.js', 'resources/css/admin.css']);",
+            "Hata::assets()\n    ->add(\n        'public-build',\n        [\"resources/css/admin.css\"],\n    );",
+        ] as $line) {
+            File::put($path, "<?php\n\nclass HataProvider { public function boot(): void { {$line} } }\n");
+            expect(app(HostFiles::class)->registerAdminCss($path)->status)->toBe(HostFileStatus::AlreadyDone);
+        }
+
+        // commented out, or the path elsewhere, is not a registration
+        foreach (["// Hata::assets()->add('build', ['resources/css/admin.css']);", "/* Hata::assets()->add('build', ['resources/css/admin.css']); */", "\$css = 'resources/css/admin.css';"] as $line) {
+            File::put($path, "<?php\n\nclass HataProvider { public function boot(): void { {$line} } }\n");
+            expect(app(HostFiles::class)->registerAdminCss($path)->status)->toBe(HostFileStatus::Unrecognized);
+        }
 
         $own = "<?php\n\nclass HataProvider {}\n";
         File::put($path, $own);

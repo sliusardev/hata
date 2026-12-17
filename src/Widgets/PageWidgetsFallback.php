@@ -39,27 +39,51 @@ final class PageWidgetsFallback
     public static function insert(string $html, ?string $header, ?string $footer): string
     {
         // the root's opening tag, its attribute values quoted or not (a `>` inside quotes does not end it)
-        if (preg_match('/\A(?:\s*<!--.*?-->)*\s*<[a-zA-Z][a-zA-Z0-9-]*(?:\s+[^\s"\'>\/=]+(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s"\'=<>`]+))?)*\s*>/s', $html, $open) !== 1) {
+        if (preg_match('/\A(?:\s*<!--.*?-->)*\s*<([a-zA-Z][a-zA-Z0-9-]*)(?:\s+[^\s"\'>\/=]+(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s"\'=<>`]+))?)*\s*>/s', $html, $open) !== 1) {
             return $html;
         }
 
         $start = strlen($open[0]);
-        $end = strrpos($html, '</');
+        $end = self::closingTag($html, $open[1], $start);
 
-        if ($end === false || $end < $start) {
+        if ($end === null) {
             return $html;
         }
 
         $inner = substr($html, $start, $end - $start);
 
         if ($header !== null) {
-            $inner = '<div class="mb-6" data-test="header-widgets">'.$header.'</div>'.$inner;
+            $inner = '<div class="hata-widget-area mb-6" data-test="header-widgets">'.$header.'</div>'.$inner;
         }
 
         if ($footer !== null) {
-            $inner .= '<div class="mt-6" data-test="footer-widgets">'.$footer.'</div>';
+            $inner .= '<div class="hata-widget-area mt-6" data-test="footer-widgets">'.$footer.'</div>';
         }
 
         return substr($html, 0, $start).$inner.substr($html, $end);
+    }
+
+    /**
+     * The offset of the root element's own closing tag: elements of its name are counted open and closed from the root
+     * on, so markup after it (a second root, a trailing comment) stays outside. Null when it is never closed.
+     */
+    private static function closingTag(string $html, string $name, int $from): ?int
+    {
+        preg_match_all('/<(\/?)'.preg_quote($name, '/').'(?=[\s>\/])[^>]*?(\/?)>/i', $html, $tags, PREG_OFFSET_CAPTURE | PREG_SET_ORDER, $from);
+        $depth = 1;
+
+        foreach ($tags as $tag) {
+            if ($tag[1][0] === '/') {
+                $depth--;
+            } elseif ($tag[2][0] !== '/') {
+                $depth++;
+            }
+
+            if ($depth === 0) {
+                return $tag[0][1];
+            }
+        }
+
+        return null;
     }
 }

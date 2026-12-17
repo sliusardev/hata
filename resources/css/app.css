@@ -509,11 +509,14 @@ html[data-hata-content='full'] [data-content-width-state='full'] {
 
 /*
  * A widget that draws nothing (an empty notice, one this browser dismissed: `data-hata-hidden` on its root) takes no
- * cell of its grid, so no gap is left where it would be; a grid with nothing left in it takes no room either.
+ * cell of its grid, so no gap is left where it would be; a grid with no widget left, and a screen's header or footer
+ * widget area with none (`.hata-widget-area`), take no room either. A cell's one child is its widget's root, so each
+ * rule is one level of `:has()` (a `:has()` inside another is invalid CSS).
  */
 [data-hata-hidden],
 .hata-widget-cell:has(> [data-hata-hidden]),
-.hata-widget-grid:not(:has(> .hata-widget-cell:not(:has(> [data-hata-hidden])))) {
+.hata-widget-grid:not(:has(> .hata-widget-cell > :not([data-hata-hidden]))),
+.hata-widget-area:not(:has(.hata-widget-cell > :not([data-hata-hidden]))) {
     display: none !important;
 }
 

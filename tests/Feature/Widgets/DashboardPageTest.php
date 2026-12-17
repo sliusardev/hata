@@ -16,6 +16,7 @@ use Hata\Pages\Pages;
 use Hata\Tables\Columns\TextColumn;
 use Hata\Tables\Filters\SelectFilter;
 use Hata\Widgets\DashboardWidget;
+use Hata\Widgets\WidgetEntry;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Livewire\Livewire;
@@ -25,6 +26,7 @@ use Tests\Fixtures\Pages\OwnViewFormPage;
 use Tests\Fixtures\Pages\ReportsPage;
 use Tests\Fixtures\Pages\SalesDashboard;
 use Tests\Fixtures\Pages\SiteDashboard;
+use Tests\Fixtures\Widgets\EchoWidget;
 use Tests\Fixtures\Widgets\FiltersWidget;
 use Tests\Fixtures\Widgets\HelloWidget;
 use Tests\Fixtures\Widgets\HiddenWidget;
@@ -90,6 +92,19 @@ it('lets a site replace the dashboard by registering its own page with the key d
             ->assertSee('data-test="dashboard-filters"', false)
             ->assertSee('Filters:{&quot;period&quot;:&quot;7d&quot;}', false)
             ->assertSee('Hello-Title');
+    });
+});
+
+it('draws the header and footer widgets of a second dashboard, as any page', function () {
+    withSitePages($this, [SalesDashboard::class], function (): void {
+        Hata::widgets('pages.sales')->add(WidgetEntry::make(EchoWidget::class));
+        $this->actingAs(User::factory()->withPermissions(['admin.access', 'sales.view'])->create());
+
+        $html = $this->get(route('admin.pages.sales'))->assertOk()->getContent();
+
+        expect($html)->toContain('data-test="widget-grid"')
+            ->and($html)->toContain('data-widget="echo"')
+            ->and($html)->toContain('data-widget="hello"');
     });
 });
 

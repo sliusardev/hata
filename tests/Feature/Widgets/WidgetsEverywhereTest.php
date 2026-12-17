@@ -8,6 +8,7 @@ use Hata\Content\Types\Blocks\TextBlock;
 use Hata\Hata;
 use Hata\Livewire\Account\SecurityPage;
 use Hata\Models\Entry;
+use Hata\Pages\Page;
 use Hata\Resources\Resources;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Settings\SiteSettings;
@@ -110,7 +111,7 @@ it('draws a module\'s header widget under the header and its footer widget after
         ->and($header)->not->toBeFalse()
         ->and($echo)->toBeGreaterThan($header)
         ->and($footer)->toBeGreaterThan($echo)
-        // the footer comes after the screen's own content: nothing but closing markup and dialogs after it
+        // each drawn once, whichever of the shared header, the central area or the fallback drew it
         ->and(substr_count($html, 'Echo-Heading'))->toBe(1)
         ->and(substr_count($html, 'Footer-Note'))->toBe(1);
 })->with('every widget screen');
@@ -157,12 +158,32 @@ it('draws no grid for a header or footer widget no one may see', function () {
         ->and($html)->not->toContain('Hidden-Title');
 });
 
+it('keeps the key of the theme settings\' widget target from a page', function () {
+    $page = new class extends Page
+    {
+        public function key(): string
+        {
+            return 'theme-settings';
+        }
+    };
+
+    Hata::pages()->add($page::class);
+})->throws(InvalidArgumentException::class, "its key [theme-settings] is the theme settings' widget target (pages.theme-settings).");
+
 it('keeps the dashboard\'s widgets its own', function () {
     Hata::widgets('pages.dashboard');
 })->throws(LogicException::class, 'a dashboard is widgets in one grid of its own');
 
 it('puts the widgets in the root element, past a > in a quoted attribute, and leaves HTML without a root as it is', function () {
     expect(PageWidgetsFallback::insert('<div wire:id="1" x-data="{ a: 1 > 0 }"><p>x</p></div>', 'H', 'F'))
-        ->toBe('<div wire:id="1" x-data="{ a: 1 > 0 }"><div class="mb-6" data-test="header-widgets">H</div><p>x</p><div class="mt-6" data-test="footer-widgets">F</div></div>')
+        ->toBe('<div wire:id="1" x-data="{ a: 1 > 0 }"><div class="hata-widget-area mb-6" data-test="header-widgets">H</div><p>x</p><div class="hata-widget-area mt-6" data-test="footer-widgets">F</div></div>')
         ->and(PageWidgetsFallback::insert('plain text', 'H', null))->toBe('plain text');
+});
+
+it('puts the footer before the root\'s own closing tag, not into markup after it or a nested element of its name', function () {
+    expect(PageWidgetsFallback::insert('<div id="root"><div>inner</div></div><!-- after --><span>tail</span>', null, 'F'))
+        ->toBe('<div id="root"><div>inner</div><div class="hata-widget-area mt-6" data-test="footer-widgets">F</div></div><!-- after --><span>tail</span>')
+        ->and(PageWidgetsFallback::insert('<section><br/><section>x</section></section><section>second</section>', null, 'F'))
+        ->toBe('<section><br/><section>x</section><div class="hata-widget-area mt-6" data-test="footer-widgets">F</div></section><section>second</section>')
+        ->and(PageWidgetsFallback::insert('<div>never closed', 'H', 'F'))->toBe('<div>never closed');
 });

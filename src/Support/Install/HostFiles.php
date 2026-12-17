@@ -286,7 +286,8 @@ final class HostFiles
             return HostFileResult::unrecognized($manual);
         }
 
-        if (preg_match('/([\'"])'.preg_quote(self::ADMIN_CSS, '/').'\1/', $source) === 1) {
+        // a path in a comment is not an entry
+        if (preg_match('/([\'"])'.preg_quote(self::ADMIN_CSS, '/').'\1/', $this->withoutComments($source)) === 1) {
             return HostFileResult::alreadyDone();
         }
 
@@ -317,11 +318,25 @@ final class HostFiles
     {
         $source = $this->read($providerPath);
 
-        if ($source !== null && str_contains($source, self::ADMIN_CSS_REGISTRATION)) {
+        // the entry in an `assets()->add(…)` call, any build directory and any other entries beside it, not in a comment
+        $registered = '/assets\(\)\s*->\s*add\([^;]*?([\'"])'.preg_quote(self::ADMIN_CSS, '/').'\1/s';
+
+        if ($source !== null && preg_match($registered, $this->withoutComments($source)) === 1) {
             return HostFileResult::alreadyDone();
         }
 
         return HostFileResult::unrecognized("Add this line to boot() in app/Providers/HataProvider.php (with `use Hata\\Hata;`), so the admin loads the site's own CSS:\n\n    ".self::ADMIN_CSS_REGISTRATION);
+    }
+
+    /**
+     * PHP or JavaScript without its comments (block comments, and `//` to the end of the line unless it follows a `:`
+     * or a quote, as in an address): enough to tell code from a commented-out line, not a parser.
+     */
+    private function withoutComments(string $source): string
+    {
+        $source = (string) preg_replace('~/\*.*?\*/~s', '', $source);
+
+        return (string) preg_replace('~(^|[^:\'"])//[^\n]*~m', '$1', $source);
     }
 
     /**

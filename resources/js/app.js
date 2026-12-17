@@ -11,6 +11,7 @@ import { mediaFolderTiles } from './media-folder-drag.js';
 import mediaMarquee from './media-marquee.js';
 import mediaUploader from './media-uploader.js';
 import menuItems from './menu-items.js';
+import hataNotice from './notice-widget.js';
 import positionsUndo from './positions-undo.js';
 import { adminForm } from './record-form.js';
 import richText from './rich-text-field.js';
@@ -29,6 +30,7 @@ contentWidth();
 document.addEventListener('alpine:init', () => {
     window.Alpine.data('formTabs', formTabs);
     window.Alpine.data('hataChart', hataChart);
+    window.Alpine.data('hataNotice', hataNotice);
     window.Alpine.data('mediaCropper', mediaCropper);
     window.Alpine.data('mediaFolderTiles', mediaFolderTiles);
     window.Alpine.data('mediaMarquee', mediaMarquee);

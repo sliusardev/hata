@@ -77,6 +77,14 @@ final class Pages extends Registry
     public const array ROUTE_NAME_SEGMENTS = ['pages', 'clusters'];
 
     /**
+     * Keys of Hata's own screens that are not pages but answer a page's widget target (`pages.<key>`): a page of that
+     * key would share their widgets.
+     *
+     * @var array<string, string>
+     */
+    public const array OWN_TARGET_KEYS = ['theme-settings' => "the theme settings' widget target (pages.theme-settings)"];
+
+    /**
      * `takenSegments()`'s answer, by route collection: the number of routes (0 for a cached list, never counted) and the
      * admin path it was read with, and the segments. A route added since (or another admin path) reads the routes again.
      *
@@ -594,6 +602,10 @@ final class Pages extends Registry
 
         if (isset($this->ownClusters[$key])) {
             throw new InvalidArgumentException("The page [{$class}] cannot be registered: its key [{$key}] is Hata's own cluster {$this->ownClusters[$key]}.");
+        }
+
+        if (isset(self::OWN_TARGET_KEYS[$key])) {
+            throw new InvalidArgumentException("The page [{$class}] cannot be registered: its key [{$key}] is ".self::OWN_TARGET_KEYS[$key].'.');
         }
 
         if (isset($this->clusterKeys[$key])) {

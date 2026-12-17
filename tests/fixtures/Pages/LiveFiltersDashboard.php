@@ -12,6 +12,13 @@ use Tests\Fixtures\Widgets\LazyFiltersWidget;
  */
 class LiveFiltersDashboard extends Dashboard
 {
+    /**
+     * Widgets a test adds after the two (a notice).
+     *
+     * @var list<class-string>
+     */
+    public static array $more = [];
+
     public function key(): string
     {
         return 'live-board';
@@ -26,6 +33,6 @@ class LiveFiltersDashboard extends Dashboard
 
     public function getWidgets(): array
     {
-        return [LazyFiltersWidget::class, FiltersWidget::class];
+        return [LazyFiltersWidget::class, FiltersWidget::class, ...self::$more];
     }
 }

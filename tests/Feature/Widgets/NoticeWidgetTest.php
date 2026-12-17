@@ -61,6 +61,12 @@ it('refuses a colour it does not know, naming it', function () {
     Livewire::test(ServiceNoticeWidget::class);
 })->throws(Exception::class, 'The notice ['.ServiceNoticeWidget::class.'] has the colour [purple]: use one of info, success, warning, danger, gray.');
 
+it('refuses a link without an address, naming it', function () {
+    ServiceNoticeWidget::$links = [NoticeAction::make('Dead-Link')];
+
+    Livewire::test(ServiceNoticeWidget::class);
+})->throws(Exception::class, 'has the link [Dead-Link] without an address: give it url().');
+
 it('draws nothing for an empty message, and its cell is not drawn in a grid', function () {
     ServiceNoticeWidget::$text = '';
 

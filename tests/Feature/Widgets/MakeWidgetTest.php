@@ -136,6 +136,15 @@ test('with --resource it prints the line for the resource\'s getHeaderWidgets()'
         ->assertSuccessful();
 });
 
+test('with --resource it prints the resource\'s own widget target, a content type\'s too', function (string $resource, string $target) {
+    $this->artisan('hata:widget', ['name' => 'Target'.Str::random(5), '--resource' => $resource])
+        ->expectsOutputToContain("Hata::widgets('{$target}')")
+        ->assertSuccessful();
+})->with([
+    'a resource' => ['users', 'resources.users'],
+    'a content type' => ['pages', 'content.pages'],
+]);
+
 test('with an unknown --resource it writes nothing', function () {
     $this->artisan('hata:widget', ['name' => 'Ghost', '--resource' => 'ghosts'])->assertFailed();
 

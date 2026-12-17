@@ -152,14 +152,15 @@ class Dashboard extends Page
     }
 
     /**
-     * A dashboard is widgets (`getWidgets()`, `Hata::dashboard()`) in one grid of its own: no header or footer widgets
-     * around it.
+     * The panel's dashboard is widgets (`getWidgets()`, `Hata::dashboard()`) in one grid of its own: no header or
+     * footer widgets around it (`Hata::widgets('pages.dashboard')` is refused). A second dashboard (a key of its own)
+     * draws them as any page: `getHeaderWidgets()`, `getFooterWidgets()` and `Hata::widgets('pages.<its key>')`.
      *
-     * @return array{0: null, 1: null}
+     * @return array{0: WidgetGrid|null, 1: WidgetGrid|null}
      */
     protected function widgetGrids(): array
     {
-        return [null, null];
+        return $this->key() === self::KEY ? [null, null] : parent::widgetGrids();
     }
 
     public function render(): View

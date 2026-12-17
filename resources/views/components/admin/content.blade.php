@@ -30,10 +30,10 @@
 <div {{ $attributes->class($width->classes()) }} data-content-width="{{ $width->storageKey() }}" data-content-width-default="{{ $width->state }}">
     <script>(() => { const a = document.currentScript.parentElement; let s = null; try { s = localStorage.getItem(a.dataset.contentWidth); } catch (e) {} document.documentElement.setAttribute('data-hata-content', ['left', 'center', 'full'].includes(s) ? s : a.dataset.contentWidthDefault); })();</script>
     @if ($widgetScreen !== null && ($headerWidgets = $widgetScreen->drawHeaderWidgets()) !== null)
-        <div class="mb-6" data-test="header-widgets">{{ $headerWidgets }}</div>
+        <div class="hata-widget-area mb-6" data-test="header-widgets">{{ $headerWidgets }}</div>
     @endif
     {{ $slot }}
     @if ($widgetScreen !== null && ($footerWidgets = $widgetScreen->drawFooterWidgets()) !== null)
-        <div class="mt-6" data-test="footer-widgets">{{ $footerWidgets }}</div>
+        <div class="hata-widget-area mt-6" data-test="footer-widgets">{{ $footerWidgets }}</div>
     @endif
 </div>

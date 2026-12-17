@@ -1,0 +1,30 @@
+/*
+ * Hata's theme tokens alone (the font, the neutral palette, accent and sidebar colours): imported by css/theme.css, and by
+ * a site's own admin CSS as a reference (stubs/admin-css.stub), so its classes know `bg-accent` or `bg-sidebar`
+ * without emitting any CSS. Only `@theme` belongs here: the dark values and color schemes live in theme.css and the
+ * admin's head, which a reference import must not repeat. It sits outside resources/css, which the package archive
+ * leaves out (.gitattributes), so a site installed from Packagist has it.
+ */
+@theme {
+    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+
+    --color-zinc-50: #fafafa;
+    --color-zinc-100: #f5f5f5;
+    --color-zinc-200: #e5e5e5;
+    --color-zinc-300: #d4d4d4;
+    --color-zinc-400: #a3a3a3;
+    --color-zinc-500: #737373;
+    --color-zinc-600: #525252;
+    --color-zinc-700: #404040;
+    --color-zinc-800: #262626;
+    --color-zinc-900: #171717;
+    --color-zinc-950: #0a0a0a;
+
+    --color-accent: var(--color-neutral-800);
+    --color-accent-content: var(--color-neutral-800);
+    --color-accent-foreground: var(--color-white);
+
+    /* Sidebar and header surface; color schemes tint them (Hata\Support\ColorScheme). */
+    --color-sidebar: var(--color-zinc-50);
+    --color-sidebar-border: var(--color-zinc-200);
+}

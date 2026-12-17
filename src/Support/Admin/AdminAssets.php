@@ -4,6 +4,7 @@ namespace Hata\Support\Admin;
 
 use Illuminate\Foundation\Vite;
 use Illuminate\Foundation\ViteException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\HtmlString;
 
@@ -16,7 +17,7 @@ use Illuminate\Support\HtmlString;
  * `hata:install`). Bound as a singleton.
  *
  * An entry that is not built yet (no manifest, or the manifest without it: a fresh install before `npm run build`)
- * never breaks the admin: it is left out with a warning in the log, and an HTML comment naming it when debugging.
+ * never breaks the admin: it is left out with a warning in the log (once an hour), and an HTML comment naming it when debugging.
  */
 final class AdminAssets
 {
@@ -72,7 +73,10 @@ final class AdminAssets
                 try {
                     $html .= $vite($entry)->toHtml();
                 } catch (ViteException $exception) {
-                    Log::warning("The admin asset [{$entry}] of [{$buildDirectory}] is left out: {$exception->getMessage()} Run `npm run build`.");
+                    // once an hour per entry, not on every admin request while it stays unbuilt
+                    if (Cache::add('hata.admin-assets.missing.'.sha1($buildDirectory.'|'.$entry), true, 3600)) {
+                        Log::warning("The admin asset [{$entry}] of [{$buildDirectory}] is left out: {$exception->getMessage()} Run `npm run build`.");
+                    }
                     $html .= config('app.debug') ? '<!-- '.e("{$entry} is not built in public/{$buildDirectory}: run npm run build").' -->' : '';
                 }
             }

@@ -221,7 +221,8 @@ test('wrap lets the cell wrap, and a column without it stays on one line', funct
 
     expect($draw(TextColumn::make('name')->wrap()))->toContain('white-space:normal')->not->toContain('-webkit-line-clamp');
     $plain = $draw(TextColumn::make('name'));
-    expect($plain)->not->toContain('white-space:normal');
+    // its cell stays on one line (a long value in a flowing table is clamped to one line, `data-cell-clamp`)
+    expect($plain)->not->toMatch('/<td[^>]*white-space:normal/');
 
     // past the first column a long value is capped in width, with the whole value as its tooltip (column-cell)
     if (str_contains($plain, 'title=')) {
@@ -316,4 +317,17 @@ test('a description that gives nothing draws no line', function () {
 
 test('a description is below or above, nothing else', function () {
     expect(fn () => TextColumn::make('name')->description('x', 'beside'))->toThrow(InvalidArgumentException::class, 'description() is below, above, [beside] given');
+});
+
+test('a table whose first column is text flows: long values clamp to one line and keep their width while it fits', function () {
+    $maker = columnTextSetUp();
+    columnTextMachine(COLUMN_TEXT_LONG, ['maker_id' => $maker->id, 'model' => 'X-1']);
+
+    $html = columnTextPage([TextColumn::make('model'), TextColumn::make('name')]);
+
+    expect($html)->toMatch('/<span[^>]*min-w-24[^>]*title="'.preg_quote(e(COLUMN_TEXT_LONG), '/').'"[^>]*data-cell-clamp/')
+        // a short first value keeps its width, and no column is capped or squeezed to the leftover
+        ->and($html)->not->toContain('max-w-56')
+        ->and($html)->not->toContain('w-full max-w-0')
+        ->and(substr_count($html, 'data-cell-clamp'))->toBe(1);
 });

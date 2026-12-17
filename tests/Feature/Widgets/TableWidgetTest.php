@@ -3,10 +3,13 @@
 use App\Models\Order;
 use App\Models\User;
 use Hata\Hata;
+use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Testing\AssertsListQueries;
+use Hata\Widgets\TableWidget;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\HtmlString;
 use Livewire\Livewire;
 use Tests\Fixtures\Widgets\LatestOrdersWidget;
 use Tests\Fixtures\Widgets\PlanetsTableWidget;
@@ -86,6 +89,37 @@ it('re-orders the same limited rows when a sort is chosen on an unpaged widget, 
         ->assertSeeInOrder(['Order-9', 'Order-8', 'Order-10'])
         ->assertDontSee('Order-7<', false);
 });
+
+it('orders the rows of an unpaged widget in the language\'s order, Cyrillic included', function () {
+    LatestOrdersWidget::$pages = false;
+    foreach (['Ярослав', 'Іван', 'абетка', 'Борис'] as $title) {
+        Order::query()->create(['title' => $title]);
+    }
+
+    $html = Livewire::test(LatestOrdersWidget::class)->call('sortBy', 'title')->html();
+
+    $at = array_map(fn (string $title): int|false => preg_match('/>\s*'.$title.'\s*</u', $html, $m, PREG_OFFSET_CAPTURE) === 1 ? $m[0][1] : false, ['абетка', 'Борис', 'Іван', 'Ярослав']);
+    expect($at)->not->toContain(false)
+        ->and($at)->toBe(collect($at)->sort()->values()->all());
+});
+
+it('sorts the rows of an unpaged widget by an enum\'s value, a date\'s time and markup\'s text', function () {
+    $sortValue = new ReflectionMethod(TableWidget::class, 'sortValue');
+    $column = fn (string $key, ?Closure $value = null) => new TableColumn($key, $key, $value ?? fn () => null, sort: fn () => null);
+    $context = new ListContext('widgets.test', null);
+    $record = new Order(['title' => 'x']);
+    $record->setRawAttributes(['title' => 'x', 'created_at' => '2026-12-17 10:00:00']);
+
+    expect($sortValue->invoke(null, $record, $column('created_at'), $context))->toEqual(strtotime('2026-12-17 10:00:00 UTC'))
+        ->and($sortValue->invoke(null, $record, $column('state', fn () => WidgetSortState::Open), $context))->toBe('open')
+        ->and($sortValue->invoke(null, $record, $column('badge', fn () => new HtmlString('<b>Bold &amp; tall</b>')), $context))->toBe('Bold & tall')
+        ->and($sortValue->invoke(null, $record, $column('empty', fn () => ''), $context))->toBeNull();
+});
+
+enum WidgetSortState: string
+{
+    case Open = 'open';
+}
 
 it('draws records() that are not rows, and its own empty state', function () {
     Livewire::test(PlanetsTableWidget::class)

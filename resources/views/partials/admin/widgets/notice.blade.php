@@ -2,7 +2,8 @@
     A notice (Hata\Widgets\NoticeWidget): Flux's callout in its colour, with its icon, heading, message (a string
     escaped, an Htmlable as markup) and links; nothing when `notice` is null (`data-hata-hidden`: in a widget grid its
     cell is not drawn either, resources/css/app.css). A dismissible one (`dismissKey`) is hidden before the page is
-    painted when this browser closed it (localStorage), and its close button hides it and remembers.
+    painted when this browser closed it (localStorage), and its close button hides it and remembers; `hataNotice`
+    (resources/js/notice-widget.js) keeps it hidden through Livewire's morphs.
 --}}
 @php($dismissKey = $notice['dismissKey'] ?? null)
 <div
@@ -13,7 +14,7 @@
     @endif
     @if ($dismissKey !== null)
         data-notice-key="{{ $dismissKey }}"
-        x-data="{ dismiss() { try { localStorage.setItem(this.$root.dataset.noticeKey, '1') } catch (e) {} this.$root.setAttribute('data-hata-hidden', '') } }"
+        x-data="hataNotice"
     @endif
 >
     @if ($notice !== null)
@@ -35,7 +36,7 @@
                             :href="$action->getUrl()"
                             :target="$action->shouldOpenUrlInNewTab() ? '_blank' : null"
                             :rel="$action->shouldOpenUrlInNewTab() ? 'noopener' : null"
-                            :wire:navigate="! $action->shouldOpenUrlInNewTab() && $action->getUrl() !== null"
+                            :wire:navigate="! $action->shouldOpenUrlInNewTab()"
                             data-test="notice-action"
                         >{{ $action->getLabel() }}</flux:button>
                     @endforeach

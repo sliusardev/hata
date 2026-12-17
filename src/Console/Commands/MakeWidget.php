@@ -95,10 +95,11 @@ class MakeWidget extends Command
         $fqcn = "\\App\\Hata\\Widgets\\{$class}::class";
 
         if ($resource !== null) {
-            $resourceClass = app(Resources::class)->get($resource)::class;
+            $definition = app(Resources::class)->get($resource);
+            $resourceClass = $definition::class;
             $this->components->warn("Hata did not edit your resource. Return it from {$resourceClass}::getHeaderWidgets():");
             $this->line("    return [{$fqcn}];");
-            $this->line("Or, from HataProvider::boot(): Hata::widgets('resources.{$resource}')->add(\\Hata\\Widgets\\WidgetEntry::make({$fqcn}));");
+            $this->line("Or, from HataProvider::boot(): Hata::widgets('{$definition->target()}')->add(\\Hata\\Widgets\\WidgetEntry::make({$fqcn}));");
         } else {
             $this->components->warn('Hata did not edit your provider. Add this to HataProvider::boot():');
             $this->line("    Hata::dashboard()->add({$fqcn});");

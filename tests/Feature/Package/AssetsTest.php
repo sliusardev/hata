@@ -8,6 +8,7 @@ use Hata\Support\Assets\HataAssets;
 use Hata\Support\Assets\HataVite;
 use Illuminate\Foundation\Vite;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 
 afterEach(function () {
     File::delete(app('hata.hot_file'));
@@ -115,8 +116,12 @@ it('leaves out an admin asset that is not built yet, never breaking the admin', 
     $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
     config(['app.debug' => true]);
 
+    Log::spy();
     $html = $this->get(route('admin.dashboard'))->assertOk()->getContent();
+    $this->get(route('admin.dashboard'))->assertOk();
 
+    // warned once, not on every admin request
+    Log::shouldHaveReceived('warning')->with(Mockery::on(fn (string $message): bool => str_contains($message, '[resources/css/admin.css] of [vendor/unbuilt] is left out')))->once();
     expect($html)->toContain('resources/css/admin.css is not built in public/vendor/unbuilt')
         ->and(str_contains($html, '/vendor/unbuilt/assets/built-1.css'))->toBe($manifest !== null);
 })->with([

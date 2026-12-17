@@ -108,7 +108,8 @@ abstract class NoticeWidget extends Widget
     }
 
     /**
-     * @throws InvalidArgumentException naming the colour when it is not one of `COLORS`
+     * @throws InvalidArgumentException naming the colour when it is not one of `COLORS`, or the label of a link without
+     *                                  an address
      */
     final protected function body(): View
     {
@@ -127,13 +128,20 @@ abstract class NoticeWidget extends Widget
 
         $heading = $this->getHeading();
         $dismissible = $this->isDismissible();
+        $actions = $this->getActions();
+
+        foreach ($actions as $action) {
+            if (blank($action->getUrl())) {
+                throw new InvalidArgumentException('The notice ['.static::class."] has the link [{$action->getLabel()}] without an address: give it url().");
+            }
+        }
 
         return view('hata::partials.admin.widgets.notice', ['notice' => [
             'heading' => $heading,
             'message' => $message,
             'color' => self::COLORS[$color]['callout'],
             'icon' => $this->icon(),
-            'actions' => $this->getActions(),
+            'actions' => $actions,
             'dismissKey' => $dismissible ? 'hata.notice.'.static::key().'.'.substr(hash('xxh128', ($heading ?? '')."\n".$html), 0, 16) : null,
         ]]);
     }

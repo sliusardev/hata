@@ -21,6 +21,7 @@ use Hata\Tables\Record;
 use Hata\Tables\TableView;
 use Hata\Widgets\Concerns\StartsOnFirstPage;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -324,18 +325,18 @@ abstract class TableWidget extends Widget
 
     /**
      * Every record of the query (`perPage()` false), in the chosen sort: the query reads the rows it shows in its own
-     * order (its `limit()` keeps the same records), and a sort chosen in the header orders those rows, by the column's
-     * value (a relation's loaded value too), nulls last, ties by key, as the database orders them. A sort the query
-     * did (a column's `sortable(query: …)`) would read other rows under a limit: the same rows are re-ordered instead.
+     * order (its `limit()` keeps the same records), and a sort chosen in the header orders those rows. A sort the query
+     * did (a column's `sortable(query: …)`) would read other rows under a limit: the same rows are re-ordered instead,
+     * by `sortValue()`, nulls last, ties by key, strings in the language's order (`compareSortValues()`).
      *
      * @return LengthAwarePaginator<int, Model>
      */
     private function allRecordsInChosenOrder(): LengthAwarePaginator
     {
         $key = $this->tableSortColumn;
-        $sortable = $key !== '' && array_any(Column::forTable($this->listColumns), fn (TableColumn $column): bool => $column->sort !== null && $column->key === $key);
+        $column = $key === '' ? null : array_find(Column::forTable($this->listColumns), fn (TableColumn $column): bool => $column->sort !== null && $column->key === $key);
 
-        if (! $sortable) {
+        if ($column === null) {
             return $this->tableRecordsAll($this->recordQuery(), $this->listColumns, $this->defaultSort());
         }
 
@@ -350,21 +351,70 @@ abstract class TableWidget extends Widget
         }
 
         $sign = $direction === 'desc' ? -1 : 1;
+        $context = $this->listContext();
+        $collator = class_exists(\Collator::class) ? new \Collator(app()->getLocale()) : null;
+
         /** @var Collection<int, Model> $rows */
         $rows = collect($page->items());
-        $sorted = $rows->sort(function (Model $a, Model $b) use ($key, $sign): int {
-            $left = data_get($a, $key);
-            $right = data_get($b, $key);
+        $values = $rows->mapWithKeys(fn (Model $record): array => [$record->getKey() => self::sortValue($record, $column, $context)]);
+
+        $sorted = $rows->sort(function (Model $a, Model $b) use ($values, $sign, $collator): int {
+            $left = $values[$a->getKey()];
+            $right = $values[$b->getKey()];
 
             if (($left === null) !== ($right === null)) {
                 return $left === null ? 1 : -1;
             }
 
-            return $sign * (($left <=> $right) ?: ($a->getKey() <=> $b->getKey()));
+            return $sign * (self::compareSortValues($left, $right, $collator) ?: ($a->getKey() <=> $b->getKey()));
         })->values();
 
         /** @var \Illuminate\Pagination\LengthAwarePaginator<int, Model> $page */
         return $page->setCollection($sorted);
+    }
+
+    /**
+     * What a row is sorted by: the record's attribute of the column's name (the raw value: a date, a number), else the
+     * value the column shows (a computed column), as a scalar: an enum by its value (or name), a date by its time, markup
+     * by its text; '' is null.
+     */
+    private static function sortValue(Model $record, TableColumn $column, ListContext $context): int|float|string|null
+    {
+        $value = data_get($record, $column->key);
+
+        if ($value === null && $column->value instanceof \Closure) {
+            $value = ($column->value)($record, $context);
+        }
+
+        $value = match (true) {
+            $value instanceof \BackedEnum => $value->value,
+            $value instanceof \UnitEnum => $value->name,
+            $value instanceof \DateTimeInterface => $value->getTimestamp() + $value->format('u') / 1_000_000,
+            $value instanceof Htmlable => trim(html_entity_decode(strip_tags($value->toHtml()))),
+            is_bool($value) => (int) $value,
+            is_scalar($value) => $value,
+            $value instanceof \Stringable => (string) $value,
+            default => null,
+        };
+
+        return $value === '' ? null : $value;
+    }
+
+    /**
+     * Numbers by size, strings in the language's order (`Collator`, else case-insensitively by `mb_strtolower`), so
+     * Cyrillic sorts as a reader expects (decision 20).
+     */
+    private static function compareSortValues(int|float|string $left, int|float|string $right, ?\Collator $collator): int
+    {
+        if (is_numeric($left) && is_numeric($right)) {
+            return (float) $left <=> (float) $right;
+        }
+
+        $left = (string) $left;
+        $right = (string) $right;
+        $compared = $collator?->compare($left, $right);
+
+        return is_int($compared) ? $compared : strcmp(mb_strtolower($left), mb_strtolower($right));
     }
 
     /**

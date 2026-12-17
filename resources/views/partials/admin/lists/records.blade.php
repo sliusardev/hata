@@ -19,6 +19,10 @@
     $inlineRowActions = $hasRowActions ? array_values(array_filter($this->listRowActions, fn ($action): bool => $action->isInline())) : [];
     $hasMenuRowActions = $hasRowActions && count($inlineRowActions) < count($this->listRowActions);
     $framed ??= true;
+    // the columns flow when the first is plain text (partials/admin/lists/column-cell, "Widths")
+    $flowFirst = $columns[0] ?? null;
+    $cellFlow = $flowFirst !== null && $records->isNotEmpty() && $flowFirst->value instanceof \Closure && ! $flowFirst->wrap && $flowFirst->lineClamp === null
+        && is_string(($flowFirst->value)($records->first(), $context));
 @endphp
 @if ($records->isEmpty())
     <x-hata::admin.empty-state :icon="$emptyIcon ?? 'inbox'" :heading="$emptyHeading" :description="$emptyText" :class="$framed ? null : 'border-0! py-8!'" data-test="list-empty">
@@ -54,7 +58,7 @@
                             </flux:table.cell>
                         @endif
                         @foreach ($columns as $column)
-                            @include('hata::partials.admin.lists.column-cell', ['column' => $column, 'record' => $record, 'context' => $context, 'cellFirst' => $loop->first, 'cellUrl' => $loop->first && $rowUrl !== null ? $rowUrl($record) : null, 'cellPlaceholder' => '—', 'cellBelow' => $loop->first ? ($rowBelow ?? null) : null, 'cellDepth' => $loop->first ? (($depths ?? null)[$record->getKey()] ?? null) : null])
+                            @include('hata::partials.admin.lists.column-cell', ['column' => $column, 'record' => $record, 'context' => $context, 'cellFirst' => $loop->first, 'cellUrl' => $loop->first && $rowUrl !== null ? $rowUrl($record) : null, 'cellPlaceholder' => '—', 'cellBelow' => $loop->first ? ($rowBelow ?? null) : null, 'cellDepth' => $loop->first ? (($depths ?? null)[$record->getKey()] ?? null) : null, 'cellFlow' => $cellFlow])
                         @endforeach
                         @if ($hasRowActions)
                             <flux:table.cell align="end">

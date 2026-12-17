@@ -6,7 +6,8 @@ use Hata\Support\Translation\VendorTranslations;
 
 /**
  * A link at the end of a notice (`NoticeWidget::getActions()`), in Filament's style: a label (a translation key or
- * text), where it leads, in this tab by Livewire's navigation or in a new one, and an optional Flux icon.
+ * text), where it leads (required: a notice refuses a link without `url()`), in this tab by Livewire's navigation or in
+ * a new one, and an optional Flux icon.
  */
 final class NoticeAction
 {
