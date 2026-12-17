@@ -9,7 +9,9 @@
     select of `moveChoices()`, the move happens on Save; decision 63), else shows its own, fixed. Then
     a row per other language (partials/admin/translations/rows): the translation with its state, "Unlink", or
     "Choose" and "Create" (an empty form, or a copy) for a missing one; "Unlink this record" when its group has
-    another. The `locale` error of a save (the language just taken or switched off) is shown here.
+    another. The `locale` error of a save (the language just taken or switched off) is shown here, the card drawn open.
+    The card starts folded (owner 2026-12-17), its heading showing the language and the translations' count, and is
+    kept folded or open in the browser (`Resource::collapsibleSideCards()`).
 --}}
 @php
     $language = $this->language();
@@ -21,13 +23,27 @@
     $present = collect($slots)->filter(fn ($slot) => $slot->state !== 'missing')->count();
 @endphp
 
-<div class="{{ $card }} p-5" data-test="translations-card">
-    <div class="mb-3 flex items-center justify-between gap-3">
-        <flux:heading level="2">{{ __('hata::content.form.language.title') }}</flux:heading>
-        @if ($slots !== [])
-            <span class="shrink-0 text-xs text-zinc-500 dark:text-zinc-400">{{ __('hata::content.list.translations_summary', ['count' => $present, 'total' => count($slots)]) }}</span>
-        @endif
-    </div>
+<x-hata::admin.collapsible-card
+    :heading="__('hata::content.form.language.title')"
+    heading-class="mb-3"
+    :collapsible="$this->resource->collapsibleSideCards()"
+    collapsed
+    :store-key="$this->collapseStoreKey('language')"
+    :errored="$errors->has('locale')"
+    :class="$card.' p-5'"
+    wire:key="translations-card{{ $errors->has('locale') ? '-errored' : '' }}"
+    data-test="translations-card"
+>
+    <x-slot:aside>
+        {{-- folded, the heading still says which language the record is in, and how many translations it has --}}
+        <span class="flex shrink-0 items-center gap-2" data-test="translations-card-summary">
+            <span @class(['text-xs font-semibold uppercase', 'opacity-60' => $languageOff])>{{ $language->code }}</span>
+            @if ($slots !== [])
+                <span aria-hidden="true">·</span>
+                <span class="text-xs">{{ __('hata::content.list.translations_summary', ['count' => $present, 'total' => count($slots)]) }}</span>
+            @endif
+        </span>
+    </x-slot:aside>
 
     @if ($choosing)
         <div class="mb-4">
@@ -83,4 +99,4 @@
     @else
         <flux:text class="text-sm">{{ __('hata::resources.form.language.after_save') }}</flux:text>
     @endif
-</div>
+</x-hata::admin.collapsible-card>

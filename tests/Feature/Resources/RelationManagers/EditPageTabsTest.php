@@ -59,7 +59,7 @@ function tabbedMachines(array $relations, bool $combined = false, string $key = 
     });
 }
 
-function tabbedMachine(): Machine
+function editTabsMachine(): Machine
 {
     $machine = new Machine;
     $machine->forceFill(['name' => 'Lathe'])->save();
@@ -105,7 +105,7 @@ function tabbedQueries(Closure $draw): array
 it('adds no query and no markup to an edit page without managers', function () {
     tabbedMachines([], key: 'plain-machines');
     tabbedMachines([SpecsRelationManager::class]);
-    $machine = tabbedMachine();
+    $machine = editTabsMachine();
 
     $plainPage = tabbedEdit($machine, 'plain-machines')
         ->assertDontSeeHtml('data-test="relation-managers"')
@@ -125,7 +125,7 @@ it('adds no query and no markup to an edit page without managers', function () {
 it('heads a single manager with its title and count, without a tab bar, and mounts it lazily', function () {
     tabbedMachines([SpecsRelationManager::class]);
 
-    tabbedEdit(tabbedMachine())
+    tabbedEdit(editTabsMachine())
         ->assertSeeHtml('data-test="relation-managers"')
         ->assertSeeHtml('data-test="relation-heading"')
         ->assertSee('Specifications')
@@ -136,7 +136,7 @@ it('heads a single manager with its title and count, without a tab bar, and moun
 
 it('draws a tab per manager, opens the first, and opens the one ?relation= names, mounting only it', function () {
     tabbedMachines([TagsRelationManager::class, SpecsRelationManager::class]);
-    $machine = tabbedMachine();
+    $machine = editTabsMachine();
 
     tabbedEdit($machine)
         ->assertSeeHtml('data-test="relation-tabs"')
@@ -165,7 +165,7 @@ it('draws a tab per manager, opens the first, and opens the one ?relation= names
 
 it('folds a group into one tab with its members, the address naming the open member', function () {
     tabbedMachines([RelationGroup::make('Parts', [TagsRelationManager::class, SpecsRelationManager::class])->icon('cube')]);
-    $machine = tabbedMachine();
+    $machine = editTabsMachine();
 
     tabbedEdit($machine)
         ->assertDontSeeHtml('data-test="relation-tabs"')
@@ -182,7 +182,7 @@ it('folds a group into one tab with its members, the address naming the open mem
 
 it('makes the form the first tab in combined mode, with the Save bar on that tab only', function () {
     tabbedMachines([SpecsRelationManager::class], combined: true);
-    $machine = tabbedMachine();
+    $machine = editTabsMachine();
 
     tabbedEdit($machine)
         ->assertSeeHtml('data-test="relation-tabs"')
@@ -210,7 +210,7 @@ it('leaves a manager that shows no count out of the count query, and its tab wit
             return [TextColumn::make('name')];
         }
     })]);
-    $machine = tabbedMachine();
+    $machine = editTabsMachine();
 
     $queries = tabbedQueries(fn () => tabbedEdit($machine)->html());
     $counts = array_values(array_filter($queries, fn (string $query): bool => str_contains($query, 'hata_relation_')));
@@ -225,7 +225,7 @@ it('leaves a manager that shows no count out of the count query, and its tab wit
 
 it('counts every manager of the page in one query', function () {
     tabbedMachines([TagsRelationManager::class, SpecsRelationManager::class]);
-    $machine = tabbedMachine();
+    $machine = editTabsMachine();
 
     $queries = tabbedQueries(fn () => tabbedEdit($machine)->html());
     $counts = array_values(array_filter($queries, fn (string $query): bool => str_contains($query, 'hata_relation_')));
@@ -244,7 +244,7 @@ it('shows no managers on the create page', function () {
 
 it('reads the tabs\' badges again when a manager changes its records', function () {
     tabbedMachines([SpecsRelationManager::class]);
-    $machine = tabbedMachine();
+    $machine = editTabsMachine();
     $page = tabbedEdit($machine)->assertSeeHtml('data-test="relation-badge-specs">3<');
 
     MachineSpec::query()->where('machine_id', $machine->id)->limit(1)->delete();

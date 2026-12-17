@@ -100,6 +100,14 @@ trait InteractsWithForm
     abstract protected function formContext(): FormContext;
 
     /**
+     * Where the form's folded cards keep their state in the browser: `hata.collapsed.<form target>.<card key>`.
+     */
+    public function collapseStoreKey(string $card): string
+    {
+        return 'hata.collapsed.'.$this->formContext()->target.'.'.$card;
+    }
+
+    /**
      * Whether every control of the form is disabled.
      */
     protected function formReadOnly(): bool

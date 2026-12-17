@@ -18,7 +18,10 @@ use InvalidArgumentException;
  * `$extension` is the class doing the work (a `FormExtension`). An information card (`FormCard::info()`) has none:
  * it is a Blade view, `$view`, given `$record` (null on a create form) and `$context` (the `FormContext`), with no
  * values, rules or save. `$permission` is null for anyone (a guest too, on registration), an ability checked through
- * the Gate for the actor (never for a guest), or a `Closure(?HataUser, FormContext): bool`.
+ * the Gate for the actor (never for a guest), or a `Closure(?HataUser, FormContext): bool`. With a `$heading` Hata draws
+ * the card's heading (its `$icon`, its `$description`), which folds the card (`$collapsible`, true by default; the state
+ * kept in the browser under `hata.collapsed.<form target>.card.<key>`); without one the view draws its own and the card
+ * does not fold.
  */
 final readonly class FormCard implements Entry
 {
@@ -29,6 +32,10 @@ final readonly class FormCard implements Entry
     /**
      * @param  class-string<FormExtension>|null  $extension  null for an information card, which has a `$view`
      * @param  bool  $holdsLinks  whether the card picks records (as a block's Placement does): the form then mounts the record picker
+     * @param  string|null  $heading  the card's heading (a translation key or a text), drawn by Hata above the card's view; null: the view draws its own
+     * @param  string|null  $icon  a Flux icon (micro) before the heading
+     * @param  string|null  $description  a line under the heading (a translation key or a text)
+     * @param  bool  $collapsible  with a heading, whether it folds the card (kept folded or open in the browser); true by default
      * @param  string|Closure(?HataUser, FormContext): bool|null  $permission
      *
      * @throws InvalidArgumentException for an area other than top, main, side-top or side, or a card with both or neither of an extension and a view
@@ -41,6 +48,10 @@ final readonly class FormCard implements Entry
         public string $area = 'main',
         public ?string $view = null,
         public bool $holdsLinks = false,
+        public ?string $heading = null,
+        public ?string $icon = null,
+        public ?string $description = null,
+        public bool $collapsible = true,
     ) {
         if (! in_array($area, self::AREAS, true)) {
             throw new InvalidArgumentException("The form card [{$key}] has the area [{$area}]: a form card is in top, main, side-top or side.");
@@ -58,9 +69,9 @@ final readonly class FormCard implements Entry
      *
      * @param  string|Closure(?HataUser, FormContext): bool|null  $permission
      */
-    public static function info(string $key, string $view, string $area = 'main', int $order = 100, string|Closure|null $permission = null): self
+    public static function info(string $key, string $view, string $area = 'main', int $order = 100, string|Closure|null $permission = null, ?string $heading = null, ?string $icon = null, ?string $description = null, bool $collapsible = true): self
     {
-        return new self($key, null, $permission, $order, $area, $view);
+        return new self($key, null, $permission, $order, $area, $view, heading: $heading, icon: $icon, description: $description, collapsible: $collapsible);
     }
 
     public function isInfo(): bool

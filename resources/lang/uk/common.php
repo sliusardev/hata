@@ -5,6 +5,8 @@ return [
     'actions' => [
         'back' => 'Назад',
         'cancel' => 'Скасувати',
+        'collapse' => 'Згорнути',
+        'expand' => 'Розгорнути',
         'close' => 'Закрити',
         'confirm' => 'Підтвердити',
         'confirm_run' => 'Виконати цю дію?',

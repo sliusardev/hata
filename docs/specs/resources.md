@@ -968,6 +968,14 @@ are `hata::forms.*`.
   the Publication card, the form cards of the area `side-top` (a block's Placement), the language card, the Address
   card when `addressPlacement()` is `aside` (each below), the fields and sections sent there with `aside()`, the form
   cards of the area `side`, and Delete.
+  **Folding.** The side cards fold under their headings (`<x-hata::admin.collapsible-card>`, Alpine, no request), each
+  kept folded or open in the browser under `hata.collapsed.<target>.publication|language|address` and drawn open while
+  it holds an error (`publication.*`, `locale`, `address.slug`): the Publication card and the Address card start open,
+  the language card folded (owner 2026-12-17; its heading still shows the record's language code and the
+  translations' count). `collapsibleSideCards(): bool` (true) turns it off for a resource. A form card with a `heading`
+  folds the same way (`hata.collapsed.<target>.card.<key>`) unless `collapsible: false`; one without a heading draws its
+  own and does not fold. A `Section` folds when it says so (`collapsible()`, [forms](forms.md)). The relation managers
+  stay full width under the form.
   The header's back link reads `formBackLabel()` (the list's `pluralModelLabel()`; a block type's "Blocks"; null leaves the link out, as the home page's type does) and
   `showsFormBadge()` adds a badge with the resource's icon and `modelLabel()` (a block type's); a card that picks
   records (`FormCard(..., holdsLinks: true)`, as the Placement) makes the page mount the record picker. A resource

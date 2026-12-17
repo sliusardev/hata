@@ -4,7 +4,8 @@
     timezone. Only a user who may edit changes them; one who may only create saves a draft, and is told so. The hints
     under the date (scheduled, dated on save) follow the form in the browser (`adminForm`). With an author
     (`Resource::authoredInForm()`), the author select (`publication.author_id`, `authorOptions`: one query), which only
-    a user who may edit changes. Receives $card and $readOnly.
+    a user who may edit changes. Collapsible and kept folded or open in the browser, open at first
+    (`Resource::collapsibleSideCards()`). Receives $card and $readOnly.
 --}}
 @php
     $publicationUser = auth()->user();
@@ -12,8 +13,16 @@
     $publicationTimezone = (string) config('hata.panel.timezone');
 @endphp
 
-<div class="{{ $card }} space-y-5 p-5" data-test="publication-card">
-    <flux:heading level="2">{{ __('hata::resources.form.publication.title') }}</flux:heading>
+<x-hata::admin.collapsible-card
+    :heading="__('hata::resources.form.publication.title')"
+    :collapsible="$this->resource->collapsibleSideCards()"
+    :store-key="$this->collapseStoreKey('publication')"
+    :errored="$errors->hasAny(['publication.status', 'publication.published_at', 'publication.author_id'])"
+    :class="$card.' p-5'"
+    wire:key="publication-card{{ $errors->hasAny(['publication.status', 'publication.published_at', 'publication.author_id']) ? '-errored' : '' }}"
+    data-test="publication-card"
+>
+<div class="space-y-5">
 
     <div>
         <flux:select wire:model="publication.status" :label="__('hata::resources.form.publication.status')" :disabled="$readOnly || ! $mayPublish" data-test="publication-status">
@@ -48,3 +57,4 @@
         </div>
     @endif
 </div>
+</x-hata::admin.collapsible-card>

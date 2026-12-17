@@ -1362,6 +1362,16 @@ abstract class Resource
     }
 
     /**
+     * Whether the form's built-in side cards (Publication, Language and translations, an `aside` Address) fold under
+     * their headings, each kept folded or open in the browser (`hata.collapsed.<target>.<card>`): true by default, the
+     * language card starting folded and the others open; false draws them as plain cards.
+     */
+    public function collapsibleSideCards(): bool
+    {
+        return true;
+    }
+
+    /**
      * The back link's label of the record form's header: the list's (`pluralModelLabel()`) by default. A block type
      * names the Blocks list, which every block type shares; null leaves the link out (the home page, which has no list).
      */
