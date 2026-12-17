@@ -45,6 +45,11 @@ final class BulkAction
 
     private string|Closure|null $authorize = null;
 
+    /**
+     * Hata's own permission of an automatic action, checked besides (never replaced by) `authorize()`.
+     */
+    private ?Closure $guard = null;
+
     private ?Closure $visibleIn = null;
 
     private function __construct(public readonly string $name) {}
@@ -131,6 +136,37 @@ final class BulkAction
     }
 
     /**
+     * Hata's own permission of an automatic action (`Closure(HataUser): bool`): it holds besides whatever the site's
+     * `authorize()` says, so a map closure that calls `authorize()` narrows the action, never widens it.
+     *
+     * @internal a relation manager's automatic actions
+     *
+     * @param  Closure(HataUser): bool  $guard
+     */
+    public function guard(Closure $guard): self
+    {
+        $this->guard = $guard;
+
+        return $this;
+    }
+
+    /**
+     * Takes the guard of the automatic action it replaces.
+     *
+     * @internal a relation manager's map closures
+     */
+    public function guardLike(self $action): self
+    {
+        if ($action !== $this && $action->guard !== null) {
+            $own = $this->guard;
+            $theirs = $action->guard;
+            $this->guard = $own === null ? $theirs : fn (mixed ...$arguments): bool => $theirs(...$arguments) && $own(...$arguments);
+        }
+
+        return $this;
+    }
+
+    /**
      * The views of the list it shows in (`Closure(ListContext): bool`); by default every view but the trash.
      *
      * @internal Hata's automatic actions of a manager's trash tab
@@ -154,6 +190,7 @@ final class BulkAction
         $action = $this->action ?? throw new InvalidArgumentException('The bulk action ['.$this->name.'] of ['.$owner::class.'] needs action().');
         $visible = $this->visible;
         $authorize = $this->authorize;
+        $guard = $this->guard;
 
         return new ListBulkAction(
             key: $this->name,
@@ -161,8 +198,12 @@ final class BulkAction
             icon: $this->icon ?? '',
             handler: null,
             visibleIn: $this->visibleIn,
-            permission: function (HataUser $user, ListContext $context) use ($visible, $authorize): bool {
+            permission: function (HataUser $user, ListContext $context) use ($visible, $authorize, $guard): bool {
                 if ($visible !== null && ! $visible()) {
+                    return false;
+                }
+
+                if ($guard !== null && ! $guard($user)) {
                     return false;
                 }
 

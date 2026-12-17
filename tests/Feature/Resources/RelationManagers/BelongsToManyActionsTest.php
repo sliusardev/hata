@@ -1,11 +1,14 @@
 <?php
 
+use Hata\Forms\Components\Repeater;
+use Hata\Forms\Components\Select;
 use Hata\Forms\Components\TextInput;
 use Hata\Resources\Resources;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Tests\Fixtures\Resources\Machine;
 use Tests\Fixtures\Resources\RelationManagers\MachineTagsRelationManager;
+use Tests\Fixtures\Resources\RelationManagers\TagsRelationManager;
 use Tests\Fixtures\Resources\Tag;
 use Tests\Fixtures\Resources\TagResource;
 
@@ -108,6 +111,8 @@ it('creates a related record and attaches it with the pivot\'s fields', function
 it('creates and attaches in one transaction: a failing attach leaves no related row', function () {
     $broken = new class extends MachineTagsRelationManager
     {
+        protected static string $relationship = 'brokenTags';
+
         public function pivotForm(): array
         {
             return [TextInput::make('no_such_column')];
@@ -187,4 +192,89 @@ it('has no create in pages mode on a many-to-many', function () {
     rmUser(rmAll());
 
     expect(rmActions(rmManager($pages::class, rmMachine()))['header'])->toBe(['attach']);
+});
+
+it('edits the pivot alone in the dialog in pages mode with a pivot form, and links edit to the page without one', function () {
+    $pages = new class extends MachineTagsRelationManager
+    {
+        protected static ?string $mode = 'pages';
+    };
+    $plain = new class extends TagsRelationManager
+    {
+        // the same tags under another relationship: a resource lists one manager per relationship
+        protected static string $relationship = 'brokenTags';
+
+        protected static ?string $mode = 'pages';
+    };
+    rmMachines([$pages::class, $plain::class]);
+    // the parent's edit, not the tags' own
+    rmUser(array_values(array_diff(rmAll(), ['tags.edit'])));
+    $drill = rmMachine();
+    $heavy = manyTag('Heavy', $drill, 'Old');
+
+    $manager = rmManager($pages::class, $drill);
+    $edit = collect($manager->instance()->listRowActions)->firstWhere('key', 'edit');
+
+    expect($edit?->isLink())->toBeFalse()
+        ->and(rmActions($manager, $heavy)['record'])->toContain('edit');
+
+    $manager->call('runRowAction', 'edit', $heavy->id)
+        ->assertSet('modalAction', 'edit')
+        ->assertSeeHtml('data-test="relation-modal-pivot"')
+        ->assertDontSeeHtml('data-test="field-name"')
+        ->set('pivot.note', 'New')
+        ->set('data.name', 'Renamed')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect(manyNote($drill, $heavy))->toBe('New')
+        ->and($heavy->fresh()?->name)->toBe('Heavy');
+
+    $plainEdit = collect(rmManager($plain::class, $drill)->instance()->listRowActions)->firstWhere('key', 'edit');
+
+    expect($plainEdit?->isLink())->toBeTrue();
+
+    // without edit on the parent there is no pivot edit
+    rmUser(array_values(array_diff(rmAll(), ['rm-machines.edit'])));
+    expect(rmActions(rmManager($pages::class, $drill), $heavy)['record'])->not->toContain('edit');
+});
+
+it('refuses a pivot form that cannot work, on the manager\'s first request', function (Closure $field, string $message) {
+    $manager = new class extends MachineTagsRelationManager
+    {
+        public static ?Closure $field = null;
+
+        public function pivotForm(): array
+        {
+            return [(self::$field)()];
+        }
+    };
+    $manager::$field = $field;
+    rmMachines([$manager::class]);
+    rmUser(rmAll());
+
+    // Livewire's test wraps an exception thrown at mount in a ViewException that keeps its message
+    expect(fn () => rmManager($manager::class, rmMachine()))->toThrow($message);
+})->with([
+    'a column withPivot() does not read' => [fn () => TextInput::make('colour'), 'The field [colour] of the pivot form of the relation manager'],
+    'a state hook' => [fn () => TextInput::make('note')->afterStateUpdated(fn () => null), 'runs no field code'],
+    'a server search' => [fn () => Select::make('note')->getSearchResultsUsing(fn () => [])->getOptionLabelUsing(fn () => null), 'uses getSearchResultsUsing(): a relation manager\'s pivot form'],
+    'rows' => [fn () => Repeater::make('note')->schema([TextInput::make('line')]), 'holds rows (Repeater)'],
+]);
+
+it('refuses a forged attach, detach or bulk detach without edit on the parent, and changes nothing', function () {
+    rmMachines([MachineTagsRelationManager::class]);
+    rmUser(array_values(array_diff(rmAll(), ['rm-machines.edit'])));
+    $drill = rmMachine();
+    $heavy = manyTag('Heavy', $drill);
+    $light = manyTag('Light');
+
+    expect(rmActions(rmManager(MachineTagsRelationManager::class, $drill), $heavy))->toBe(['header' => [], 'record' => ['edit'], 'bulk' => []]);
+
+    rmManager(MachineTagsRelationManager::class, $drill)->call('runHeaderAction', 'attach')->assertNotFound();
+    rmManager(MachineTagsRelationManager::class, $drill)->call('runRowAction', 'detach', $heavy->id)->assertForbidden();
+    rmManager(MachineTagsRelationManager::class, $drill)->set('selected', [(string) $heavy->id])->call('runBulkAction', 'detach')->assertNotFound();
+
+    expect($drill->tags()->pluck('name')->all())->toBe(['Heavy'])
+        ->and($light->fresh())->not->toBeNull();
 });

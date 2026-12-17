@@ -17,8 +17,9 @@ use Hata\Support\Admin\Forms\FormCards;
  *    form page saves (a relationship `Repeater`, `MenuItems`, form cards on its target); else `Modal` with its form;
  * 3. else `None`: no create and no edit (attach and detach still work).
  *
- * `protected static ?string $mode = 'modal'|'pages'` forces one: pages needs a related resource, a forced modal over
- * a translatable resource is refused (`RelationManagerRegistry`).
+ * `protected static ?string $mode = 'modal'|'pages'` forces one: pages needs a related resource; a forced modal over
+ * a translatable resource, or over one holding what only its form page saves (`onlyItsPagesSave()`), is refused
+ * (`RelationManagerRegistry`), and so is any other value.
  */
 enum RelationManagerMode: string
 {
@@ -62,12 +63,25 @@ enum RelationManagerMode: string
             return true;
         }
 
-        foreach ($form->fields() as $field) {
+        return self::onlyItsPagesSave($related) !== null;
+    }
+
+    /**
+     * What of the related resource only its form page saves, so that a dialog would lose it (a forced dialog over it is
+     * refused): a group's members, a relationship `Repeater` or `MenuItems`, form cards on its target; null when none.
+     */
+    public static function onlyItsPagesSave(Resource $related): ?string
+    {
+        if ($related->isGroup()) {
+            return 'it is a group of resources, whose records are each their member\'s';
+        }
+
+        foreach (ResourceForm::for($related)->fields() as $field) {
             if ($field instanceof MenuItems || $field instanceof HasManyRepeater) {
-                return true;
+                return 'its form holds the field ['.$field->name.'] ('.class_basename($field).'), which only its form page saves';
             }
         }
 
-        return app(FormCards::class)->resolve($related->target())->all() !== [];
+        return app(FormCards::class)->resolve($related->target())->all() !== [] ? 'its form has form cards, which only its form page draws and saves' : null;
     }
 }

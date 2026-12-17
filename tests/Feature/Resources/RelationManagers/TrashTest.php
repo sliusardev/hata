@@ -57,3 +57,50 @@ it('restores with edit on the related, and deletes for good with delete', functi
 
     expect(rmActions(rmManager(PartsRelationManager::class, $drill)->set('activeTab', 'trash'), $trashed)['record'])->toBe(['restore']);
 });
+
+it('restores and deletes for good the selected records of its trash, never one of another parent', function () {
+    rmUser(rmAll());
+    $drill = rmMachine();
+    $old = rmPart('Old', $drill);
+    $nut = rmPart('Nut', $drill);
+    $bolt = rmPart('Bolt', $drill);
+    $gone = rmPart('Gone', rmMachine('Saw'));
+    collect([$old, $nut, $bolt, $gone])->each->delete();
+
+    rmManager(PartsRelationManager::class, $drill)
+        ->set('activeTab', 'trash')
+        ->set('selected', [(string) $old->id, (string) $nut->id, (string) $gone->id])
+        ->call('runBulkAction', 'restore')
+        ->set('selected', [(string) $bolt->id, (string) $gone->id])
+        ->call('runBulkAction', 'force-delete');
+
+    expect(Part::query()->pluck('name')->sort()->values()->all())->toBe(['Nut', 'Old'])
+        ->and(Part::withTrashed()->find($bolt->id))->toBeNull()
+        // the other machine's part stays in the trash
+        ->and(Part::onlyTrashed()->find($gone->id))->not->toBeNull();
+});
+
+it('draws the header actions at the right end of the table\'s toolbar row, the tab row holding only the tabs', function () {
+    rmUser(rmAll());
+
+    $html = rmManager(PartsRelationManager::class, rmMachine())->html();
+    $toolbar = strpos($html, 'data-test="list-toolbar-actions"');
+    $actions = strpos($html, 'data-test="relation-header-actions"');
+    $tabs = strpos($html, 'data-test="tab-trash"');
+
+    expect($toolbar)->toBeInt()
+        ->and($actions)->toBeGreaterThan($toolbar)
+        ->and($tabs)->toBeLessThan($toolbar)
+        ->and(substr_count($html, 'data-test="relation-action-create"'))->toBe(1);
+});
+
+it('draws the toolbar row for the header actions alone when the manager has no search and no filters', function () {
+    // parts keep no search index and the manager declares no filter
+    rmUser(rmAll());
+
+    rmManager(PartsRelationManager::class, rmMachine())
+        ->assertDontSeeHtml('data-test="list-search"')
+        ->assertDontSeeHtml('data-test="list-filter-')
+        ->assertSeeHtml('data-test="list-toolbar-actions"')
+        ->assertSeeHtml('data-test="relation-action-create"');
+});

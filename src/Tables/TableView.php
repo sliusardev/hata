@@ -40,6 +40,7 @@ final readonly class TableView implements Htmlable
      * @param  bool  $treeOrder  "Tree order" in the toolbar, back to a tree's order from a sorted column (the page's `resetSort`)
      * @param  Htmlable|null  $emptyActions  drawn in the empty state, under its text (a group's create control while it has no record yet)
      * @param  bool  $framed  the records in a card of their own; false draws them bare, inside a card already there (a table widget's)
+     * @param  Htmlable|null  $toolbarActions  drawn at the right end of the search and filters row (a relation manager's header actions)
      */
     public function __construct(
         public array $columns,
@@ -64,6 +65,7 @@ final readonly class TableView implements Htmlable
         public bool $treeOrder = false,
         public ?Htmlable $emptyActions = null,
         public bool $framed = true,
+        public ?Htmlable $toolbarActions = null,
     ) {}
 
     public function toHtml(): string

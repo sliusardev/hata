@@ -25,6 +25,7 @@ use Illuminate\Database\Eloquent\Relations\MorphOneOrMany;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 use Livewire\Attributes\Locked;
 use LogicException;
 
@@ -231,9 +232,43 @@ trait HasActionModal
             return null;
         }
 
-        return $this->boundPivotForm ??= Form::make($this->pivotForm(), FormPlace::RelationManager, 'the pivot form of the relation manager ['.static::class.']')
+        return $this->boundPivotForm ??= Form::make($this->pivotForm(), FormPlace::RelationPivot, 'the pivot form of the relation manager ['.static::class.']')
             ->statePath('pivot')
             ->livewire($this, fn (): FormContext => $this->formContext());
+    }
+
+    /**
+     * Refuses, on the manager's first request rather than when a dialog opens, an own `form()` or a `pivotForm()` that
+     * cannot work here (`Form::make()` at their places), and a pivot field whose column the relationship does not read
+     * (`withPivot()`): it would open empty and save null.
+     *
+     * @throws InvalidArgumentException naming the field
+     */
+    protected function checkForms(): void
+    {
+        $where = 'the relation manager ['.static::class.']';
+
+        if (static::declaresForm()) {
+            Form::make($this->form(), FormPlace::RelationManager, $where);
+        }
+
+        if ($this->pivotForm() === []) {
+            return;
+        }
+
+        $relation = $this->ownerRecord()->{static::getRelationshipName()}();
+
+        if (! $relation instanceof BelongsToMany) {
+            throw new InvalidArgumentException('The relation manager ['.static::class.'] declares pivotForm(), but its relationship ['.static::getRelationshipName().'] is not a many-to-many: it has no pivot row. Remove pivotForm().');
+        }
+
+        $columns = $relation->getPivotColumns();
+
+        foreach (Form::make($this->pivotForm(), FormPlace::RelationPivot, 'the pivot form of '.$where)->declaredFields() as $field) {
+            if (! in_array($field->name, $columns, true)) {
+                throw new InvalidArgumentException("The field [{$field->name}] of the pivot form of {$where} is not a column the relationship [".static::getRelationshipName().'] reads: add it to withPivot(), or remove the field.');
+            }
+        }
     }
 
     /**
@@ -407,8 +442,8 @@ trait HasActionModal
     private function saveLink(): string
     {
         $pivotForm = $this->pivotFormInstance();
-        $state = $this->validated(fn (): array => $this->form->getState(), $pivotForm !== null ? fn () => $pivotForm->validateState($this->pivot) : null);
-        $pivot = $pivotForm !== null ? $pivotForm->validateState($this->pivot) : [];
+        // both forms validated once each, their errors shown together
+        [$state, $pivot] = $this->validatedTogether(fn (): array => $this->form->getState(), fn (): array => $pivotForm?->validateState($this->pivot) ?? []);
         $key = $state['recordId'] ?? null;
         $model = $this->linkableQuery()->getModel();
         $record = (is_int($key) || is_string($key)) && static::keyFits($model, $key) ? $this->linkableQuery()->whereKey($key)->first() : null;
@@ -452,6 +487,33 @@ trait HasActionModal
 
             throw ValidationException::withMessages($errors);
         }
+    }
+
+    /**
+     * Runs both validations, each once, and fails with the errors of both.
+     *
+     * @param  Closure(): array<string, mixed>  $first
+     * @param  Closure(): array<string, mixed>  $second
+     * @return array{0: array<string, mixed>, 1: array<string, mixed>}
+     */
+    private function validatedTogether(Closure $first, Closure $second): array
+    {
+        $errors = [];
+        $results = [[], []];
+
+        foreach ([$first, $second] as $index => $validate) {
+            try {
+                $results[$index] = $validate();
+            } catch (ValidationException $exception) {
+                $errors = [...$errors, ...$exception->errors()];
+            }
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        return $results;
     }
 
     /**

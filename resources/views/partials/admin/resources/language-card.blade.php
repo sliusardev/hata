@@ -3,7 +3,8 @@
     a site with more than one content language. Receives $card (the card's classes), $record (the saved record or
     null), $source (a new translation's source or null) and $readOnly.
 
-    A new record of its own chooses its language among the switched-on ones (`locale`, which its relationships follow);
+    A new record of its own chooses its language among the switched-on ones (`locale`, which its relationships follow),
+    but one tied to a translatable parent from its relation manager shows the parent's, fixed (`tiedLocale()`);
     a new translation shows its own, fixed; a saved record may move to a switched-on language its group lacks (the
     select of `moveChoices()`, the move happens on Save; decision 63), else shows its own, fixed. Then
     a row per other language (partials/admin/translations/rows): the translation with its state, "Unlink", or
@@ -13,7 +14,8 @@
 @php
     $language = $this->language();
     $slots = $this->translationSlots;
-    $choosing = $record === null && $source === null && ! $readOnly;
+    // a new record tied to a translatable parent takes the parent's language, shown fixed
+    $choosing = $record === null && $source === null && ! $readOnly && $this->tiedLocale() === null;
     $moving = $record !== null ? $this->moveChoices() : [];
     $languageOff = ! app(Hata\Support\Localization\ContentLocales::class)->isActive($language->code);
     $present = collect($slots)->filter(fn ($slot) => $slot->state !== 'missing')->count();

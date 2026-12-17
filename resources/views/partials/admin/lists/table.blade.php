@@ -14,7 +14,8 @@
     classes), `grid` (a ContentGrid: the records as cards, `partials/admin/lists/grid`, with a select of the sortable
     columns and a direction toggle in the toolbar, both calling `sortBy`), `layout` (the cards' Stack/Split), `depths`
     (a tree's depth per record key: the first column indented) and `treeOrder` ("Tree order" in the toolbar, calling
-    the page's `resetSort`). A Hata page and a resource's list draw it as `{{ $this->table }}` (`Hata\Tables\TableView`,
+    the page's `resetSort`), `toolbarActions` (an Htmlable at the right end of the toolbar row: a relation manager's
+    header actions; the row is drawn for them alone too). A Hata page and a resource's list draw it as `{{ $this->table }}` (`Hata\Tables\TableView`,
     which passes these); the users' and the content lists include it with them. The registered filters stand beside the search field. The card itself (header, rows,
     pagination, empty state) is `partials/admin/lists/records`, which `<x-hata::admin.table>` draws too.
 --}}
@@ -32,7 +33,8 @@
         somePicked() { const ids = this.pageIds(); return ids.some((id) => $wire.selected.includes(id)) && ! this.allPicked() },
         pickAll(on) { $wire.selected = on ? this.pageIds() : [] },
     }" @endif class="space-y-4" data-test="list-table">
-    @if (($searchable ?? false) || $this->listFilters !== [] || ($emptyTrash ?? false) || $gridSortable !== [] || ($treeOrder ?? false))
+    @php($toolbarActions ??= null)
+    @if (($searchable ?? false) || $this->listFilters !== [] || ($emptyTrash ?? false) || $gridSortable !== [] || ($treeOrder ?? false) || $toolbarActions !== null)
         <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
             @if ($searchable ?? false)
                 <flux:input
@@ -78,6 +80,12 @@
                 <flux:button variant="danger" size="sm" icon="trash" wire:click="confirmEmptyTrash" @class(['sm:ms-auto' => $gridSortable === []]) data-test="empty-trash">
                     {{ __('hata::resources.trash.empty') }}
                 </flux:button>
+            @endif
+
+            @if ($toolbarActions !== null)
+                <div @class(['flex flex-wrap items-center gap-2', 'sm:ms-auto' => $gridSortable === [] && ! ($treeOrder ?? false) && ! ($emptyTrash ?? false)]) data-test="list-toolbar-actions">
+                    {{ $toolbarActions }}
+                </div>
             @endif
         </div>
     @endif

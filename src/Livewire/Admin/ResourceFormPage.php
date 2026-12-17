@@ -161,6 +161,13 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
     private bool $returnRead = false;
 
     /**
+     * This request's tie, once checked (`tie()`).
+     *
+     * @var array<string, mixed>|null
+     */
+    private ?array $tied = null;
+
+    /**
      * The rows of the `HasManyRepeater` fields: relation → list of `{id: ?int, …sub-field values}`.
      *
      * @var array<string, list<array<string, mixed>>>
@@ -251,6 +258,9 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
             if ($saved === null && $this->translates() && ! $this->mountTranslation()) {
                 return;
             }
+
+            // a new record tied to a translatable parent is made in the parent's language, whatever the address says
+            $this->locale = $this->tiedLocale() ?? $this->locale;
         }
 
         $this->fillForm($saved);
@@ -375,6 +385,15 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
     public function translates(): bool
     {
         return ResourceTranslations::shown($this->resource);
+    }
+
+    /**
+     * The language a new record tied to a parent from its relation manager is made in: the parent's, when both follow
+     * one (`ReturnAddress::locale()`); null otherwise, or on an edit page. The language card shows it fixed.
+     */
+    public function tiedLocale(): ?string
+    {
+        return $this->recordId === null ? $this->returnAddress()?->locale($this->resource) : null;
     }
 
     /**
@@ -503,6 +522,13 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
     public function updatedLocale(): void
     {
         abort_if($this->fromId !== null || ! $this->resource->isTranslatable(), 403);
+
+        // the parent's language holds for a record tied to it: another is ignored
+        if (($tied = $this->tiedLocale()) !== null) {
+            $this->locale = $tied;
+
+            return;
+        }
 
         if ($this->recordId !== null) {
             $this->moveTo($this->locale);
@@ -1079,7 +1105,8 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
     /**
      * What ties a new record to the parent it is added to from a relation manager (its foreign key, or morph type and
      * id): set by `SaveRecord` after the resource's hooks, its fields left out of the form; none on an edit page or
-     * without a return. 404 on a create page whose parent is no longer there.
+     * without a return. 404 on a create page whose parent is no longer there, 403 when the user may not add a record to
+     * it through the manager (`ReturnAddress::allowsCreating()`).
      *
      * @return array<string, mixed>
      */
@@ -1089,7 +1116,13 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
             return [];
         }
 
-        return ($this->returnAddress() ?? abort(404))->fixed();
+        if ($this->tied === null) {
+            $address = $this->returnAddress() ?? abort(404);
+            abort_unless($address->allowsCreating($this->user()), 403);
+            $this->tied = $address->fixed();
+        }
+
+        return $this->tied;
     }
 
     /**
@@ -1104,6 +1137,9 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
 
         abort_unless($this->resource->allows($record === null ? 'create' : 'edit', $user, $record), 403);
         abort_if($record !== null && RecordTrash::isTrashed($record), 403);
+
+        // a new record tied to a translatable parent is saved in the parent's language
+        $this->locale = $this->tiedLocale() ?? $this->locale;
 
         // Each save reports what is wrong now: errors of an earlier attempt that were fixed go away.
         $this->resetErrorBag();

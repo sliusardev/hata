@@ -154,11 +154,13 @@ public function getRelations(): array
 }
 ```
 
-Its columns and filters are the equipment resource's, and it comes with its actions: Create over the table, Edit and
+Its columns and filters are the equipment resource's, and it comes with its actions: Create at the end of the table's
+search row, Edit and
 Delete on each row (Attach and Detach on a many-to-many). A plain equipment resource opens them in a side dialog, saved
 through the resource's own hooks and validation, the category already set; a translatable or published one, or one
 whose form has tabs, opens its own create and edit pages, which come back to the category's tab after Save. Change the
-actions as Filament does, by name:
+actions as Filament does, by name (a closure changes how an action looks or runs; its `authorize()` can narrow who may
+run it, never widen it past the action's own permission):
 
 ```php
 public function actions(): array

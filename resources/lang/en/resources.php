@@ -184,7 +184,8 @@ return [
     'relations' => [
         'label' => 'Related records',
         'tabs_label' => 'Tabs of :title',
-        'adding_to' => 'Adding to “:title”: it is set for you.',
+        'adding_to' => 'Adding to :label “:title”: it is set for you.',
+        'back_to' => ':label: :title',
         'actions' => [
             'create' => 'Create',
             'attach' => 'Attach',
@@ -216,6 +217,7 @@ return [
             'detached_many' => ':count record detached.|:count records detached.',
             'dissociated' => '“:title” dissociated.',
             'dissociated_many' => ':count record dissociated.|:count records dissociated.',
+            'not_dissociable' => '“:title” cannot be left without a parent: its link is required. Delete it, or move it to another record on its own page.',
             'deleted' => ':count record deleted.|:count records deleted.',
             'restored' => ':count record restored.|:count records restored.',
         ],

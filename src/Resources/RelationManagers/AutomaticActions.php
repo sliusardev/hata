@@ -21,7 +21,8 @@ use Illuminate\Database\Eloquent\Model;
  * A related model with a trash adds `restore` and `force-delete` (record and bulk) to the manager's trash tab, where the
  * others do not show. `create` and `edit` open the manager's dialog (`RelationManagerMode::Modal`) or link to the
  * related resource's pages with `?return=` (`Pages`); without a form (`None`) there is neither, but a many-to-many's
- * pivot-only edit. Pages mode on a many-to-many has no `create`.
+ * pivot-only edit. Pages mode on a many-to-many has no `create`, and with a `pivotForm()` its `edit` opens the dialog
+ * with the pivot form alone (`edit` on the parent); the row's link still opens the related record's page.
  *
  * Each action carries its permission (resources' abilities, see the spec's table), checked before a site's closures
  * from the map: with a related resource, `create` needs `edit` on the parent and `create` on the related, `edit`
@@ -121,7 +122,7 @@ final class AutomaticActions
             ->color('primary')
             ->icon('plus')
             ->label('hata::resources.relations.actions.create')
-            ->authorize(fn (Model $owner, HataUser $user): bool => $manager->mayOnParent('edit', $user) && $manager->mayOnRelated('create', $user));
+            ->guard(fn (Model $owner, HataUser $user): bool => $manager->mayOnParent('edit', $user) && $manager->mayOnRelated('create', $user));
 
         return $mode === RelationManagerMode::Pages
             ? $action->url(fn (): string => (string) $manager->relatedPageUrl('create'))
@@ -135,7 +136,7 @@ final class AutomaticActions
             ->button()
             ->icon('link')
             ->label('hata::resources.relations.actions.attach')
-            ->authorize(fn (Model $owner, HataUser $user): bool => $manager->mayOnParent('edit', $user))
+            ->guard(fn (Model $owner, HataUser $user): bool => $manager->mayOnParent('edit', $user))
             ->action(fn () => $manager->openActionModal('attach'));
     }
 
@@ -146,7 +147,7 @@ final class AutomaticActions
             ->button()
             ->icon('link')
             ->label('hata::resources.relations.actions.associate')
-            ->authorize(fn (Model $owner, HataUser $user): bool => $manager->mayOnParent('edit', $user))
+            ->guard(fn (Model $owner, HataUser $user): bool => $manager->mayOnParent('edit', $user))
             ->action(fn () => $manager->openActionModal('associate'));
     }
 
@@ -155,9 +156,9 @@ final class AutomaticActions
         $action = Action::make('edit')
             ->icon('pencil-square')
             ->label('hata::resources.actions.edit')
-            ->authorize(fn (Model $record, HataUser $user): bool => $manager->mayEdit($record, $user));
+            ->guard(fn (Model $record, HataUser $user): bool => $manager->mayEdit($record, $user));
 
-        return $mode === RelationManagerMode::Pages
+        return $mode === RelationManagerMode::Pages && ! $manager->editsPivotInPages()
             ? $action->url(fn (Model $record): string => (string) $manager->relatedPageUrl('edit', $record))
             : $action->action(fn (Model $record) => $manager->openActionModal('edit', $record));
     }
@@ -171,7 +172,7 @@ final class AutomaticActions
             ->requiresConfirmation()
             ->modalHeading('hata::resources.actions.delete_heading')
             ->modalDescription(fn (Model $record): string => (string) __('hata::resources.relations.confirm.delete', ['title' => $manager->recordTitle($record)]))
-            ->authorize(fn (Model $record, HataUser $user): bool => $manager->mayOnRelated('delete', $user, $record))
+            ->guard(fn (Model $record, HataUser $user): bool => $manager->mayOnRelated('delete', $user, $record))
             ->action(fn (Model $record, HataUser $user, ListContext $context): string => $manager->deleteRecords($record, $user, $context));
     }
 
@@ -182,7 +183,7 @@ final class AutomaticActions
             ->label('hata::resources.relations.actions.detach')
             ->requiresConfirmation()
             ->modalDescription(fn (Model $record): string => (string) __('hata::resources.relations.confirm.detach', ['title' => $manager->recordTitle($record)]))
-            ->authorize(fn (Model $record, HataUser $user): bool => $manager->mayOnParent('edit', $user))
+            ->guard(fn (Model $record, HataUser $user): bool => $manager->mayOnParent('edit', $user))
             ->action(fn (Model $record): string => $manager->detachRecords($record));
     }
 
@@ -193,7 +194,7 @@ final class AutomaticActions
             ->label('hata::resources.relations.actions.dissociate')
             ->requiresConfirmation()
             ->modalDescription(fn (Model $record): string => (string) __('hata::resources.relations.confirm.dissociate', ['title' => $manager->recordTitle($record)]))
-            ->authorize(fn (Model $record, HataUser $user): bool => $manager->mayOnParent('edit', $user))
+            ->guard(fn (Model $record, HataUser $user): bool => $manager->mayOnParent('edit', $user))
             ->action(fn (Model $record): string => $manager->dissociateRecords($record));
     }
 
@@ -203,7 +204,7 @@ final class AutomaticActions
             ->icon('arrow-uturn-left')
             ->label('hata::resources.actions.restore')
             ->visibleIn(fn (ListContext $context): bool => $context->trash)
-            ->authorize(fn (Model $record, HataUser $user): bool => $manager->mayOnRelated('edit', $user, $record))
+            ->guard(fn (Model $record, HataUser $user): bool => $manager->mayOnRelated('edit', $user, $record))
             ->action(fn (Model $record, HataUser $user, ListContext $context): string => $manager->restoreRecords($record, $user, $context));
     }
 
@@ -216,7 +217,7 @@ final class AutomaticActions
             ->requiresConfirmation()
             ->modalDescription(fn (Model $record): string => (string) __('hata::resources.actions.delete_confirm', ['title' => $manager->recordTitle($record)]))
             ->visibleIn(fn (ListContext $context): bool => $context->trash)
-            ->authorize(fn (Model $record, HataUser $user): bool => $manager->mayOnRelated('delete', $user, $record))
+            ->guard(fn (Model $record, HataUser $user): bool => $manager->mayOnRelated('delete', $user, $record))
             ->action(fn (Model $record, HataUser $user, ListContext $context): string => $manager->forceDeleteRecords($record, $user, $context));
     }
 
@@ -226,7 +227,7 @@ final class AutomaticActions
             ->icon('trash')
             ->color('danger')
             ->label('hata::resources.actions.delete')
-            ->authorize(fn (HataUser $user): bool => $manager->mayOnRelated('delete', $user))
+            ->guard(fn (HataUser $user): bool => $manager->mayOnRelated('delete', $user))
             ->action(fn (Collection $records, HataUser $user, ListContext $context): string => $manager->deleteRecords($records, $user, $context));
     }
 
@@ -236,7 +237,7 @@ final class AutomaticActions
             ->icon('link-slash')
             ->label('hata::resources.relations.actions.detach')
             ->requiresConfirmation()
-            ->authorize(fn (HataUser $user): bool => $manager->mayOnParent('edit', $user))
+            ->guard(fn (HataUser $user): bool => $manager->mayOnParent('edit', $user))
             ->action(fn (Collection $records): string => $manager->detachRecords($records));
     }
 
@@ -246,7 +247,7 @@ final class AutomaticActions
             ->icon('link-slash')
             ->label('hata::resources.relations.actions.dissociate')
             ->requiresConfirmation()
-            ->authorize(fn (HataUser $user): bool => $manager->mayOnParent('edit', $user))
+            ->guard(fn (HataUser $user): bool => $manager->mayOnParent('edit', $user))
             ->action(fn (Collection $records): string => $manager->dissociateRecords($records));
     }
 
@@ -256,7 +257,7 @@ final class AutomaticActions
             ->icon('arrow-uturn-left')
             ->label('hata::resources.actions.restore')
             ->visibleIn(fn (ListContext $context): bool => $context->trash)
-            ->authorize(fn (HataUser $user): bool => $manager->mayOnRelated('edit', $user))
+            ->guard(fn (HataUser $user): bool => $manager->mayOnRelated('edit', $user))
             ->action(fn (Collection $records, HataUser $user, ListContext $context): string => $manager->restoreRecords($records, $user, $context));
     }
 
@@ -267,7 +268,7 @@ final class AutomaticActions
             ->color('danger')
             ->label('hata::resources.actions.force_delete')
             ->visibleIn(fn (ListContext $context): bool => $context->trash)
-            ->authorize(fn (HataUser $user): bool => $manager->mayOnRelated('delete', $user))
+            ->guard(fn (HataUser $user): bool => $manager->mayOnRelated('delete', $user))
             ->action(fn (Collection $records, HataUser $user, ListContext $context): string => $manager->forceDeleteRecords($records, $user, $context));
     }
 }

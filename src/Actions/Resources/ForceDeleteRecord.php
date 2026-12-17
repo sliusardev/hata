@@ -276,8 +276,10 @@ class ForceDeleteRecord
 
     /**
      * SQLSTATE class 23 is an integrity constraint; on a delete, a foreign key that still points at the row.
+     *
+     * @internal also a relation manager's writes
      */
-    private static function refusedByForeignKey(QueryException $exception): bool
+    public static function refusedByForeignKey(QueryException $exception): bool
     {
         return str_starts_with((string) $exception->getCode(), '23');
     }

@@ -64,8 +64,9 @@ final class RelationManagerRegistry
      * @throws ResourceRegistrationException when a manager is not a `RelationManager`, its relation is missing or of a
      *                                       kind no manager takes, a relationship is listed twice, its related resource is
      *                                       not registered or of another model, it declares its own `form()` or
-     *                                       forces the dialog over translatable records, or forces pages without a
-     *                                       related resource
+     *                                       forces the dialog over translatable records or over what only the
+     *                                       related resource's form page saves, forces pages without a related
+     *                                       resource, or sets another \$mode
      */
     public function for(Resource $resource, ?Resources $resources = null): array
     {
@@ -215,7 +216,13 @@ final class RelationManagerRegistry
                 throw new ResourceRegistrationException("{$where} forces the dialog (\$mode = 'modal'), but its records are translatable: they are created and edited on their resource's pages. Remove \$mode.");
             }
 
-            if ($mode === RelationManagerMode::Pages && ($named !== null ? $resources->byClass($named) : $resources->forModel($related)) === null) {
+            $relatedResource = $named !== null ? $resources->byClass($named) : $resources->forModel($related);
+
+            if ($mode === RelationManagerMode::Modal && ! $manager::declaresForm() && $relatedResource !== null && ($lost = RelationManagerMode::onlyItsPagesSave($relatedResource)) !== null) {
+                throw new ResourceRegistrationException("{$where} forces the dialog (\$mode = 'modal'), but {$lost}. Remove \$mode, or declare the manager's own form().");
+            }
+
+            if ($mode === RelationManagerMode::Pages && $relatedResource === null) {
                 throw new ResourceRegistrationException("{$where} opens the related resource's pages (\$mode = 'pages'), but its related model has no resource. Remove \$mode, or register a resource for [".$related::class.'].');
             }
         }

@@ -64,6 +64,16 @@ class Machine extends Model implements UsesMedia
     }
 
     /**
+     * The tags again, reading a pivot column the table does not have: a test's attach that fails.
+     *
+     * @return BelongsToMany<Tag, $this>
+     */
+    public function brokenTags(): BelongsToMany
+    {
+        return $this->belongsToMany(Tag::class, 'fixture_machine_tag')->withPivot('note', 'no_such_column');
+    }
+
+    /**
      * @return HasMany<Part, $this>
      */
     public function parts(): HasMany

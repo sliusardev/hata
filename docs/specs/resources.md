@@ -412,7 +412,16 @@ relationship with `->remove('orders')` (admin-extensions).
 a `RelationManager` (a group holds at least one), its relation exists on the parent model and is of a kind above, a
 relationship is listed once, a related resource named in `$relatedResource` is registered and of the relation's model,
 a manager does not declare its own `form()` or force the dialog (`$mode = 'modal'`) over translatable records (they are
-created and edited on their resource's pages), and one that forces pages has a related resource. Each refusal is a `ResourceRegistrationException` naming the manager's relationship and the resource.
+created and edited on their resource's pages) nor force it over a related resource holding what only its form page saves
+(a group, a relationship `Repeater` or `MenuItems`, form cards: `RelationManagerMode::onlyItsPagesSave()`), one that
+forces pages has a related resource, and `$mode` is null, `'modal'` or `'pages'` (`'none'` or a typo is refused, naming
+the fix). Each refusal is a `ResourceRegistrationException` naming the manager's relationship and the resource.
+
+**Forms, on the manager's first request** (its `mount()`, before any dialog opens): its own `form()` is built at its
+place (`FormPlace::RelationManager`), and a `pivotForm()` at `FormPlace::RelationPivot`, which refuses rows (`Repeater`,
+`Builder`), files, links, `translatable()`, state hooks and a server search (`getSearchResultsUsing()`: the pivot form
+runs no field code), and a pivot field whose column the relationship does not read (`withPivot()`); a `pivotForm()` on a
+relation that is not a many-to-many is refused too. Each refusal is an `InvalidArgumentException` naming the field.
 
 **On the edit page** (`ShowsRelationManagers` on `ResourceFormPage`; never on the create page or for a record in the
 trash). Below the form, the full width of both columns: a tab bar (Hata's own markup; Flux's tabs are Pro), one tab per
@@ -476,14 +485,18 @@ Each manager starts from the automatic actions of its relation (`AutomaticAction
 | hasManyThrough | none | none | none | none |
 | a related model with a trash | | trash tab: `restore`, `force-delete` | the same | |
 
-Header actions are buttons beside the manager's tabs, over its table; record actions are the rows' (`⋮`) and bulk
+Header actions are buttons at the right end of the table's toolbar row, beside the search and the filters (the row is
+drawn for them alone when there is neither; on a narrow screen they wrap under the search), the tab row above holding
+only the tabs; record actions are the rows' (`⋮`) and bulk
 actions the selection bar's, compiled under the manager's target with the related resource's own record and bulk
 actions after them, so a module changes or removes them with `Hata::rowActions('relations.machines.parts')->remove('delete')`
 or adds to every manager with `Hata::rowActions('relations.*')` (header actions are the manager's alone). `delete`
 runs the related resource's `DeleteRecord` (its hooks, its refusals, the trash), `restore` and `force-delete`
 `RestoreRecord` and `ForceDeleteRecord`; without a related resource the model's own `delete()`, `restore()` and
-`forceDelete()`. `detach` removes the pivot rows and `dissociate` sets the foreign key (and morph type) to null: the
-records stay. Every change dispatches `hata-relations-changed`, on which the edit page reads its tab badges again. The
+`forceDelete()`, all the selected records in one transaction (a record still in use, an integrity constraint, rolls the
+others back and is named in a danger toast; any other database error stays one). `detach` removes the pivot rows and
+`dissociate` sets the foreign key (and morph type) to null, in one transaction: the records stay; a key that cannot be
+null is refused with "cannot be left without a parent". Every change dispatches `hata-relations-changed`, on which the edit page reads its tab badges again. The
 key of delete for good is `force-delete`, as on a resource's trash tab (action keys hold no capitals).
 
 **The `actions()` map** (Filament's actions with Hata's map, as `getTabs()`):
@@ -503,14 +516,16 @@ public function actions(): array
 ```
 
 A closure gets each action of its name whose type its parameter names (`Action` or `BulkAction`; any when untyped) and
-changes it in place or returns the one to use. A name the manager has no automatic action of, or a value that is none of
+changes it in place or returns the one to use (of the same kind, else refused); on an optional action it turns on the
+record action and its bulk twin alike. A name the manager has no automatic action of, or a value that is none of
 those, is refused (an `InvalidArgumentException` naming the manager). `Action::header()` is valid only in a manager's
 map; a header action's `visible()`, `hidden()` and `authorize()` closures and its `action()` get the parent record, and
 one that `requiresConfirmation()` asks in the manager's dialog. `Hata\Tables\Actions\BulkAction::make($name)` takes
 `label()`, `icon()`, `color('primary'|'danger')` (danger asks first), `requiresConfirmation()`, `action(Closure(Collection,
-HataUser, ListContext))`, `visible(Closure(): bool)` and `authorize(string|Closure(HataUser): bool)`. The automatic
-actions apply their permission before a site's closures: a closure changes how an action looks or runs, never who may
-run it.
+HataUser, ListContext))`, `visible(Closure(): bool)` and `authorize(string|Closure(HataUser): bool)`. An automatic
+action keeps its permission in a slot of its own (`guard()`, internal), checked besides the site's `authorize()`: a
+closure that calls `authorize(fn () => true)` narrows, never widens, who may run it, and an action a closure returns
+instead keeps the guard too; Save in the dialog checks again through the same compiled action.
 
 **Permissions** (resources' abilities; without a related resource every action needs `edit` on the parent):
 
@@ -568,19 +583,26 @@ it, Cancel and Save. The form uses the form core (`InteractsWithForm` on the man
 - The form and the pivot are validated together, each showing its errors (`data.<name>`, `pivot.<name>`).
 
 **Pages mode.** `create` links to the related resource's create page and `edit` to its edit page, each with `?return=`
-(the parent's edit page with `?relation=<relationship>`); a new record of a translatable child starts in the parent's
-language (`?locale=`). A many-to-many has no `create` there (`edit` still links). The related page (`ResourceFormPage`)
+(the parent's edit page with `?relation=<relationship>`). A many-to-many has no `create` there; with a `pivotForm()` its
+`edit` opens the dialog with the pivot form alone (`edit` on the parent), the row's first-column link still opening the
+related record's page; without one `edit` links to the page. The related page (`ResourceFormPage`)
 reads the return (`ReturnAddress`):
 
 - it is accepted only as a path of the current panel that the router matches and that is the edit page of a resource
   of that panel (its edit route gives the record this very path; never compared by prefix), of a parent the user may
   view or edit, whose `?relation=` names a manager that resource lists over the child's model; anything else (another
   site, a scheme-relative or backslashed address, another panel, another page) is ignored;
-- the back link names the parent and leads there; a new record's Save and Delete go there; an existing record's Save
-  stays;
-- on the create page the tie is locked (`returnTo`) and drawn read-only at the top ("Adding to “<parent>”"); the
+- the router's match runs on a copy of the route (the page's own route keeps its parameters) and on the current
+  request's scheme and host (a panel on its own domain matches);
+- the back link reads the parent's model label and title ("Maker: Bosch") and leads there; a new record's Save and
+  Delete go there; an existing record's Save stays; for the back link `view` or `edit` on the parent is enough;
+- on the create page the tie is locked (`returnTo`) and drawn read-only at the top ("Adding to Maker “Bosch”: it is set
+  for you."); it needs what the manager's `create` needs (`ReturnAddress::allowsCreating()`: `edit` on the parent, the
+  manager not read-only and its tab shown, its `create` action there and allowed), else the page is a 403; the
   `BelongsToSelect` of the same foreign key is left out, and `SaveRecord` sets the foreign key (or morph type and id) as
-  fixed attributes; a parent gone by the time of Save is a 404.
+  fixed attributes; a parent gone by the time of Save is a 404;
+- a new record of a translatable child tied to a translatable parent is made in the parent's language: the language
+  card shows it fixed, a forged `?locale=` or `locale` update is ignored, and Save uses it (`tiedLocale()`).
 
 ## The list
 

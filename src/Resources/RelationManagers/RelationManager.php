@@ -4,6 +4,7 @@ namespace Hata\Resources\RelationManagers;
 
 use Closure;
 use Hata\Contracts\HataUser;
+use Hata\Exceptions\ResourceRegistrationException;
 use Hata\Forms\Concerns\InteractsWithForm;
 use Hata\Forms\Form;
 use Hata\Livewire\Admin\Concerns\ChoosesRelatedRecords;
@@ -41,6 +42,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
@@ -269,7 +271,17 @@ abstract class RelationManager extends Component
      */
     final public static function forcedMode(): ?RelationManagerMode
     {
-        return static::$mode !== null ? RelationManagerMode::from(static::$mode) : null;
+        if (static::$mode === null) {
+            return null;
+        }
+
+        $mode = RelationManagerMode::tryFrom(static::$mode);
+
+        if ($mode === null || $mode === RelationManagerMode::None) {
+            throw new ResourceRegistrationException('The relation manager ['.static::class."] sets \$mode = '".static::$mode."': give 'modal' (its dialog) or 'pages' (the related resource's pages), or leave it null for the rules to decide. To have no create and no edit, drop them in actions() ('create' => false, 'edit' => false).");
+        }
+
+        return $mode;
     }
 
     /**
@@ -298,11 +310,12 @@ abstract class RelationManager extends Component
     }
 
     /**
-     * Reads and checks the parent: on the first request…
+     * Reads and checks the parent, and refuses forms that cannot work here (`checkForms()`): on the first request…
      */
     public function mount(): void
     {
         $this->authorizeList();
+        $this->checkForms();
     }
 
     /**
@@ -359,8 +372,10 @@ abstract class RelationManager extends Component
      * on (`'dissociate' => true`), `false` drops one (`'delete' => false`), a closure changes one (`'create' => fn
      * (Action $action) => $action->label('Add')`; it turns an optional one on too). Listed without a key, an
      * `Action::make('import')->header()` adds a header action, a plain `Action::make(...)` a record action and a
-     * `BulkAction::make('archive')` a bulk action. The automatic actions keep their permissions under a closure's
-     * changes; a header action's closures get the parent record.
+     * `BulkAction::make('archive')` a bulk action. An automatic action keeps its permission under a closure: the closure's
+     * `authorize()` is checked besides it (it narrows, never widens), and so is an action the closure returns instead;
+     * a closure on an optional action turns on its record and its bulk twin alike. A header action's closures get
+     * the parent record.
      *
      * @return array<int|string, mixed>
      */
@@ -760,11 +775,13 @@ abstract class RelationManager extends Component
         [$sortBy, $direction] = $this->tableSort($columns, $this->tableDefaultSort());
         $filtered = $this->isFiltered();
         $narrowed = $this->openTab()?->narrows() ?? false;
+        $context = $this->listContext();
+        $headerActions = $this->headerActions();
 
         return new TableView(
             columns: $columns,
             records: $records,
-            context: $this->listContext(),
+            context: $context,
             sortBy: $sortBy,
             direction: $direction,
             emptyHeading: match (true) {
@@ -784,6 +801,11 @@ abstract class RelationManager extends Component
             rowLabel: fn (Model $record): string => $this->listRecordTitle($record),
             filtered: $filtered,
             recordClasses: $this->relatedResource()?->recordClasses(),
+            toolbarActions: $headerActions === [] ? null : new HtmlString(view('hata::partials.admin.relations.header-actions', [
+                'actions' => $headerActions,
+                'owner' => $this->ownerRecord(),
+                'context' => $context,
+            ])->render()),
         );
     }
 

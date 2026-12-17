@@ -125,7 +125,7 @@
         <x-hata::admin.page-header
             :heading="$record !== null ? $resource->getRecordTitle($record) : $resource->newRecordHeading()"
             :back-url="$returnAddress?->url() ?? ($resource->formBackLabel() !== null ? $resource->getUrl() : null)"
-            :back-label="$returnAddress?->title() ?? $resource->formBackLabel()"
+            :back-label="$returnAddress?->backLabel() ?? $resource->formBackLabel()"
         >
             @if ($showsBadge || $trashed || ($translates && $this->translationSlots !== []) || ($recordState !== null && $recordState !== Hata\Enums\EntryState::Published))
                 <x-slot:below>
@@ -175,7 +175,7 @@
         @if ($tied)
             {{-- the parent a new record is added to from its relation manager: fixed, its field left out of the form --}}
             <flux:callout icon="link" color="zinc" data-test="return-tie">
-                <flux:callout.text>{{ __('hata::resources.relations.adding_to', ['title' => $returnAddress->title()]) }}</flux:callout.text>
+                <flux:callout.text>{{ $returnAddress->tieNote() }}</flux:callout.text>
             </flux:callout>
         @endif
     </div>

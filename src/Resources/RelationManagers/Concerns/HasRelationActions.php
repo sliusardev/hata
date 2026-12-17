@@ -25,6 +25,7 @@ use Illuminate\Database\Eloquent\Relations\HasOneOrMany;
 use Illuminate\Database\Eloquent\Relations\MorphOneOrMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Livewire\Attributes\Locked;
 use ReflectionFunction;
@@ -184,6 +185,10 @@ trait HasRelationActions
      */
     public function mayEdit(Model $record, HataUser $user): bool
     {
+        if ($this->editsPivotInPages()) {
+            return $this->editsPivotOnly($record, $user);
+        }
+
         if ($this->mode() === RelationManagerMode::Pages) {
             return $this->mayOnRelated('edit', $user, $record) && $this->relatedPageUrl('edit', $record) !== null;
         }
@@ -195,7 +200,8 @@ trait HasRelationActions
 
     /**
      * Whether the user edits the record's pivot alone: a many-to-many with `pivotForm()`, `edit` on the parent, and no
-     * `edit` of the related record itself (or no form for it).
+     * `edit` of the related record itself, or no form for it in the dialog (no mode, or pages mode, where the record
+     * itself is edited on its page, through the row's link).
      *
      * @internal
      */
@@ -205,7 +211,18 @@ trait HasRelationActions
             return false;
         }
 
-        return $this->mode() === RelationManagerMode::None || ! $this->mayOnRelated('edit', $user, $record);
+        return $this->mode() !== RelationManagerMode::Modal || ! $this->mayOnRelated('edit', $user, $record);
+    }
+
+    /**
+     * Whether the record action `edit` opens the dialog with the pivot form alone although the manager is in pages
+     * mode: a many-to-many with `pivotForm()`.
+     *
+     * @internal
+     */
+    public function editsPivotInPages(): bool
+    {
+        return $this->mode() === RelationManagerMode::Pages && $this->relationKind()->isManyToMany() && $this->pivotForm() !== [];
     }
 
     /**
@@ -279,9 +296,12 @@ trait HasRelationActions
 
         $records = $records instanceof Model ? [$records] : $records->all();
 
-        foreach ($records as $record) {
-            $this->refusedWhenInUse(fn () => $record->delete(), $record);
-        }
+        // all or none: a record still in use rolls the others back
+        DB::transaction(function () use ($records): void {
+            foreach ($records as $record) {
+                $this->refusedWhenInUse(fn () => $record->delete(), $record);
+            }
+        });
 
         return $this->changed(trans_choice('hata::resources.relations.messages.deleted', count($records), ['count' => count($records)]));
     }
@@ -325,11 +345,13 @@ trait HasRelationActions
 
         $records = $records instanceof Model ? [$records] : $records->all();
 
-        foreach ($records as $record) {
-            if (RecordTrash::isTrashed($record)) {
-                $this->refusedWhenInUse(fn () => $record->forceDelete(), $record);
+        DB::transaction(function () use ($records): void {
+            foreach ($records as $record) {
+                if (RecordTrash::isTrashed($record)) {
+                    $this->refusedWhenInUse(fn () => $record->forceDelete(), $record);
+                }
             }
-        }
+        });
 
         return $this->changed(trans_choice('hata::resources.relations.messages.deleted', count($records), ['count' => count($records)]));
     }
@@ -367,9 +389,18 @@ trait HasRelationActions
         $empty = [$relation->getForeignKeyName() => null, ...($relation instanceof MorphOneOrMany ? [$relation->getMorphType() => null] : [])];
         $list = $records instanceof Model ? [$records] : $records->all();
 
-        foreach ($list as $record) {
-            $this->refusedWhenInUse(fn () => $record->forceFill($empty)->save(), $record);
-        }
+        DB::transaction(function () use ($list, $empty): void {
+            foreach ($list as $record) {
+                try {
+                    $record->forceFill($empty)->save();
+                } catch (QueryException $exception) {
+                    // the key cannot be null (or a constraint keeps it): the record cannot be without a parent
+                    throw ForceDeleteRecord::refusedByForeignKey($exception)
+                        ? new ProtectedActionException((string) __('hata::resources.relations.messages.not_dissociable', ['title' => $this->recordTitle($record)]))
+                        : $exception;
+                }
+            }
+        });
 
         return $this->changed($records instanceof Model
             ? (string) __('hata::resources.relations.messages.dissociated', ['title' => $this->recordTitle($records)])
@@ -421,11 +452,10 @@ trait HasRelationActions
                 } elseif ($value === true) {
                     $on[$list][$name] = $all[$list][$name];
                 } elseif ($value instanceof Closure) {
-                    $changed = $this->changeAction($value, $on[$list][$name] ?? $all[$list][$name]);
-
-                    if ($changed !== null) {
-                        $on[$list][$name] = $changed;
-                    }
+                    // a closure turns an optional action on in every list it is in (its record and its bulk twin),
+                    // and changes the ones its parameter's type names
+                    $current = $on[$list][$name] ?? $all[$list][$name];
+                    $on[$list][$name] = $this->changeAction($value, $current) ?? $current;
                 } else {
                     throw new InvalidArgumentException("{$where} gives the action [{$name}] ".get_debug_type($value).': give true (turn it on), false (drop it) or a closure that changes it.');
                 }
@@ -450,7 +480,8 @@ trait HasRelationActions
 
     /**
      * A map's closure applied to the automatic action whose type its parameter names (any when untyped): it changes
-     * the action in place, or returns the one to use instead; null when the action is of another type.
+     * the action in place, or returns the one to use instead, which keeps the automatic action's permission (its
+     * guard); null when the action is of another type.
      */
     private function changeAction(Closure $change, Action|BulkAction $action): Action|BulkAction|null
     {
@@ -463,7 +494,19 @@ trait HasRelationActions
 
         $result = $change($action);
 
-        return $result instanceof Action || $result instanceof BulkAction ? $result : $action;
+        if ($result instanceof Action && $action instanceof Action) {
+            return $result->guardLike($action);
+        }
+
+        if ($result instanceof BulkAction && $action instanceof BulkAction) {
+            return $result->guardLike($action);
+        }
+
+        if ($result instanceof Action || $result instanceof BulkAction) {
+            throw new InvalidArgumentException('The actions() of the relation manager ['.static::class.'] changes the '.($action instanceof Action ? 'record or header' : 'bulk').' action ['.$action->name.'] into a '.class_basename($result).': return the same kind of action, or change it in place.');
+        }
+
+        return $action;
     }
 
     private function headerActionNamed(string $key): RowAction
@@ -478,7 +521,8 @@ trait HasRelationActions
     }
 
     /**
-     * A write the database refuses (a row other rows still point at) as a refusal the toast shows.
+     * A delete the database refuses for a row other rows still point at (an integrity constraint) as a refusal the
+     * toast shows; any other database error stays one.
      *
      * @param  Closure(): mixed  $write
      */
@@ -486,7 +530,11 @@ trait HasRelationActions
     {
         try {
             $write();
-        } catch (QueryException) {
+        } catch (QueryException $exception) {
+            if (! ForceDeleteRecord::refusedByForeignKey($exception)) {
+                throw $exception;
+            }
+
             throw new ProtectedActionException((string) __('hata::resources.messages.in_use', ['title' => $this->recordTitle($record)]));
         }
     }

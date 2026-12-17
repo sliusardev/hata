@@ -13,7 +13,6 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Auth;
-use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
  * Where a related resource's create or edit page goes back to when a relation manager in pages mode opened it
@@ -24,7 +23,7 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  * site, another panel, another page, a record the user may not open, a relationship of another model) is ignored.
  *
  * It ties a new record to the parent (`fixed()`: the foreign key, or the morph type and id, of a `hasMany` or
- * `morphMany`), names the parent for the back link (`title()`), and gives the address to go back to (`url()`). One
+ * `morphMany`) when the user may add one there through the manager (`allowsCreating()`), names the parent for the back link (`title()`), and gives the address to go back to (`url()`). One
  * route match and one query of the parent per parse.
  */
 final readonly class ReturnAddress
@@ -114,6 +113,23 @@ final readonly class ReturnAddress
     }
 
     /**
+     * The back link's label: the parent's model label and title ("Maker: Bosch"), never a title alone, which may read
+     * like the related list's label.
+     */
+    public function backLabel(): string
+    {
+        return (string) __('hata::resources.relations.back_to', ['label' => $this->ownerResource->modelLabel(), 'title' => $this->title()]);
+    }
+
+    /**
+     * The note of a create page whose new record is tied to the parent, naming its model label and title.
+     */
+    public function tieNote(): string
+    {
+        return (string) __('hata::resources.relations.adding_to', ['label' => $this->ownerResource->modelLabel(), 'title' => $this->title()]);
+    }
+
+    /**
      * The attributes a new record created for the parent is given, never from the form: the foreign key of a `hasMany`,
      * the morph type and id of a `morphMany`; none on a many-to-many (pages mode creates none there).
      *
@@ -137,7 +153,8 @@ final readonly class ReturnAddress
     }
 
     /**
-     * The parent's language, when both the parent and the child follow one (a new record starts in it); else null.
+     * The parent's language, when both the parent and `$child` follow one: a new record tied to the parent is made in
+     * it, and may not take another; else null.
      */
     public function locale(Resource $child): ?string
     {
@@ -148,6 +165,32 @@ final readonly class ReturnAddress
         $locale = $this->owner->getAttribute('locale');
 
         return is_string($locale) && $locale !== '' ? $locale : null;
+    }
+
+    /**
+     * Whether the user may add a record to the parent through the manager, as its `create` would: `edit` on the parent,
+     * the manager not read-only and its tab shown, and its `create` action there and allowed (the related resource's
+     * `create` with it). The back link needs only `view` or `edit`; the tie needs this.
+     */
+    public function allowsCreating(HataUser $user): bool
+    {
+        if (! $this->ownerResource->allows('edit', $user, $this->owner)) {
+            return false;
+        }
+
+        $manager = ($this->manager)::forOwner($this->ownerResource, $this->owner);
+
+        if ($manager->isReadOnly() || ! $manager->canViewForRecord($this->owner, $user)) {
+            return false;
+        }
+
+        foreach ($manager->headerActions() as $action) {
+            if ($action->key === 'create') {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -162,15 +205,22 @@ final readonly class ReturnAddress
     }
 
     /**
-     * The route the path answers to (GET), or null.
+     * The route the path answers to (GET, on the current request's scheme and host, so a panel on its own domain
+     * matches), bound on a copy: the router's `match()` binds the shared route, and the page's own route may be the
+     * same one (the generic edit route), whose parameters it would then read as the parent's. Null when none answers.
      */
     private static function route(string $path): ?Route
     {
-        try {
-            return app('router')->getRoutes()->match(Request::create($path));
-        } catch (HttpException) {
-            return null;
+        $probe = Request::create(request()->getSchemeAndHttpHost().$path);
+        $routes = collect(app('router')->getRoutes()->get('GET'))->partition(fn (Route $route): bool => ! $route->isFallback);
+
+        foreach ([...$routes[0], ...$routes[1]] as $route) {
+            if ($route->matches($probe)) {
+                return (clone $route)->bind($probe);
+            }
         }
+
+        return null;
     }
 
     /**

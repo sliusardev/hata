@@ -691,7 +691,11 @@ abstract class Field
             return $problem;
         }
 
-        if ($place === FormPlace::RelationManager && ($problem = $this->problemInRelationManager()) !== null) {
+        if ($place === FormPlace::RelationPivot && ($problem = $this->problemInPivot()) !== null) {
+            return $problem;
+        }
+
+        if (($place === FormPlace::RelationManager || $place === FormPlace::RelationPivot) && ($problem = $this->problemInRelationManager()) !== null) {
             return $problem;
         }
 
@@ -699,7 +703,7 @@ abstract class Field
         $content = $place === FormPlace::ContentType;
         $theme = $place === FormPlace::ThemeSettings;
         // a relation manager's own form takes what a page's form takes (its dialog has an operation: create or edit)
-        $page = $place === FormPlace::Page || $place === FormPlace::RelationManager;
+        $page = $place === FormPlace::Page || $place === FormPlace::RelationManager || $place === FormPlace::RelationPivot;
         $noun = match ($place) {
             FormPlace::Resource => 'resource',
             FormPlace::ContentType => 'content type',
@@ -707,6 +711,7 @@ abstract class Field
             FormPlace::Page => 'page form',
             FormPlace::DashboardFilters => 'dashboard filter',
             FormPlace::RelationManager => "relation manager's form",
+            FormPlace::RelationPivot => "relation manager's pivot form",
         };
 
         return match (true) {
@@ -740,6 +745,23 @@ abstract class Field
         return match (true) {
             $this->holdsLinks() => "links to content records (Link, MenuItems), which a relation manager's dialog cannot save. Remove the field, or let the manager open the related resource's pages (remove form()).",
             $this->isAside => "uses aside(): a relation manager's dialog has no side column. Remove aside().",
+            default => null,
+        };
+    }
+
+    /**
+     * What a relation manager's pivot form refuses (`FormPlace::RelationPivot`): its values are the pivot row's columns,
+     * kept at `pivot.*` beside the dialog's form, which alone runs field code (state hooks, a server search, row and
+     * file actions); so no rows, files or links, no value per language and no state hooks. The rest is refused as on
+     * the manager's own form.
+     */
+    protected function problemInPivot(): ?string
+    {
+        return match (true) {
+            $this->holdsRows() => 'holds rows ('.class_basename($this)."): a pivot row's column holds one plain value. Use a TextInput, a Select or a Checkbox.",
+            $this->holdsMedia() => "holds media files: a pivot row's column holds one plain value. Use a TextInput, a Select or a Checkbox.",
+            $this->isTranslatable => "uses translatable(): a pivot row's column has one value. Remove translatable().",
+            $this->declaredStateHooks() !== [] => 'uses '.self::methodList($this->declaredStateHooks()).": a relation manager's pivot form runs no field code. Remove ".self::removeWhat($this->declaredStateHooks()).'.',
             default => null,
         };
     }

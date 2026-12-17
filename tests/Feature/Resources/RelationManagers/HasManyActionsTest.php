@@ -282,6 +282,49 @@ it('refuses a forged action the user may not run, and changes nothing', function
     expect(Part::query()->count())->toBe(1);
 });
 
+it('keeps an automatic action\'s permission when a map closure calls authorize(), or returns another action', function () {
+    $manager = new class extends PartsRelationManager
+    {
+        public function actions(): array
+        {
+            return [
+                'create' => fn (Action $action) => $action->authorize(fn (): bool => true),
+                'edit' => fn (Action $action) => $action->authorize(fn (): bool => true),
+                // untyped: the record Delete and its bulk twin
+                'delete' => fn ($action) => $action->authorize(fn (): bool => true),
+                // a closure turns an optional action on in both lists; this one replaces the record Dissociate
+                'dissociate' => fn (Action $action) => Action::make('dissociate')->authorize(fn (): bool => true)->action(function (Model $record): void {
+                    $record->forceFill(['machine_id' => null])->save();
+                }),
+            ];
+        }
+    };
+    rmMachines([$manager::class]);
+    rmUser(['rm-machines.view', 'parts.view']);
+    $drill = rmMachine();
+    $bolt = rmPart('Bolt', $drill);
+
+    expect(rmActions(rmManager($manager::class, $drill), $bolt))->toBe(['header' => [], 'record' => [], 'bulk' => []]);
+
+    rmManager($manager::class, $drill)->call('runHeaderAction', 'create')->assertNotFound();
+    rmManager($manager::class, $drill)->call('runRowAction', 'edit', $bolt->id)->assertForbidden();
+    rmManager($manager::class, $drill)->call('runRowAction', 'delete', $bolt->id)->assertForbidden();
+    rmManager($manager::class, $drill)->call('runRowAction', 'dissociate', $bolt->id)->assertForbidden();
+    rmManager($manager::class, $drill)->set('selected', [(string) $bolt->id])->call('runBulkAction', 'delete')->assertNotFound();
+    rmManager($manager::class, $drill)->set('selected', [(string) $bolt->id])->call('runBulkAction', 'dissociate')->assertNotFound();
+
+    expect($bolt->fresh()?->machine_id)->toBe($drill->id)
+        ->and($bolt->fresh()?->trashed())->toBeFalse();
+
+    // with the permissions the same map runs them all
+    rmUser(rmAll());
+    expect(rmActions(rmManager($manager::class, $drill), $bolt))->toBe([
+        'header' => ['create'],
+        'record' => ['edit', 'delete', 'dissociate'],
+        'bulk' => ['delete', 'dissociate'],
+    ]);
+});
+
 it('creates a morphMany record with its own form, setting both morph columns', function () {
     rmMachines([DocumentsRelationManager::class]);
     rmUser(rmAll());
@@ -297,4 +340,25 @@ it('creates a morphMany record with its own form, setting both morph columns', f
 
     expect($document->documentable_type)->toBe($drill->getMorphClass())
         ->and($document->documentable_id)->toBe($drill->id);
+});
+
+it('says a record whose key cannot be null cannot be dissociated, and leaves it', function () {
+    $manager = new class extends DocumentsRelationManager
+    {
+        public function actions(): array
+        {
+            return ['dissociate' => true];
+        }
+    };
+    rmMachines([$manager::class]);
+    rmUser(rmAll());
+    $drill = rmMachine();
+    $manual = new Document;
+    $manual->forceFill(['title' => 'Manual', 'documentable_type' => $drill->getMorphClass(), 'documentable_id' => $drill->id])->save();
+
+    rmManager($manager::class, $drill)
+        ->call('runRowAction', 'dissociate', $manual->id)
+        ->assertDispatched('toast-show', fn (string $name, array $params): bool => str_contains((string) json_encode($params, JSON_UNESCAPED_UNICODE), 'cannot be left without a parent'));
+
+    expect($manual->fresh()?->documentable_id)->toBe($drill->id);
 });

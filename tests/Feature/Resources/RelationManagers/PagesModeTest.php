@@ -8,8 +8,10 @@ use Hata\Forms\Components\TextInput;
 use Hata\Hata;
 use Hata\Resources\Concerns\Publishable;
 use Hata\Resources\PublicAddress;
+use Hata\Resources\RelationManagers\RelationManager;
 use Hata\Resources\RelationManagers\RelationManagerMode;
 use Hata\Resources\RelationManagers\RelationManagerRegistry;
+use Hata\Resources\Resource;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\Forms\FormCard;
 use Livewire\Livewire;
@@ -17,12 +19,14 @@ use Tests\Fixtures\Content\NavigationsBlockType;
 use Tests\Fixtures\Resources\Machine;
 use Tests\Fixtures\Resources\MachineResource;
 use Tests\Fixtures\Resources\Maker;
+use Tests\Fixtures\Resources\MakerResource;
 use Tests\Fixtures\Resources\Part;
 use Tests\Fixtures\Resources\PartResource;
 use Tests\Fixtures\Resources\ProductCategoryResource;
 use Tests\Fixtures\Resources\ProductResource;
 use Tests\Fixtures\Resources\RelationManagers\DocumentsRelationManager;
 use Tests\Fixtures\Resources\RelationManagers\MachinesRelationManager;
+use Tests\Fixtures\Resources\RelationManagers\PartsRelationManager;
 
 beforeEach(function () {
     seedRolesAndPermissions();
@@ -44,6 +48,44 @@ function pagesUser(): void
 function pagesReturn(Maker $maker): string
 {
     return "/admin/resources/makers/{$maker->id}/edit?relation=machines";
+}
+
+/**
+ * Machines (or makers) under `$key` listing the one manager.
+ *
+ * @param  class-string<RelationManager>  $manager
+ */
+function pagesOwner(string $class, string $key, string $manager): Resource
+{
+    return $class === MakerResource::class
+        ? new class($key, $manager) extends MakerResource
+        {
+            public function __construct(private string $ownKey, private string $manager) {}
+
+            public function key(): string
+            {
+                return $this->ownKey;
+            }
+
+            public function getRelations(): array
+            {
+                return [$this->manager];
+            }
+        }
+    : new class($key, $manager) extends MachineResource
+    {
+        public function __construct(private string $ownKey, private string $manager) {}
+
+        public function key(): string
+        {
+            return $this->ownKey;
+        }
+
+        public function getRelations(): array
+        {
+            return [$this->manager];
+        }
+    };
 }
 
 class PublishedPart extends Part
@@ -167,7 +209,42 @@ it('refuses a forced dialog over translatable records, and forced pages without 
     }))->toThrow(ResourceRegistrationException::class, 'opens the related resource\'s pages ($mode = \'pages\'), but its related model has no resource');
 });
 
-it('refuses an own form() holding a relationship repeater, naming the field', function () {
+it('refuses a forced dialog over what only the related resource\'s form page saves', function () {
+    app(Resources::class)->register(new PartResource);
+    Hata::formCards('resources.parts')->add(FormCard::info('stock', 'hata::partials.admin.relations.loading'));
+
+    $parts = new class extends PartsRelationManager
+    {
+        protected static ?string $mode = 'modal';
+    };
+    $machines = new class extends MachinesRelationManager
+    {
+        protected static ?string $mode = 'modal';
+    };
+
+    expect(fn () => app(RelationManagerRegistry::class)->for(pagesOwner(MachineResource::class, 'carded-owner', $parts::class)))
+        ->toThrow(ResourceRegistrationException::class, "forces the dialog (\$mode = 'modal'), but its form has form cards")
+        ->and(fn () => app(RelationManagerRegistry::class)->for(pagesOwner(MakerResource::class, 'repeater-owner', $machines::class)))
+        ->toThrow(ResourceRegistrationException::class, "forces the dialog (\$mode = 'modal'), but its form holds the field [specs]");
+});
+
+it('refuses a $mode that is neither modal nor pages', function (string $mode) {
+    $manager = new class extends PartsRelationManager
+    {
+        protected static ?string $mode = null;
+
+        public static function setMode(string $mode): void
+        {
+            self::$mode = $mode;
+        }
+    };
+    $manager::setMode($mode);
+
+    expect(fn () => app(RelationManagerRegistry::class)->for(pagesOwner(MachineResource::class, 'mode-owner-'.$mode, $manager::class)))
+        ->toThrow(ResourceRegistrationException::class, "sets \$mode = '{$mode}': give 'modal' (its dialog) or 'pages'");
+})->with(['none', 'modals']);
+
+it('refuses an own form() holding a relationship repeater on the manager\'s first request, naming the field', function () {
     $manager = new class extends DocumentsRelationManager
     {
         public function form(): array
@@ -178,8 +255,9 @@ it('refuses an own form() holding a relationship repeater, naming the field', fu
     rmMachines([$manager::class]);
     rmUser(rmAll());
 
-    expect(fn () => rmManager($manager::class, rmMachine())->call('runHeaderAction', 'create'))
-        ->toThrow(InvalidArgumentException::class, 'The field [specs] of the relation manager');
+    // at mount, before Create is clicked
+    expect(fn () => rmManager($manager::class, rmMachine()))
+        ->toThrow('The field [specs] of the relation manager');
 });
 
 it('links create and edit to the related resource\'s pages with the way back', function () {
@@ -207,7 +285,9 @@ it('ties a new record to the parent on the create page, hides its field and igno
         ->test('hata::admin.resources.create', ['resource' => 'machines'])
         ->assertSet('returnTo', pagesReturn($bosch))
         ->assertSeeHtml('data-test="return-tie"')
-        ->assertSee('Bosch')
+        // the parent named with its model label, in the note and the back link: a title alone may read like a list
+        ->assertSee('Adding to Maker “Bosch”: it is set for you.')
+        ->assertSee('Maker: Bosch')
         ->assertDontSeeHtml('data-test="field-maker_id"')
         ->set('data.name', 'Drill')
         ->set('data.maker_id', (string) $makita->id)

@@ -11,6 +11,7 @@ use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Admin\Lists\RowAction;
 use Hata\Widgets\TableWidget;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 
@@ -60,6 +61,11 @@ final class Action
     private ?Closure $hidden = null;
 
     private string|Closure|null $authorize = null;
+
+    /**
+     * Hata's own permission of an automatic action, checked besides (never replaced by) `authorize()`.
+     */
+    private ?Closure $guard = null;
 
     /**
      * @var 'menu'|'button'|'link'|'icon'
@@ -202,6 +208,37 @@ final class Action
     }
 
     /**
+     * Hata's own permission of an automatic action (`Closure(Model, HataUser): bool`): it holds besides whatever the
+     * site's `authorize()` says, so a map closure that calls `authorize()` narrows the action, never widens it.
+     *
+     * @internal a relation manager's automatic actions
+     *
+     * @param  Closure(Model, HataUser): bool  $guard
+     */
+    public function guard(Closure $guard): self
+    {
+        $this->guard = $guard;
+
+        return $this;
+    }
+
+    /**
+     * Takes the guard of the automatic action it replaces.
+     *
+     * @internal a relation manager's map closures
+     */
+    public function guardLike(self $action): self
+    {
+        if ($action !== $this && $action->guard !== null) {
+            $own = $this->guard;
+            $theirs = $action->guard;
+            $this->guard = $own === null ? $theirs : fn (mixed ...$arguments): bool => $theirs(...$arguments) && $own(...$arguments);
+        }
+
+        return $this;
+    }
+
+    /**
      * Drawn inline as a small button, before the "⋮" menu.
      */
     public function button(): self
@@ -284,8 +321,6 @@ final class Action
             throw new InvalidArgumentException("{$where} is an iconButton() without an icon().");
         }
 
-        $authorize = $this->authorize;
-
         return new RowAction(
             key: $this->name,
             label: $this->label ?? match (true) {
@@ -296,9 +331,7 @@ final class Action
             icon: $this->icon ?? '',
             url: $this->url,
             visibleIn: $this->visibleIn,
-            permission: $authorize instanceof Closure
-                ? fn (HataUser $user, Model $record): bool => (bool) $authorize($record, $user)
-                : $authorize,
+            permission: $this->permission(),
             order: $order,
             newTab: $this->newTab,
             danger: $this->color === 'danger',
@@ -313,5 +346,28 @@ final class Action
             modalSubmitActionLabel: $this->modalSubmitActionLabel,
             ownerClass: $owner instanceof Page || $owner instanceof TableWidget ? $owner::class : null,
         );
+    }
+
+    /**
+     * The row action's permission: the site's `authorize()` (an ability or a closure), and Hata's guard with it.
+     *
+     * @return string|(Closure(HataUser, Model): bool)|null
+     */
+    private function permission(): string|Closure|null
+    {
+        $authorize = $this->authorize;
+        $guard = $this->guard;
+
+        if ($guard === null) {
+            return $authorize instanceof Closure
+                ? fn (HataUser $user, Model $record): bool => (bool) $authorize($record, $user)
+                : $authorize;
+        }
+
+        return fn (HataUser $user, Model $record): bool => $guard($record, $user) && match (true) {
+            $authorize instanceof Closure => (bool) $authorize($record, $user),
+            is_string($authorize) => Gate::forUser($user)->allows($authorize, $record),
+            default => true,
+        };
     }
 }

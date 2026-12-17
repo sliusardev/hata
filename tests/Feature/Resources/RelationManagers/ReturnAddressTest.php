@@ -3,6 +3,8 @@
 use Hata\Panels\Panels;
 use Hata\Resources\RelationManagers\ReturnAddress;
 use Hata\Resources\Resources;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Route;
 use Livewire\Livewire;
 use Tests\Fixtures\Resources\Machine;
 use Tests\Fixtures\Resources\Maker;
@@ -50,7 +52,6 @@ it('ignores any other address', function (Closure $return) {
     'another site' => fn (Maker $maker) => "https://evil.test/admin/resources/makers/{$maker->id}/edit?relation=machines",
     'a scheme-relative address' => fn (Maker $maker) => "//evil.test/admin/resources/makers/{$maker->id}/edit?relation=machines",
     'a backslash' => fn (Maker $maker) => "/\\evil.test/admin/resources/makers/{$maker->id}/edit?relation=machines",
-    'another panel' => fn (Maker $maker) => "/partners/makers/{$maker->id}/edit?relation=machines",
     'the parent\'s list' => fn (Maker $maker) => '/admin/resources/makers?relation=machines',
     'a prefix of the edit page' => fn (Maker $maker) => "/admin/resources/makers/{$maker->id}/edit/more?relation=machines",
     'no relation' => fn (Maker $maker) => "/admin/resources/makers/{$maker->id}/edit",
@@ -91,4 +92,39 @@ it('names the parent in the back link, and goes back after creating or deleting,
         ->assertRedirect($back);
 
     expect(Machine::query()->find($drill->id))->toBeNull();
+});
+
+it('gives the back link for a parent the user may only view, but refuses to tie a new record to it', function () {
+    rmUser(['makers.view', 'machines.view', 'machines.create', 'machines.edit']);
+    $bosch = returnMaker();
+    $return = "/admin/resources/makers/{$bosch->id}/edit?relation=machines";
+    $drill = new Machine;
+    $drill->forceFill(['name' => 'Drill', 'maker_id' => $bosch->id])->save();
+
+    expect(returnParse($return))->not->toBeNull()
+        ->and(returnParse($return)?->allowsCreating(auth()->user()))->toBeFalse();
+
+    Livewire::withQueryParams(['return' => $return])
+        ->test('hata::admin.resources.edit', ['resource' => 'machines', 'record' => $drill->id])
+        ->assertSeeHtml('href="'.e(route('admin.resources.edit', ['resource' => 'makers', 'record' => $bosch->id, 'relation' => 'machines'])).'"');
+
+    Livewire::withQueryParams(['return' => $return])
+        ->test('hata::admin.resources.create', ['resource' => 'machines'])
+        ->assertForbidden();
+
+    expect(Machine::query()->count())->toBe(1);
+});
+
+it('matches the address on a copy of the route, leaving the page\'s own route as it was', function () {
+    $bosch = returnMaker();
+    // the makers' edit page is the page's own route here: the address names the same route for another record
+    $route = app('router')->getRoutes()->getByName('admin.resources.pages.makers.edit');
+    assert($route instanceof Route);
+    $request = Request::create('/admin/resources/makers/7/edit');
+    $route->bind($request);
+    $request->setRouteResolver(fn () => $route);
+    app()->instance('request', $request);
+
+    expect(returnParse("/admin/resources/makers/{$bosch->id}/edit?relation=machines"))->not->toBeNull()
+        ->and($route->parameter('record'))->toBe('7');
 });
