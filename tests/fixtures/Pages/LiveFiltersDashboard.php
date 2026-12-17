@@ -19,6 +19,13 @@ class LiveFiltersDashboard extends Dashboard
      */
     public static array $more = [];
 
+    /**
+     * The widgets in place of the two, when a test gives them.
+     *
+     * @var list<class-string>|null
+     */
+    public static ?array $only = null;
+
     public function key(): string
     {
         return 'live-board';
@@ -33,6 +40,6 @@ class LiveFiltersDashboard extends Dashboard
 
     public function getWidgets(): array
     {
-        return [LazyFiltersWidget::class, FiltersWidget::class, ...self::$more];
+        return self::$only ?? [LazyFiltersWidget::class, FiltersWidget::class, ...self::$more];
     }
 }

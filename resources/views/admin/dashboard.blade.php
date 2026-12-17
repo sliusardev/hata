@@ -1,7 +1,8 @@
 {{--
     A dashboard (Hata\Pages\Dashboard): the shared page header, the filters bar when its filters form has fields (each
     field live, its state in `filters`), and its widgets in one grid (partials/admin/widgets/grid), each told the
-    filters as `pageFilters`; the empty state when the user sees no widget.
+    filters as `pageFilters`; the empty state when the user sees no widget, or when every widget it drew hides itself
+    in the browser (empty or dismissed notices: `.hata-widget-empty` after the grid, resources/css/app.css).
 --}}
 @php
     $grid = $this->widgetGrid();
@@ -35,13 +36,14 @@
         </section>
     @endif
 
-    @if ($grid->widgets === [])
-        <x-hata::admin.empty-state
-            icon="squares-2x2"
-            :heading="__('hata::dashboard.empty.heading')"
-            :description="__('hata::dashboard.empty.text')"
-        />
-    @else
+    @if ($grid->widgets !== [])
         {{ $grid->render() }}
     @endif
+    <x-hata::admin.empty-state
+        icon="squares-2x2"
+        :heading="__('hata::dashboard.empty.heading')"
+        :description="__('hata::dashboard.empty.text')"
+        :class="$grid->widgets === [] ? null : 'hata-widget-empty'"
+        data-test="dashboard-empty"
+    />
 </x-hata::admin.content>

@@ -331,3 +331,23 @@ test('a table whose first column is text flows: long values clamp to one line an
         ->and($html)->not->toContain('w-full max-w-0')
         ->and(substr_count($html, 'data-cell-clamp'))->toBe(1);
 });
+
+test('a list flows whatever its first row holds: an empty first value does not switch it to the leftover layout', function () {
+    $maker = columnTextSetUp();
+    columnTextMachine(COLUMN_TEXT_LONG, ['maker_id' => $maker->id, 'model' => null]);
+    columnTextMachine(COLUMN_TEXT_LONG.' 2', ['maker_id' => $maker->id, 'model' => 'X-2']);
+
+    $html = columnTextPage([TextColumn::make('model'), TextColumn::make('name')]);
+
+    expect($html)->toContain('data-cell-clamp')->not->toContain('w-full max-w-0');
+});
+
+test('a flowing description is one clamped line that keeps its width while the table fits', function () {
+    $maker = columnTextSetUp();
+    columnTextMachine('FAQ', ['maker_id' => $maker->id]);
+
+    $html = columnTextPage([TextColumn::make('name')->description(fn (): string => '/ua/a-long-public-address-under-a-short-title')]);
+
+    expect($html)->toMatch('/<span class="block overflow-hidden[^"]*min-w-32"\s+style="display:-webkit-box;[^"]*-webkit-line-clamp:1;[^"]*"\s+data-test="cell-description"/')
+        ->not->toContain('w-0 min-w-full');
+});

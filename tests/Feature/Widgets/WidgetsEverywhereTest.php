@@ -185,5 +185,7 @@ it('puts the footer before the root\'s own closing tag, not into markup after it
         ->toBe('<div id="root"><div>inner</div><div class="hata-widget-area mt-6" data-test="footer-widgets">F</div></div><!-- after --><span>tail</span>')
         ->and(PageWidgetsFallback::insert('<section><br/><section>x</section></section><section>second</section>', null, 'F'))
         ->toBe('<section><br/><section>x</section><div class="hata-widget-area mt-6" data-test="footer-widgets">F</div></section><section>second</section>')
-        ->and(PageWidgetsFallback::insert('<div>never closed', 'H', 'F'))->toBe('<div>never closed');
+        ->and(PageWidgetsFallback::insert('<div>never closed', 'H', 'F'))->toBe('<div>never closed')
+        ->and(PageWidgetsFallback::insert('<div><!-- <div> --><script>let a = "<div>"</script><style>/* </div> */</style></div><p>after</p>', null, 'F'))
+        ->toBe('<div><!-- <div> --><script>let a = "<div>"</script><style>/* </div> */</style><div class="hata-widget-area mt-6" data-test="footer-widgets">F</div></div><p>after</p>');
 });

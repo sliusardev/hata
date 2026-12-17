@@ -329,14 +329,17 @@ final class HostFiles
     }
 
     /**
-     * PHP or JavaScript without its comments (block comments, and `//` to the end of the line unless it follows a `:`
-     * or a quote, as in an address): enough to tell code from a commented-out line, not a parser.
+     * PHP or JavaScript without its comments (block comments, `//` to the end of the line unless it follows a `:` or a
+     * quote, as in an address, and PHP's `#` after a space, never an attribute): enough to tell code from a
+     * commented-out line, not a parser.
      */
     private function withoutComments(string $source): string
     {
         $source = (string) preg_replace('~/\*.*?\*/~s', '', $source);
+        $source = (string) preg_replace('~(^|[^:\'"])//[^\n]*~m', '$1', $source);
 
-        return (string) preg_replace('~(^|[^:\'"])//[^\n]*~m', '$1', $source);
+        // PHP's `#` comments, never an attribute (`#[...]`)
+        return (string) preg_replace('~(^|\s)#(?!\[)[^\n]*~m', '$1', $source);
     }
 
     /**

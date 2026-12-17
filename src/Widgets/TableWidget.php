@@ -401,7 +401,7 @@ abstract class TableWidget extends Widget
     }
 
     /**
-     * Numbers by size, strings in the language's order (`Collator`, else case-insensitively by `mb_strtolower`), so
+     * Numbers by size, strings in the language's order (`Collator`, else case-insensitively by `fallbackSortKey()`), so
      * Cyrillic sorts as a reader expects (decision 20).
      */
     private static function compareSortValues(int|float|string $left, int|float|string $right, ?\Collator $collator): int
@@ -414,7 +414,29 @@ abstract class TableWidget extends Widget
         $right = (string) $right;
         $compared = $collator?->compare($left, $right);
 
-        return is_int($compared) ? $compared : strcmp(mb_strtolower($left), mb_strtolower($right));
+        return is_int($compared) ? $compared : strcmp(self::fallbackSortKey($left), self::fallbackSortKey($right));
+    }
+
+    /**
+     * The Ukrainian and Russian letters in alphabet order (Ukrainian first where they differ: і, ї, є, ґ in their places),
+     * for the order without ext-intl.
+     */
+    private const string CYRILLIC_ORDER = 'абвгґдеёєжзиіїйклмнопрстуфхцчшщъыьэюя';
+
+    /**
+     * A string's key for the order without `Collator`: lower case, each Cyrillic letter of `CYRILLIC_ORDER` moved to a
+     * private-use code point in alphabet order (so і comes before я, as Unicode's own order does not have it), every
+     * other character as it is.
+     */
+    private static function fallbackSortKey(string $value): string
+    {
+        static $map = null;
+        $map ??= array_combine(
+            mb_str_split(self::CYRILLIC_ORDER),
+            array_map(fn (int $index): string => mb_chr(0xE000 + $index), array_keys(mb_str_split(self::CYRILLIC_ORDER))),
+        );
+
+        return strtr(mb_strtolower($value), $map);
     }
 
     /**

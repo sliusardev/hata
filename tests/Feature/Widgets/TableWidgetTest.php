@@ -103,6 +103,15 @@ it('orders the rows of an unpaged widget in the language\'s order, Cyrillic incl
         ->and($at)->toBe(collect($at)->sort()->values()->all());
 });
 
+it('orders Ukrainian and Russian letters by the alphabet without ext-intl too', function () {
+    $compare = new ReflectionMethod(TableWidget::class, 'compareSortValues');
+    $words = ['Ярослав', 'Їжак', 'Іван', 'Євген', 'ґанок', 'Борис', 'Эдуард', 'абетка', 'Zeta', 'alpha'];
+
+    usort($words, fn (string $a, string $b): int => $compare->invoke(null, $a, $b, null));
+
+    expect($words)->toBe(['alpha', 'Zeta', 'абетка', 'Борис', 'ґанок', 'Євген', 'Іван', 'Їжак', 'Эдуард', 'Ярослав']);
+});
+
 it('sorts the rows of an unpaged widget by an enum\'s value, a date\'s time and markup\'s text', function () {
     $sortValue = new ReflectionMethod(TableWidget::class, 'sortValue');
     $column = fn (string $key, ?Closure $value = null) => new TableColumn($key, $key, $value ?? fn () => null, sort: fn () => null);

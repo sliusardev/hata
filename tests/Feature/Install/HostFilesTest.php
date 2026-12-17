@@ -543,13 +543,14 @@ describe('registerAdminCss', function () {
         foreach ([
             "Hata::assets()->add('build', ['resources/js/admin.js', 'resources/css/admin.css']);",
             "Hata::assets()\n    ->add(\n        'public-build',\n        [\"resources/css/admin.css\"],\n    );",
+            "#[\\Override]\nHata::assets()->add('build', ['resources/css/admin.css']);",
         ] as $line) {
             File::put($path, "<?php\n\nclass HataProvider { public function boot(): void { {$line} } }\n");
             expect(app(HostFiles::class)->registerAdminCss($path)->status)->toBe(HostFileStatus::AlreadyDone);
         }
 
         // commented out, or the path elsewhere, is not a registration
-        foreach (["// Hata::assets()->add('build', ['resources/css/admin.css']);", "/* Hata::assets()->add('build', ['resources/css/admin.css']); */", "\$css = 'resources/css/admin.css';"] as $line) {
+        foreach (["# Hata::assets()->add('build', ['resources/css/admin.css']);", "// Hata::assets()->add('build', ['resources/css/admin.css']);", "/* Hata::assets()->add('build', ['resources/css/admin.css']); */", "\$css = 'resources/css/admin.css';"] as $line) {
             File::put($path, "<?php\n\nclass HataProvider { public function boot(): void { {$line} } }\n");
             expect(app(HostFiles::class)->registerAdminCss($path)->status)->toBe(HostFileStatus::Unrecognized);
         }

@@ -7,6 +7,7 @@ use Hata\Support\Admin\AdminAssets;
 use Hata\Support\Assets\HataAssets;
 use Hata\Support\Assets\HataVite;
 use Illuminate\Foundation\Vite;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 
@@ -128,3 +129,11 @@ it('leaves out an admin asset that is not built yet, never breaking the admin', 
     'no manifest' => [null],
     'a manifest without the entry' => [['resources/css/built.css' => ['file' => 'assets/built-1.css', 'src' => 'resources/css/built.css', 'isEntry' => true]]],
 ]);
+
+it('leaves out an unbuilt admin asset even when the cache store is down', function () {
+    File::deleteDirectory(public_path('vendor/unbuilt'));
+    app(AdminAssets::class)->add('vendor/unbuilt', ['resources/css/admin.css']);
+    Cache::shouldReceive('add')->andThrow(new RuntimeException('cache down'));
+
+    expect(app(AdminAssets::class)->tags()->toHtml())->not->toContain('vendor/unbuilt/assets');
+});

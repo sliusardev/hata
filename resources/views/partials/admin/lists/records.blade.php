@@ -19,10 +19,22 @@
     $inlineRowActions = $hasRowActions ? array_values(array_filter($this->listRowActions, fn ($action): bool => $action->isInline())) : [];
     $hasMenuRowActions = $hasRowActions && count($inlineRowActions) < count($this->listRowActions);
     $framed ??= true;
-    // the columns flow when the first is plain text (partials/admin/lists/column-cell, "Widths")
+    // the columns flow when the first is plain text (partials/admin/lists/column-cell, "Widths"): a column that draws
+    // markup on any row of the page does not; an empty or a number does not decide it, so one list lays out the same
+    // on every page. The first column's plain values are read once here and handed to its cells.
     $flowFirst = $columns[0] ?? null;
-    $cellFlow = $flowFirst !== null && $records->isNotEmpty() && $flowFirst->value instanceof \Closure && ! $flowFirst->wrap && $flowFirst->lineClamp === null
-        && is_string(($flowFirst->value)($records->first(), $context));
+    $firstValues = [];
+    $cellFlow = $flowFirst !== null && $flowFirst->value instanceof \Closure && ! $flowFirst->wrap && $flowFirst->lineClamp === null;
+
+    if ($cellFlow) {
+        // by position: a grouped query's rows have no key
+        foreach ($records as $flowRecord) {
+            $flowValue = ($flowFirst->value)($flowRecord, $context);
+            $cellFlow = $cellFlow && ($flowValue === null || is_scalar($flowValue) || ($flowValue instanceof \Stringable && ! $flowValue instanceof \Illuminate\Contracts\Support\Htmlable));
+            // plain values only: markup (a view) is drawn by its cell, in the cell's own render
+            $firstValues[] = $flowValue === null || is_scalar($flowValue) ? [$flowValue] : null;
+        }
+    }
 @endphp
 @if ($records->isEmpty())
     <x-hata::admin.empty-state :icon="$emptyIcon ?? 'inbox'" :heading="$emptyHeading" :description="$emptyText" :class="$framed ? null : 'border-0! py-8!'" data-test="list-empty">
@@ -58,7 +70,7 @@
                             </flux:table.cell>
                         @endif
                         @foreach ($columns as $column)
-                            @include('hata::partials.admin.lists.column-cell', ['column' => $column, 'record' => $record, 'context' => $context, 'cellFirst' => $loop->first, 'cellUrl' => $loop->first && $rowUrl !== null ? $rowUrl($record) : null, 'cellPlaceholder' => '—', 'cellBelow' => $loop->first ? ($rowBelow ?? null) : null, 'cellDepth' => $loop->first ? (($depths ?? null)[$record->getKey()] ?? null) : null, 'cellFlow' => $cellFlow])
+                            @include('hata::partials.admin.lists.column-cell', ['column' => $column, 'record' => $record, 'context' => $context, 'cellFirst' => $loop->first, 'cellUrl' => $loop->first && $rowUrl !== null ? $rowUrl($record) : null, 'cellPlaceholder' => '—', 'cellBelow' => $loop->first ? ($rowBelow ?? null) : null, 'cellDepth' => $loop->first ? (($depths ?? null)[$record->getKey()] ?? null) : null, 'cellFlow' => $cellFlow, 'cellGiven' => $loop->first && isset($firstValues[$loop->parent->index]), 'cellGivenValue' => $loop->first ? ($firstValues[$loop->parent->index][0] ?? null) : null])
                         @endforeach
                         @if ($hasRowActions)
                             <flux:table.cell align="end">

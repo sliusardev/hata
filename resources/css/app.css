@@ -520,6 +520,15 @@ html[data-hata-content='full'] [data-content-width-state='full'] {
     display: none !important;
 }
 
+/* the empty state a dashboard keeps after its grid, shown only when every widget of the grid hid itself */
+.hata-widget-empty {
+    display: none !important;
+}
+
+.hata-widget-grid:not(:has(> .hata-widget-cell > :not([data-hata-hidden]))) ~ .hata-widget-empty {
+    display: block !important;
+}
+
 .hata-widget-cell {
     --hata-cell-span: 1;
     grid-column: span min(var(--hata-cell-span), var(--hata-grid-cols));

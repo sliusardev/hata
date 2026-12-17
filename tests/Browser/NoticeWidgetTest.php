@@ -11,6 +11,7 @@ use Tests\Fixtures\Widgets\ServiceNoticeWidget;
 beforeEach(function () {
     ServiceNoticeWidget::forget();
     LiveFiltersDashboard::$more = [];
+    LiveFiltersDashboard::$only = null;
     seedRolesAndPermissions();
 
     $this->actingAs(User::factory()->withRole(SystemRole::SuperAdmin->value)->create());
@@ -68,4 +69,50 @@ it('keeps a dismissed notice hidden when a dashboard filter re-renders it', func
     expect($page->script(NOTICE_SHOWN))->toBeFalse()
         ->and($page->script('document.querySelector("[data-test=notice]").hasAttribute("data-hata-hidden")'))->toBeTrue();
     $page->assertNoJavaScriptErrors();
+});
+
+it('takes no room in the footer area when its only widget is a dismissed notice', function () {
+    ServiceNoticeWidget::$dismissible = true;
+    Hata::widgets('pages.reports')->add(WidgetEntry::make(ServiceNoticeWidget::class)->footer());
+
+    $page = visit(route('admin.pages.reports'))->assertNoJavaScriptErrors()->assertSee('Service-Message');
+    $page->click('[data-test=notice-dismiss]');
+
+    $this->waitUntil($page, 'getComputedStyle(document.querySelector("[data-test=footer-widgets]")).display === "none"');
+    expect($page->script('document.querySelector("[data-test=footer-widgets]").getBoundingClientRect().height'))->toBe(0);
+});
+
+it('shows the dashboard\'s empty state once its only widget, a notice, is dismissed', function () {
+    ServiceNoticeWidget::$dismissible = true;
+    LiveFiltersDashboard::$only = [ServiceNoticeWidget::class];
+
+    $page = visit(route('admin.pages.live-board'))->assertNoJavaScriptErrors()->assertSee('Service-Message');
+    $empty = 'getComputedStyle(document.querySelector("[data-test=dashboard-empty]")).display';
+    expect($page->script($empty))->toBe('none');
+
+    $page->click('[data-test=notice-dismiss]');
+    $this->waitUntil($page, $empty.' === "block"');
+});
+
+it('hides an already dismissed notice by its component too, when the inline script did not run', function () {
+    ServiceNoticeWidget::$dismissible = true;
+    Hata::widgets('pages.reports')->add(WidgetEntry::make(ServiceNoticeWidget::class));
+
+    $page = visit(route('admin.pages.reports'))->assertNoJavaScriptErrors();
+    $key = $page->script('document.querySelector("[data-test=notice]").dataset.noticeKey');
+
+    // a notice element made after the page was parsed (as a later morph or navigation brings one): no inline script runs
+    $page->script(<<<JS
+        (() => {
+            localStorage.setItem('{$key}', '1');
+            const old = document.querySelector('[data-test=notice]');
+            const copy = document.createElement('div');
+            copy.setAttribute('data-test', 'notice-copy');
+            copy.dataset.noticeKey = '{$key}';
+            copy.setAttribute('x-data', 'hataNotice');
+            old.parentElement.appendChild(copy);
+        })()
+        JS);
+
+    $this->waitUntil($page, 'document.querySelector("[data-test=notice-copy]").hasAttribute("data-hata-hidden")');
 });

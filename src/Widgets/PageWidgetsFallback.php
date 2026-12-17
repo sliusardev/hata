@@ -65,10 +65,17 @@ final class PageWidgetsFallback
 
     /**
      * The offset of the root element's own closing tag: elements of its name are counted open and closed from the root
-     * on, so markup after it (a second root, a trailing comment) stays outside. Null when it is never closed.
+     * on, so markup after it (a second root, a trailing comment) stays outside; a tag of its name inside a comment, a
+     * script or a style is not counted. Null when it is never closed.
      */
     private static function closingTag(string $html, string $name, int $from): ?int
     {
+        // comments and script or style bodies are blanked (same length, so offsets hold): a tag inside them is text
+        $html = (string) preg_replace_callback(
+            '~<!--.*?-->|(<(script|style)\b[^>]*>).*?(?=</\2\s*>)~is',
+            fn (array $m): string => ($m[1] ?? '').str_repeat(' ', strlen($m[0]) - strlen($m[1] ?? '')),
+            $html,
+        );
         preg_match_all('/<(\/?)'.preg_quote($name, '/').'(?=[\s>\/])[^>]*?(\/?)>/i', $html, $tags, PREG_OFFSET_CAPTURE | PREG_SET_ORDER, $from);
         $depth = 1;
 
