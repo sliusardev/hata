@@ -103,6 +103,34 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.28.0 (relation managers, list tabs, collapsible cards)
+
+Nothing to migrate and nothing stored changes shape. Republish the assets (`php artisan vendor:publish
+--tag=hata-assets --force`): the CSS and JS changed. Decisions 118–120; the reference is [resources](resources.md)
+("Relation managers", "The list" → "Tabs") and [forms](forms.md) (`Section`).
+
+Renamed or removed, **with no alias** (no real site yet):
+
+| Before | Now |
+|---|---|
+| `Repeater::make('…')->relationship()->asList()` (a read-only card of related records on the edit page) | a relation manager listed by the resource's `getRelations()` (`php artisan hata:relation-manager <Resource> <relationship>`) |
+| the `?<foreign key>=<id>` prefill of a create page opened from that card | the tie through `?return=` (the parent's edit address), drawn read-only and set on save |
+| `ResourceListPage::$tab` | `$activeTab` (the address keeps `?tab=`, the default tab left out) |
+| the list's built-in tabs (All, Published, Drafts, Scheduled, Trash) as fixed markup | `Hata\Tables\Tab`s in a `TabSet`, changed by `getTabs()` and `Hata::tabs()` |
+
+New:
+
+- **Relation managers** (`Hata\Resources\RelationManagers\RelationManager`, `RelationGroup`): tabs under the record on
+  its edit page, one lazily mounted table each; the related resource, the mode (a flyout dialog or the related
+  resource's pages) and the actions (by the relation's kind) are automatic; `actions()` is one override map;
+  `pivotForm()` for a many-to-many's pivot; a module adds managers with `Hata::relations('<resource key>')` and reaches
+  their tables under `relations.<resource key>.<relationship>`; `hata:relation-manager` writes one.
+- **List tabs**: `getTabs()`, `getDefaultActiveTab()`, `$automaticTabs` on resources, Hata pages with a table and
+  relation managers; `Tab::make()->modifyQueryUsing()->badge()->icon()`; `Hata::tabs($targets)`.
+- **Collapsible cards**: `Section::collapsible()`, `collapsed()`, `persistCollapsed()`; the form's side cards and a
+  `FormCard` with a heading fold too (Language and translations starts folded); `Resource::collapsibleSideCards()`
+  and `FormCard(..., collapsible: false)` turn it off.
+
 ### What changed for v0.27.0 (widgets)
 
 Nothing to migrate and nothing stored changes shape. Republish the assets (`php artisan vendor:publish
