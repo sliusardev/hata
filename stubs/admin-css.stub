@@ -1,0 +1,14 @@
+/*
+ * The classes your own admin code uses (app/Hata, resources/views/hata) that Hata's built CSS lacks. Hata's CSS
+ * already brings Tailwind's base, theme and its own utilities, so this file adds utilities only: the theme is a
+ * reference (no CSS of its own), and the utilities sit in the components layer, below Hata's, so they never reorder
+ * Hata's own classes. Built by this site's Vite and added to the admin by HataProvider (Hata::assets()).
+ */
+@import 'tailwindcss/theme' theme(reference);
+@import 'tailwindcss/utilities' layer(components) source(none);
+
+@source '../../app/Hata';
+@source '../views/hata';
+@source '../views/vendor/hata';
+
+@custom-variant dark (&:where(.dark, .dark *));

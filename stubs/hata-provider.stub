@@ -38,6 +38,10 @@ class HataProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // The Tailwind classes of your own admin code (app/Hata, resources/views/hata) that Hata's CSS lacks:
+        // resources/css/admin.css, built by your Vite (`npm run build`, or `npm run dev` while you work).
+        Hata::assets()->add('build', ['resources/css/admin.css']);
+
         // Menu: add an item (the group is one of Hata's, or one you declare with ->group()).
         //
         // Hata::menu()->add(new AdminMenuItem(
@@ -132,8 +136,9 @@ class HataProvider extends ServiceProvider
         // Settings: a tab of Site settings is a page of the settings cluster (a Hata\Pages\SettingsPage listed in
         // config/hata.php → pages); see "Adding a settings section" in docs/specs/package.md of the Hata package.
 
-        // Assets: your own prebuilt admin CSS and JS, printed after Hata's in the admin <head>.
+        // Assets: more of your own admin CSS and JS (each an entry of your Vite config), printed after Hata's in the
+        // admin <head>.
         //
-        // Hata::assets()->add('build/admin', ['resources/css/admin.css', 'resources/js/admin.js']);
+        // Hata::assets()->add('build', ['resources/js/admin.js']);
     }
 }

@@ -3,6 +3,8 @@
 namespace Hata\Support\Admin;
 
 use Illuminate\Foundation\Vite;
+use Illuminate\Foundation\ViteException;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\HtmlString;
 
 /**
@@ -10,7 +12,11 @@ use Illuminate\Support\HtmlString;
  *
  * A module's admin pages may use Tailwind classes that Hata's built CSS lacks, so a module ships its prebuilt assets
  * (published under its own directory in `public`) and registers them here; the admin `<head>` renders them after
- * Hata's own tags. Bound as a singleton.
+ * Hata's own tags. A site registers its own build the same way (`add('build', ['resources/css/admin.css'])`, written by
+ * `hata:install`). Bound as a singleton.
+ *
+ * An entry that is not built yet (no manifest, or the manifest without it: a fresh install before `npm run build`)
+ * never breaks the admin: it is left out with a warning in the log, and an HTML comment naming it when debugging.
  */
 final class AdminAssets
 {
@@ -44,10 +50,35 @@ final class AdminAssets
                 $vite->useHotFile($module['hotFile']);
             }
 
-            $html .= $vite($module['entries'])->toHtml()."\n";
+            $html .= $this->entryTags($vite, $module['buildDirectory'], $module['entries'])."\n";
         }
 
         return new HtmlString($html);
+    }
+
+    /**
+     * The entries' tags in one call; only when one is missing, each entry on its own, the missing ones left out.
+     *
+     * @param  list<string>  $entries
+     */
+    private function entryTags(Vite $vite, string $buildDirectory, array $entries): string
+    {
+        try {
+            return $vite($entries)->toHtml();
+        } catch (ViteException) {
+            $html = '';
+
+            foreach ($entries as $entry) {
+                try {
+                    $html .= $vite($entry)->toHtml();
+                } catch (ViteException $exception) {
+                    Log::warning("The admin asset [{$entry}] of [{$buildDirectory}] is left out: {$exception->getMessage()} Run `npm run build`.");
+                    $html .= config('app.debug') ? '<!-- '.e("{$entry} is not built in public/{$buildDirectory}: run npm run build").' -->' : '';
+                }
+            }
+
+            return $html;
+        }
     }
 
     private function manifestFilename(string $buildDirectory): string

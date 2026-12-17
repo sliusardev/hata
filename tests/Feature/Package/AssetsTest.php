@@ -102,3 +102,24 @@ it('publishes dist under laravel-assets and hata-assets', function () {
             ->and($paths[Hata::path('dist')])->toBe(public_path('vendor/hata'));
     }
 });
+
+it('leaves out an admin asset that is not built yet, never breaking the admin', function (?array $manifest) {
+    File::deleteDirectory(public_path('vendor/unbuilt'));
+
+    if ($manifest !== null) {
+        File::ensureDirectoryExists(public_path('vendor/unbuilt/.vite'));
+        File::put(public_path('vendor/unbuilt/.vite/manifest.json'), json_encode($manifest));
+    }
+
+    app(AdminAssets::class)->add('vendor/unbuilt', ['resources/css/built.css', 'resources/css/admin.css']);
+    $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
+    config(['app.debug' => true]);
+
+    $html = $this->get(route('admin.dashboard'))->assertOk()->getContent();
+
+    expect($html)->toContain('resources/css/admin.css is not built in public/vendor/unbuilt')
+        ->and(str_contains($html, '/vendor/unbuilt/assets/built-1.css'))->toBe($manifest !== null);
+})->with([
+    'no manifest' => [null],
+    'a manifest without the entry' => [['resources/css/built.css' => ['file' => 'assets/built-1.css', 'src' => 'resources/css/built.css', 'isEntry' => true]]],
+]);
