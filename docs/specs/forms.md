@@ -1096,8 +1096,10 @@ the cards of the area `side`, and Delete ([resources](resources.md), "The form")
 The kept state is applied before the page is painted by an inline script at the end of the layout
 (`partials/collapsed-cards-script`), so it never flashes the server's default, and by Alpine when it starts. A
 collapsible card opens when a validation error of one of its fields (`data.<name>`, nested keys too) appears: a small
-marker keyed by the card's error keys, drawn only then, sets it open; the card keeps its `wire:key`, so once the error
-is fixed it stays as the user left it. The heading is an `h2` holding the button (the accordion pattern): the whole
+marker keyed by the card's error keys and the component's count of failed validations (`InteractsWithForm::$formErrorRound`,
+locked, bumped by Livewire's exception hook and where a page adds caught errors itself), drawn only then, sets it open;
+the card keeps its `wire:key`, so once the error is fixed it stays as the user left it, and a save that fails again,
+even with the same error, opens a card the user folded over it. The heading is an `h2` holding the button (the accordion pattern): the whole
 heading row, a chevron at its end that follows `aria-expanded`, a "Collapse"/"Expand" tooltip and screen-reader text.
 A section that does not fold is drawn by the same component, so `collapsible()` changes nothing but the fold. Every form on the shared core takes them
 (resources, content types, Hata pages, theme settings, a relation manager's dialog); the card is drawn by

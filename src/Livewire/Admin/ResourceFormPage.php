@@ -1452,6 +1452,7 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
             }
         }
 
+        $this->formErrorRound++;
         $this->dispatch('record-form-invalid');
     }
 

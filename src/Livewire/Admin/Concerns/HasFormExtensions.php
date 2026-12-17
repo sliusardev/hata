@@ -156,6 +156,7 @@ trait HasFormExtensions
             }
         }
 
+        $this->formErrorRound++;
         Flux::toast(variant: 'danger', text: implode(' ', array_unique($messages)));
     }
 }

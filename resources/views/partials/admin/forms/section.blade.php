@@ -2,12 +2,12 @@
     A Section of a form (Hata\Forms\Components\Section::view()): a card with its heading, its description() under it
     and its fields, stacked or, with `columns()`, in that grid (Section::gridClasses()), each spanning its
     `columnSpan()` (Field::columnSpanClasses()). Inside a contained tab ($bare) it is framed by a plain border, not a
-    second raised card. A section whose fields are all `hidden()` is not drawn. Drawn by <x-hata::admin.collapsible-card>, folding or not,
-    so `collapsible()` changes nothing but the fold. With `visibleJs()`/`hiddenJs()` the card
-    carries Alpine's `x-show` (HasJsVisibility::xShow()) and `x-cloak` until Alpine has decided. A `collapsible()` one is
-    drawn by <x-hata::admin.collapsible-card> (its heading a button that folds it; `collapsed()` starts it folded,
-    `persistCollapsed()` keeps the state in the browser), open while it holds a validation error. Receives $container,
-    $index and what partials/admin/forms/fields holds.
+    second raised card. A section whose fields are all `hidden()` is not drawn. Always drawn by
+    <x-hata::admin.collapsible-card>, so `collapsible()` changes nothing but the fold: its heading becomes a button that
+    folds the card, `collapsed()` starts it folded, `persistCollapsed()` keeps the state in the browser, and it opens
+    while it holds a validation error. With `visibleJs()`/`hiddenJs()` the card carries Alpine's `x-show`
+    (HasJsVisibility::xShow()) and `x-cloak` until Alpine has decided. Receives $container, $index and what
+    partials/admin/forms/fields holds.
 --}}
 @php
     $shownFields = array_values(array_filter($container->fields, fn ($sectionField) => ! $form->isFieldHidden($sectionField, $record, $context)));

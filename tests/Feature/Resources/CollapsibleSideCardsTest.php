@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use Hata\Hata;
+use Hata\Panels\Panels;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\Forms\FormCard;
 use Hata\Support\Settings\SiteSettings;
@@ -87,6 +88,13 @@ it('folds a form card with a heading, unless collapsible: false, and leaves one 
         ->and(sideCardTag($html, 'form-card-bare'))->not->toContain('data-collapsible');
 });
 
-it('applies the kept states before the page is painted, with a script in the layout', function () {
-    $this->get('/admin')->assertOk()->assertSee("document.querySelectorAll('[data-collapse-key]:not([data-errored])')", false);
+it('applies the kept states before the page is painted, with a script in each admin layout', function () {
+    $script = "document.querySelectorAll('[data-collapse-key]:not([data-errored])')";
+
+    $this->get('/admin')->assertOk()->assertSee($script, false)->assertDontSee('data-test="panel-top-navigation"', false);
+
+    app(Panels::class)->get('admin')->topNavigation();
+    $this->get('/admin')->assertOk()->assertSee($script, false)->assertSee('data-test="panel-top-navigation"', false);
+
+    expect(Blade::render('<x-hata::layouts.focus>Inside</x-hata::layouts.focus>'))->toContain($script);
 });

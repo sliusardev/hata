@@ -5,7 +5,8 @@
     (`hata.collapsed.<form target>.<card key>`): read back by the layout's inline script before the page is painted
     (partials/collapsed-cards-script, so a kept state never flashes) and by Alpine when it starts. A card holding a
     validation error (`errorKeys`) opens: a small keyed marker drawn only then sets it open when it appears, so the card
-    keeps its wire:key and, once the error is fixed, stays as the user left it.
+    keeps its wire:key and, once the error is fixed, stays as the user left it. The marker's key holds the component's
+    `formErrorRound` (InteractsWithForm), so each failed save opens the card again, even with the same error.
 
     Props: `heading` (the text), `icon` (a Flux icon name, micro, before it), `description` (a line under the heading,
     shown folded too), `collapsible` (false draws the same heading, unfolding), `collapsed` (starts folded), `storeKey`
@@ -38,6 +39,7 @@
     };
     $livewireComponent = app('livewire')->current();
     $livewireId = $livewireComponent instanceof Livewire\Component ? $livewireComponent->getId() : '';
+    $errorRound = $livewireComponent instanceof Livewire\Component && property_exists($livewireComponent, 'formErrorRound') ? $livewireComponent->formErrorRound : 0;
     $bodyId = 'card-'.substr(md5($livewireId.'|'.($storeKey ?? '').'|'.$attributes->get('wire:key', '').'|'.$attributes->get('data-test', '').'|'.$heading), 0, 12);
     $collapseLabel = __('hata::common.actions.collapse');
     $expandLabel = __('hata::common.actions.expand');
@@ -86,7 +88,7 @@
     >
         @if ($errored)
             {{-- appears with a new error set: opens the card once, then leaves it to the user --}}
-            <span hidden wire:key="{{ $bodyId }}-errors-{{ md5(implode('|', $errorKeys)) }}" x-init="open = true"></span>
+            <span hidden wire:key="{{ $bodyId }}-errors-{{ $errorRound }}-{{ md5(implode('|', $errorKeys)) }}" x-init="open = true"></span>
         @endif
         <flux:heading level="2">
             <button

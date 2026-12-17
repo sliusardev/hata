@@ -578,6 +578,8 @@ trait HasActionModal
                 $this->addError($key, $message);
             }
         }
+
+        $this->formErrorRound++;
     }
 
     /**

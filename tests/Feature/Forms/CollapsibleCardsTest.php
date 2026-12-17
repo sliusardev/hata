@@ -73,7 +73,28 @@ it('draws a folded card open while it holds a validation error', function () {
     expect(collapsibleTag($html, 'form-section-advanced'))->toContain('data-collapsed="false"')
         ->toContain('wire:key="form-main-group-1"')
         ->toContain('data-errored')
-        ->and($html)->toMatch('/<span hidden wire:key="card-[0-9a-f]+-errors-[0-9a-f]{32}" x-init="open = true"><\/span>/');
+        ->and($html)->toMatch('/<span hidden wire:key="card-[0-9a-f]+-errors-1-[0-9a-f]{32}" x-init="open = true"><\/span>/');
+});
+
+it('keys the error marker by the failed save, so the same error saved again opens a card folded over it', function () {
+    $marker = function (string $html): string {
+        preg_match('/<span hidden wire:key="(card-[0-9a-f]+-errors-[^"]+)" x-init="open = true">/', $html, $match);
+
+        return $match[1] ?? '';
+    };
+    $page = Livewire::test(CollapsibleCardsPage::class)->call('save')->assertHasErrors(['data.port']);
+    $first = $marker($page->html());
+
+    // a request that fails no validation keeps the marker
+    $page->set('data.host', 'example.org');
+    $kept = $marker($page->html());
+
+    $second = $marker($page->call('save')->assertHasErrors(['data.port'])->html());
+
+    expect($first)->not->toBe('')
+        ->and($kept)->toBe($first)
+        ->and($second)->not->toBe('')
+        ->not->toBe($first);
 });
 
 it('makes a section collapsible through collapsed() and persistCollapsed()', function () {
