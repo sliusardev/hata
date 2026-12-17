@@ -128,6 +128,9 @@ class InstallCommand extends Command
 
         $this->fileStep("Host defaults ({$paths->relative($paths->appServiceProvider)})", $files->addHostDefaults($paths->appServiceProvider));
         $this->fileStep("Hata provider ({$paths->relative($paths->hataProvider)})", $files->addHataProvider($paths->hataProvider, $paths->bootstrapProviders));
+        $this->fileStep("Admin CSS ({$paths->relative($paths->adminCss)})", $files->addAdminCss($paths->adminCss));
+        $this->fileStep("Admin CSS in Vite ({$paths->relative($paths->viteConfig)})", $files->addAdminCssToVite($paths->viteConfig));
+        $this->fileStep("Admin CSS in the Hata provider ({$paths->relative($paths->hataProvider)})", $files->registerAdminCss($paths->hataProvider));
         $this->fileStep("Seeder call ({$paths->relative($paths->databaseSeeder)})", $files->addSeederCall($paths->databaseSeeder));
         $this->fileStep("Asset publish on composer install and update ({$paths->relative($paths->composerJson)})", $files->ensureAssetsPublishScript($paths->composerJson));
 

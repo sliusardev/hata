@@ -11,9 +11,10 @@ use Livewire\Attributes\Locked;
  * The panel of one of the engine's Livewire components (a resource's list and form, a `Hata\Pages\Page`): the panel
  * id is taken once, when the component mounts (the route default `panel` its panel's routes carry; else the current
  * panel; else the admin), and kept locked, so the browser cannot move the component into another panel. On every
- * request of the component, its first one and each update, the hook puts the request in that panel (`CurrentPanel`,
- * which `ServePanel` does not set on Livewire's update route) and answers 403 unless the user may enter it (the gate
- * `hata.panel`). A `boot` hook, not `mount` and `hydrate`: it runs before the component's own `mount()`, so that
+ * request of the component, its first one and each update, the hook puts the request in that panel (`CurrentPanel`)
+ * and answers 403 unless the user may enter it (the gate `hata.panel`). `ServePanel` is a persistent middleware, so it
+ * sets the panel on Livewire's update route too, from the page's original address; the locked id still decides,
+ * whatever that address says. A `boot` hook, not `mount` and `hydrate`: it runs before the component's own `mount()`, so that
  * already sees the panel; another trait's `boot` hook that authorizes calls `applyPanel()` first. No query.
  */
 trait InteractsWithPanel

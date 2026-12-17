@@ -29,6 +29,8 @@ use Hata\Tables\Actions\Action;
 use Hata\Tables\Columns\Column;
 use Hata\Tables\Columns\Layout\Component;
 use Hata\Tables\Filters\Filter;
+use Hata\Widgets\Widget;
+use Hata\Widgets\WidgetEntry;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -528,6 +530,91 @@ abstract class Resource
     public function perPage(): int
     {
         return 25;
+    }
+
+    /**
+     * The widgets over the resource's list, under its header (Filament's name; Hata's list page is generic, so the
+     * resource declares them): widget classes or entries (`WidgetEntry`), each told the list's active filters as
+     * `tableFilters`. A module adds its own with `Hata::widgets('resources.<key>')`. None by default: no grid is drawn.
+     *
+     * @return list<class-string<Widget>|WidgetEntry>
+     */
+    public function getHeaderWidgets(): array
+    {
+        return [];
+    }
+
+    /**
+     * The widgets under the resource's list, as `getHeaderWidgets()`.
+     *
+     * @return list<class-string<Widget>|WidgetEntry>
+     */
+    public function getFooterWidgets(): array
+    {
+        return [];
+    }
+
+    /**
+     * The columns of the header widgets' grid on the list, the create and the edit page: a number (from `lg`) or per breakpoint
+     * (`sm`…`2xl`, 1 to 12).
+     *
+     * @return int|array<string, int>
+     */
+    public function getHeaderWidgetsColumns(): int|array
+    {
+        return 2;
+    }
+
+    /**
+     * The columns of the footer widgets' grid on the list, the create and the edit page, as `getHeaderWidgetsColumns()`.
+     *
+     * @return int|array<string, int>
+     */
+    public function getFooterWidgetsColumns(): int|array
+    {
+        return 2;
+    }
+
+    /**
+     * The widgets over a record's edit page, under its header (Hata's name: Filament has them on its own edit page
+     * class), each given the record as `$record`. A module adds its own with `Hata::widgets('resources.<key>.record')`.
+     *
+     * @return list<class-string<Widget>|WidgetEntry>
+     */
+    public function getRecordHeaderWidgets(): array
+    {
+        return [];
+    }
+
+    /**
+     * The widgets under a record's edit page, as `getRecordHeaderWidgets()`.
+     *
+     * @return list<class-string<Widget>|WidgetEntry>
+     */
+    public function getRecordFooterWidgets(): array
+    {
+        return [];
+    }
+
+    /**
+     * The widgets over a resource's create page, under its header (Filament has them on its own create page class).
+     * There is no record yet: a widget gets none. A module adds its own with `Hata::widgets('resources.<key>.create')`.
+     *
+     * @return list<class-string<Widget>|WidgetEntry>
+     */
+    public function getCreateHeaderWidgets(): array
+    {
+        return [];
+    }
+
+    /**
+     * The widgets under a resource's create page, as `getCreateHeaderWidgets()`.
+     *
+     * @return list<class-string<Widget>|WidgetEntry>
+     */
+    public function getCreateFooterWidgets(): array
+    {
+        return [];
     }
 
     /**

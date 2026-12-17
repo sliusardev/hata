@@ -36,7 +36,7 @@
     "src": "node_modules/cropperjs/dist/cropper.css"
   },
   "node_modules/cropperjs/dist/cropper.js": {
-    "file": "assets/cropper-w88Tqa6D.js",
+    "file": "assets/cropper-DYaHGX1c.js",
     "name": "cropper",
     "src": "node_modules/cropperjs/dist/cropper.js",
     "isDynamicEntry": true,
@@ -45,7 +45,7 @@
     ]
   },
   "resources/css/app.css": {
-    "file": "assets/app-TVcr9JFX.css",
+    "file": "assets/app-BsjByq5s.css",
     "name": "app",
     "names": [
       "app.css"
@@ -63,16 +63,23 @@
     "isEntry": true
   },
   "resources/js/app.js": {
-    "file": "assets/app-CWZ0W4C_.js",
+    "file": "assets/app-DRTWWj7x.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
     "dynamicImports": [
+      "resources/js/chart.js",
       "node_modules/cropperjs/dist/cropper.js",
       "resources/js/sortable-core.js",
       "resources/js/rich-text.js",
       "resources/js/rich-text-source.js"
     ]
+  },
+  "resources/js/chart.js": {
+    "file": "assets/chart-B00N2y7b.js",
+    "name": "chart",
+    "src": "resources/js/chart.js",
+    "isDynamicEntry": true
   },
   "resources/js/passkeys.js": {
     "file": "assets/passkeys-CfuG1GLi.js",

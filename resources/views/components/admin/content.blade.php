@@ -6,6 +6,10 @@
 
     The inline script applies the choice the header's toggle stored in this browser before the page is painted, on
     <html> so a Livewire update of the page never undoes it; resources/css/app.css draws the states.
+
+    On a screen with header and footer widgets (Hata\Widgets\HasPageWidgets) the area ends with the footer widgets,
+    and starts with the header widgets when no shared page header (<x-hata::admin.page-header>) in it drew them: the
+    slot is drawn before this view, so the header has had its turn.
 --}}
 @props([
     'width' => null,
@@ -19,9 +23,17 @@
     }
 
     $width ??= \Hata\Support\Admin\ContentWidth::panel($section, $natural);
+    $widgetScreen = app('livewire')->current();
+    $widgetScreen = $widgetScreen instanceof \Hata\Widgets\HasPageWidgets ? $widgetScreen : null;
 @endphp
 
 <div {{ $attributes->class($width->classes()) }} data-content-width="{{ $width->storageKey() }}" data-content-width-default="{{ $width->state }}">
     <script>(() => { const a = document.currentScript.parentElement; let s = null; try { s = localStorage.getItem(a.dataset.contentWidth); } catch (e) {} document.documentElement.setAttribute('data-hata-content', ['left', 'center', 'full'].includes(s) ? s : a.dataset.contentWidthDefault); })();</script>
+    @if ($widgetScreen !== null && ($headerWidgets = $widgetScreen->drawHeaderWidgets()) !== null)
+        <div class="hata-widget-area mb-6" data-test="header-widgets">{{ $headerWidgets }}</div>
+    @endif
     {{ $slot }}
+    @if ($widgetScreen !== null && ($footerWidgets = $widgetScreen->drawFooterWidgets()) !== null)
+        <div class="hata-widget-area mt-6" data-test="footer-widgets">{{ $footerWidgets }}</div>
+    @endif
 </div>

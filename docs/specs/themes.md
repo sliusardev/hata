@@ -324,7 +324,10 @@ options().`).
 `hata::admin.themes.settings`, logic in
 `Hata\Livewire\Admin\ThemeSettingsPage`), behind `themes.manage` (route middleware, and again on every Livewire request). The route accepts only a key (`[a-z0-9]+(-[a-z0-9]+)*`), so `Nyam` or `..` is the router's 404; a key that
 is not a listed theme, a broken theme and a theme without settings are 404 too (also when the theme goes away while the
-page is open). It works for an inactive theme, under a note that its settings apply once it is activated.
+page is open). It works for an inactive theme, under a note that its settings apply once it is activated. It uses the shared page
+header (back link, the active badge in its `below` slot, `data-test="theme-settings-active"`; since v0.27.0) and draws
+header and footer widgets registered for `pages.theme-settings` (every theme's settings page; the page key
+`theme-settings` is reserved for it), [widgets](widgets.md). The Themes page takes `pages.themes`.
 
 - **One form.** The page uses the shared form (`InteractsWithForm`, drawn by `{{ $this->form }}` like a Hata page's
   form, decision 96) built by `ThemeSettings::form()`: the cards, the sticky Save bar, the leave-without-saving

@@ -6,6 +6,9 @@
     title, `<x-slot:below>` holds anything that belongs to it (a record's translation chips). On a page in a cluster
     (Hata\Pages\ClusterNavigation) the cluster's title stands above the page's, as Filament's breadcrumb.
 
+    Under the header, the header widgets of the screen it heads (Hata\Widgets\HasPageWidgets: a page, a resource's
+    list or form; drawn once per render, none on any other screen), so a page's own view draws them with no call.
+
     `heading`, `description`, `back-url` with `back-label`, `width-toggle`.
 --}}
 @props([
@@ -47,3 +50,8 @@
         </div>
     @endif
 </div>
+
+@php($widgetScreen = app('livewire')->current())
+@if ($widgetScreen instanceof \Hata\Widgets\HasPageWidgets)
+    {{ $widgetScreen->drawHeaderWidgets() }}
+@endif

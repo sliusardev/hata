@@ -14,12 +14,12 @@ use Hata\Console\Commands\InstallCommand;
 use Hata\Console\Commands\LinkThemes;
 use Hata\Console\Commands\MakeCluster;
 use Hata\Console\Commands\MakeContentType;
-use Hata\Console\Commands\MakeDashboardWidget;
 use Hata\Console\Commands\MakeHomeType;
 use Hata\Console\Commands\MakePage;
 use Hata\Console\Commands\MakePanel;
 use Hata\Console\Commands\MakeResource;
 use Hata\Console\Commands\MakeTheme;
+use Hata\Console\Commands\MakeWidget;
 use Hata\Console\Commands\MoveMediaDisk;
 use Hata\Console\Commands\OptimizeMedia;
 use Hata\Console\Commands\PruneMediaDeletions;
@@ -86,6 +86,7 @@ use Hata\Support\Admin\Lists\RowActions;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Admin\Lists\TableFilters;
+use Hata\Support\Admin\PageWidgets;
 use Hata\Support\Admin\TopbarItem;
 use Hata\Support\Assets\HataAssets;
 use Hata\Support\Assets\HataVite;
@@ -114,7 +115,9 @@ use Hata\Themes\Themes;
 use Hata\Themes\ThemeViews;
 use Hata\Widgets\ContentWidget;
 use Hata\Widgets\DashboardWidget;
+use Hata\Widgets\PageWidgetsFallback;
 use Hata\Widgets\RecentChangesWidget;
+use Hata\Widgets\WidgetVisibility;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Console\Scheduling\Schedule;
@@ -147,6 +150,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 use function Livewire\before;
+use function Livewire\on;
 
 class HataServiceProvider extends ServiceProvider
 {
@@ -233,6 +237,7 @@ class HataServiceProvider extends ServiceProvider
         // built once every provider has booted (`boot()`), never here: see `Panels`
         $this->app->singleton(Panels::class);
         $this->app->scoped(CurrentPanel::class);
+        $this->app->scoped(WidgetVisibility::class);
         $this->app->singleton(Pages::class, function (): Pages {
             // The content types first, so a page keyed like one (`pages`, `tags`) meets its permission group and is refused.
             $this->app->make(ContentTypes::class);
@@ -271,6 +276,7 @@ class HataServiceProvider extends ServiceProvider
         $this->app->singleton(BulkActions::class);
         $this->app->singleton(FormCards::class);
         $this->app->singleton(FormExtensions::class);
+        $this->app->singleton(PageWidgets::class);
         $this->app->singleton(ThemeRepository::class);
         $this->app->scoped(Themes::class);
         $this->app->scoped(ThemeViews::class);
@@ -409,7 +415,7 @@ class HataServiceProvider extends ServiceProvider
             LinkThemes::class,
             MakeContentType::class,
             MakeHomeType::class,
-            MakeDashboardWidget::class,
+            MakeWidget::class,
             MakeCluster::class,
             MakePage::class,
             MakePanel::class,
@@ -435,8 +441,10 @@ class HataServiceProvider extends ServiceProvider
         Livewire::addPersistentMiddleware(ServePanel::class);
         // A resource's replaced page keeps its resource's permission check on its update requests.
         Livewire::addPersistentMiddleware(AuthorizeResourcePage::class);
-        // The browser calls only a Hata page's actions, never its declaration or its records (`BrowserCalls`).
+        // The browser calls only the actions of Hata's engine components (pages, resource screens, widgets), never their declaration or records (`BrowserCalls`).
         before('call', fn (mixed $component, mixed $method) => BrowserCalls::guard($component, $method));
+        // A screen's header and footer widgets its view did not draw go into its root element (`HasPageWidgets`).
+        on('render', fn (mixed $component) => PageWidgetsFallback::listen($component));
     }
 
     /**
@@ -484,8 +492,8 @@ class HataServiceProvider extends ServiceProvider
         Livewire::resolveMissingComponent(fn (string $name): ?string => $classes[$name] ?? null);
 
         $this->app->make(DashboardWidgets::class)
-            ->add(new DashboardWidget('content', 'hata::admin.widgets.content', ContentWidget::mayViewAnyRoutableType(...), 'full', 10))
-            ->add(new DashboardWidget('recent-changes', 'hata::admin.widgets.recent-changes', ContentWidget::mayViewAnyType(...), 'full', 20));
+            ->add(new DashboardWidget('content', 'hata::admin.widgets.content', ContentWidget::mayViewAnyRoutableType(...), 'full', ContentWidget::getSort()))
+            ->add(new DashboardWidget('recent-changes', 'hata::admin.widgets.recent-changes', ContentWidget::mayViewAnyType(...), 'full', RecentChangesWidget::getSort()));
     }
 
     /**

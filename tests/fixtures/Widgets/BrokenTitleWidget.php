@@ -11,7 +11,7 @@ use RuntimeException;
  */
 class BrokenTitleWidget extends Widget
 {
-    public function title(): string
+    public function getHeading(): string
     {
         throw new RuntimeException('no title today');
     }

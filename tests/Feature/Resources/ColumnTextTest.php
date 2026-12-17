@@ -6,6 +6,7 @@ use Hata\Pages\Page;
 use Hata\Pages\Pages;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\Lists\ListContext;
+use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Permissions\PermissionRegistry;
 use Hata\Tables\Columns\Column;
@@ -220,7 +221,14 @@ test('wrap lets the cell wrap, and a column without it stays on one line', funct
     columnTextMachine(COLUMN_TEXT_LONG, ['maker_id' => $maker->id]);
 
     expect($draw(TextColumn::make('name')->wrap()))->toContain('white-space:normal')->not->toContain('-webkit-line-clamp');
-    expect($draw(TextColumn::make('name')))->not->toContain('white-space:normal')->not->toContain('title=');
+    $plain = $draw(TextColumn::make('name'));
+    // its cell stays on one line (a long value in a flowing table is clamped to one line, `data-cell-clamp`)
+    expect($plain)->not->toMatch('/<td[^>]*white-space:normal/');
+
+    // past the first column a long value is capped in width, with the whole value as its tooltip (column-cell)
+    if (str_contains($plain, 'title=')) {
+        expect($plain)->toContain('title="'.e(COLUMN_TEXT_LONG).'"');
+    }
 })->with('column text tables');
 
 test('the list still finds a word in the part limit cut off', function () {
@@ -310,4 +318,54 @@ test('a description that gives nothing draws no line', function () {
 
 test('a description is below or above, nothing else', function () {
     expect(fn () => TextColumn::make('name')->description('x', 'beside'))->toThrow(InvalidArgumentException::class, 'description() is below, above, [beside] given');
+});
+
+test('a table whose first column is text flows: long values clamp to one line and keep their width while it fits', function () {
+    $maker = columnTextSetUp();
+    columnTextMachine(COLUMN_TEXT_LONG, ['maker_id' => $maker->id, 'model' => 'X-1']);
+
+    $html = columnTextPage([TextColumn::make('model'), TextColumn::make('name')]);
+
+    expect($html)->toMatch('/<span[^>]*min-w-24[^>]*title="'.preg_quote(e(COLUMN_TEXT_LONG), '/').'"[^>]*data-cell-clamp/')
+        // a short first value keeps its width, and no column is capped or squeezed to the leftover
+        ->and($html)->not->toContain('max-w-56')
+        ->and($html)->not->toContain('w-full max-w-0')
+        ->and(substr_count($html, 'data-cell-clamp'))->toBe(1);
+});
+
+test('a Stringable value of a module\'s later column is text like a string: clamped in a flowing table', function () {
+    $maker = columnTextSetUp();
+    columnTextMachine(COLUMN_TEXT_LONG, ['maker_id' => $maker->id, 'model' => 'X-1']);
+
+    // a module's column hands its value to the cell as given (a page column's is cast by `Column::text()`)
+    $added = fn () => Hata::columns('pages.'.(new ColumnTextTestPage)->key())
+        ->add(new TableColumn('long', 'Long', fn ($record) => Str::of((string) $record->name)));
+    ColumnTextTestPage::$columns = [TextColumn::make('model')];
+    app()->instance(TableColumns::class, new TableColumns);
+    $added();
+    app()->instance(Pages::class, new Pages(app(PermissionRegistry::class)));
+    Hata::pages()->add(ColumnTextTestPage::class);
+    $html = Livewire::test(ColumnTextTestPage::class)->html();
+
+    expect($html)->toMatch('/<span[^>]*min-w-24[^>]*title="'.preg_quote(e(COLUMN_TEXT_LONG), '/').'"[^>]*data-cell-clamp/');
+});
+
+test('a list flows whatever its first row holds: an empty first value does not switch it to the leftover layout', function () {
+    $maker = columnTextSetUp();
+    columnTextMachine(COLUMN_TEXT_LONG, ['maker_id' => $maker->id, 'model' => null]);
+    columnTextMachine(COLUMN_TEXT_LONG.' 2', ['maker_id' => $maker->id, 'model' => 'X-2']);
+
+    $html = columnTextPage([TextColumn::make('model'), TextColumn::make('name')]);
+
+    expect($html)->toContain('data-cell-clamp')->not->toContain('w-full max-w-0');
+});
+
+test('a flowing description is one clamped line that keeps its width while the table fits', function () {
+    $maker = columnTextSetUp();
+    columnTextMachine('FAQ', ['maker_id' => $maker->id]);
+
+    $html = columnTextPage([TextColumn::make('name')->description(fn (): string => '/ua/a-long-public-address-under-a-short-title')]);
+
+    expect($html)->toMatch('/<span class="block overflow-hidden[^"]*min-w-32"\s+style="display:-webkit-box;[^"]*-webkit-line-clamp:1;[^"]*"\s+data-test="cell-description"/')
+        ->not->toContain('w-0 min-w-full');
 });

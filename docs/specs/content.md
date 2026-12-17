@@ -958,6 +958,11 @@ languages spec).
 
 ## Admin
 
+**Widgets** (v0.27.0, [widgets](widgets.md)): a type's list, create and edit pages draw header and footer widgets, the
+type's own (`getHeaderWidgets()`, `getCreateHeaderWidgets()`, `getRecordHeaderWidgets()` and their footer twins: a
+content type is a resource) and a module's: `Hata::widgets('content.<type>')` (the list; chain `content.*`, the group,
+the type), `content.<type>.create`, `content.<type>.record` (each its own only).
+
 Routes in `routes/admin.php` (prefix `admin`, `auth`, `verified`, `can:admin.access`), `{type}` constrained by
 `ContentTypes::pattern()` (an unknown type is 404):
 

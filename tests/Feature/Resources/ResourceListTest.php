@@ -7,6 +7,7 @@ use Hata\Models\MediaUsage;
 use Hata\Support\Admin\Lists\RowAction;
 use Hata\Testing\AssertsListQueries;
 use Illuminate\Support\Str;
+use Livewire\Exceptions\MethodNotFoundException;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Tests\Fixtures\Resources\Machine;
@@ -252,7 +253,8 @@ it('offers no delete and no bulk bar to a user who may only view, and refuses a 
         ->assertForbidden();
 
     machineList()->call('runRowAction', 'delete', $machine->id)->assertForbidden();
-    machineList()->set('selected', [(string) $machine->id])->call('deleteSelected')->assertForbidden();
+    // the browser reaches a bulk delete only through runBulkAction: the method itself is not callable
+    expect(fn () => machineList()->set('selected', [(string) $machine->id])->call('deleteSelected'))->toThrow(MethodNotFoundException::class);
 
     $this->assertModelExists($machine);
 });
@@ -383,3 +385,30 @@ it('shows a site\'s row action registered for one resource in the row menu', fun
     Livewire::test('hata::admin.resources.index', ['resource' => 'makers'])
         ->assertDontSeeHtml('data-test="row-action-datasheet-');
 });
+
+it('refuses the browser the list\'s own helpers and records, as Livewire refuses a missing one', function (string $method) {
+    actingAsResourceUser(['machines.view', 'machines.delete']);
+    listedMachine('Lathe');
+
+    expect(fn () => machineList()->call($method))
+        ->toThrow(MethodNotFoundException::class);
+})->with([
+    'records', 'resource', 'abilities', 'counts', 'tabs', 'listColumns', 'listFilters', 'listRowActions', 'listBulkActions',
+    'pendingRowAction', 'deletingRecord', 'trashCount', 'deleteSelected', 'drawHeaderWidgets', 'getPage', 'createMembers',
+    'bootInteractsWithPanel', 'updatedFilters',
+]);
+
+it('refuses the browser the form\'s own helpers, and still saves', function (string $method) {
+    actingAsResourceUser(['machines.view', 'machines.edit']);
+    $machine = listedMachine('Lathe');
+    $form = fn () => Livewire::test('hata::admin.resources.edit', ['resource' => 'machines', 'record' => $machine->id]);
+
+    expect(fn () => $form()->call($method))
+        ->toThrow(MethodNotFoundException::class);
+
+    $form()->set('data.name', 'Press')->call('save')->assertHasNoErrors();
+    expect($machine->fresh()->name)->toBe('Press');
+})->with([
+    'resource', 'record', 'relatedOptions', 'relatedList', 'authorOptions', 'formGroups', 'formCards', 'editorImages',
+    'readOnly', 'linkResources', 'translationSlots', 'addressCard', 'menuDepthLimit', 'canDelete',
+]);

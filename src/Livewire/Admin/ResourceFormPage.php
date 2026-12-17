@@ -41,6 +41,7 @@ use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Admin\Lists\RowActions;
 use Hata\Support\Admin\Lists\TableColumn;
+use Hata\Support\Admin\PageWidgets;
 use Hata\Support\Admin\Translations\TranslationSlot;
 use Hata\Support\Content\EntryAuthors;
 use Hata\Support\Content\LinkTitles;
@@ -55,6 +56,9 @@ use Hata\Support\Resources\ResourceTranslations;
 use Hata\Support\Resources\TranslationGroup;
 use Hata\Support\Resources\ViewOnSite;
 use Hata\Support\Toast;
+use Hata\Widgets\Concerns\DrawsPageWidgets;
+use Hata\Widgets\HasPageWidgets;
+use Hata\Widgets\WidgetGrid;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -119,8 +123,9 @@ use Livewire\WithPagination;
  * @property-read array<string, resource> $linkResources
  * @property-read array<int|string, array{title: string, locale: string, type: string, hierarchical: bool, withheld: bool}> $linkTitles
  */
-abstract class ResourceFormPage extends Component
+abstract class ResourceFormPage extends Component implements HasPageWidgets
 {
+    use DrawsPageWidgets;
     use HasFormExtensions;
     use HasMenuItemsTree;
     use InteractsWithForm {
@@ -300,6 +305,42 @@ abstract class ResourceFormPage extends Component
         }
 
         return $query->whereKey($this->recordId)->first() ?? abort(404);
+    }
+
+    /**
+     * The grids of the page's header and footer widgets, each null when it draws none: on the edit page the
+     * resource's `getRecordHeaderWidgets()`, `getRecordFooterWidgets()` and a module's (`<target>.record`), each widget
+     * given the record; on the create page (Filament's create page has its own) `getCreateHeaderWidgets()`,
+     * `getCreateFooterWidgets()` and a module's (`<target>.create`). Code only, no query.
+     *
+     * @return array{0: WidgetGrid|null, 1: WidgetGrid|null}
+     */
+    protected function widgetGrids(): array
+    {
+        $record = $this->record;
+        $resource = $this->resource;
+
+        if ($record === null) {
+            return app(PageWidgets::class)->grids(
+                $this->user(),
+                $resource->target().'.create',
+                $resource->getCreateHeaderWidgets(),
+                $resource->getCreateFooterWidgets(),
+                $resource->getHeaderWidgetsColumns(),
+                $resource->getFooterWidgetsColumns(),
+                fn (): array => [],
+            );
+        }
+
+        return app(PageWidgets::class)->grids(
+            $this->user(),
+            $resource->target().'.record',
+            $resource->getRecordHeaderWidgets(),
+            $resource->getRecordFooterWidgets(),
+            $resource->getHeaderWidgetsColumns(),
+            $resource->getFooterWidgetsColumns(),
+            fn (): array => ['record' => $record],
+        );
     }
 
     /**

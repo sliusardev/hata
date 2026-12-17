@@ -1,0 +1,25 @@
+<?php
+
+namespace App\Hata\Widgets;
+
+use Hata\Widgets\NoticeWidget;
+use Hata\Widgets\NoticeWidget\NoticeAction;
+
+class {{ class }} extends NoticeWidget
+{
+    protected ?string $heading = '{{ title }}';
+
+    protected ?string $message = 'Write the message here, or build it in getMessage().';
+
+    protected string $color = 'info';
+
+    protected bool $isDismissible = true;
+
+    /**
+     * @return list<NoticeAction>
+     */
+    public function getActions(): array
+    {
+        return [];
+    }
+}

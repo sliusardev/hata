@@ -244,6 +244,107 @@ final class HostFiles
     }
 
     /**
+     * The entry of the site's own admin CSS, in its Vite config, its provider and the file itself.
+     */
+    public const string ADMIN_CSS = 'resources/css/admin.css';
+
+    /**
+     * The line of the site's `HataProvider::boot()` that adds its admin CSS to the admin's head.
+     */
+    public const string ADMIN_CSS_REGISTRATION = "Hata::assets()->add('build', ['".self::ADMIN_CSS."']);";
+
+    /**
+     * `resources/css/admin.css`, written from the stub when it is missing: the Tailwind classes of the site's own admin
+     * code that Hata's built CSS lacks. An existing file is the site's own and is never overwritten.
+     */
+    public function addAdminCss(string $adminCss): HostFileResult
+    {
+        if (is_file($adminCss)) {
+            return HostFileResult::alreadyDone();
+        }
+
+        if (! is_dir(dirname($adminCss))) {
+            @mkdir(dirname($adminCss), 0755, true);
+        }
+
+        return @file_put_contents($adminCss, $this->stub('admin-css.stub')) === false
+            ? HostFileResult::unrecognized("Create {$adminCss} from Hata's stubs/admin-css.stub.")
+            : HostFileResult::changed();
+    }
+
+    /**
+     * Adds `resources/css/admin.css` to the `input` list of the one `laravel({ … })` call in `vite.config.js`, in the
+     * list's own quotes and layout (one line, or one entry per line with or without a trailing comma). Only a list of
+     * plain quoted paths, found once, is edited; any other shape is left untouched, with the line to add.
+     */
+    public function addAdminCssToVite(string $viteConfig): HostFileResult
+    {
+        $manual = "Add this entry to the input list of laravel({ ... }) in vite.config.js:\n\n    '".self::ADMIN_CSS."',";
+        $source = $this->read($viteConfig);
+
+        if ($source === null) {
+            return HostFileResult::unrecognized($manual);
+        }
+
+        // comments are no code: a path or an `input:` in one counts for nothing
+        $code = $this->withoutComments($source);
+
+        if (preg_match('/([\'"])'.preg_quote(self::ADMIN_CSS, '/').'\1/', $code) === 1) {
+            return HostFileResult::alreadyDone();
+        }
+
+        $quoted = '(?:\'[^\'\n]+\'|"[^"\n]+")';
+        $list = '/(laravel\(\{\s*input:\s*\[)((?:\s*'.$quoted.'\s*,)*\s*'.$quoted.')(\s*,?)(\s*\])/';
+
+        if (substr_count($code, 'laravel(') !== 1 || substr_count($code, 'input:') !== 1 || preg_match($list, $code, $match) !== 1 || substr_count($source, $match[0]) !== 1) {
+            return HostFileResult::unrecognized($manual);
+        }
+
+        [$whole, $open, $entries, $trailing, $close] = $match;
+        $quote = ltrim($entries)[0];
+        $entry = $quote.self::ADMIN_CSS.$quote;
+
+        // one entry per line: the new one on its own line, indented as the last; one line: after a comma and a space
+        $updated = preg_match('/\n([ \t]*)'.$quoted.'\s*\z/', $entries, $indent) === 1
+            ? $open.$entries.",\n".$indent[1].$entry.$trailing.$close
+            : $open.$entries.', '.$entry.$trailing.$close;
+
+        return $this->write($viteConfig, $source, str_replace($whole, $updated, $source), $manual);
+    }
+
+    /**
+     * Whether the site's `HataProvider` adds its admin CSS: the provider written from the stub does; a provider of the
+     * site's own is never edited, so without the line it gets the line to add by hand.
+     */
+    public function registerAdminCss(string $providerPath): HostFileResult
+    {
+        $source = $this->read($providerPath);
+
+        // the entry in an `assets()->add(…)` call, any build directory and any other entries beside it, not in a comment
+        $registered = '/assets\(\)\s*->\s*add\([^;]*?([\'"])'.preg_quote(self::ADMIN_CSS, '/').'\1/s';
+
+        if ($source !== null && preg_match($registered, $this->withoutComments($source)) === 1) {
+            return HostFileResult::alreadyDone();
+        }
+
+        return HostFileResult::unrecognized("Add this line to boot() in app/Providers/HataProvider.php (with `use Hata\\Hata;`), so the admin loads the site's own CSS:\n\n    ".self::ADMIN_CSS_REGISTRATION);
+    }
+
+    /**
+     * PHP or JavaScript without its comments (block comments, `//` to the end of the line unless it follows a `:` or a
+     * quote, as in an address, and PHP's `#` after a space, never an attribute): enough to tell code from a
+     * commented-out line, not a parser.
+     */
+    private function withoutComments(string $source): string
+    {
+        $source = (string) preg_replace('~/\*.*?\*/~s', '', $source);
+        $source = (string) preg_replace('~(^|[^:\'"])//[^\n]*~m', '$1', $source);
+
+        // PHP's `#` comments, never an attribute (`#[...]`)
+        return (string) preg_replace('~(^|\s)#(?!\[)[^\n]*~m', '$1', $source);
+    }
+
+    /**
      * Deletes Laravel's stock `public/robots.txt` (it allows everything and names no sitemap): the web server would
      * serve it before Hata's `/robots.txt` route, which adds the `Sitemap:` line. Only that exact content goes; a file
      * the site has changed is its own and is left alone, with the line to add.

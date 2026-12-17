@@ -22,6 +22,7 @@ use Hata\Resources\Resources;
 use Hata\Support\Admin\Lists\BulkAction;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Admin\Lists\RowAction;
+use Hata\Support\Admin\PageWidgets;
 use Hata\Support\Content\PublicationStates;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Resources\RecordTrash;
@@ -31,6 +32,9 @@ use Hata\Support\Translation\VendorTranslations;
 use Hata\Tables\Concerns\InteractsWithTable;
 use Hata\Tables\ContentGrid;
 use Hata\Tables\TableView;
+use Hata\Widgets\Concerns\DrawsPageWidgets;
+use Hata\Widgets\HasPageWidgets;
+use Hata\Widgets\WidgetGrid;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Expression;
@@ -80,8 +84,9 @@ use Throwable;
  * @property-read TableView $table
  * @property-read list<\Hata\Resources\Resource> $createMembers
  */
-abstract class ResourceListPage extends Component
+abstract class ResourceListPage extends Component implements HasPageWidgets
 {
+    use DrawsPageWidgets;
     use HasListExtensions {
         confirmRowAction as protected confirmRegisteredRowAction;
         updatedFilters as protected updatedRegisteredFilters;
@@ -815,6 +820,28 @@ abstract class ResourceListPage extends Component
         $user = $this->listUser();
 
         abort_unless(array_any(['view', 'edit', 'create'], fn (string $action): bool => $this->resource->allows($action, $user)), 403);
+    }
+
+    /**
+     * The grids of the list's header and footer widgets (the resource's `getHeaderWidgets()`, `getFooterWidgets()` and
+     * a module's, under the resource's target), each null when it draws none, each widget told the active filters as
+     * `tableFilters`. Code only, no query.
+     *
+     * @return array{0: WidgetGrid|null, 1: WidgetGrid|null}
+     */
+    protected function widgetGrids(): array
+    {
+        $resource = $this->resource;
+
+        return app(PageWidgets::class)->grids(
+            $this->listUser(),
+            $resource->target(),
+            $resource->getHeaderWidgets(),
+            $resource->getFooterWidgets(),
+            $resource->getHeaderWidgetsColumns(),
+            $resource->getFooterWidgetsColumns(),
+            fn (): array => ['tableFilters' => $this->activeListFilters()],
+        );
     }
 
     /**

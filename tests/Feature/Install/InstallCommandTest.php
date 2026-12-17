@@ -5,6 +5,7 @@ use Hata\Actions\Users\CreateSuperAdmin;
 use Hata\Database\Seeders\HataSeeder;
 use Hata\Hata;
 use Hata\Support\Assets\HataAssets;
+use Hata\Support\Install\HostFiles;
 use Hata\Support\Install\HostPaths;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Process\PendingProcess;
@@ -56,6 +57,8 @@ function hostSnapshot(string $host): array
         'config/hata.php',
         'resources/views/welcome.blade.php',
         'public/robots.txt',
+        'resources/css/admin.css',
+        'vite.config.js',
     ])->mapWithKeys(fn (string $file) => [$file => File::exists("{$host}/{$file}") ? File::get("{$host}/{$file}") : null])->all();
 }
 
@@ -100,6 +103,61 @@ it('writes the admin provider on install and reports it done, then already done'
     $this->artisan('hata:install', $options)
         ->expectsOutputToContain('Hata provider')
         ->assertSuccessful();
+});
+
+it('writes the site\'s own admin CSS, adds it to Vite and registers it in the Hata provider', function () {
+    $this->artisan('hata:install', ['--name' => 'Owner', '--email' => 'owner@example.test', '--password' => 'secret-password'])
+        ->doesntExpectOutputToContain('do by hand')
+        ->assertSuccessful();
+
+    expect(File::get($this->host.'/resources/css/admin.css'))->toBe(File::get(Hata::path('stubs/admin-css.stub')))
+        ->toContain("@import 'tailwindcss/theme' theme(reference);", "@import 'tailwindcss/utilities' layer(components) source(none);", "@source '../../app/Hata';", "@source '../views/hata';")
+        ->and(File::get($this->host.'/vite.config.js'))->toContain("input: ['resources/css/app.css', 'resources/js/app.js', 'resources/css/admin.css'],")
+        ->and(File::get($this->host.'/app/Providers/HataProvider.php'))->toContain("Hata::assets()->add('build', ['resources/css/admin.css']);");
+});
+
+it('prints the site\'s admin CSS in the admin head once it is built', function () {
+    $this->artisan('hata:install', ['--name' => 'Owner', '--email' => 'owner@example.test', '--password' => 'secret-password'])->assertSuccessful();
+    expect(File::get($this->host.'/app/Providers/HataProvider.php'))->toContain(HostFiles::ADMIN_CSS_REGISTRATION);
+
+    // Hata's own assets as every other test draws them (Vite keeps a manifest it read for the whole process)
+    if (! $this->hadPublishedAssets) {
+        File::deleteDirectory($this->publishedAssets);
+    }
+
+    // the site's build, as `npm run build` writes it, and the provider's line
+    File::ensureDirectoryExists(public_path('build/.vite'));
+    File::put(public_path('build/.vite/manifest.json'), json_encode([
+        HostFiles::ADMIN_CSS => ['file' => 'assets/admin-1a2b3c.css', 'src' => HostFiles::ADMIN_CSS, 'isEntry' => true],
+    ]));
+    Hata::assets()->add('build', [HostFiles::ADMIN_CSS]);
+
+    try {
+        $this->actingAs(User::query()->firstOrFail());
+
+        expect($this->get(route('admin.dashboard'))->assertOk()->getContent())->toContain('/build/assets/admin-1a2b3c.css');
+    } finally {
+        File::deleteDirectory(public_path('build'));
+    }
+});
+
+it('leaves an admin CSS file, a Vite config and a provider of the site\'s own untouched, printing the lines to add', function () {
+    $vite = "import { defineConfig } from 'vite';\n\nexport default defineConfig({ plugins: [laravel(config)] });\n";
+    File::put($this->host.'/vite.config.js', $vite);
+    File::ensureDirectoryExists($this->host.'/resources/css');
+    File::put($this->host.'/resources/css/admin.css', '/* mine */');
+    File::put($this->host.'/app/Providers/HataProvider.php', "<?php\n\nnamespace App\\Providers;\n\nuse Illuminate\\Support\\ServiceProvider;\n\nclass HataProvider extends ServiceProvider {}\n");
+    $provider = File::get($this->host.'/app/Providers/HataProvider.php');
+
+    $this->artisan('hata:install', ['--name' => 'Owner', '--email' => 'owner@example.test', '--password' => 'secret-password'])
+        ->expectsOutputToContain('do by hand')
+        ->expectsOutputToContain("'resources/css/admin.css'")
+        ->expectsOutputToContain("Hata::assets()->add('build', ['resources/css/admin.css']);")
+        ->assertSuccessful();
+
+    expect(File::get($this->host.'/vite.config.js'))->toBe($vite)
+        ->and(File::get($this->host.'/resources/css/admin.css'))->toBe('/* mine */')
+        ->and(File::get($this->host.'/app/Providers/HataProvider.php'))->toBe($provider);
 });
 
 it('is safe to run twice', function () {

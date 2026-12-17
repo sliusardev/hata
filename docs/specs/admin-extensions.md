@@ -39,7 +39,7 @@ Hata::dashboard()->remove('recent-changes');
 
 **`modify()` and `remove()` of a key that is not there are skipped, never a mistake.** Some entries exist only at read time and depend on data (a content type switched off in the settings has no menu item; a lazy provider may add nothing). `php artisan hata:admin` lists every call that matched nothing, so a typo is still easy to find.
 
-**Registration mistakes** (a bad key, an undefined route, a component Livewire cannot resolve, an unknown width or side, an item in an undeclared menu group) throw a `LogicException` naming the registry and the key in `local` and `testing`, so a module's own tests catch them. Elsewhere the entry is left out and one warning per message per process is logged. The menu checks the routes of every item, not only of those the user sees, so a mistake shows to the developer whoever is signed in.
+**Registration mistakes** (a bad key, an undefined route, a component Livewire cannot resolve, a column span that is not allowed, a widget position or side that is unknown, an item in an undeclared menu group) throw a `LogicException` naming the registry and the key in `local` and `testing`, so a module's own tests catch them. Elsewhere the entry is left out and one warning per message per process is logged. The menu checks the routes of every item, not only of those the user sees, so a mistake shows to the developer whoever is signed in.
 
 A `modify()` closure must return an entry of the same class with the same key (`$entry->with(...)` does). Anything else (another key, null, another type) is a registration mistake: it throws in `local` and `testing`; elsewhere the entry stays as it was and one warning is logged ("left unchanged").
 
@@ -54,7 +54,8 @@ PHPStan and the IDE see the real types): `Hata::menu()`, `Hata::topbar()`, `Hata
 `Hata::pages()` (the Hata pages, settings pages too), `Hata::resources()` (the resources, for a module), `Hata::assets()`,
 `Hata::publicSources()` (the public sources), `Hata::panel($id)`, `Hata::panels()` and `Hata::currentPanel()` (the
 panels, [panels](panels.md)) and, aimed at a target, `Hata::columns($targets)`,
-`Hata::filters($targets)`, `Hata::rowActions($targets)`, `Hata::bulkActions($targets)` and `Hata::formCards($targets)`;
+`Hata::filters($targets)`, `Hata::rowActions($targets)`, `Hata::bulkActions($targets)`, `Hata::formCards($targets)`
+and `Hata::widgets($targets)` (header and footer widgets of any admin screen, [widgets](widgets.md));
 for the public pages `Hata::publicViewData()` and `Hata::publicMeta()`, aimed with `on($targets)`.
 `Hata::menu()`, `topbar()`, `dashboard()` and `assets()` are the admin panel's; another panel's are
 `Hata::panel('<id>')->menu()` etc., or `$panel->menu()` in its provider's `boot()`. `Hata::resources()` and
@@ -62,7 +63,7 @@ for the public pages `Hata::publicViewData()` and `Hata::publicMeta()`, aimed wi
 `app(AdminMenu::class)` and the other container spellings keep working. Before v0.9.0 these methods lived on another
 class (`docs/specs/package.md`, "Renamed in 0.9.0"; decision 91).
 
-`php artisan hata:install` writes `app/Providers/HataProvider.php` from `stubs/hata-provider.stub` and lists it in `bootstrap/providers.php`. It is the site's file: every example in its `boot()` is commented out, the installer never overwrites it, and Hata never changes it again. The stub imports the classes its examples use; Pint may remove the imports while every example is commented out. A site installed before v0.4.0 runs `php artisan hata:install` again (it skips what is done) or copies the stub. A module registers in its own provider's `boot()` the same way.
+`php artisan hata:install` writes `app/Providers/HataProvider.php` from `stubs/hata-provider.stub` and lists it in `bootstrap/providers.php`. It is the site's file: its `boot()` starts with one active line, `Hata::assets()->add('build', ['resources/css/admin.css'])` (the site's own admin CSS, [widgets](widgets.md), "Your own classes in the admin"; since v0.27.0), and every other example is commented out (the menu, the top bar, `Hata::dashboard()->add(…)` and `->remove('recent-changes')`, `Hata::widgets('resources.users')->add(WidgetEntry::make(…))` and `->footer()`, the lists, the form cards, …); the installer never overwrites it, and Hata never changes it again. The stub imports the classes its examples use; Pint may remove the imports while every example is commented out. A site installed before v0.4.0 runs `php artisan hata:install` again (it skips what is done) or copies the stub. A module registers in its own provider's `boot()` the same way.
 
 **`php artisan hata:admin`** prints, per registry, what is registered (key, order, permission, the route or component),
 the entries that were left out with their problem, and the `modify()` and `remove()` calls that matched nothing
@@ -77,7 +78,7 @@ nothing. It does not yet mark which entries a `modify()` or `remove()` changed (
 an admin menu item in an undeclared group or under a missing parent; those show up when the menu is built. A target
 nobody called is not listed, so Hata's own `content.*` columns are what a fresh site sees (the users list's columns are `UserResource::table()`, listed under its resource).
 
-**`php artisan hata:dashboard-widget Orders [--width=third|half|full]`** writes `app/Hata/Widgets/OrdersWidget.php` and `resources/views/hata/widgets/orders.blade.php` (never over an existing file) and prints the line to add to `HataProvider`. It does not edit the provider: a printed line is easier to place by hand than a generated edit is to review.
+**`php artisan hata:widget Orders [--stats|--chart|--table|--notice] [--resource=key]`** writes `app/Hata/Widgets/OrdersWidget.php` (and, for a plain widget, `resources/views/hata/widgets/orders.blade.php`; never over an existing file) and prints the line to add to `HataProvider` or to the resource ([widgets](widgets.md), "The generator"). It does not edit the provider: a printed line is easier to place by hand than a generated edit is to review. It replaced `hata:dashboard-widget` in v0.27.0, with no alias.
 
 ## Menu
 
@@ -173,62 +174,12 @@ has a width and an alignment (decision 93). Two settings, the more specific one 
 
 ## Dashboard widgets
 
-`/admin` (`admin.dashboard`) renders the widgets the user may see in a 6-column grid. A `DashboardWidget(key, component, permission, width = 'third', order = 100)` cell takes 2, 3 or 6 columns for `third`, `half` and `full` from `md` up; below `md` every widget is full width. With no widget visible the page shows an empty state. A widget's `component` is a class (`\App\Hata\Widgets\OrdersWidget::class`, as the provider stub shows and `hata:dashboard-widget` prints) or a Livewire component name. The widget's `permission` is checked when the dashboard lists it; the component must still authorize anything sensitive it loads, because a Livewire request can name any component.
-
-Widgets load lazily in one bundled request (Livewire 4 `lazy.bundle`): the page appears at once and N widgets cost one extra request, not N. A widget is a Livewire component extending `Hata\Widgets\Widget`, which gives the card frame, a placeholder of the card's shape and the error card.
-
-| Key | Order | Width | Title | What |
-|---|---|---|---|---|
-| `content` | 10 | full | Content | a tile per active type the user may list (icon, total, published and drafts), linking to the type's list. One grouped query on `entries`. "Published" counts the stored status, so a scheduled record counts as published. |
-| `recent-changes` | 20 | full | Recent changes | the 8 records last edited among the types the user may list (type icon, title, type and language, status badge, time), linking to their edit pages. One query on `entries`; there is no author column, which keeps it to that one query. |
-
-`recent-changes` is shown to a user who may list at least one active content type (a block type included), `content` to one who may list at least one active routable type (it counts nothing else; `ContentWidget::mayViewAnyRoutableType()`). Their Livewire names, `hata::admin.widgets.content` and `…recent-changes`, are resolved through `Livewire::resolveMissingComponent` (Livewire's own registration ignores namespaced names).
-
-### Writing a widget
-
-```php
-namespace App\Hata\Widgets;
-
-use App\Models\Order;
-use Hata\Widgets\Widget;
-use Illuminate\Contracts\View\View;
-
-class OrdersWidget extends Widget
-{
-    public function title(): string
-    {
-        return __('Orders');
-    }
-
-    protected function body(): View
-    {
-        return view('hata.widgets.orders', [
-            'open' => Order::query()->where('status', 'open')->count(),
-        ]);
-    }
-}
-```
-
-```blade
-{{-- resources/views/hata/widgets/orders.blade.php --}}
-<div>
-    <flux:heading size="xl">{{ $open }}</flux:heading>
-    <flux:text>open orders</flux:text>
-</div>
-```
-
-```php
-// HataProvider::boot()
-Hata::dashboard()->add(new DashboardWidget('orders', \App\Hata\Widgets\OrdersWidget::class, 'orders.view', 'half', 30));
-```
-
-Rules:
-
-- `icon()` (optional, a Flux icon name, default none) is shown next to the title in a tinted square; keep it a constant, the placeholder calls it too.
-- Keep `title()` cheap (it runs in the dashboard's own request, for the placeholder too; a throwing `title()` is logged and shown empty outside `local` and `testing`) and `mount()` empty: do the work in `body()`. One bundled lazy request carries every widget, so an exception in `mount()` fails them all.
-- All data work belongs in `body()`; it runs after the dashboard has rendered. If it throws, the card shows "This widget could not be loaded" and the exception is logged; in `local` and `testing` the exception surfaces. A mistake in the Blade markup of the returned view is not turned into that card: Livewire renders the view inside the card, where it surfaces as an ordinary error.
-- A widget's cost is its own: state it (queries per render) and keep it constant, never per row.
-- Use Flux and the Tailwind classes Hata's build already contains, or your own assets through `Hata::assets()`; a site never runs Hata's build.
+The dashboard is a Hata page (`Hata\Pages\Dashboard`) since v0.27.0, and widgets are drawn on every admin screen:
+the widget base, the ready kinds (stats, chart, table, notice), the dashboard, its filters and its replacement per
+panel, header and footer widgets, `Hata::widgets()`, the generator `hata:widget` and the site's own admin CSS are in
+[widgets](widgets.md). `Hata::dashboard()` stays a registry on the shared base (above): its entries are
+`Hata\Widgets\DashboardWidget`, added as an entry or by class (`Hata::dashboard()->add(OrdersWidget::class)`), and
+Hata's own are `content` and `recent-changes` ([widgets](widgets.md), "The dashboard registry").
 
 ## Drag to reorder
 
@@ -369,6 +320,13 @@ A **targeted** registry (`Hata\Support\Admin\Registry\TargetedRegistry`) holds e
 | `resources.<key>` | one resource's list and form (`resources.equipment`), key `[a-z0-9-]+`; Hata's users list and user form (create and edit) are `resources.users` (a core resource, [users](users.md)), the roles list and role form `resources.roles` ([roles](roles.md)) |
 | `pages.*` | every Hata page's table ([hata-pages](hata-pages.md)); columns, filters and row actions only: a page's table selects no rows, so `Hata::bulkActions('pages.…')` is a registration mistake |
 | `pages.<key>` | one Hata page's table (`pages.reports`), key as a page's (lowercase letters, digits and single hyphens): its `table()` and `filters()` are compiled here when the page registers, so a module adds, changes or removes a page's columns and filters as a resource's |
+
+| `widgets.<key>` | one table widget's table (`widgets.latest-orders`, the widget's `key()`): read by `Hata::columns()` and `Hata::rowActions()` only, every other registry refuses it ([widgets](widgets.md), "TableWidget"; since v0.27.0) |
+
+`Hata::widgets()` (header and footer widgets, [widgets](widgets.md)) takes the targets above but `profile`, `register`
+and `widgets.<key>`, plus the create and edit pages (`resources.<key>.create`, `resources.<key>.record`,
+`content.<type>.create`, `content.<type>.record`, each its own chain) and `pages.theme-settings`; it refuses
+`pages.dashboard`.
 
 Any other target is a registration mistake (`LogicException` in `local` and `testing`, one logged warning per process elsewhere, and the call is skipped). `Registry` and `TargetedRegistry` report mistakes through one trait (`ReportsMistakes`).
 

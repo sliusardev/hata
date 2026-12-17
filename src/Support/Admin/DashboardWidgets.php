@@ -6,11 +6,14 @@ use Hata\Contracts\HataUser;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\Registry;
 use Hata\Widgets\DashboardWidget;
+use Hata\Widgets\Widget;
+use Hata\Widgets\WidgetGrid;
 use Livewire\Livewire;
 
 /**
- * The registry of the dashboard's widgets. Bound as a singleton; a widget whose component Livewire cannot resolve or
- * whose width is unknown is reported as in `Registry`.
+ * The registry of a dashboard's widgets. Bound as a singleton for the admin (each panel has its own); a widget is
+ * added as an entry or by its class (`DashboardWidget::make()` reads it). A widget whose component Livewire cannot
+ * resolve or whose column span is not allowed is reported as in `Registry`.
  *
  * @extends Registry<DashboardWidget>
  */
@@ -21,9 +24,19 @@ final class DashboardWidgets extends Registry
         return 'dashboard widget';
     }
 
+    /**
+     * Adds a widget, or replaces the one of its key.
+     *
+     * @param  DashboardWidget|class-string<Widget>  $entry
+     */
+    public function add(Entry|string $entry): static
+    {
+        return parent::add(is_string($entry) ? DashboardWidget::make($entry) : $entry);
+    }
+
     public function describe(Entry $entry): string
     {
-        return "component [{$entry->component}], {$entry->width} width";
+        return "component [{$entry->component}], column span [".json_encode($entry->columnSpan).']';
     }
 
     /**
@@ -38,8 +51,10 @@ final class DashboardWidgets extends Registry
 
     protected function validate(Entry $entry): ?string
     {
-        if (! in_array($entry->width, DashboardWidget::WIDTHS, true)) {
-            return "its width [{$entry->width}] is not third, half or full";
+        $problem = WidgetGrid::spanProblem($entry->columnSpan);
+
+        if ($problem !== null) {
+            return 'it '.rtrim($problem, '.');
         }
 
         return Livewire::exists($entry->component)

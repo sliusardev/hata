@@ -1,0 +1,26 @@
+<?php
+
+namespace App\Hata\Widgets;
+
+use Hata\Widgets\ChartWidget;
+
+class {{ class }} extends ChartWidget
+{
+    protected ?string $heading = '{{ title }}';
+
+    protected function getType(): string
+    {
+        return 'line';
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getData(): array
+    {
+        return [
+            'labels' => ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+            'datasets' => [['label' => '{{ title }}', 'data' => [0, 0, 0, 0, 0]]],
+        ];
+    }
+}

@@ -22,6 +22,8 @@ final readonly class HostPaths
         public string $robots,
         public string $hataProvider,
         public string $bootstrapProviders,
+        public string $adminCss,
+        public string $viteConfig,
     ) {}
 
     /**
@@ -41,6 +43,8 @@ final readonly class HostPaths
             robots: $base.'/public/robots.txt',
             hataProvider: $base.'/app/Providers/HataProvider.php',
             bootstrapProviders: $base.'/bootstrap/providers.php',
+            adminCss: $base.'/resources/css/admin.css',
+            viteConfig: $base.'/vite.config.js',
         );
     }
 
@@ -64,6 +68,8 @@ final readonly class HostPaths
             robots: public_path('robots.txt'),
             hataProvider: app_path('Providers/HataProvider.php'),
             bootstrapProviders: base_path('bootstrap/providers.php'),
+            adminCss: resource_path('css/admin.css'),
+            viteConfig: base_path('vite.config.js'),
         );
     }
 

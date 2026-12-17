@@ -94,6 +94,7 @@ home; both use Filament's names (decision 94). Where a resource names one record
 | `maxContentWidth()`, `contentAlignment()` = null (the panel's, else the list full, aligned left) | `maxContentWidth()`, `contentAlignment()` = null (the panel's, else full, aligned left) |
 | `newModel()` | `newModel()` |
 | `form(): list<Field\|Section>` (a model's attributes, saved by `SaveRecord`) | `form(): list<Field\|Section>` (none: no form): the page's own form, read with `$this->form->getState()` in the page's `save()` ("A page with a form") |
+| `getHeaderWidgets()`, `getFooterWidgets()`, `getHeaderWidgetsColumns()`, `getFooterWidgetsColumns()` (2) for its list; `getCreateHeaderWidgets()`/`…Footer…`, `getRecordHeaderWidgets()`/`…Footer…` for its create and edit pages | `getHeaderWidgets()`, `getFooterWidgets()`, `getHeaderWidgetsColumns()`, `getFooterWidgetsColumns()` (2): "Header and footer widgets" |
 | `getPages()`, `readOnly()`, the hooks | none; `render()` for a view of its own |
 
 A column's and a filter's label is `hata_pages.<key>.fields.<name>` unless it sets one. The columns and filters are
@@ -154,6 +155,13 @@ own, such as `['password.confirm']`; `[]` by default, read once when the routes 
   class keyed like it is refused ("its key [themes] is Hata's own page …"). The registry does not name Hata's
   pages; it keeps what `addOwn()` was given. `addOwn()` is public only because the service provider calls it: it is
   `@internal`, for Hata's own pages alone; a site's or a module's page is added with `add()` (or the config).
+- **Dashboards** (`Hata\Pages\Dashboard` subclasses, [widgets](widgets.md)): one that keeps the key `dashboard` is
+  not an entry but its panel's dashboard, served at the panel's root (`Pages::dashboardFor($panelId)`;
+  `find('dashboard')` is null); `remove('dashboard')`, `modify('dashboard')`, a replacement with a `permission()` or a
+  `cluster()`, the same class twice for a panel, a non-`Dashboard` page keyed `dashboard` and any dashboard with
+  `table()` or `filters()` are refused. A subclass with a key of its own is a page like any other (a second
+  dashboard). The key `theme-settings` is reserved (`Pages::OWN_TARGET_KEYS`): it is the theme settings page's widget
+  target.
 - With the default `permission()` Hata registers the group `<key>` with the action `view`, labelled by the site's
   `hata_permissions.php`. Another ability is registered by its owner; null opens the page to every user of the admin.
 - Its `table()` columns and `filters()` are compiled (`toTableColumn()`, `toTableFilter()`) before the page is added,
@@ -198,7 +206,10 @@ admin.
   its traits declare is refused as Livewire refuses a missing one (`MethodNotFoundException`), even where a page
   overrides it, so `$wire.getTableRecords()` cannot hand the browser every stored attribute of the records. A method a
   page adds of its own (a public `save()`, an action its view calls) is Livewire's to allow, as on any component: keep
-  helpers that return records `protected`. Checked in a `before('call')` hook, ahead of Livewire's own.
+  helpers that return records `protected`. Checked in a `before('call')` hook, ahead of Livewire's own. The rule is
+  one for every engine component (`BrowserCalls::BASES`): the pages, the resource list (`ResourceListPage`) and form
+  (`ResourceFormPage`), a theme's settings (`ThemeSettingsPage`), the media batch page and every widget base
+  ([widgets](widgets.md), "Security"); a new public method on any of them is refused until it is listed in `ACTIONS`.
 - **Record keys from the browser:** a key the browser sends is looked up within the page's scopes; on a model with an
   integer key, a key that is not an integer (`'abc'`, `'1.5'`, out of range) is a record that is gone (the shared
   toast), never a database error (`HasListExtensions::keyFits()`).
@@ -374,6 +385,8 @@ A page that draws more than a table overrides `render()`. The shared pieces are 
 - `tableRecords(Builder $query, array $columns, int $perPage = 25, ?array $defaultSort = null)` (from the trait
   `WithRecordTable`): a page of any query, with the columns' eager loads and the chosen sort;
 - `$sort` and `$dir` (kept in the address), `sortBy($key)` and `tableSort($columns)`.
+- header and footer widgets, drawn by the page header and the central area below, with no call ("Header and footer
+  widgets");
 - `<x-hata::admin.content :width="$this->contentWidth()">` around the view: the page's width and alignment
   (`maxContentWidth()`, `contentAlignment()`, else the panel's) and the header toggle's state; the default view draws
   it ([admin-extensions](admin-extensions.md), "Content width and alignment").
@@ -440,6 +453,27 @@ the shared pieces where it wants them, and puts its own markup around them.
   its dialogs around `{{ $this->form }}`; `hata::admin.settings.media` is the default page plus one confirmation
   dialog), the Themes settings page (its own header, notes and back link around `{{ $this->form }}`) and the
   Maintenance pages (a view of their own, no form).
+
+## Header and footer widgets
+
+Every page, whatever its view, draws header widgets under its page header and footer widgets after its content
+(Filament's names; [widgets](widgets.md), "Header and footer widgets"):
+
+- `getHeaderWidgets()` and `getFooterWidgets()`: widget classes or `WidgetEntry`s, none by default (no grid drawn);
+  `getHeaderWidgetsColumns()` and `getFooterWidgetsColumns()`: a number (from `lg`) or per breakpoint, 2 by default.
+- Each widget is told the page table's active filters as `$tableFilters` (read only when a widget is drawn).
+- A module adds its own with `Hata::widgets('pages.<key>')` (or `pages.*`); the page's own come first, so a module's
+  `modify()` and `remove()` reach them by key.
+- A page with a view of its own gets them with no call: the shared page header draws the header grid, the central
+  area (`<x-hata::admin.content>`) the footer grid (and the header grid when there is no page header), and a bare
+  view gets both inside its root element (`PageWidgetsFallback`). `widgetGrids()` (protected) is the one method behind
+  them.
+- Hata's own pages take them too: the settings pages (`pages.site-settings`, …), Maintenance
+  (`pages.maintenance-actions`, `-journal`, `-logs`), Themes, Positions (`pages.block-positions`), the account pages
+  (`pages.profile`, `security`, `appearance`, `language`), a theme's settings (`pages.theme-settings`). The panel's
+  dashboard does not (`pages.dashboard` is refused); a second dashboard does.
+- Cost: none for a page without widgets (the registry is skipped: same queries, no markup); with widgets, code to
+  resolve them and each widget's own cost.
 
 ## A page with a form
 
@@ -858,8 +892,8 @@ Code only: no query; `form()` is not read there. A page's own queries
 are its own. Hata's own two pages (Themes and Maintenance) cost about 0.12 ms together (measured with `hrtime` over 500
 builds on PHP 8.5: Themes 0.085 ms, Maintenance 0.03 ms), so they are built eagerly like a site's.
 
-- **Every Livewire call** of any component passes `BrowserCalls::guard()` (Browser calls, above): one `instanceof`,
-  and for a page one array lookup; the list of the base's methods is read once per process.
+- **Every Livewire call** of any component passes `BrowserCalls::guard()` (Browser calls, above): one array lookup by
+  the component's class; the refused methods of a class's bases are read by reflection once per class and process.
 
 - **A page without a form**: nothing more. `data` is an empty array in its state; `form()` returns `[]`, read once on
   each of its requests (code only).

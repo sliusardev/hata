@@ -6,14 +6,7 @@
 @endphp
 
 <x-hata::admin.content :width="$this->contentWidth($this->naturalContentWidth())" class="space-y-8">
-    <div class="flex flex-wrap items-start justify-between gap-4">
-        <div class="min-w-0">
-            <flux:heading size="xl" level="1">{{ __('hata::maintenance.title') }}</flux:heading>
-            <flux:subheading>{{ __('hata::maintenance.description') }}</flux:subheading>
-        </div>
-
-        <x-hata::admin.content-width-toggle />
-    </div>
+    <x-hata::admin.page-header :heading="$this->title()" :description="__('hata::maintenance.description')" />
 
     <div class="space-y-4" data-test="maintenance-journal-tab">
         <flux:text>{{ __('hata::maintenance.journal.description', ['count' => \Hata\Actions\Maintenance\RunMaintenanceAction::KEEP]) }}</flux:text>

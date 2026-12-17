@@ -377,7 +377,7 @@ describe('addHataProvider', function () {
         exec('php -l '.escapeshellarg($provider).' 2>&1', $output, $code);
         expect($code)->toBe(0, implode("\n", $output));
 
-        foreach (['Hata\\Hata', 'Hata\\Support\\Admin\\AdminMenuItem', 'Hata\\Support\\Admin\\TopbarItem', 'Hata\\Widgets\\DashboardWidget', 'Hata\\Support\\Admin\\Forms\\FormCard', 'Hata\\Support\\Admin\\Lists\\BulkAction', 'Hata\\Support\\Admin\\Lists\\RowAction', 'Hata\\Support\\Admin\\Lists\\TableColumn', 'Hata\\Support\\Admin\\Lists\\TableFilter'] as $imported) {
+        foreach (['Hata\\Hata', 'Hata\\Support\\Admin\\AdminMenuItem', 'Hata\\Support\\Admin\\TopbarItem', 'Hata\\Widgets\\WidgetEntry', 'Hata\\Support\\Admin\\Forms\\FormCard', 'Hata\\Support\\Admin\\Lists\\BulkAction', 'Hata\\Support\\Admin\\Lists\\RowAction', 'Hata\\Support\\Admin\\Lists\\TableColumn', 'Hata\\Support\\Admin\\Lists\\TableFilter'] as $imported) {
             expect(File::get($provider))->toContain("use {$imported};")
                 ->and(class_exists($imported))->toBeTrue();
         }
@@ -463,5 +463,115 @@ describe('addHataProvider', function () {
 
         expect($result->status)->toBe(HostFileStatus::Unrecognized)
             ->and(File::get($providers))->toBe($before);
+    });
+});
+
+describe('addAdminCss', function () {
+    it('writes the stub once and never over a file of the site\'s own', function () {
+        $path = test()->hostDirectory.'/resources/css/admin.css';
+
+        expect(app(HostFiles::class)->addAdminCss($path)->status)->toBe(HostFileStatus::Changed)
+            ->and(File::get($path))->toBe(File::get(Hata\Hata::path('stubs/admin-css.stub')));
+
+        File::put($path, '/* mine */');
+
+        expect(app(HostFiles::class)->addAdminCss($path)->status)->toBe(HostFileStatus::AlreadyDone)
+            ->and(File::get($path))->toBe('/* mine */');
+    });
+});
+
+it('references Hata\'s theme tokens from a file the package archive ships', function () {
+    preg_match("~@import '\\.\\./\\.\\./vendor/sliusardev/hata/([^']+)' theme\\(reference\\);~", File::get(Hata\Hata::path('stubs/admin-css.stub')), $import);
+    $file = $import[1] ?? '';
+
+    exec('git -C '.escapeshellarg(Hata\Hata::path()).' check-attr export-ignore -- '.escapeshellarg($file), $attributes);
+
+    expect($file)->toBe('resources/theme-tokens.css')
+        ->and(Hata\Hata::path($file))->toBeFile()
+        ->and(File::get(Hata\Hata::path($file)))->toContain('@theme {', '--color-accent:', '--color-sidebar:')->not->toContain('@layer')
+        ->and(implode("\n", $attributes))->toEndWith('export-ignore: unspecified');
+});
+
+describe('addAdminCssToVite', function () {
+    it('adds the entry to the input list of the skeleton, in its quotes and layout', function (string $input, string $expected) {
+        $path = hostFile('vite.config.js', fn (string $source) => str_replace("input: ['resources/css/app.css', 'resources/js/app.js'],", $input, $source));
+        $skeleton = File::get($path);
+
+        expectEditedOnceInto($path, fn (string $file) => app(HostFiles::class)->addAdminCssToVite($file), str_replace($input, $expected, $skeleton));
+    })->with([
+        'one line' => [
+            "input: ['resources/css/app.css', 'resources/js/app.js'],",
+            "input: ['resources/css/app.css', 'resources/js/app.js', 'resources/css/admin.css'],",
+        ],
+        'double quotes' => [
+            'input: ["resources/css/app.css", "resources/js/app.js"],',
+            'input: ["resources/css/app.css", "resources/js/app.js", "resources/css/admin.css"],',
+        ],
+        'one per line' => [
+            "input: [\n                'resources/css/app.css',\n                'resources/js/app.js',\n            ],",
+            "input: [\n                'resources/css/app.css',\n                'resources/js/app.js',\n                'resources/css/admin.css',\n            ],",
+        ],
+        'one per line, no trailing comma' => [
+            "input: [\n                'resources/css/app.css',\n                'resources/js/app.js'\n            ],",
+            "input: [\n                'resources/css/app.css',\n                'resources/js/app.js',\n                'resources/css/admin.css'\n            ],",
+        ],
+    ]);
+
+    it('leaves a config it cannot read for certain untouched, with the line to add', function (Closure $rewrite) {
+        expectLeftUntouched(hostFile('vite.config.js', $rewrite), fn (string $file) => app(HostFiles::class)->addAdminCssToVite($file), "'resources/css/admin.css'");
+    })->with([
+        'input from a variable' => [fn (string $source) => str_replace("input: ['resources/css/app.css', 'resources/js/app.js'],", 'input: entries,', $source)],
+        'a single string' => [fn (string $source) => str_replace("input: ['resources/css/app.css', 'resources/js/app.js'],", "input: 'resources/js/app.js',", $source)],
+        'two laravel() calls' => [fn (string $source) => $source."\nlaravel({ input: ['resources/js/other.js'] });\n"],
+        'a computed entry' => [fn (string $source) => str_replace("'resources/js/app.js']", '...pages]', $source)],
+    ]);
+
+    it('reports a missing config with the line to add', function () {
+        $result = app(HostFiles::class)->addAdminCssToVite(test()->hostDirectory.'/vite.config.js');
+
+        expect($result->status)->toBe(HostFileStatus::Unrecognized)->and($result->lines)->toContain("'resources/css/admin.css'");
+    });
+
+    it('does not take the path inside a comment for the entry, and adds the entry', function (string $comment) {
+        $path = hostFile('vite.config.js', fn (string $source) => $comment."\n".$source);
+
+        expect(app(HostFiles::class)->addAdminCssToVite($path)->status)->toBe(HostFileStatus::Changed)
+            ->and(File::get($path))->toStartWith($comment."\n")
+            ->toContain("input: ['resources/css/app.css', 'resources/js/app.js', 'resources/css/admin.css'],");
+    })->with([
+        'a line comment' => ["// input: ['resources/css/admin.css'] comes later"],
+        'a block comment' => ["/*\n * 'resources/css/admin.css' is added by hata:install\n */"],
+    ]);
+});
+
+describe('registerAdminCss', function () {
+    it('finds the registration in the written provider and asks for it in a provider of the site\'s own, never editing it', function () {
+        $path = test()->hostDirectory.'/HataProvider.php';
+        File::put($path, File::get(Hata\Hata::path('stubs/hata-provider.stub')));
+
+        expect(app(HostFiles::class)->registerAdminCss($path)->status)->toBe(HostFileStatus::AlreadyDone);
+
+        foreach ([
+            "Hata::assets()->add('build', ['resources/js/admin.js', 'resources/css/admin.css']);",
+            "Hata::assets()\n    ->add(\n        'public-build',\n        [\"resources/css/admin.css\"],\n    );",
+            "#[\\Override]\nHata::assets()->add('build', ['resources/css/admin.css']);",
+        ] as $line) {
+            File::put($path, "<?php\n\nclass HataProvider { public function boot(): void { {$line} } }\n");
+            expect(app(HostFiles::class)->registerAdminCss($path)->status)->toBe(HostFileStatus::AlreadyDone);
+        }
+
+        // commented out, or the path elsewhere, is not a registration
+        foreach (["# Hata::assets()->add('build', ['resources/css/admin.css']);", "// Hata::assets()->add('build', ['resources/css/admin.css']);", "/* Hata::assets()->add('build', ['resources/css/admin.css']); */", "\$css = 'resources/css/admin.css';"] as $line) {
+            File::put($path, "<?php\n\nclass HataProvider { public function boot(): void { {$line} } }\n");
+            expect(app(HostFiles::class)->registerAdminCss($path)->status)->toBe(HostFileStatus::Unrecognized);
+        }
+
+        $own = "<?php\n\nclass HataProvider {}\n";
+        File::put($path, $own);
+        $result = app(HostFiles::class)->registerAdminCss($path);
+
+        expect($result->status)->toBe(HostFileStatus::Unrecognized)
+            ->and($result->lines)->toContain("Hata::assets()->add('build', ['resources/css/admin.css']);")
+            ->and(File::get($path))->toBe($own);
     });
 });

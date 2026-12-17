@@ -24,8 +24,8 @@ use InvalidArgumentException;
  * `auth`, `verified` (and the admin's `can:admin.access`), `ServePanel:<id>`, the panel's `authMiddleware()`; and the
  * route default `panel` (its id), which the panel's Livewire components read when they mount.
  *
- * - A panel other than the admin gets its dashboard at `/` (`<id>.dashboard`, view `hata::dashboard`); the admin's is
- *   Hata's own route in routes/admin.php.
+ * - Every panel, the admin too, gets its dashboard at `/` (`<id>.dashboard`): the `Dashboard` subclass keyed
+ *   `dashboard` its pages list (`Pages::dashboardFor()`), else Hata's `Hata\Pages\Dashboard`.
  * - Each page at `<path>/<key>` (in a cluster `<path>/<cluster key>/<slug>`), named `<id>.pages.<key>`, with its
  *   `routeMiddleware()`; each cluster at `<path>/<cluster key>` (`<id>.clusters.<key>`), the redirect to the first of
  *   its pages the user may open in the panel. A first segment another route of the panel takes (in the admin, Hata's
@@ -150,12 +150,14 @@ final class PanelRoutes
 
     private function registerDashboard(Panel $panel): void
     {
-        if ($panel->isAdmin()) {
-            return;
-        }
+        $class = app(Pages::class)->dashboardFor($panel->getId());
+        $middleware = app()->make($class)->routeMiddleware();
 
-        $this->group($panel, function () use ($panel): void {
-            Route::view('/', 'hata::dashboard')->defaults('panel', $panel->getId())->name($panel->routeName('dashboard'));
+        $this->group($panel, function () use ($panel, $class, $middleware): void {
+            Route::livewire('/', $class)
+                ->defaults('panel', $panel->getId())
+                ->name($panel->routeName('dashboard'))
+                ->middleware($middleware);
         });
     }
 

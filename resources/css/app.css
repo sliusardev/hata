@@ -492,3 +492,144 @@ html[data-hata-content='full'] [data-content-width-state='full'] {
     outline: 2px solid var(--color-accent);
     outline-offset: 2px;
 }
+
+/*
+ * A widget grid (Hata\Widgets\WidgetGrid, partials/admin/widgets/grid): its columns per breakpoint and each cell's
+ * span are inline custom properties (`--hata-cols-md: 2`, `--hata-span-xl: 2`, `--hata-span: 2` for every
+ * breakpoint), so any number from 1 to 12 works with no class list. A breakpoint without a value takes the one below
+ * it; below the grid's first breakpoint it has one column, so every widget takes the whole row. A span is capped by
+ * the columns (`'full'` is 12), so a wide widget never adds a column.
+ */
+.hata-widget-grid {
+    --hata-grid-cols: 1;
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: repeat(var(--hata-grid-cols), minmax(0, 1fr));
+}
+
+/*
+ * A widget that draws nothing (an empty notice, one this browser dismissed: `data-hata-hidden` on its root) takes no
+ * cell of its grid, so no gap is left where it would be; a grid with no widget left, and a screen's header or footer
+ * widget area with none (`.hata-widget-area`), take no room either. A cell's one child is its widget's root, so each
+ * rule is one level of `:has()` (a `:has()` inside another is invalid CSS).
+ */
+[data-hata-hidden],
+.hata-widget-cell:has(> [data-hata-hidden]),
+.hata-widget-grid:not(:has(> .hata-widget-cell > :not([data-hata-hidden]))),
+.hata-widget-area:not(:has(.hata-widget-cell > :not([data-hata-hidden]))) {
+    display: none !important;
+}
+
+/* the empty state a dashboard keeps after its grid, shown only when every widget of the grid hid itself */
+.hata-widget-empty {
+    display: none !important;
+}
+
+.hata-widget-grid:not(:has(> .hata-widget-cell > :not([data-hata-hidden]))) ~ .hata-widget-empty {
+    display: block !important;
+}
+
+.hata-widget-cell {
+    --hata-cell-span: 1;
+    grid-column: span min(var(--hata-cell-span), var(--hata-grid-cols));
+}
+
+@variant sm {
+    .hata-widget-grid {
+        --hata-grid-cols: var(--hata-cols-sm, 1);
+    }
+
+    .hata-widget-cell {
+        --hata-cell-span: var(--hata-span-sm, var(--hata-span, 1));
+    }
+}
+
+@variant md {
+    .hata-widget-grid {
+        --hata-grid-cols: var(--hata-cols-md, var(--hata-cols-sm, 1));
+    }
+
+    .hata-widget-cell {
+        --hata-cell-span: var(--hata-span-md, var(--hata-span-sm, var(--hata-span, 1)));
+    }
+}
+
+@variant lg {
+    .hata-widget-grid {
+        --hata-grid-cols: var(--hata-cols-lg, var(--hata-cols-md, var(--hata-cols-sm, 1)));
+    }
+
+    .hata-widget-cell {
+        --hata-cell-span: var(--hata-span-lg, var(--hata-span-md, var(--hata-span-sm, var(--hata-span, 1))));
+    }
+}
+
+@variant xl {
+    .hata-widget-grid {
+        --hata-grid-cols: var(--hata-cols-xl, var(--hata-cols-lg, var(--hata-cols-md, var(--hata-cols-sm, 1))));
+    }
+
+    .hata-widget-cell {
+        --hata-cell-span: var(--hata-span-xl, var(--hata-span-lg, var(--hata-span-md, var(--hata-span-sm, var(--hata-span, 1)))));
+    }
+}
+
+@variant 2xl {
+    .hata-widget-grid {
+        --hata-grid-cols: var(--hata-cols-2xl, var(--hata-cols-xl, var(--hata-cols-lg, var(--hata-cols-md, var(--hata-cols-sm, 1)))));
+    }
+
+    .hata-widget-cell {
+        --hata-cell-span: var(--hata-span-2xl, var(--hata-span-xl, var(--hata-span-lg, var(--hata-span-md, var(--hata-span-sm, var(--hata-span, 1))))));
+    }
+}
+
+/*
+ * The colours of a ChartWidget's chart (resources/js/chart-widget.js reads them when it draws, and again when the page
+ * switches between light and dark): the widget colours by name (Hata\Widgets\WidgetColor), the series palette (the
+ * accent, then `--hata-chart-series-1` to `-12`, one dropped when it is the accent's own hue, so twelve distinct
+ * colours that read on white and on the dark card), the text of axes and legends, the grid lines and the card's
+ * surface (between the slices of a pie).
+ */
+:root {
+    --hata-chart-series-1: var(--color-sky-500);
+    --hata-chart-series-2: var(--color-emerald-500);
+    --hata-chart-series-3: var(--color-amber-500);
+    --hata-chart-series-4: var(--color-rose-500);
+    --hata-chart-series-5: var(--color-violet-500);
+    --hata-chart-series-6: var(--color-teal-500);
+    --hata-chart-series-7: var(--color-orange-500);
+    --hata-chart-series-8: var(--color-pink-500);
+    --hata-chart-series-9: var(--color-indigo-500);
+    --hata-chart-series-10: var(--color-lime-600);
+    --hata-chart-series-11: var(--color-cyan-600);
+    --hata-chart-series-12: var(--color-fuchsia-600);
+    --hata-chart-primary: var(--color-accent);
+    --hata-chart-success: var(--color-emerald-500);
+    --hata-chart-danger: var(--color-red-500);
+    --hata-chart-warning: var(--color-amber-500);
+    --hata-chart-info: var(--color-sky-500);
+    --hata-chart-gray: var(--color-zinc-400);
+    --hata-chart-text: var(--color-zinc-500);
+    --hata-chart-grid: color-mix(in oklab, var(--color-zinc-500) 18%, transparent);
+    --hata-chart-surface: var(--color-white);
+}
+
+.dark {
+    --hata-chart-series-1: var(--color-sky-400);
+    --hata-chart-series-2: var(--color-emerald-400);
+    --hata-chart-series-3: var(--color-amber-400);
+    --hata-chart-series-4: var(--color-rose-400);
+    --hata-chart-series-5: var(--color-violet-400);
+    --hata-chart-series-6: var(--color-teal-400);
+    --hata-chart-series-7: var(--color-orange-400);
+    --hata-chart-series-8: var(--color-pink-400);
+    --hata-chart-series-9: var(--color-indigo-400);
+    --hata-chart-series-10: var(--color-lime-400);
+    --hata-chart-series-11: var(--color-cyan-400);
+    --hata-chart-series-12: var(--color-fuchsia-400);
+    --hata-chart-gray: var(--color-zinc-500);
+    --hata-chart-text: var(--color-zinc-400);
+    --hata-chart-grid: color-mix(in oklab, var(--color-white) 10%, transparent);
+    --hata-chart-surface: color-mix(in oklab, var(--color-zinc-800), var(--color-white) 10%);
+}

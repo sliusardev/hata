@@ -1,0 +1,21 @@
+<?php
+
+namespace App\Hata\Widgets;
+
+use Hata\Widgets\StatsOverviewWidget;
+use Hata\Widgets\StatsOverviewWidget\Stat;
+
+class {{ class }} extends StatsOverviewWidget
+{
+    protected int|string|array $columnSpan = 'full';
+
+    /**
+     * @return list<Stat>
+     */
+    protected function getStats(): array
+    {
+        return [
+            Stat::make('{{ title }}', 0)->icon('chart-bar'),
+        ];
+    }
+}

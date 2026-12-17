@@ -34,7 +34,7 @@ Route::middleware($builtInMiddleware)
     ->prefix($adminPath)
     ->name('admin.')
     ->group(function () {
-        Route::view('/', 'hata::dashboard')->name('dashboard');
+        // the dashboard (`admin.dashboard`, at the root) is the page `dashboard`, registered with the panels' routes below
 
         $contentTypes = app(ContentTypes::class)->pattern();
         // a content type is a resource: its list and forms are the resource ones

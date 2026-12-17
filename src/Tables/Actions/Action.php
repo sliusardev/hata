@@ -8,22 +8,26 @@ use Hata\Pages\Page;
 use Hata\Resources\Resource;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Admin\Lists\RowAction;
+use Hata\Widgets\TableWidget;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 /**
- * An action on one record of a page's or a resource's table, declared in its `recordActions()` with Filament's names:
+ * An action on one record of a page's, a resource's or a table widget's table, declared in its `recordActions()` with Filament's names:
  * `Action::make('activate')->button()->color('primary')->requiresConfirmation()->action(fn (Model $record) => …)`.
  *
  * It either links (`url()`, `openUrlInNewTab()`) or runs (`action()`): the closure gets the record (and the user and
  * the list's context after it) and may return a text (a success toast) or a redirect, or throw
- * `ProtectedActionException`/`ValidationException` (a danger toast). On a page, its closures run with `$this` the
- * live page serving the request. `visible()`/`hidden()` take `Closure(Model): bool`, `authorize()` an ability checked
+ * `ProtectedActionException`/`ValidationException` (a danger toast). On a page or a table widget, its closures run
+ * with `$this` the live component serving the request. `visible()`/`hidden()` take `Closure(Model): bool`, `authorize()` an ability checked
  * against the record (`Gate`) or a `Closure(Model, HataUser): bool`. It goes into the "⋮" menu (decision 35) unless
  * it is drawn inline with `button()`, `link()` or `iconButton()`.
  *
- * The registries compile it once, when the page or resource registers (`toRowAction()`), into the row actions of the
- * owner's target, so a module changes or removes it with `Hata::rowActions('pages.<key>')` by its name.
+ * The registries compile it once, when the page or resource registers (a table widget's on its first use,
+ * `toRowAction()`), into the row actions of the owner's target, so a module changes or removes it with
+ * `Hata::rowActions('pages.<key>')` (`widgets.<key>`) by its name. A table widget's action without `label()` is named
+ * by its name, as Filament does (`archive` → "Archive").
  */
 final class Action
 {
@@ -227,7 +231,7 @@ final class Action
      *
      * @throws InvalidArgumentException when it neither links nor runs, does both, or is an icon button without an icon
      */
-    public function toRowAction(Page|Resource $owner, int $order): RowAction
+    public function toRowAction(Page|Resource|TableWidget $owner, int $order): RowAction
     {
         $where = 'The record action ['.$this->name.'] of ['.$owner::class.']';
 
@@ -239,12 +243,15 @@ final class Action
             throw new InvalidArgumentException("{$where} is an iconButton() without an icon().");
         }
 
-        $prefix = $owner instanceof Page ? 'hata_pages' : 'hata_resources';
         $authorize = $this->authorize;
 
         return new RowAction(
             key: $this->name,
-            label: $this->label ?? "{$prefix}.{$owner->key()}.actions.{$this->name}",
+            label: $this->label ?? match (true) {
+                $owner instanceof TableWidget => Str::headline($this->name),
+                $owner instanceof Page => "hata_pages.{$owner->key()}.actions.{$this->name}",
+                default => "hata_resources.{$owner->key()}.actions.{$this->name}",
+            },
             icon: $this->icon ?? '',
             url: $this->url,
             permission: $authorize instanceof Closure
@@ -262,7 +269,7 @@ final class Action
             color: $this->color,
             modalHeading: $this->modalHeading,
             modalSubmitActionLabel: $this->modalSubmitActionLabel,
-            ownerClass: $owner instanceof Page ? $owner::class : null,
+            ownerClass: $owner instanceof Page || $owner instanceof TableWidget ? $owner::class : null,
         );
     }
 }

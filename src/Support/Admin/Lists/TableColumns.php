@@ -19,13 +19,15 @@ final class TableColumns extends TargetedRegistry
     }
 
     /**
-     * The columns this user sees on this list, in order.
+     * The columns this user sees on this list, in order; `$own` are the list's own, which the target's calls change
+     * (a table widget's, `TargetedRegistry::resolve()`).
      *
+     * @param  list<TableColumn>  $own
      * @return list<TableColumn>
      */
-    public function for(HataUser $user, ListContext $context): array
+    public function for(HataUser $user, ListContext $context, array $own = []): array
     {
-        $registry = $this->resolve($context->target);
+        $registry = $this->resolve($context->target, $own);
 
         $columns = array_filter(
             $registry->entriesFor($user, $context),
@@ -38,6 +40,14 @@ final class TableColumns extends TargetedRegistry
                 : $column,
             $columns,
         ));
+    }
+
+    /**
+     * A table widget's columns and actions are read under `widgets.<key>`.
+     */
+    protected function readsWidgetTargets(): bool
+    {
+        return true;
     }
 
     protected function newRegistry(): Registry

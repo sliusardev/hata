@@ -339,7 +339,9 @@ positions in its layout is still drawn by the theme.
 
 The Blocks screen is a cluster of two tabs on Hata's shared API (decision 114): **All blocks**, a resource list of
 every block type (a resource group), and **Positions**, a Hata page with a view of its own. Both run on the engine
-every other admin screen uses; no list or action code is the blocks' own.
+every other admin screen uses; no list or action code is the blocks' own. Both take header and footer widgets
+(v0.27.0, [widgets](widgets.md)): All blocks `Hata::widgets('content.@blocks')`, Positions `pages.block-positions`; a
+block type's form `content.<type>.create` and `content.<type>.record`.
 
 ### The Blocks cluster and its menu entry
 

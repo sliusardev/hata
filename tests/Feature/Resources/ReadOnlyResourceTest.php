@@ -13,6 +13,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+use Livewire\Exceptions\MethodNotFoundException;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Tests\Fixtures\Resources\Office;
@@ -129,7 +130,8 @@ it('refuses a forged save, save-and-go and delete with 403, even for a super-adm
     officeList()->call('deleteRecord', 1)->assertForbidden();
     officeList()->call('confirmRowAction', 'delete', 1)->assertForbidden();
     officeList()->call('runRowAction', 'delete', 1)->assertForbidden();
-    officeList()->set('selected', ['1'])->call('deleteSelected')->assertForbidden();
+    // the browser reaches a bulk delete only through runBulkAction: the method itself is not callable
+    expect(fn () => officeList()->set('selected', ['1'])->call('deleteSelected'))->toThrow(MethodNotFoundException::class);
     // The bulk Delete is not shown, so a forged bulk call names no action of the list.
     officeList()->set('selected', ['1'])->call('confirmBulkAction', 'delete')->assertNotFound();
     officeList()->set('selected', ['1'])->call('runBulkAction', 'delete')->assertNotFound();

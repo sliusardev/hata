@@ -687,6 +687,10 @@ abstract class Field
      */
     public function problemIn(FormPlace $place): ?string
     {
+        if ($place === FormPlace::DashboardFilters && ($problem = $this->problemInFilters()) !== null) {
+            return $problem;
+        }
+
         $resource = $place === FormPlace::Resource;
         $content = $place === FormPlace::ContentType;
         $theme = $place === FormPlace::ThemeSettings;
@@ -696,6 +700,7 @@ abstract class Field
             FormPlace::ContentType => 'content type',
             FormPlace::ThemeSettings => 'theme setting',
             FormPlace::Page => 'page form',
+            FormPlace::DashboardFilters => 'dashboard filter',
         };
 
         return match (true) {
@@ -715,6 +720,29 @@ abstract class Field
             $this->afterStateUpdatedJs !== null && $theme => "uses afterStateUpdatedJs(): only a resource's, a content type's or a page's field may (a {$noun}'s form runs no field code). Remove afterStateUpdatedJs().",
             $this->declaredStateHooks() !== [] && $theme => 'uses '.self::methodList($this->declaredStateHooks()).": only a resource's, a content type's or a page's field may (a {$noun}'s form runs no field code). Remove ".self::removeWhat($this->declaredStateHooks()).'.',
             $this->columnSpan !== [] && $theme => "uses columnSpan(): only a resource's, a content type's or a page's field may (a {$noun}'s fields are drawn one under another). Remove columnSpan().",
+            default => null,
+        };
+    }
+
+    /**
+     * What a dashboard's filters form refuses (`FormPlace::DashboardFilters`): its state is the widgets' filters,
+     * drawn in one bar and kept in the session, so no files, rows or links, no value per language, no side column,
+     * and no field code (it reads and writes a page form's `data`). The rest is refused as on a page's form.
+     */
+    protected function problemInFilters(): ?string
+    {
+        // live() is how a filter updates the widgets: every filter is live
+        $hooks = array_values(array_diff($this->declaredStateHooks(), ['live()']));
+
+        return match (true) {
+            $this->holdsMedia() => "holds media files: a dashboard's filters narrow what its widgets show, and a file does not. Use a Select, a DatePicker or a TextInput.",
+            $this->holdsRows() => 'holds rows ('.class_basename($this)."): a dashboard's filters are drawn in one bar. Use a Select, a CheckboxList or a TextInput.",
+            $this->holdsLinks() => "links to content records (Link, MenuItems), which only a content type's form supports. Remove the field.",
+            $this->isTranslatable => "uses translatable(): a dashboard's filter has one value. Remove translatable().",
+            $this->isAside => "uses aside(): a dashboard's filters bar has no side column. Remove aside().",
+            $this->declaresJsVisibility() => "uses visibleJs() or hiddenJs(): a dashboard's filters run no field code. Use hidden() or visible().",
+            $this->afterStateUpdatedJs !== null => "uses afterStateUpdatedJs(): a dashboard's filters run no field code. Remove afterStateUpdatedJs().",
+            $hooks !== [] => 'uses '.self::methodList($hooks).": a dashboard's filters run no field code. Remove ".self::removeWhat($hooks).'.',
             default => null,
         };
     }

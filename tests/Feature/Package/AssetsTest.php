@@ -7,7 +7,9 @@ use Hata\Support\Admin\AdminAssets;
 use Hata\Support\Assets\HataAssets;
 use Hata\Support\Assets\HataVite;
 use Illuminate\Foundation\Vite;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 
 afterEach(function () {
     File::delete(app('hata.hot_file'));
@@ -102,3 +104,74 @@ it('publishes dist under laravel-assets and hata-assets', function () {
             ->and($paths[Hata::path('dist')])->toBe(public_path('vendor/hata'));
     }
 });
+
+it('leaves out an admin asset that is not built yet, never breaking the admin', function (?array $manifest) {
+    File::deleteDirectory(public_path('vendor/unbuilt'));
+
+    if ($manifest !== null) {
+        File::ensureDirectoryExists(public_path('vendor/unbuilt/.vite'));
+        File::put(public_path('vendor/unbuilt/.vite/manifest.json'), json_encode($manifest));
+    }
+
+    app(AdminAssets::class)->add('vendor/unbuilt', ['resources/css/built.css', 'resources/css/admin.css']);
+    $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
+    config(['app.debug' => true]);
+
+    Log::spy();
+    $html = $this->get(route('admin.dashboard'))->assertOk()->getContent();
+    $this->get(route('admin.dashboard'))->assertOk();
+
+    // warned once, not on every admin request
+    Log::shouldHaveReceived('warning')->with(Mockery::on(fn (string $message): bool => str_contains($message, '[resources/css/admin.css] of [vendor/unbuilt] is left out')))->once();
+    expect($html)->toContain('resources/css/admin.css is not built in public/vendor/unbuilt')
+        ->and(str_contains($html, '/vendor/unbuilt/assets/built-1.css'))->toBe($manifest !== null);
+})->with([
+    'no manifest' => [null],
+    'a manifest without the entry' => [['resources/css/built.css' => ['file' => 'assets/built-1.css', 'src' => 'resources/css/built.css', 'isEntry' => true]]],
+]);
+
+it('leaves out an unbuilt admin asset even when the cache store is down', function () {
+    File::deleteDirectory(public_path('vendor/unbuilt'));
+    app(AdminAssets::class)->add('vendor/unbuilt', ['resources/css/admin.css']);
+    Cache::shouldReceive('add')->andThrow(new RuntimeException('cache down'));
+    Log::spy();
+    config(['app.debug' => true]);
+
+    $html = app(AdminAssets::class)->tags()->toHtml();
+
+    // still warned (each time, the cache cannot say it was before) and still named in the page
+    Log::shouldHaveReceived('warning')->with(Mockery::on(fn (string $message): bool => str_contains($message, '[resources/css/admin.css] of [vendor/unbuilt] is left out')))->once();
+    expect($html)->toContain('resources/css/admin.css is not built in public/vendor/unbuilt')
+        ->not->toContain('vendor/unbuilt/assets');
+});
+
+it('asks the cache about an unbuilt admin asset once per build state, however often the head is drawn', function (?array $manifest) {
+    File::deleteDirectory(public_path('vendor/unbuilt'));
+
+    if ($manifest !== null) {
+        File::ensureDirectoryExists(public_path('vendor/unbuilt/.vite'));
+        File::put(public_path('vendor/unbuilt/.vite/manifest.json'), json_encode($manifest));
+    }
+
+    app(AdminAssets::class)->add('vendor/unbuilt', ['resources/css/admin.css']);
+    Cache::shouldReceive('add')->once()->andReturn(true);
+    Log::spy();
+
+    foreach (range(1, 3) as $ignored) {
+        expect(app(AdminAssets::class)->tags()->toHtml())->not->toContain('vendor/unbuilt/assets');
+    }
+
+    Log::shouldHaveReceived('warning')->once();
+
+    // a rebuild is a new state: the missing entry is asked about again
+    if ($manifest !== null) {
+        File::put(public_path('vendor/unbuilt/.vite/manifest.json'), json_encode($manifest));
+        touch(public_path('vendor/unbuilt/.vite/manifest.json'), time() + 10);
+        clearstatcache();
+        Cache::shouldReceive('add')->once()->andReturn(false);
+        app(AdminAssets::class)->tags();
+    }
+})->with([
+    'no manifest' => [null],
+    'a manifest without the entry' => [['resources/css/built.css' => ['file' => 'assets/built-1.css', 'src' => 'resources/css/built.css', 'isEntry' => true]]],
+]);
