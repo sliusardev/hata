@@ -17,21 +17,23 @@
 
 <div class="h-full" @if ($poll !== null) wire:poll.{{ $poll }} @endif>
     <flux:card class="flex h-full min-h-40 flex-col gap-5 p-5!">
-        @if (filled($heading) || $icon || $controls)
+        @if (filled($heading) || filled($description) || $icon || $controls)
             <div class="flex items-center gap-3">
                 @if ($icon)
                     <div class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-accent-content dark:bg-accent/15">
                         <flux:icon :icon="$icon" variant="outline" class="size-5" />
                     </div>
                 @endif
-                <div class="min-w-0">
-                    @if (filled($heading))
-                        <flux:heading level="2" size="lg" class="truncate">{{ $heading }}</flux:heading>
-                    @endif
-                    @if (filled($description))
-                        <flux:text class="mt-0.5 truncate text-sm">{{ $description }}</flux:text>
-                    @endif
-                </div>
+                @if (filled($heading) || filled($description))
+                    <div class="min-w-0" data-test="widget-title">
+                        @if (filled($heading))
+                            <flux:heading level="2" size="lg" class="truncate">{{ $heading }}</flux:heading>
+                        @endif
+                        @if (filled($description))
+                            <flux:text class="mt-0.5 truncate text-sm">{{ $description }}</flux:text>
+                        @endif
+                    </div>
+                @endif
                 @if ($controls)
                     <div class="ms-auto shrink-0">{!! $controls !!}</div>
                 @endif

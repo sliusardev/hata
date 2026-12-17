@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Log;
 use Livewire\Livewire;
 use Tests\Fixtures\Widgets\BrokenTitleWidget;
 use Tests\Fixtures\Widgets\BrokenWidget;
+use Tests\Fixtures\Widgets\EchoWidget;
 use Tests\Fixtures\Widgets\HelloWidget;
 use Tests\Fixtures\Widgets\HiddenWidget;
 use Tests\Fixtures\Widgets\PollingWidget;
@@ -92,7 +93,7 @@ it('shows an error card for a broken widget in production', function () {
         ->assertSee(__('hata::dashboard.widget_failed'))
         ->assertSee('Broken-Title');
 
-    Log::shouldHaveReceived('warning')->once();
+    Log::shouldHaveReceived('warning')->with(Mockery::on(fn (string $message): bool => str_starts_with($message, 'The widget ['.BrokenWidget::class.'] failed: ')), Mockery::any())->once();
 });
 
 it('treats a widget whose component does not exist as a registration mistake', function () {
@@ -120,7 +121,7 @@ it('keeps the dashboard when a widget heading throws in production', function ()
 
     $this->get(route('admin.dashboard'))->assertOk();
 
-    Log::shouldHaveReceived('warning')->atLeast()->once();
+    Log::shouldHaveReceived('warning')->with(Mockery::on(fn (string $message): bool => str_contains($message, 'The widget ['.BrokenTitleWidget::class.'] heading failed: ')), Mockery::any())->atLeast()->once();
 });
 
 it('renders a widget registered by its class name', function () {
@@ -223,5 +224,17 @@ it('keeps the card when a widget description or polling interval throws in produ
     Livewire::test($widget::class)->assertSee('Hello-Title')->assertSee('Hello-Body')->assertDontSeeHtml('wire:poll');
     expect($widget->placeholder())->toContain('Hello-Title');
 
-    Log::shouldHaveReceived('warning')->atLeast()->times(3);
+    // the description and the polling interval, each named, in the render and the placeholder
+    Log::shouldHaveReceived('warning')->with(Mockery::on(fn (string $message): bool => str_contains($message, '] description failed: no description today')), Mockery::any())->twice();
+    Log::shouldHaveReceived('warning')->with(Mockery::on(fn (string $message): bool => str_contains($message, '] polling interval failed: ') && str_contains($message, '[often]')), Mockery::any())->once();
+});
+
+it('asks a widget\'s canView() once while the dashboard lists, draws and mounts it', function () {
+    Hata::dashboard()->add(EchoWidget::class);
+    $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
+    EchoWidget::$canViewCalls = 0;
+
+    $this->get(route('admin.dashboard'))->assertOk()->assertSee('Echo-Heading');
+
+    expect(EchoWidget::$canViewCalls)->toBe(1);
 });

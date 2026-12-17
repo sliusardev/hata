@@ -43,17 +43,19 @@ use WeakMap;
  * route and no menu item; its permission stays registered).
  *
  * Hata's own pages (the Themes and Maintenance pages) are added with `addOwn()` by HataServiceProvider when the
- * singleton is built, before the config's, so a site's page cannot take their keys.
+ * singleton is built, before the config's, so a site's page cannot take their keys. A site or a module may remove them
+ * or change their menu entry, never their permission (`modify()` refuses a change of it at once, and so does `add()`
+ * of an entry of their class with another one), and their keys stay theirs after a `remove()`, since the routes under
+ * them (`admin.pages.<key>.*`) stay.
  *
  * The panels' dashboards are not entries: a `Dashboard` subclass that keeps the key `dashboard`, added for a panel
  * (`config/hata.php` → `pages` for the admin, a panel's `pages()`), is that panel's dashboard (`dashboardFor()`), served
  * at its root; a panel without one serves Hata's `Dashboard`. One panel's dashboard never touches another's. No other
  * page may take the key `dashboard`. A `Dashboard` subclass with a key of its own is a page as any other (a second
  * dashboard). A dashboard that declares `table()` columns or `filters()` is refused: its `$filters` are its filters
- * form's state. A site or a module may remove them
- * or change their menu entry, never their permission (`modify()` refuses a change of it at once, and so does `add()`
- * of an entry of their class with another one), and their keys stay theirs after a `remove()`, since the routes under
- * them (`admin.pages.<key>.*`) stay.
+ * form's state. A panel's dashboard opens to every user of the panel at its root, so a replacement that declares a
+ * `permission()` or a `cluster()` is refused, and so is the same class added twice for one panel; `remove('dashboard')`
+ * and `modify('dashboard')` are refused too (a panel always has a dashboard: replace it with a subclass).
  *
  * @extends Registry<PageEntry>
  */
@@ -149,6 +151,18 @@ final class Pages extends Registry
     }
 
     /**
+     * @throws InvalidArgumentException for the panels' dashboard: a panel always has one
+     */
+    public function remove(string $key): static
+    {
+        if ($key === Dashboard::KEY) {
+            throw new InvalidArgumentException('The dashboard cannot be removed: a panel always has one. Replace it with a subclass of '.Dashboard::class.' keyed dashboard, or remove its widgets (Hata::dashboard()->remove()).');
+        }
+
+        return parent::remove($key);
+    }
+
+    /**
      * As `Registry::modify()`: the change closure runs whenever the registry is read (every `find()` and `all()`), so it
      * must be pure. A change of the permission of one of Hata's own pages is refused at once (the closure is tried on
      * the entry as it stands): its permission is what guards its routes and actions. So is a change of its cluster:
@@ -156,10 +170,15 @@ final class Pages extends Registry
      *
      * @param  Closure(PageEntry): PageEntry  $change
      *
-     * @throws InvalidArgumentException when the change gives one of Hata's own pages another permission or cluster
+     * @throws InvalidArgumentException when the change gives one of Hata's own pages another permission or cluster, or
+     *                                  aims at the panels' dashboard, which is no entry
      */
     public function modify(string $key, Closure $change): static
     {
+        if ($key === Dashboard::KEY) {
+            throw new InvalidArgumentException('The dashboard cannot be modified: it is no entry of the pages. Replace it with a subclass of '.Dashboard::class.' keyed dashboard.');
+        }
+
         $own = $this->own[$key] ?? null;
         $entry = $own !== null ? $this->find($key) : null;
 
@@ -517,9 +536,17 @@ final class Pages extends Registry
                 throw new InvalidArgumentException("The page [{$class}] cannot be registered: its key [{$key}] is the panels' dashboard. Extend ".Dashboard::class.' to replace a panel\'s dashboard, or give the page another key.');
             }
 
+            if ($instance->permission() !== null || $instance->cluster() !== null) {
+                throw new InvalidArgumentException("The dashboard [{$class}] cannot be registered: a panel's dashboard opens to every user of the panel at its root, so it declares no permission() and no cluster(). Give it another key to make it a second dashboard.");
+            }
+
             $current = $this->dashboards[$panel] ?? null;
 
-            if ($current !== null && $current !== $class) {
+            if ($current === $class) {
+                throw new InvalidArgumentException("The dashboard [{$class}] cannot be registered in the panel [{$panel}]: it is its dashboard already. Add it once.");
+            }
+
+            if ($current !== null) {
                 throw new InvalidArgumentException("The dashboard [{$class}] cannot be registered in the panel [{$panel}]: its dashboard is already {$current}.");
             }
 

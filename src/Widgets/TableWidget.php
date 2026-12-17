@@ -318,8 +318,53 @@ abstract class TableWidget extends Widget
         }
 
         return $this->tableRecordsPage = $perPage === false
-            ? $this->tableRecordsAll($this->recordQuery(), $this->listColumns, $this->defaultSort())
+            ? $this->allRecordsInChosenOrder()
             : $this->tableRecords($this->recordQuery(), $this->listColumns, $perPage, $this->defaultSort());
+    }
+
+    /**
+     * Every record of the query (`perPage()` false), in the chosen sort: the query reads the rows it shows in its own
+     * order (its `limit()` keeps the same records), and a sort chosen in the header orders those rows, by the column's
+     * value (a relation's loaded value too), nulls last, ties by key, as the database orders them. A sort the query
+     * did (a column's `sortable(query: …)`) would read other rows under a limit: the same rows are re-ordered instead.
+     *
+     * @return LengthAwarePaginator<int, Model>
+     */
+    private function allRecordsInChosenOrder(): LengthAwarePaginator
+    {
+        $key = $this->tableSortColumn;
+        $sortable = $key !== '' && array_any(Column::forTable($this->listColumns), fn (TableColumn $column): bool => $column->sort !== null && $column->key === $key);
+
+        if (! $sortable) {
+            return $this->tableRecordsAll($this->recordQuery(), $this->listColumns, $this->defaultSort());
+        }
+
+        $direction = $this->tableSortDirection;
+        // read in the query's own order: the chosen sort is put back for the header once the rows are in
+        [$this->tableSortColumn, $this->tableSortDirection] = ['', ''];
+
+        try {
+            $page = $this->tableRecordsAll($this->recordQuery(), $this->listColumns, $this->defaultSort());
+        } finally {
+            [$this->tableSortColumn, $this->tableSortDirection] = [$key, $direction];
+        }
+
+        $sign = $direction === 'desc' ? -1 : 1;
+        /** @var Collection<int, Model> $rows */
+        $rows = collect($page->items());
+        $sorted = $rows->sort(function (Model $a, Model $b) use ($key, $sign): int {
+            $left = data_get($a, $key);
+            $right = data_get($b, $key);
+
+            if (($left === null) !== ($right === null)) {
+                return $left === null ? 1 : -1;
+            }
+
+            return $sign * (($left <=> $right) ?: ($a->getKey() <=> $b->getKey()));
+        })->values();
+
+        /** @var \Illuminate\Pagination\LengthAwarePaginator<int, Model> $page */
+        return $page->setCollection($sorted);
     }
 
     /**

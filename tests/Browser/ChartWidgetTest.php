@@ -53,7 +53,8 @@ it('never loads the chart script on a page of stats', function () {
 
     // the content widget's stats, loaded after the page
     $this->waitUntil($page, 'document.querySelector("[data-widget=content] [data-test=stat]") !== null');
-    usleep(300_000);
+    // every lazy widget in (no placeholder left), so any chart there is would have asked for the chunk by now
+    $this->waitUntil($page, 'document.querySelector("[data-widget] [aria-busy=true]") === null');
 
     expect($page->script(CHART_CHUNK_LOADED))->toBeFalse();
     $page->assertNoJavaScriptErrors();

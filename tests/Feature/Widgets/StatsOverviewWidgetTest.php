@@ -1,6 +1,7 @@
 <?php
 
 use Hata\Widgets\StatsOverviewWidget\Stat;
+use Illuminate\Support\HtmlString;
 use Livewire\Livewire;
 use Tests\Fixtures\Widgets\OrdersStatsWidget;
 
@@ -91,6 +92,15 @@ it('loads no chart script', function () {
     Livewire::test(OrdersStatsWidget::class)
         ->assertDontSeeHtml('hataChart')
         ->assertDontSeeHtml('<canvas');
+});
+
+it('passes an Htmlable attribute value through as it is, never escaped twice', function () {
+    OrdersStatsWidget::$stats = [
+        Stat::make('Own', 1)->extraAttributes(['data-test' => 'own-stat', 'title' => new HtmlString('Tom &amp; Jerry')]),
+    ];
+
+    expect(Livewire::test(OrdersStatsWidget::class)->html())->toContain('title="Tom &amp; Jerry"')
+        ->not->toContain('Tom &amp;amp; Jerry');
 });
 
 it('gives each tile its attributes once, its own over the defaults, escaped', function () {

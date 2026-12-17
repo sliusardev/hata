@@ -29,6 +29,11 @@ class LatestOrdersWidget extends TableWidget
     public static ?string $only = null;
 
     /**
+     * The newest orders only, as a site's `perPage(false)` widget limits its query; null for all.
+     */
+    public static ?int $limit = null;
+
+    /**
      * Whether the action `archive` is allowed; a test resets it.
      */
     public static bool $allowArchive = true;
@@ -50,7 +55,9 @@ class LatestOrdersWidget extends TableWidget
 
     public function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->when(self::$only !== null, fn (Builder $query) => $query->where('title', self::$only));
+        return parent::getEloquentQuery()
+            ->when(self::$only !== null, fn (Builder $query) => $query->where('title', self::$only))
+            ->when(self::$limit !== null, fn (Builder $query) => $query->latest('id')->limit((int) self::$limit));
     }
 
     public function perPage(): int|false

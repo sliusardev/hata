@@ -6,7 +6,6 @@ use Closure;
 use Hata\Contracts\HataUser;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\HasChanges;
-use Illuminate\Support\Facades\Auth;
 use InvalidArgumentException;
 
 /**
@@ -52,32 +51,9 @@ final readonly class DashboardWidget implements Entry
         return new self(
             key: $class::key(),
             component: $class,
-            permission: fn (HataUser $user): bool => self::canViewAs($class, $user),
+            permission: fn (HataUser $user): bool => app(WidgetVisibility::class)->canView($class, $user),
             columnSpan: (new $class)->getColumnSpan(),
             order: $class::getSort(),
         );
-    }
-
-    /**
-     * `canView()` of the class as the user: it reads the signed-in user, so for another user that user is signed in
-     * for the call and the signed-in one put back.
-     *
-     * @param  class-string<Widget>  $class
-     */
-    private static function canViewAs(string $class, HataUser $user): bool
-    {
-        $current = Auth::user();
-
-        if ($current === $user) {
-            return $class::canView();
-        }
-
-        Auth::setUser($user);
-
-        try {
-            return $class::canView();
-        } finally {
-            $current !== null ? Auth::setUser($current) : Auth::forgetUser();
-        }
     }
 }

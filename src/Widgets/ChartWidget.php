@@ -32,9 +32,18 @@ abstract class ChartWidget extends Widget
     protected ?string $maxHeight = null;
 
     /**
-     * The colour of the datasets that set none; null for the panel's accent, then a fixed palette.
+     * The colour of the datasets that set none; null for the series palette, the panel's accent first.
      */
     protected ?string $color = null;
+
+    /**
+     * The filters of this render: `getFilters()` called once, however often they are read.
+     *
+     * @var array<string, string>|null
+     */
+    private ?array $cachedFilters = null;
+
+    private bool $filtersCached = false;
 
     /**
      * One of `TYPES`.
@@ -67,15 +76,6 @@ abstract class ChartWidget extends Widget
     {
         return null;
     }
-
-    /**
-     * The filters of this render: `getFilters()` called once, however often they are read.
-     *
-     * @var array<string, string>|null
-     */
-    private ?array $cachedFilters = null;
-
-    private bool $filtersCached = false;
 
     /**
      * @return array<string, string>|null

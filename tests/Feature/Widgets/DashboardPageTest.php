@@ -19,6 +19,7 @@ use Hata\Widgets\DashboardWidget;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Livewire\Livewire;
+use Tests\Fixtures\Pages\Clusters\ReportsCluster;
 use Tests\Fixtures\Pages\CompanyPage;
 use Tests\Fixtures\Pages\OwnViewFormPage;
 use Tests\Fixtures\Pages\ReportsPage;
@@ -174,6 +175,22 @@ it('drops a kept filter value that is no longer an option', function () {
     expect(session('hata.dashboard.admin.dashboard.filters'))->toBe(['period' => '7d']);
 });
 
+it('keeps a nested filter by its dotted name, drops what no field names and keeps the default of one left out', function () {
+    $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
+    session()->put('hata.dashboard.admin.dashboard.filters', ['range' => ['from' => 'kept', 'evil' => 'x'], 'gone' => 'y']);
+
+    $page = new class extends Dashboard
+    {
+        public function filtersForm(): array
+        {
+            return [TextInput::make('range.from')->default('start'), TextInput::make('range.to')->default('end')];
+        }
+    };
+    $page->mountHasFiltersForm();
+
+    expect($page->filters)->toBe(['range' => ['from' => 'kept', 'to' => 'end']]);
+});
+
 it('draws no filters bar when filtersForm is empty', function () {
     $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
 
@@ -260,3 +277,25 @@ class NotADashboardPage extends Page
         return 'dashboard';
     }
 }
+
+it('refuses a dashboard replacement that would not open to every user at the panel root, and the dashboard\'s remove or modify', function (Closure $call, string $message) {
+    expect($call)->toThrow(InvalidArgumentException::class, $message);
+})->with([
+    'a permission' => [fn () => app(Pages::class)->add((new class extends Dashboard
+    {
+        public function permission(): ?string
+        {
+            return 'reports.view';
+        }
+    })::class), 'declares no permission() and no cluster()'],
+    'a cluster' => [fn () => app(Pages::class)->add((new class extends Dashboard
+    {
+        public function cluster(): ?string
+        {
+            return ReportsCluster::class;
+        }
+    })::class), 'declares no permission() and no cluster()'],
+    'the same class twice' => [fn () => app(Pages::class)->add(SiteDashboard::class)->add(SiteDashboard::class), 'it is its dashboard already'],
+    'remove' => [fn () => app(Pages::class)->remove('dashboard'), 'The dashboard cannot be removed'],
+    'modify' => [fn () => app(Pages::class)->modify('dashboard', fn ($entry) => $entry), 'The dashboard cannot be modified'],
+]);

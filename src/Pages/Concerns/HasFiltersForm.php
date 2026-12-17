@@ -6,6 +6,7 @@ use Hata\Forms\Form;
 use Hata\Forms\FormPlace;
 use Hata\Pages\Page;
 use Hata\Panels\CurrentPanel;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
 
 /**
@@ -95,12 +96,9 @@ trait HasFiltersForm
         }
 
         $form->fill();
-        $defaults = $this->filters;
+        $defaults = $this->nestedFilters($this->filters);
         $kept = $this->persistsFiltersInSession ? session($this->filtersSessionKey()) : null;
-
-        if (is_array($kept)) {
-            $this->filters = $this->validFilters(array_replace($defaults, array_intersect_key($kept, $defaults)), $defaults);
-        }
+        $this->filters = is_array($kept) ? $this->validFilters($this->overDefaults($kept, $defaults), $defaults) : $defaults;
     }
 
     /**
@@ -114,8 +112,8 @@ trait HasFiltersForm
         }
 
         $form = $this->getFiltersForm();
-        $defaults = $form->stateFor(null);
-        $this->filters = $this->validFilters(array_replace($defaults, array_intersect_key($this->filters, $defaults)), $defaults);
+        $defaults = $this->nestedFilters($form->stateFor(null));
+        $this->filters = $this->validFilters($this->overDefaults($this->filters, $defaults), $defaults);
 
         if ($this->persistsFiltersInSession) {
             session()->put($this->filtersSessionKey(), $this->filters);
@@ -130,6 +128,45 @@ trait HasFiltersForm
         $panel = app(CurrentPanel::class)->get()?->getId() ?? 'admin';
 
         return "hata.dashboard.{$panel}.{$this->key()}.filters";
+    }
+
+    /**
+     * The form's state with a dotted field name (`range.from`) nested, as the browser's `filters.range.from` and the
+     * rules read it.
+     *
+     * @param  array<string, mixed>  $state
+     * @return array<string, mixed>
+     */
+    private function nestedFilters(array $state): array
+    {
+        $nested = [];
+
+        foreach ($this->getFiltersForm()->valueFields() as $field) {
+            data_set($nested, $field->name, array_key_exists($field->name, $state) ? $state[$field->name] : data_get($state, $field->name));
+        }
+
+        return $nested;
+    }
+
+    /**
+     * The defaults (nested) with the given value of each field over its own, by the field's name: anything no field
+     * names is dropped, a nested field the given state leaves out keeps its default.
+     *
+     * @param  array<array-key, mixed>  $given
+     * @param  array<string, mixed>  $defaults
+     * @return array<string, mixed>
+     */
+    private function overDefaults(array $given, array $defaults): array
+    {
+        $state = $defaults;
+
+        foreach ($this->getFiltersForm()->valueFields() as $field) {
+            if (Arr::has($given, $field->name)) {
+                data_set($state, $field->name, data_get($given, $field->name));
+            }
+        }
+
+        return $state;
     }
 
     /**

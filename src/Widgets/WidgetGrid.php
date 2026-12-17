@@ -88,7 +88,8 @@ final readonly class WidgetGrid
             $class = self::classOf($widget->component);
             $isWidget = $class !== null && is_subclass_of($class, Widget::class);
 
-            if ($isWidget && ! $class::canView()) {
+            // asked once per request, whoever asked first (the dashboard's list, `WidgetVisibility`)
+            if ($isWidget && ! app(WidgetVisibility::class)->canView($class)) {
                 continue;
             }
 

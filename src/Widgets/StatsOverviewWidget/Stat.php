@@ -219,12 +219,16 @@ final class Stat
 
     /**
      * The tile's own attributes, their values escaped (a bag only escapes `"`), so one taken from a record cannot leave
-     * its attribute.
+     * its attribute; an `Htmlable` value is the site's own markup and goes in as it is, never escaped twice.
      */
     public function extraAttributeBag(): ComponentAttributeBag
     {
         return new ComponentAttributeBag(array_map(
-            fn (mixed $value): mixed => is_string($value) || $value instanceof Stringable ? e((string) $value) : $value,
+            fn (mixed $value): mixed => match (true) {
+                $value instanceof Htmlable => $value->toHtml(),
+                is_string($value) || $value instanceof Stringable => e((string) $value),
+                default => $value,
+            },
             $this->extraAttributes,
         ));
     }

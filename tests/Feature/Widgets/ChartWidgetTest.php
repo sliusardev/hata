@@ -91,3 +91,20 @@ it('applies the maximum height to the canvas', function () {
     Livewire::test(SalesChartWidget::class)->assertSeeHtml('style="max-height: 260px"');
     Livewire::test(PlainChartWidget::class)->assertDontSeeHtml('max-height');
 });
+
+it('draws its filter with no empty title beside it when it has no heading', function () {
+    $widget = new class extends PlainChartWidget
+    {
+        protected ?string $heading = null;
+
+        protected function getFilters(): ?array
+        {
+            return ['week' => 'Week', 'year' => 'Year'];
+        }
+    };
+
+    $html = Livewire::test($widget::class)->html();
+
+    expect($html)->toContain('wire:model.live="filter"')
+        ->not->toContain('data-test="widget-title"');
+});

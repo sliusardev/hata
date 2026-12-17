@@ -19,6 +19,7 @@ beforeEach(function () {
     LatestOrdersWidget::$pages = 5;
     LatestOrdersWidget::$allowArchive = true;
     LatestOrdersWidget::$only = null;
+    LatestOrdersWidget::$limit = null;
     LatestOrdersWidget::$archived = [];
     PlanetsTableWidget::$rows = [];
     $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
@@ -67,6 +68,23 @@ it('shows every row without pagination when perPage() is false', function () {
         ->assertSee('Order-1')
         ->assertSee('Order-7')
         ->assertDontSeeHtml('nextPage(');
+});
+
+it('re-orders the same limited rows when a sort is chosen on an unpaged widget, never reading other ones', function () {
+    LatestOrdersWidget::$pages = false;
+    LatestOrdersWidget::$limit = 3;
+    // Order-10 is the newest: by title it would sort first among all of them, and must not come in
+    widgetOrders(10);
+
+    Livewire::test(LatestOrdersWidget::class)
+        ->assertSeeInOrder(['Order-10', 'Order-9', 'Order-8'])
+        ->call('sortBy', 'title')
+        ->assertSet('tableSortColumn', 'title')
+        ->assertSeeInOrder(['Order-10', 'Order-8', 'Order-9'])
+        ->assertDontSee('Order-1<', false)
+        ->call('sortBy', 'title')
+        ->assertSeeInOrder(['Order-9', 'Order-8', 'Order-10'])
+        ->assertDontSee('Order-7<', false);
 });
 
 it('draws records() that are not rows, and its own empty state', function () {
