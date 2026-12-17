@@ -151,6 +151,7 @@ name to this index, in the same commit.
 114. Blocks run on the resource engine: a resource group, resources in clusters, and one shared drag
 115. Drag and keyboard moves are tested in a real browser, in a suite of their own
 116. CI is light: no database container, no browser; MySQL, PostgreSQL and the browser suite run locally before a release
+117. Widgets on Filament's model: the dashboard is a page, ready stats/chart/table/notice widgets, widgets on every admin screen, and the site's own admin CSS
 
 ## Conventions
 
@@ -166,4 +167,4 @@ name to this index, in the same commit.
 
 Read the spec of a section before changing it. **Every change to a section's routes, permissions, forms, actions or rules updates its spec in the same commit; a new section gets a new spec, linked here.**
 
-`docs/specs/`: [account](docs/specs/account.md), [panels](docs/specs/panels.md), [users](docs/specs/users.md), [roles](docs/specs/roles.md), [languages](docs/specs/languages.md), [content](docs/specs/content.md), [site-settings](docs/specs/site-settings.md), [media](docs/specs/media.md), [admin-menu](docs/specs/admin-menu.md), [admin-extensions](docs/specs/admin-extensions.md), [package](docs/specs/package.md), [maintenance](docs/specs/maintenance.md), [themes](docs/specs/themes.md), [resources](docs/specs/resources.md), [forms](docs/specs/forms.md), [hata-pages](docs/specs/hata-pages.md), [blocks](docs/specs/blocks.md); the step-by-step [theme guide](docs/theme-guide.md) (keep in step with the starter).
+`docs/specs/`: [account](docs/specs/account.md), [panels](docs/specs/panels.md), [users](docs/specs/users.md), [roles](docs/specs/roles.md), [languages](docs/specs/languages.md), [content](docs/specs/content.md), [site-settings](docs/specs/site-settings.md), [media](docs/specs/media.md), [admin-menu](docs/specs/admin-menu.md), [admin-extensions](docs/specs/admin-extensions.md), [package](docs/specs/package.md), [maintenance](docs/specs/maintenance.md), [themes](docs/specs/themes.md), [resources](docs/specs/resources.md), [forms](docs/specs/forms.md), [hata-pages](docs/specs/hata-pages.md), [blocks](docs/specs/blocks.md), [widgets](docs/specs/widgets.md); the step-by-step [theme guide](docs/theme-guide.md) (keep in step with the starter).

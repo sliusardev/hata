@@ -104,6 +104,10 @@ on the model (below).
 | `can(string $action, HataUser $user, ?Model $record = null)` | whether the user may `view`, `create`, `edit` or `delete`: the permission `<key>.<action>` by default; a site narrows it here |
 | `allows(...)` (final) | what Hata asks before it shows or takes an action: `can()`, and only `view` on a read-only resource, even for a super admin |
 | `getPages()` | Livewire components that replace Hata's `index`, `create` or `edit` page (below) |
+| `getHeaderWidgets()`, `getFooterWidgets()` | widgets over and under the list (Filament's names), each told the list's active filters as `$tableFilters`; none by default ("Header and footer widgets") |
+| `getCreateHeaderWidgets()`, `getCreateFooterWidgets()` | widgets over and under the create page; they get no record |
+| `getRecordHeaderWidgets()`, `getRecordFooterWidgets()` | widgets over and under the edit page, each given the record as `$record` (Hata's names: Filament has them on its own edit page class) |
+| `getHeaderWidgetsColumns()`, `getFooterWidgetsColumns()` | the columns of the header and footer grids of all three pages: 2, a number (from `lg`) or per breakpoint |
 | `cluster()`, `slug()` | the cluster the resource is a tab of (a `Cluster` class, null by default) and its segment there (`key()` by default): "Resources in clusters" |
 | `activatesClusterMenu(Request $request)` | whether its cluster's menu entry is current on a page beyond its own routes (false; must not query): "Resources in clusters" |
 | `createLabel()` | the label of a control that leads to its create page beside others (a group's create control): "Add" by default |
@@ -430,8 +434,18 @@ off, any other `description()` replaces it, and a module may change it on the co
 (`Hata::columns($resource->target())->modify('name', fn (TableColumn $c) => $c->with(description: null))`). A content
 type's title column (`EntryTitleColumn`, a view) draws the address itself, as the content list always did.
 
-**Long text.** A table's cells stay on one line by default: a long value widens its column and the table scrolls
-sideways. `limit()` and `words()` cut the drawn text on the server (both may be set: words first, then characters);
+**Widths** (v0.27.0, `partials/admin/lists/column-cell`). When the first column is plain text on every row of the
+page (empties and numbers count as plain; one markup value, a view such as a badge, does not), the table **flows**:
+a long text value (the first column's past 20 characters, another's past 16) is one line that may wrap anywhere,
+clamped to that line with an ellipsis, at least 8rem wide (the first column) or 6rem; shorter values and descriptions
+(one clamped line too) keep their width. So every column shows its whole text while the table fits its card, and only
+when it would not do the long ones give way, in proportion to their length, before the table scrolls. Otherwise (a
+first column drawn by a view, such as the users list's avatar and name) the first cell takes the width the others
+leave and cuts its text to it (at least 8rem), and the later plain-text columns stop at 14rem (20rem from `2xl`). A
+value long enough to be cut (past 28 characters) is whole in the native tooltip unless the column has its own; badges
+and markup are never cut; `wrap()` and `lineClamp()` columns are neither capped nor clamped.
+
+**Long text.** Beyond the widths above, a cell stays on one line by default. `limit()` and `words()` cut the drawn text on the server (both may be set: words first, then characters);
 when they did cut it and the column has no `tooltip()`, the whole value is the tooltip. `lineClamp()` keeps the whole
 text in the cell and shows its first lines, so it gets a tooltip only when one is given. `wrap()` and `lineClamp()`
 make the cell wrap (at least 12rem wide). The tooltip is the native `title` attribute, escaped, with no script per row;
@@ -787,6 +801,35 @@ class Equipment extends Model implements UsesMedia
     use Searchable, UsesMediaAsResource;
 }
 ```
+
+## Header and footer widgets
+
+A resource's list, create and edit pages draw widgets under the page header and after the content (v0.27.0;
+[widgets](widgets.md), "Header and footer widgets"). Hata's list and form pages are generic, so the resource declares
+them, as with the lifecycle hooks (decision 109):
+
+```php
+public function getHeaderWidgets(): array
+{
+    return [EquipmentStatsWidget::class];          // over the list, told $tableFilters
+}
+
+public function getRecordFooterWidgets(): array
+{
+    return [WidgetEntry::make(EquipmentGalleryWidget::class)->footer()];   // under the edit page, given $record
+}
+```
+
+- Targets for a module: `resources.<key>` (the list; chain `resources.*`, `resources.<key>`),
+  `resources.<key>.create` and `resources.<key>.record` (each its own only); a content type's are `content.<type>`,
+  `content.<type>.create`, `content.<type>.record` (lists chain `content.*` and the type's group). Hata's users and
+  roles take `resources.users`, `resources.roles` and their `.create` / `.record`.
+- On the edit page the page header and the header widgets sit before `<form id="record-form">` and the footer widgets
+  after it (Save is `type="submit" form="record-form"`, Ctrl/Cmd+S still saves), so a widget's inputs never submit
+  the record.
+- A replaced page (`getPages()`) that implements `Hata\Widgets\HasPageWidgets` (with `Concerns\DrawsPageWidgets`)
+  gets them drawn by the shared header and central area; Hata's own list and form pages do.
+- Cost: a resource with no widgets and none registered skips the registry: the same queries as before (asserted).
 
 ## Permissions, menu and routes
 

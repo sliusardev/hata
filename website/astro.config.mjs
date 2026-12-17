@@ -22,6 +22,7 @@ export default defineConfig({
                     items: [
                         { label: 'Resources and pages', slug: 'data/resources-and-pages' },
                         { label: 'Forms and fields', slug: 'data/forms' },
+                        { label: 'Widgets and dashboards', slug: 'data/widgets' },
                     ],
                 },
                 {

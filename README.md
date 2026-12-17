@@ -84,9 +84,12 @@ with `composer update`. Your own code stays in your app: your models, content ty
 - Users, roles and permissions (with a permission matrix), and sign-in with two-factor authentication and passkeys.
 - A media library with folders, cropping, image optimization (WebP), and storage on the server or on S3-compatible
   storage.
-- Site settings, a dashboard with widgets, a maintenance page (migrations, caches, the log viewer).
+- Site settings, a maintenance page (migrations, caches, the log viewer).
+- A dashboard with filters, and widgets on every admin screen: stats with sparklines, Chart.js charts, tables and
+  notices, or a card of your own.
 - Light and dark mode, and phone layouts. The interface is in English and Ukrainian.
-- Extension points for the menu, the dashboard, the lists (columns, filters, actions) and the forms (cards).
+- Extension points for the menu, the dashboard, the widgets over and under any screen, the lists (columns, filters,
+  actions) and the forms (cards).
 
 <p align="center">
   <img src="docs/images/dashboard.webp" alt="The dashboard" width="72%">
@@ -157,7 +160,7 @@ public function fields(): array
 ```
 
 There are generators for the rest too: `hata:page` (an admin page), `hata:theme` (a theme from the starter) and
-`hata:dashboard-widget`. The API borrows Filament's names wherever they mean the same thing.
+`hata:widget` (stats, a chart, a table, a notice or a plain card). The API borrows Filament's names wherever they mean the same thing.
 
 ## Documentation
 

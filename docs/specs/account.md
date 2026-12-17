@@ -39,6 +39,9 @@ The pages are `Hata\Pages\Page`s of the Account cluster (`Hata\Pages\AccountClus
 
 - **A tab.** Any page in the cluster is a tab: `cluster()` returns `Hata\Pages\AccountCluster::class`, `permission()` null (or an ability), `slug()` its segment. Extend `Hata\Pages\AccountPage` to get both, add it with `Hata::pages()->add()` or `config/hata.php` -> `pages`, and it is at `/settings/<slug>`, named `account.<slug>`, behind `auth` and the page's `routeMiddleware()`, with Hata's own tabs. `Hata::pages()->remove('appearance')` or `modify()` changes one of Hata's by key (their cluster and permission are locked, as for every own page). Without `admin.access`, `Page::allows()` still checks the page's own permission.
 - **Fields on Profile.** Form cards (target `profile`) or a `ProfilePage` subclass named in `account.profile_page`, as above.
+- **Widgets.** Each tab is a page, so it draws header and footer widgets (v0.27.0, [widgets](widgets.md)):
+  `Hata::widgets('pages.profile')`, `pages.security`, `pages.appearance`, `pages.language`, or a subclass's own
+  `getHeaderWidgets()`.
 - **Chrome.** The account pages belong to no panel; around them the layout draws the first panel, in config
   order, the user may enter (the admin for an admin), else the site's brand with no menu ([panels](panels.md)).
 - **Cost.** Route work happens at registration only (and not at all with cached routes). The account pages cost what any cluster page costs ([hata-pages](hata-pages.md), "Clusters"): no query beyond the page's own; the profile's relationship fields cost what the same fields cost on a resource form. Requests outside `/settings` pay nothing for the cluster.

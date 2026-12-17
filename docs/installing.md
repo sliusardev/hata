@@ -54,8 +54,13 @@ What it does, each step safe to repeat:
   production and `DB::prohibitDestructiveCommands()` in production. These are your site's defaults; Hata does not
   depend on them.
 - Writes `app/Providers/HataProvider.php`, your own provider for extending the admin (`Hata::menu()`,
-  `Hata::columns()`, `Hata::formCards()`, …; every example in it commented out), and lists it in
+  `Hata::columns()`, `Hata::widgets()`, `Hata::formCards()`, …; every example in it commented out but the admin CSS line below), and lists it in
   `bootstrap/providers.php`.
+- Writes `resources/css/admin.css` (the Tailwind classes of your own admin code that Hata's built CSS lacks), adds it
+  to the `input` list in `vite.config.js`, and the provider it writes registers it
+  (`Hata::assets()->add('build', ['resources/css/admin.css'])`). Run `npm install && npm run build` (or `npm run
+  dev`) for your classes to appear; until then the admin works without them. Details: `docs/specs/widgets.md`, "Your
+  own classes in the admin".
 - Makes `database/seeders/DatabaseSeeder.php` call `Hata\Database\Seeders\HataSeeder` (and drops the skeleton's Test
   User and `WithoutModelEvents`).
 - Ensures `composer.json` → `post-autoload-dump` runs `vendor:publish --tag=hata-assets --force` right after
@@ -241,7 +246,7 @@ Saved slugs never change; only new ones follow the rule.
   caches" ever leaves the site unable to open, delete the files in `bootstrap/cache/` (keep `.gitignore`).
 
 Commands, all named `hata:<thing>`: `hata:install`, `hata:admin-create`, `hata:admin`, `hata:permissions-sync [--prune]`,
-`hata:content-type`, `hata:resource`, `hata:page`, `hata:dashboard-widget`, `hata:theme`, `hata:themes-link`,
+`hata:content-type`, `hata:resource`, `hata:page`, `hata:widget`, `hata:theme`, `hata:themes-link`,
 `hata:content-check`, `hata:content-reindex-search`, `hata:resources-reindex-search`, `hata:resources-prune-trash`,
 `hata:media-optimize`, `hata:media-move-disk`, `hata:media-prune-deleted` (the list with what each does:
 `docs/specs/package.md`, "Commands"). Upgrading from 0.8? Many names changed in 0.9.0: see "Renamed in 0.9.0" in
@@ -385,6 +390,15 @@ A page may also declare a `form()` with the same fields as a resource (a company
 likes.
 Both are extended like the rest of the admin (columns, actions, form cards on `resources.<key>`). Details:
 [docs/specs/resources.md](specs/resources.md) and [docs/specs/hata-pages.md](specs/hata-pages.md).
+
+### Widgets
+
+The dashboard and every other admin screen show widgets: stats with a sparkline, Chart.js charts, tables of records,
+notices, or a card with a view of your own. `php artisan hata:widget Orders --stats` (or `--chart`, `--table`,
+`--notice`, none for a plain one) writes `app/Hata/Widgets/OrdersWidget.php` and prints the line that lists it:
+`Hata::dashboard()->add(OrdersWidget::class)` for the dashboard, or with `--resource=equipment` the resource's
+`getHeaderWidgets()` and `Hata::widgets('resources.equipment')`. A dashboard of your own, with a filters form, is a
+subclass of `Hata\Pages\Dashboard`. Details: [docs/specs/widgets.md](specs/widgets.md).
 
 ### Permissions
 

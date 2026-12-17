@@ -21,6 +21,9 @@ see what the command printed and who ran what.
   before the site's (the trait `Concerns\MaintenancePageBasics` gives them the cluster and `permission()`
   `maintenance.run`; the page's guard checks it with `admin.access` on every request, `mount()` and every action
   authorize again):
+  - All three use the shared page header (since v0.27.0) and draw header and footer widgets
+    ([widgets](widgets.md)): `Hata::widgets('pages.maintenance-actions')`, `pages.maintenance-journal`,
+    `pages.maintenance-logs`.
   - **Actions**: `MaintenanceActionsPage`, `admin.pages.maintenance-actions` at `/admin/maintenance/actions`, view
     `hata::admin.maintenance.actions`;
   - **Journal**: `MaintenanceJournalPage`, `admin.pages.maintenance-journal` at `/admin/maintenance/journal`;

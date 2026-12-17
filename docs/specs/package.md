@@ -41,11 +41,19 @@ Steps, in order:
      `DB::prohibitDestructiveCommands()` in production, `Password::defaults()`) from
      `stubs/app-service-provider-defaults.stub`, called first in `boot()`. These are the site's defaults, not Hata's.
    - `app/Providers/HataProvider.php`: the site's own provider for admin extensions, written from
-     `stubs/hata-provider.stub` (every example commented out) and listed in `bootstrap/providers.php`
+     `stubs/hata-provider.stub` (every example commented out but the admin CSS registration, below) and listed in `bootstrap/providers.php`
      (sorted, as `ServiceProvider::addProviderToBootstrapFile()` does). Both skeleton shapes are recognized: the
      fully qualified entries, and the real Laravel 13 one with `use` imports (the installer adds the sorted `use` line
      and the short `HataProvider::class,` entry; the by-hand text then gives both lines). An existing file is never overwritten; a
      providers file that is not in the skeleton shape is left for a by-hand line.
+   - `resources/css/admin.css` from `stubs/admin-css.stub` (only when missing; never overwritten): the site's own
+     Tailwind classes for its admin code, as utilities in the `components` layer, with Tailwind's theme and Hata's
+     tokens (`resources/theme-tokens.css`) as references ([widgets](widgets.md), "Your own classes in the admin").
+   - `vite.config.js`: `'resources/css/admin.css'` added to the `input` list of its one `laravel({ input: [...] })`
+     call, in the list's own quotes and layout; already there, nothing; a config of another shape (several or no
+     `laravel(` calls, the input from a variable, a single string, a spread entry) is left for a by-hand line. The
+     provider written from the stub registers it (`Hata::assets()->add('build', ['resources/css/admin.css'])`); a
+     provider of the site's own is checked, never edited, and the line printed when missing.
    - `database/seeders/DatabaseSeeder.php`: `$this->call(HataSeeder::class)`; the skeleton's Test User and
      `WithoutModelEvents` are removed (Faker is dev-only; `WithoutModelEvents` would leave the admin without a
      search index). A changed seeder that uses `WithoutModelEvents` is left for a by-hand fix.
@@ -94,6 +102,54 @@ change needs a route cache rebuild (`php artisan optimize`) on a site that cache
 listed by `php artisan hata:content-check`. `content.prefix_default` (default false) is written by Site settings
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
+
+### What changed for v0.27.0 (widgets)
+
+Nothing to migrate and nothing stored changes shape. Republish the assets (`php artisan vendor:publish
+--tag=hata-assets --force`): charts are a new lazy chunk, and the CSS and JS changed. Decision 117; the reference is
+[widgets](widgets.md).
+
+Renamed or removed, **with no alias** (no real site yet):
+
+| Before | Now |
+|---|---|
+| `Widget::title()` | `protected ?string $heading` / `getHeading()` (and `$description` / `getDescription()`) |
+| `new DashboardWidget(key, component, permission, width: 'third'\|'half'\|'full', order)` | `new DashboardWidget(key, component, permission, columnSpan, order)` (`1`…`12`, `'full'`, or per breakpoint), or `DashboardWidget::make(Class)` / `Hata::dashboard()->add(Class::class)`; `DashboardWidget::WIDTHS` and `cellClass()` are gone |
+| `php artisan hata:dashboard-widget Name [--width=]` | `php artisan hata:widget Name [--stats\|--chart\|--table\|--notice] [--resource=key]` |
+| the `Route::view` at the admin's root and `resources/views/dashboard.blade.php` (an override of it in `resources/views/vendor/hata/dashboard.blade.php` is no longer read) | `Hata\Pages\Dashboard`, a Hata page served per panel; replace it with a subclass keyed `dashboard` |
+| `resources/views/livewire/admin/widgets/{content,recent-changes}.blade.php` | `content` is a `StatsOverviewWidget`, `recent-changes` a `TableWidget` (their views under `partials/admin/widgets/`) |
+| the dashboard's remembered content width under `…dashboard` | `hata.content-width.pages.dashboard` (the toggle resets once) |
+
+A site's widget: rename `title()` to `$heading` (or `getHeading()`), give `$columnSpan` instead of the entry's
+width, and keep `body()`. Every request of a widget now answers 403 when its `canView()` says no.
+
+New ([widgets](widgets.md)):
+
+- **The dashboard is a page** (`Hata\Pages\Dashboard`) with Filament's `getWidgets()`, `getColumns()`
+  (`['md' => 2, 'xl' => 3]`) and a filters form (`filtersForm()`, kept in the session, given to every widget as
+  `$pageFilters`); a second dashboard is any subclass with its own key; `Pages::dashboardFor($panelId)`.
+- **The widget base on Filament's names**: `$heading`, `$description`, `canView()`, `$sort`, `$columnSpan`,
+  `$pollingInterval` (no polling unless set), `$isLazy`, `key()`, `headerControls()`; `$pageFilters`, `$record`,
+  `$tableFilters`.
+- **Ready widgets**: `StatsOverviewWidget` with `Stat` (server-drawn sparkline), `ChartWidget` (Chart.js 4.5.1, a
+  lazy chunk; `Hata\Support\RawJs`), `TableWidget` (on the shared table; `Hata::columns('widgets.<key>')`,
+  `Hata::rowActions('widgets.<key>')`), `NoticeWidget` with `NoticeAction` (Hata's own).
+- **Widgets on every admin screen**: header and footer widgets on Hata pages (`Page::getHeaderWidgets()`, …), on a
+  resource's list, create and edit pages (`Resource::getHeaderWidgets()`, `getCreateHeaderWidgets()`,
+  `getRecordHeaderWidgets()` and their footer twins), on content and block types, settings, account, maintenance,
+  themes and theme settings; a module adds them with `Hata::widgets($target)` and `WidgetEntry`. Maintenance and
+  theme settings use the shared page header.
+- **The site's own admin CSS**: `hata:install` writes `resources/css/admin.css`, adds it to `vite.config.js` and the
+  new provider registers it (below). A site installed before v0.27.0 runs `php artisan hata:install` again: the CSS
+  file and the Vite input are added, and since its provider is its own, the line
+  `Hata::assets()->add('build', ['resources/css/admin.css']);` is printed to add to `HataProvider::boot()`. Then
+  `npm run build`.
+- **Lists**: columns flow when the first is plain text, and later plain-text columns are capped otherwise, with the
+  whole value as tooltip ([resources](resources.md), "Widths"). A form's header Save shows a busy state while saving.
+- **`AdminAssets`**: an entry that is not built (no manifest, or a manifest without it) no longer answers 500: it is
+  left out, logged once an hour, and named in an HTML comment with `app.debug`.
+- **`Form::statePath()`** / `getStatePath()` (Filament's names, `data` by default) and `FormPlace::DashboardFilters`
+  ([forms](forms.md)).
 
 ### What changed for v0.26.0 (blocks on the resource engine, drag to reorder)
 
@@ -1059,7 +1115,7 @@ Every command Hata ships is `hata:<thing>` (decision 91; no aliases).
 | `hata:resource {name} [--model=] [--migration]` | writes a resource ([resources](resources.md)) |
 | `hata:page {name} [--cluster=]` | writes a Hata page, with `--cluster` a tab of that cluster ([hata-pages](hata-pages.md)) |
 | `hata:cluster {name}` | writes a cluster of Hata pages (and resources) into `app/Hata/Clusters`; refuses the keys `pages`, `clusters` and `blocks` ([hata-pages](hata-pages.md)) |
-| `hata:dashboard-widget {name} [--width=]` | writes a dashboard widget ([admin-extensions](admin-extensions.md)) |
+| `hata:widget {name} [--stats\|--chart\|--table\|--notice] [--resource=]` | writes a widget into `app/Hata/Widgets` (a plain one with its view in `resources/views/hata/widgets`, or a ready kind) and prints the line that lists it on the dashboard or, with `--resource`, over that resource's list ([widgets](widgets.md)) |
 | `hata:theme {key} [--name=]` | writes a starter theme ([themes](themes.md)) |
 | `hata:themes-link [--remove]` | links the themes' `assets/` into `public/themes` |
 | `hata:content-check` | lists records whose address a type's base, a reserved slug or a language prefix hides, and addresses at the root held by more than one root owner |
@@ -1181,8 +1237,10 @@ register through it.
 - **Admin extension points:** `Hata\Hata` is the one entry point, used in a provider's `boot()` (the installer writes the
   site's `app/Providers/HataProvider.php`, class `App\Providers\HataProvider`, with a commented example of each):
   `Hata::menu()` (`->group()`, `->add(new AdminMenuItem(...))`; `docs/specs/admin-menu.md`), `Hata::topbar()`,
-  `Hata::dashboard()` (widgets extending `Hata\Widgets\Widget`; `php artisan hata:dashboard-widget` writes one to
-  `app/Hata/Widgets` with its view in `resources/views/hata/widgets`), `Hata::pages()` (a settings page is one too),
+  `Hata::dashboard()` (widgets extending `Hata\Widgets\Widget` or a ready kind, `StatsOverviewWidget`,
+  `ChartWidget`, `TableWidget`, `NoticeWidget`; `php artisan hata:widget` writes one to `app/Hata/Widgets`, a plain one
+  with its view in `resources/views/hata/widgets`; `docs/specs/widgets.md`), `Hata::widgets($targets)` (header and
+  footer widgets of any admin screen), `Hata::pages()` (a settings page is one too),
   `Hata::resources()` and `Hata::assets()`. Every registry has `add`, `remove`, `modify`, `has` and `find`, and
   `php artisan hata:admin` lists what they hold (`docs/specs/admin-extensions.md`). Aimed at a target
   (`content.*`, `content.posts`, `profile`, `register`, `resources.*`, `resources.<key>`, `resources.users`): `Hata::columns()`,
@@ -1200,7 +1258,10 @@ register through it.
   pages `<x-hata::layouts.app :title="…">`.
 - **Admin assets:** `Hata::assets()->add('vendor/shop', ['resources/css/admin.css'])` (build directory
   under `public`, Vite entries; the manifest is looked for at `.vite/manifest.json`, then `manifest.json`; optional
-  hot file and manifest name). The admin `<head>` prints them after Hata's own tags.
+  hot file and manifest name). The admin `<head>` prints them after Hata's own tags; an entry not built yet is left
+  out (logged), never an error. The site's own admin classes go in `resources/css/admin.css`, registered as
+  `Hata::assets()->add('build', ['resources/css/admin.css'])` by the provider `hata:install` writes
+  (`docs/specs/widgets.md`, "Your own classes in the admin").
 - **Blade components and layouts:** `<x-hata::admin.page-header>`, `<x-hata::admin.table>`, `<x-hata::confirm-modal>`, `<x-hata::admin.row-actions>`,
   `<x-hata::admin.empty-state>`, `<x-hata::admin.rich-text>`, `<x-hata::flash-toast>`, `<x-hata::site-logo>`,
   `<x-hata::app-logo>`, …; layouts `<x-hata::layouts.app>`, `…app.sidebar`,

@@ -104,7 +104,7 @@ class that is not registered yet and add the panel to its appearances. `config('
 
 Each panel is one route group: prefix its path, middleware `web`, the panel's `middleware()`, `auth`, `verified`,
 `ServePanel:<id>`, the panel's `authMiddleware()`; every route carries the default `panel` = its id. Hata's own
-admin routes (`routes/admin.php`: dashboard, content, blocks, media, themes, maintenance) get the admin panel's
+admin routes (`routes/admin.php`: content, blocks, media, themes, maintenance) get the admin panel's
 `middleware()` and `authMiddleware()` too, in the same order, once the panels are built
 (`PanelRoutes::applyAdminMiddleware()`); with none declared they stay as they were.
 
@@ -115,6 +115,15 @@ admin routes (`routes/admin.php`: dashboard, content, blocks, media, themes, mai
 | Cluster | `/admin/<key>`, `admin.clusters.<key>` | `/<path>/<key>`, `<id>.clusters.<key>` |
 | Resource | `/admin/resources/<key>…`, `admin.resources.index\|create\|edit` | `/<path>/<key>…`, `<id>.resources.index\|create\|edit` |
 | Replaced resource page | `admin.resources.pages.<key>.<page>` | `<id>.resources.pages.<key>.<page>` |
+
+**The dashboard is a page per panel** (v0.27.0, [widgets](widgets.md)): `PanelRoutes::registerDashboard()` serves at
+every panel's root, the admin's included, the `Hata\Pages\Dashboard` class `Pages::dashboardFor($panelId)` names
+(a full-page Livewire route with its `routeMiddleware()`), named `<id>.dashboard`. A panel replaces its own by listing
+a `Dashboard` subclass that keeps the key `dashboard` among its pages (`config/hata.php` → `pages` for the admin,
+`->pages([...])` for another); one panel's replacement never touches another's, and a panel without one serves
+Hata's. The page lists the current panel's widgets (`Hata::dashboard()` for the admin, `->widgets([...])` or
+`Hata::panel('<id>')->dashboard()` for another), so one class serves each panel with its own widgets. Dashboards are
+not entries of `Pages` (`find('dashboard')` is null; `remove()`/`modify()` of it are refused).
 
 Core resources (`admin.users.*`, `admin.roles.*`) are in the admin only. In another panel a page key equal to a
 resource key is refused. Clusters with their own path stay outside every panel.
