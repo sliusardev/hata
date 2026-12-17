@@ -365,3 +365,196 @@ still pointing to the parent. Delete goes there too.
 - The exact placeholder while a manager loads.
 - Test layout: a feature test per relation type, the modes, the way back, the forged-request checks, the tab counts in
   one query (`DB::getQueryLog()`), the registry targets; browser suite only if a drag appears (none planned).
+
+---
+
+# Implementation plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: superpowers:subagent-driven-development. Steps use `- [ ]`. Implementers
+> on Opus; every task review and the final review on Fable (owner 2026-12-16). Branch `relation-managers` off `main`.
+> SDD ledger: `.superpowers/sdd/2026-12-17-relation-managers/progress.md`.
+
+**Goal:** list tabs as an override map over built-in tabs, and Filament-style relation managers with automatic actions,
+two modes and the way back (v0.28.0).
+
+**Architecture:** `Hata\Tables\Tab` + a `TabSet` resolver shared by the resource list, Hata pages and managers; a
+`RelationManager` Livewire component on the shared table and form traits, mounted lazily under the record on
+`ResourceFormPage`; automatic actions compiled into the manager's registry target and overridden by `actions()`.
+
+**Tech stack:** PHP 8.4, Laravel 13, Livewire 4, Flux free, Pest on Testbench.
+
+**Spec:** this document, above. Executors read the design first.
+
+## Global constraints
+
+- Filament's names where the meaning is the same (decision 94); Hata's deviations are the ones the design names.
+- Flux free only (tabs are Hata's markup; the modal is `flux:modal variant="flyout"`).
+- Every new translation key in `resources/lang/en` and `resources/lang/uk` (`TranslationParityTest`).
+- No shims: `asList()` and the `?<fk>=<id>` prefill are removed outright.
+- Performance: no query or component on an edit page without managers; tab counts in the list's one count query;
+  manager counts in one `withCount` on the parent; only the open manager mounts.
+- Every public method of the manager reachable from the browser is in `BrowserCalls::ACTIONS`; the manager class is in
+  `BrowserCalls::BASES`.
+- Tests: Pest, focused runs per task (own + nearest files), `vendor/bin/phpstan analyse <touched paths>`, Pint;
+  the full suite only at the end (owner 2026-12-12). Never `pest --parallel`.
+- Each task updates the specs it touches in the same commit (CLAUDE.md rule).
+
+## Review focus
+
+1. A forged Livewire call to a manager with another parent's id, a record outside the relation, or an action the user
+   may not run → 403/404, nothing changed. (Task 2 for reads, Task 3 for actions.)
+2. `?return=` with an outside URL, another panel's path, or a path that is not the parent's edit route → ignored, the
+   page behaves as without it. (Task 3.)
+3. A list with `'all' => false` or `$automaticTabs = false`: the default tab is out of the address, an old `?tab=all`
+   link falls back without an error. (Task 1.)
+4. A related resource with a narrowed `getEloquentQuery()` (panel `recordQuery()`, a scope): records outside it are
+   neither listed, counted nor actionable. (Task 2.)
+5. A pages-mode create whose form also has a `BelongsToSelect` for the same foreign key: the field is hidden and a
+   forged `data.<fk>` cannot move the record to another parent. (Task 3.)
+
+## File map
+
+- Create `src/Tables/Tab.php`, `src/Tables/TabSet.php` (resolves defaults + owner map + `Hata::tabs()` into an ordered
+  `array<string, Tab>`), `src/Support/Admin/Lists/TabRegistry.php`.
+- Create `src/Resources/RelationManagers/RelationManager.php`, `RelationGroup.php`, `RelationContext.php`,
+  `RelationKind.php` (enum: `HasMany`, `MorphMany`, `BelongsToMany`, `MorphToMany`, `HasManyThrough`),
+  `AutomaticActions.php`, `RelationManagerMode.php` (enum `Modal`, `Pages`, `None`), `RelationManagerRegistry.php`
+  (`Hata::relations()`), `ReturnAddress.php` (parses and validates `?return=`).
+- Create `src/Tables/Actions/BulkAction.php`; modify `src/Tables/Actions/Action.php` (`header()`).
+- Create `resources/views/partials/admin/relations/{tabs,manager,modal}.blade.php`,
+  `src/Console/Commands/MakeRelationManagerCommand.php`, `stubs/relation-manager.stub`.
+- Modify `ResourceListPage.php`, `Pages/Page.php`, `Resources/Resource.php` (`getTabs()`, `getDefaultActiveTab()`,
+  `getRelations()`, `hasCombinedRelationManagerTabsWithContent()`, `getContentTabLabel()`), `ResourceFormPage.php` and
+  `resources/views/admin/resources/edit.blade.php`, `ListContext.php`, `TargetedRegistry.php` (`relations.*` chain),
+  `Hata.php` (`tabs()`, `relations()`), `Forms/FormPlace.php` (`RelationManager`), `SaveRecord.php` (fixed attributes),
+  `Pages/BrowserCalls.php`.
+- Remove the `asList()` code named in Part 4 and `tests/Feature/Resources/HasManyListTest.php` (its useful cases move
+  to the manager tests).
+- Tests: `tests/Feature/Tables/ListTabsTest.php`, `tests/Feature/Pages/PageTabsTest.php`,
+  `tests/Feature/Resources/RelationManagers/{RegistrationTest,EditPageTabsTest,TableTest,SecurityTest,HasManyActionsTest,BelongsToManyActionsTest,PagesModeTest,ReturnAddressTest,TrashTest,ModuleExtensionTest}.php`,
+  `tests/Feature/Console/MakeRelationManagerTest.php`; fixtures in `tests/fixtures/Resources/` (a machine with
+  `parts` hasMany, `tags` belongsToMany with a pivot `note`, `documents` morphMany, a translatable related resource).
+
+### Task 1: list tabs (subagent, Opus)
+
+**Files:** `Tab.php`, `TabSet.php`, `TabRegistry.php`, `Resource.php`, `Page.php`, `ResourceListPage.php`,
+`ListContext.php`, `Hata.php`, list views (tab bar partial), specs resources ("The list"), hata-pages, admin-extensions.
+
+**Interfaces — produces:**
+- `Tab::make(?string $label = null): Tab`; `label(string)`, `icon(string)`, `modifyQueryUsing(Closure)`,
+  `badge(int|string|Closure|null $badge = null)`, `badgeColor(string)`, `visible(Closure)`, `hidden(Closure)`,
+  `Tab::trash(): Tab`; readers `getLabel(): string`, `getIcon(): ?string`, `countsAsBadge(): bool`, `isTrash(): bool`,
+  `applyTo(Builder $query): Builder`, `isVisibleFor(HataUser $user): bool`.
+- `TabSet::resolve(array $defaults, array $overrides, bool $automatic, string $target, HataUser $user): array<string, Tab>`
+  — order: defaults (minus `false`, closures applied), then added tabs, `trash` moved last; then `Hata::tabs($target)`.
+- `getTabs(): array` and `getDefaultActiveTab(): ?string` on `Resource` and `Page`; `protected static bool $automaticTabs = true`.
+- `ListContext::$tab` stays a string; `ListContext::isTrash()` reads a new `public bool $trash` set from the open `Tab`.
+- `Hata::tabs(string|array $targets): TargetScope`.
+
+- [ ] **Step 1: failing tests** in `ListTabsTest.php`: `the built-in tabs are tabs` (publishing + soft-deleting fixture
+  shows `all, published, drafts, scheduled, trash` with today's counts); `false drops a built-in tab`;
+  `a closure changes a built-in tab` (icon set); `an added tab narrows the list and goes before trash`;
+  `badge() with no argument counts in the list's one count query` (assert one count query in `DB::getQueryLog()` with
+  the added tab's subquery); `automaticTabs false makes the map the whole list`; `the default tab is out of the address`
+  (`getDefaultActiveTab()` `vip` → `?tab=` absent on vip, present on all); `an unknown tab falls back to the default`;
+  `a module adds, modifies and removes a tab by key` (`Hata::tabs('resources.machines')`); `isTrash follows Tab::trash()`.
+  `PageTabsTest.php`: tabs on a page's Eloquent table; `records()` page reads `$this->activeTab`; `badge()` with no
+  argument on a `records()` table is refused (`LogicException`, message names the page and the tab).
+- [ ] **Step 2:** run `vendor/bin/pest tests/Feature/Tables/ListTabsTest.php tests/Feature/Pages/PageTabsTest.php` → FAIL.
+- [ ] **Step 3:** implement; `ResourceListPage::tabs()` returns `array<string, Tab>` from `TabSet`, `inTab()` calls
+  `Tab::applyTo()`, `counts()` counts only tabs with `countsAsBadge()` (the built-ins count by default, as today). The
+  address's `except` for `tab` is the default tab: keep `$tab` empty for the default and resolve on read.
+- [ ] **Step 4:** run the two files plus `ResourceListTest.php`, `TrashTest.php`, `PublishingTest.php`,
+  `ResourceGroupTest.php`, `tests/Feature/Pages`, `tests/Feature/Content` (the content list) → PASS; phpstan on touched
+  paths; Pint.
+- [ ] **Step 5:** commit "List tabs: getTabs() as an override map over the built-in tabs".
+
+### Task 2: the relation manager — registration, edit page tabs, the table (subagent, Opus)
+
+**Files:** the `src/Resources/RelationManagers/*` classes but `AutomaticActions` and `ReturnAddress`; `Resource.php`;
+`ResourceFormPage.php` + `edit.blade.php`; `partials/admin/relations/{tabs,manager}`; `TargetedRegistry.php`;
+`ListContext.php` (`?RelationContext $relation`); `Hata.php` (`relations()`); `BrowserCalls.php`; the removal of
+`asList()` (Part 4 list); specs resources (new "Relation managers" section replacing "A relationship Repeater: a list"),
+admin-extensions, forms.
+
+**Interfaces — consumes:** Task 1's `TabSet`, `getTabs()` (a manager has them too).
+**Produces:**
+- `abstract class RelationManager extends Livewire\Component` with the members of the design's "Declaring" table;
+  `#[Locked] public string $ownerResource`, `#[Locked] public int|string $ownerKey`; `ownerRecord(): Model`;
+  `relationKind(): RelationKind`; `relatedResource(): ?Resource`; `getRelationshipQuery(): Builder` (relation ∩ related
+  resource's `getEloquentQuery()` ∩ `modifyQueryUsing()`); `target(): string` (`relations.<key>.<relationship>`);
+  `static canViewForRecord(Model $owner, HataUser $user): bool`; `actions(): array` returning `[]` (Task 3 fills).
+- `RelationGroup::make(string $label, array $managers): RelationGroup`, `->icon()`.
+- `Resource::getRelations(): array`, `hasCombinedRelationManagerTabsWithContent(): bool`, `getContentTabLabel(): string`.
+- `RelationContext(Model $owner, Resource $ownerResource, string $relationship)`.
+- `ResourceFormPage::relationTabs(): array` (computed: tab key → label, icon, badge, manager class) and `#[Url] public string $relation = ''`.
+
+- [ ] **Step 1: failing tests:** `RegistrationTest` (unsupported relation type, duplicate relationship, own `form()` on a
+  translatable related model, unknown relation — each refused at first use with a message naming resource and
+  relation; `Hata::relations('machines')->add()/remove()`); `EditPageTabsTest` (no manager → no extra query or markup vs
+  today, asserted by query count and absence of `data-test="relation-tabs"`; one manager → heading, no tab bar; several
+  → tab bar, `?relation=` opens one, only it mounts; group tab; combined mode → form is the first tab, Save bar only
+  there; badges from one `withCount` query); `TableTest` (columns/filters/record actions from the related resource,
+  module columns on `resources.<related>` show, Hata's `resources.*` actions do not; own `table()` replaces; search,
+  sort, pages in the component's state, not the address; tabs in a manager); `SecurityTest` (forged `ownerKey`, a parent
+  outside its resource's query, a user without the tab's permission (table in the design), a related resource's
+  narrowed query — listed, counted and found per Review focus 1 and 4; the manager's non-listed public methods →
+  `MethodNotFoundException`).
+- [ ] **Step 2:** run `vendor/bin/pest tests/Feature/Resources/RelationManagers` → FAIL.
+- [ ] **Step 3:** implement. Lazy mount: `<livewire:dynamic-component :is="$class" lazy :owner-resource=… :owner-key=… :key="…">`
+  for the open tab only. Count: `$owner->newQuery()->whereKey($key)->withCount([rel => fn ($q) => <same constraints>])`.
+- [ ] **Step 4:** run the folder plus `ResourceFormTest.php`, `ResourceTargetsTest.php`, `RelationshipFieldsRefusalsTest.php`,
+  `HasManyRowsTest.php`, `tests/Feature/Admin` (BrowserCalls) → PASS; phpstan; Pint.
+- [ ] **Step 5:** commit "Relation managers: registration, tabs under the record, the table; asList() removed".
+
+### Task 3: actions, the two modes, the way back (subagent, Opus — the Task 2 implementer continues)
+
+**Files:** `AutomaticActions.php`, `RelationManagerMode.php`, `ReturnAddress.php`, `Tables/Actions/{Action,BulkAction}.php`,
+`partials/admin/relations/modal.blade.php`, `RelationManager.php`, `FormPlace.php` + the fields' `problemIn()` of
+`HasManyRepeater`, `MenuItems`, `SaveRecord.php` (fixed attributes), `ResourceFormPage.php` (`return`, the tie, the
+back link, redirects), the trash tab of a manager; specs resources, forms.
+
+**Interfaces — consumes:** Task 2's `RelationManager`, `getRelationshipQuery()`, `target()`, `relatedResource()`.
+**Produces:**
+- `RelationManager::mode(): RelationManagerMode` per the design's three rules; `protected static ?string $mode`.
+- `AutomaticActions::for(RelationManager $manager): array{header: list<Action>, record: list<Action>, bulk: list<BulkAction>}`
+  with the design's table; optional ones present only when the map says `true`.
+- `Action::header(): self`, `Action::isHeader(): bool`; `BulkAction::make(string $name)` with `label`, `icon`, `color`,
+  `requiresConfirmation`, `action(Closure(Collection): mixed)`, `visible`, `authorize`.
+- `SaveRecord::handle(..., array $fixed = [])` — attributes set after `mutateFormDataBeforeCreate()`, never from `$data`.
+- `ReturnAddress::parse(?string $return, Panel $panel, Resource $child): ?ReturnAddress` with `ownerResource`, `owner`,
+  `relationship`, `url()` — null unless the path is the current panel's edit route of a resource whose relation's
+  related model is `$child`'s.
+
+- [ ] **Step 1: failing tests:** `HasManyActionsTest` (create/edit/delete in the flyout on a simple related resource
+  through `SaveRecord` and its hooks, foreign key locked; `associate`/`dissociate` only with `true`; `false` drops,
+  closure changes, added record/header/bulk actions run; `$automaticActions = false`; each action hidden without its
+  permission per the design's table; restore needs `edit`); `BelongsToManyActionsTest` (attach with a searchable select
+  of unattached records and `pivotForm()`; create-then-attach is one transaction (fail in the attach → no related row);
+  edit with pivot; pivot-only edit for a user with parent `edit` only; detach; delete off by default); a morphMany
+  create sets both morph columns; `PagesModeTest` (each trigger of pages mode — translatable, publishes, address, tabs,
+  aside, relationship repeater, form cards, `MenuItems` — chooses pages; forced modal over a translatable resource
+  refused; an own `form()` with a relationship repeater refused naming the field; create link carries `return`; the tie
+  is drawn, the same-key `BelongsToSelect` hidden, a forged `data.<fk>` ignored (Review focus 5); many-to-many pages
+  mode has no `create`); `ReturnAddressTest` (Review focus 2 cases ignored; valid return: back link names the parent,
+  Save of new goes to `…/edit?relation=<rel>`, Save of existing stays, Delete goes back); `TrashTest` (a SoftDeletes
+  related model gets `all`/`trash` tabs with restore and forceDelete); `ModuleExtensionTest`
+  (`Hata::rowActions('relations.machines.parts')->remove('delete')`, `Hata::rowActions('relations.*')`).
+- [ ] **Step 2:** run the folder → FAIL.
+- [ ] **Step 3:** implement; the modal's form uses `InteractsWithForm` on the manager with
+  `FormPlace::RelationManager`; the record's id being edited is `#[Locked]`; the flyout closes and the table and count
+  refresh after a save.
+- [ ] **Step 4:** run the folder plus `SaveRecordTest.php`, `ResourceFormTest.php`, `ResourceLifecycleHooksTest.php`,
+  `tests/Feature/Forms`, `tests/Feature/Tables` → PASS; phpstan; Pint.
+- [ ] **Step 5:** commit "Relation managers: automatic actions, modal and pages modes, the way back".
+
+### Task 4: generator, docs, demo, checks (me, inline)
+
+- [ ] `hata:relation-manager <Resource> <relationship> [--attach] [--form]` + `MakeRelationManagerTest` (writes the class,
+  adds it to `getRelations()`, refuses an existing file without `--force`).
+- [ ] Specs final pass (resources, hata-pages, admin-extensions, forms, package for the command); website guides for
+  resources and pages; decisions 118 "Relation managers: automatic related resource, mode and actions, one override
+  map" and 119 "List tabs are an override map over the built-in tabs" in `docs/decisions.md` + CLAUDE.md index.
+- [ ] `npm run build` if any asset changed; demo: republish assets, managers and a tab as in Part 4; demo commits local.
+- [ ] `composer test`; final review on Fable over `main..relation-managers`; the MySQL, PostgreSQL and SQLite suites in
+  parallel; browser pass in the demo; then ask the owner to merge, push and tag v0.28.0.
