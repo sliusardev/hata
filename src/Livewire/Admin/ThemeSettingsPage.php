@@ -7,11 +7,15 @@ use Hata\Contracts\HataUser;
 use Hata\Forms\Concerns\InteractsWithForm;
 use Hata\Forms\Form;
 use Hata\Support\Admin\Forms\FormContext;
+use Hata\Support\Admin\PageWidgets;
 use Hata\Themes\ThemeManifest;
 use Hata\Themes\ThemeRepository;
 use Hata\Themes\Themes;
 use Hata\Themes\ThemeSettings;
 use Hata\Themes\ThemeTexts;
+use Hata\Widgets\Concerns\DrawsPageWidgets;
+use Hata\Widgets\HasPageWidgets;
+use Hata\Widgets\WidgetGrid;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Computed;
@@ -30,8 +34,9 @@ use Livewire\Component;
  * @property-read ThemeManifest $theme
  * @property-read Form $form
  */
-abstract class ThemeSettingsPage extends Component
+abstract class ThemeSettingsPage extends Component implements HasPageWidgets
 {
+    use DrawsPageWidgets;
     use InteractsWithForm;
 
     #[Locked]
@@ -76,6 +81,19 @@ abstract class ThemeSettingsPage extends Component
     protected function makeForm(): Form
     {
         return app(ThemeSettings::class)->form($this->theme);
+    }
+
+    /**
+     * The widgets a module aims at `pages.theme-settings` (`Hata::widgets()`), over and under the form, in two
+     * columns; the page has none of its own.
+     *
+     * @return array{0: WidgetGrid|null, 1: WidgetGrid|null}
+     */
+    protected function widgetGrids(): array
+    {
+        $user = Auth::user();
+
+        return app(PageWidgets::class)->grids($user instanceof HataUser ? $user : null, 'pages.theme-settings', [], [], 2, 2, fn (): array => []);
     }
 
     protected function formContext(): FormContext

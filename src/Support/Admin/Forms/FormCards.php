@@ -35,4 +35,12 @@ final class FormCards extends TargetedRegistry
     {
         return new FormCardRegistry;
     }
+
+    /**
+     * A table widget has no form: its target takes only columns and row actions.
+     */
+    protected function widgetTargetProblem(): string
+    {
+        return 'a table widget reads only its columns and row actions.';
+    }
 }

@@ -6,15 +6,14 @@
     "⋮" menu) and their confirmation dialog, as a resource's list draws them (`{{ $this->table }}`, the page's
     TableView). With a form the central area is 7xl when the form has a side column, else 3xl, as a resource's form
     (naturalContentWidth()); the page's maxContentWidth(), then its cluster's, decide first. The header widgets
-    (getHeaderWidgets() and a module's, `pages.<key>`) come under the header, the footer widgets last, each in its grid
-    (partials/admin/widgets/grid); a page without widgets draws neither.
+    (getHeaderWidgets() and a module's, `pages.<key>`) are drawn by the shared header, the footer widgets by the
+    central area (Hata\Widgets\HasPageWidgets), as on any page.
 --}}
 @php
     $hasForm = $this->hasForm();
     $columns = $this->listColumns;
     $records = $columns !== [] ? $this->getTableRecords() : null;
     $width = $this->contentWidth($this->naturalContentWidth());
-    [$headerWidgets, $footerWidgets] = $this->widgetGrids();
 @endphp
 
 <x-hata::admin.content :width="$width" class="space-y-6" data-test="page-{{ $this->key() }}">
@@ -29,19 +28,11 @@
         @endif
     </x-hata::admin.page-header>
 
-    @if ($headerWidgets !== null)
-        {{ $headerWidgets->render() }}
-    @endif
-
     @if ($hasForm)
         {{ $this->form }}
     @endif
 
     @if ($records !== null)
         {{ $this->table }}
-    @endif
-
-    @if ($footerWidgets !== null)
-        {{ $footerWidgets->render() }}
     @endif
 </x-hata::admin.content>

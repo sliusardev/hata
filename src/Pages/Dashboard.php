@@ -151,6 +151,17 @@ class Dashboard extends Page
         return app(CurrentPanel::class)->get() ?? app(Panels::class)->admin();
     }
 
+    /**
+     * A dashboard is widgets (`getWidgets()`, `Hata::dashboard()`) in one grid of its own: no header or footer widgets
+     * around it.
+     *
+     * @return array{0: null, 1: null}
+     */
+    protected function widgetGrids(): array
+    {
+        return [null, null];
+    }
+
     public function render(): View
     {
         return view('hata::admin.dashboard');

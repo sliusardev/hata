@@ -115,6 +115,7 @@ use Hata\Themes\Themes;
 use Hata\Themes\ThemeViews;
 use Hata\Widgets\ContentWidget;
 use Hata\Widgets\DashboardWidget;
+use Hata\Widgets\PageWidgetsFallback;
 use Hata\Widgets\RecentChangesWidget;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
@@ -148,6 +149,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 use function Livewire\before;
+use function Livewire\on;
 
 class HataServiceProvider extends ServiceProvider
 {
@@ -439,6 +441,8 @@ class HataServiceProvider extends ServiceProvider
         Livewire::addPersistentMiddleware(AuthorizeResourcePage::class);
         // The browser calls only a Hata page's actions, never its declaration or its records (`BrowserCalls`).
         before('call', fn (mixed $component, mixed $method) => BrowserCalls::guard($component, $method));
+        // A screen's header and footer widgets its view did not draw go into its root element (`HasPageWidgets`).
+        on('render', fn (mixed $component) => PageWidgetsFallback::listen($component));
     }
 
     /**

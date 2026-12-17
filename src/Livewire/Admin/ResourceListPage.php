@@ -32,6 +32,8 @@ use Hata\Support\Translation\VendorTranslations;
 use Hata\Tables\Concerns\InteractsWithTable;
 use Hata\Tables\ContentGrid;
 use Hata\Tables\TableView;
+use Hata\Widgets\Concerns\DrawsPageWidgets;
+use Hata\Widgets\HasPageWidgets;
 use Hata\Widgets\WidgetGrid;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -82,8 +84,9 @@ use Throwable;
  * @property-read TableView $table
  * @property-read list<\Hata\Resources\Resource> $createMembers
  */
-abstract class ResourceListPage extends Component
+abstract class ResourceListPage extends Component implements HasPageWidgets
 {
+    use DrawsPageWidgets;
     use HasListExtensions {
         confirmRowAction as protected confirmRegisteredRowAction;
         updatedFilters as protected updatedRegisteredFilters;

@@ -555,7 +555,7 @@ abstract class Resource
     }
 
     /**
-     * The columns of the header widgets' grid on the list and the edit page: a number (from `lg`) or per breakpoint
+     * The columns of the header widgets' grid on the list, the create and the edit page: a number (from `lg`) or per breakpoint
      * (`sm`…`2xl`, 1 to 12).
      *
      * @return int|array<string, int>
@@ -566,7 +566,7 @@ abstract class Resource
     }
 
     /**
-     * The columns of the footer widgets' grid on the list and the edit page, as `getHeaderWidgetsColumns()`.
+     * The columns of the footer widgets' grid on the list, the create and the edit page, as `getHeaderWidgetsColumns()`.
      *
      * @return int|array<string, int>
      */
@@ -592,6 +592,27 @@ abstract class Resource
      * @return list<class-string<Widget>|WidgetEntry>
      */
     public function getRecordFooterWidgets(): array
+    {
+        return [];
+    }
+
+    /**
+     * The widgets over a resource's create page, under its header (Filament has them on its own create page class).
+     * There is no record yet: a widget gets none. A module adds its own with `Hata::widgets('resources.<key>.create')`.
+     *
+     * @return list<class-string<Widget>|WidgetEntry>
+     */
+    public function getCreateHeaderWidgets(): array
+    {
+        return [];
+    }
+
+    /**
+     * The widgets under a resource's create page, as `getCreateHeaderWidgets()`.
+     *
+     * @return list<class-string<Widget>|WidgetEntry>
+     */
+    public function getCreateFooterWidgets(): array
     {
         return [];
     }

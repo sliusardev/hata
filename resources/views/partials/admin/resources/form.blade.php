@@ -32,11 +32,10 @@
     translation, the language card first in the side column (partials/admin/resources/language-card), and on the edit
     page the translation picker (`hata::resource-translation-picker`) and the unlink dialog.
 
-    The header stands before the `<form>` (its Save submits it with form="record-form"). On the edit page: the record's
-    header widgets (the resource's `getRecordHeaderWidgets()` and a module's, `<target>.record`) under the header and
-    outside the form, as Filament's, so a widget's own input or form never submits the record; its footer widgets
-    after the form, each in its grid
-    (partials/admin/widgets/grid) and given the record; a page without widgets draws neither.
+    The header stands before the `<form>` (its Save submits it with form="record-form"). The page's header widgets
+    (the edit page's `getRecordHeaderWidgets()`, `<target>.record`, each given the record; the create page's
+    `getCreateHeaderWidgets()`, `<target>.create`) are drawn by the shared header, so outside the form, as Filament's:
+    a widget's own input or form never submits the record; its footer widgets by the central area, after the form.
 
     What the browser does without a request (the leave-page warning, Ctrl/Cmd+S, scrolling to the first error) is the
     Alpine component `adminForm` (resources/js/record-form.js), shared with a Hata page's form.
@@ -70,7 +69,6 @@
     $addressTitle = $addressTitle !== null && collect($mainGroups)->contains(fn (array $group): bool => collect($group['fields'])->contains(fn ($groupField): bool => $groupField->name === $addressTitle && ! $resourceForm->isFieldHidden($groupField, $record, $this->formCardContext))) ? $addressTitle : null;
     $addressOwnCard = $addressCard !== null && ! $addressAside && $addressTitle === null;
     $viewOnSite = $this->viewOnSite;
-    [$headerWidgets, $footerWidgets] = $this->widgetGrids();
     $hasSide = $sideGroups !== [] || $canDelete || $translates || $publishes || $addressAside || collect($formCards)->contains(fn ($formCard) => in_array($formCard->area, ['side-top', 'side'], true));
     $card = 'rounded-xl border border-zinc-200 bg-white shadow-xs dark:border-zinc-700 dark:bg-zinc-900/40';
     $config = [
@@ -110,7 +108,7 @@
     data-readonly="{{ $readOnly ? 'true' : 'false' }}"
     data-test="record-form"
 >
-    {{-- the header and the record's header widgets stand before the form, so a widget's input or form never submits the record (Save is the form's through form="record-form") --}}
+    {{-- the header and the page's header widgets (drawn by the header) stand before the form, so a widget's input or form never submits the record (Save is the form's through form="record-form") --}}
     <div class="mb-6 space-y-6">
         <x-hata::admin.page-header
             :heading="$record !== null ? $resource->getRecordTitle($record) : $resource->newRecordHeading()"
@@ -162,10 +160,6 @@
                 </x-slot:actions>
             @endif
         </x-hata::admin.page-header>
-
-        @if ($headerWidgets !== null)
-            {{ $headerWidgets->render() }}
-        @endif
     </div>
 
     <form id="record-form" wire:submit="save" x-ref="form" class="space-y-6" novalidate>
@@ -255,10 +249,6 @@
             @include('hata::partials.admin.forms.save-bar')
         @endunless
     </form>
-
-    @if ($footerWidgets !== null)
-        <div class="mt-6">{{ $footerWidgets->render() }}</div>
-    @endif
 
     @if ($canDelete)
         {{-- why the record may not be deleted (`Resource::deletionDenial()`), asked only while the dialog is open --}}

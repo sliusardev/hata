@@ -4,6 +4,7 @@ namespace Hata\Support\Admin;
 
 use Closure;
 use Hata\Contracts\HataUser;
+use Hata\Pages\Dashboard;
 use Hata\Support\Admin\Registry\Registry;
 use Hata\Support\Admin\Registry\TargetedRegistry;
 use Hata\Widgets\DashboardWidget;
@@ -15,7 +16,9 @@ use Hata\Widgets\WidgetGrid;
  * The widgets over and under the admin's pages (Filament's header and footer widgets), aimed with
  * `Hata::widgets('resources.users')`: a resource's list (`resources.<key>`, `resources.*`), its edit page
  * (`resources.<key>.record`), a content type's list (`content.<type>`, `content.*`, its group) and edit page
- * (`content.<type>.record`), and a Hata page (`pages.<key>`, `pages.*`). A page's own widgets (`getHeaderWidgets()`,
+ * (`content.<type>.record`), the create pages (`resources.<key>.create`, `content.<type>.create`), a Hata page
+ * (`pages.<key>`, `pages.*`; every page, whatever its view: `Hata\Widgets\HasPageWidgets`) and a theme's settings
+ * page (`pages.theme-settings`). Not the dashboard: it is widgets (`Hata::dashboard()`). A page's own widgets (`getHeaderWidgets()`,
  * a resource's `getRecordHeaderWidgets()`, …) come first, so a module changes or removes them by key as its own.
  *
  * Reading them is code only, never a query: a page with none of its own and nothing registered skips the registry.
@@ -100,28 +103,42 @@ final class PageWidgets extends TargetedRegistry
     }
 
     /**
-     * An edit page's target (`resources.<key>.record`, `content.<type>.record`) is its own: neither the list's nor a
-     * wider one applies to it.
+     * An edit page's target (`resources.<key>.record`, `content.<type>.record`) and a create page's (`….create`) are
+     * their own: neither the list's nor a wider one applies to them.
      *
      * @return list<string>
      */
     public function chain(string $target): array
     {
-        return str_ends_with($target, '.record') ? [$target] : parent::chain($target);
+        return str_ends_with($target, '.record') || str_ends_with($target, '.create') ? [$target] : parent::chain($target);
     }
 
     protected function validTargets(): string
     {
-        return 'content.*, content.@records, content.@taxonomies, content.@blocks, content.<type key>, content.<type key>.record, resources.*, resources.<resource key>, resources.<resource key>.record, pages.*, pages.<page key>';
+        return 'content.*, content.@records, content.@taxonomies, content.@blocks, content.<type key>, content.<type key>.create, content.<type key>.record, resources.*, resources.<resource key>, resources.<resource key>.create, resources.<resource key>.record, pages.*, pages.<page key>, pages.theme-settings';
+    }
+
+    protected function targetProblem(string $target): ?string
+    {
+        if ($target === 'pages.'.Dashboard::KEY) {
+            return "a dashboard is widgets in one grid of its own: add yours with Hata::dashboard(), or the dashboard's getWidgets().";
+        }
+
+        return parent::targetProblem($target);
+    }
+
+    protected function widgetTargetProblem(): string
+    {
+        return "widgets.<key> names a table widget's table, not a screen: aim page widgets at {$this->validTargets()}.";
     }
 
     protected function validTarget(string $target): bool
     {
-        if (in_array($target, self::PLAIN_TARGETS, true) || str_starts_with($target, 'widgets.')) {
+        if (in_array($target, self::PLAIN_TARGETS, true)) {
             return false;
         }
 
-        if (preg_match('/\A(content\.[a-z0-9_-]+|resources\.[a-z0-9-]+)\.record\z/', $target) === 1) {
+        if (preg_match('/\A(content\.[a-z0-9_-]+|resources\.[a-z0-9-]+)\.(record|create)\z/', $target) === 1) {
             return true;
         }
 

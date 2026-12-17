@@ -36,6 +36,8 @@ use Hata\Tables\ContentGrid;
 use Hata\Tables\Filters\Filter;
 use Hata\Tables\Record;
 use Hata\Tables\TableView;
+use Hata\Widgets\Concerns\DrawsPageWidgets;
+use Hata\Widgets\HasPageWidgets;
 use Hata\Widgets\Widget;
 use Hata\Widgets\WidgetEntry;
 use Hata\Widgets\WidgetGrid;
@@ -91,8 +93,9 @@ use ReflectionMethod;
  * @property-read TableView $table
  */
 #[Layout('hata::layouts.app')]
-abstract class Page extends Component
+abstract class Page extends Component implements HasPageWidgets
 {
+    use DrawsPageWidgets;
     use GuardsPage;
     use HasFormExtensions;
     use HasListExtensions;
@@ -517,6 +520,7 @@ abstract class Page extends Component
     /**
      * The grids of the header and footer widgets the signed-in user sees (the page's own, then those registered for
      * `pages.<key>`), each null when it draws none. Code only; the table's filters are read only when there is one.
+     * Drawn by the shared header and central area (`HasPageWidgets`), whatever view the page has.
      *
      * @return array{0: WidgetGrid|null, 1: WidgetGrid|null}
      */

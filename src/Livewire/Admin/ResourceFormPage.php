@@ -56,6 +56,8 @@ use Hata\Support\Resources\ResourceTranslations;
 use Hata\Support\Resources\TranslationGroup;
 use Hata\Support\Resources\ViewOnSite;
 use Hata\Support\Toast;
+use Hata\Widgets\Concerns\DrawsPageWidgets;
+use Hata\Widgets\HasPageWidgets;
 use Hata\Widgets\WidgetGrid;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
@@ -121,8 +123,9 @@ use Livewire\WithPagination;
  * @property-read array<string, resource> $linkResources
  * @property-read array<int|string, array{title: string, locale: string, type: string, hierarchical: bool, withheld: bool}> $linkTitles
  */
-abstract class ResourceFormPage extends Component
+abstract class ResourceFormPage extends Component implements HasPageWidgets
 {
+    use DrawsPageWidgets;
     use HasFormExtensions;
     use HasMenuItemsTree;
     use InteractsWithForm {
@@ -305,21 +308,29 @@ abstract class ResourceFormPage extends Component
     }
 
     /**
-     * The grids of the edit page's header and footer widgets (the resource's `getRecordHeaderWidgets()`,
-     * `getRecordFooterWidgets()` and a module's, under `<target>.record`), each null when it draws none, each widget
-     * given the record; none on the create page. Code only, no query.
+     * The grids of the page's header and footer widgets, each null when it draws none: on the edit page the
+     * resource's `getRecordHeaderWidgets()`, `getRecordFooterWidgets()` and a module's (`<target>.record`), each widget
+     * given the record; on the create page (Filament's create page has its own) `getCreateHeaderWidgets()`,
+     * `getCreateFooterWidgets()` and a module's (`<target>.create`). Code only, no query.
      *
      * @return array{0: WidgetGrid|null, 1: WidgetGrid|null}
      */
     protected function widgetGrids(): array
     {
         $record = $this->record;
+        $resource = $this->resource;
 
         if ($record === null) {
-            return [null, null];
+            return app(PageWidgets::class)->grids(
+                $this->user(),
+                $resource->target().'.create',
+                $resource->getCreateHeaderWidgets(),
+                $resource->getCreateFooterWidgets(),
+                $resource->getHeaderWidgetsColumns(),
+                $resource->getFooterWidgetsColumns(),
+                fn (): array => [],
+            );
         }
-
-        $resource = $this->resource;
 
         return app(PageWidgets::class)->grids(
             $this->user(),

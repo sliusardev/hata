@@ -66,16 +66,38 @@ abstract class TargetedRegistry
         $valid = [];
 
         foreach ((array) $targets as $target) {
-            if (str_starts_with($target, 'widgets.') && ! $this->readsWidgetTargets()) {
-                $this->report("The {$this->name()} target [{$target}] is not valid: a table widget reads only its columns and row actions.");
-            } elseif ($this->validTarget($target)) {
+            $problem = $this->targetProblem($target);
+
+            if ($problem === null) {
                 $valid[] = $target;
             } else {
-                $this->report("The {$this->name()} target [{$target}] is not valid: use {$this->validTargets()}.");
+                $this->report("The {$this->name()} target [{$target}] is not valid: {$problem}");
             }
         }
 
         return new TargetScope($this, $valid);
+    }
+
+    /**
+     * What is wrong with a target, as the end of the sentence "The <name> target [<target>] is not valid: ", or null
+     * when the registry takes it.
+     */
+    protected function targetProblem(string $target): ?string
+    {
+        if (str_starts_with($target, 'widgets.') && ! $this->readsWidgetTargets()) {
+            return $this->widgetTargetProblem() ?? "use {$this->validTargets()}.";
+        }
+
+        return $this->validTarget($target) ? null : "use {$this->validTargets()}.";
+    }
+
+    /**
+     * Why a table widget's target (`widgets.<key>`) is refused, for a registry that does not read it, or null for the
+     * plain "use …" of an unknown target.
+     */
+    protected function widgetTargetProblem(): ?string
+    {
+        return null;
     }
 
     /**

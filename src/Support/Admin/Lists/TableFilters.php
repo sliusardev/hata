@@ -37,4 +37,12 @@ final class TableFilters extends TargetedRegistry
     {
         return new TableFilterRegistry;
     }
+
+    /**
+     * A table widget's table has no filters or bulk actions of a module's: only its columns and row actions.
+     */
+    protected function widgetTargetProblem(): string
+    {
+        return 'a table widget reads only its columns and row actions.';
+    }
 }
