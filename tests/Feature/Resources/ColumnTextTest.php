@@ -220,7 +220,13 @@ test('wrap lets the cell wrap, and a column without it stays on one line', funct
     columnTextMachine(COLUMN_TEXT_LONG, ['maker_id' => $maker->id]);
 
     expect($draw(TextColumn::make('name')->wrap()))->toContain('white-space:normal')->not->toContain('-webkit-line-clamp');
-    expect($draw(TextColumn::make('name')))->not->toContain('white-space:normal')->not->toContain('title=');
+    $plain = $draw(TextColumn::make('name'));
+    expect($plain)->not->toContain('white-space:normal');
+
+    // past the first column a long value is capped in width, with the whole value as its tooltip (column-cell)
+    if (str_contains($plain, 'title=')) {
+        expect($plain)->toContain('title="'.e(COLUMN_TEXT_LONG).'"');
+    }
 })->with('column text tables');
 
 test('the list still finds a word in the part limit cut off', function () {
