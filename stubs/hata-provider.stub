@@ -10,11 +10,11 @@ use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Admin\Lists\TableFilter;
 use Hata\Support\Admin\TopbarItem;
-use Hata\Widgets\DashboardWidget;
+use Hata\Widgets\WidgetEntry;
 use Illuminate\Support\ServiceProvider;
 
 /**
- * This site's own extensions of Hata's admin: menu items, top bar items, dashboard widgets, list columns, filters and actions, form cards and admin assets.
+ * This site's own extensions of Hata's admin: menu items, top bar items, dashboard and page widgets, list columns, filters and actions, form cards and admin assets.
  *
  * Hata wrote this file once, when it was installed, and never changes it again: it is yours. Every example below
  * is commented out; remove the comment marks of the ones you need. What each point does, and every option, is in
@@ -65,10 +65,18 @@ class HataProvider extends ServiceProvider
         // Hata::topbar()->add(TopbarItem::link('help', 'Help', 'question-mark-circle', url: 'https://example.com/help', newTab: true));
         // Hata::topbar()->add(TopbarItem::component('orders-bell', 'topbar.orders-bell', permission: 'orders.view'));
 
-        // Dashboard: add a widget (a Livewire component; `php artisan hata:dashboard-widget` writes one), or remove one of Hata's.
+        // Dashboard: add a widget (`php artisan hata:widget Orders` writes one; --stats, --chart or --table for the
+        // ready kinds), or remove one of Hata's.
         //
-        // Hata::dashboard()->add(new DashboardWidget(key: 'orders', component: \App\Hata\Widgets\OrdersWidget::class, permission: 'orders.view', width: 'half', order: 30));
+        // Hata::dashboard()->add(\App\Hata\Widgets\OrdersWidget::class);
         // Hata::dashboard()->remove('recent-changes');
+
+        // Widgets over and under any admin screen: a resource's list (`resources.<key>`), its create and edit pages
+        // (`resources.<key>.create`, `resources.<key>.record`), a content type's (`content.<type key>`, …) and any page
+        // (`pages.<key>`). A resource or a page lists its own in getHeaderWidgets() and getFooterWidgets().
+        //
+        // Hata::widgets('resources.users')->add(WidgetEntry::make(\App\Hata\Widgets\OrdersWidget::class));
+        // Hata::widgets('pages.site-settings')->add(WidgetEntry::make(\App\Hata\Widgets\OrdersWidget::class)->footer());
 
         // Lists: the targets are `content.*` (every content list), `content.@records`, `content.@taxonomies`,
         // `content.@blocks`, `content.<type key>` (for example `content.posts`), `resources.*` and `resources.<key>`

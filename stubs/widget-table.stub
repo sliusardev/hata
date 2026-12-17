@@ -1,0 +1,28 @@
+<?php
+
+namespace App\Hata\Widgets;
+
+use Hata\Tables\Columns\TextColumn;
+use Hata\Widgets\TableWidget;
+
+class {{ class }} extends TableWidget
+{
+    public static string $model = \{{ model }}::class;
+
+    protected ?string $heading = '{{ title }}';
+
+    protected int|string|array $columnSpan = 'full';
+
+    public function table(): array
+    {
+        return [
+            TextColumn::make('{{ column }}'),
+            TextColumn::make('created_at')->date()->sortable(),
+        ];
+    }
+
+    public function defaultSort(): array
+    {
+        return ['created_at', 'desc'];
+    }
+}

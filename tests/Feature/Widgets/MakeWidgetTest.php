@@ -3,6 +3,9 @@
 use App\Hata\Widgets\SalesWidget;
 use App\Models\User;
 use Hata\Hata;
+use Hata\Widgets\ChartWidget;
+use Hata\Widgets\StatsOverviewWidget;
+use Hata\Widgets\TableWidget;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\Str;
@@ -12,7 +15,10 @@ beforeEach(function () {
     $this->originalBase = $this->app->basePath();
     $this->originalApp = $this->app->path();
     $this->root = sys_get_temp_dir().'/make-widget-'.Str::random(12);
+    $this->classes = [];
     File::ensureDirectoryExists($this->root.'/app');
+    // what Laravel reads the app's namespace from, once the base path is the temporary site's
+    File::put($this->root.'/composer.json', '{"autoload": {"psr-4": {"App\\\\": "app/"}}}');
 
     $this->app->setBasePath($this->root);
     $this->app->useAppPath($this->root.'/app');
@@ -25,7 +31,7 @@ afterEach(function () {
 });
 
 test('it writes the widget class and its view and prints the line to register', function () {
-    $this->artisan('hata:dashboard-widget', ['name' => 'RecentOrders'])
+    $this->artisan('hata:widget', ['name' => 'RecentOrders'])
         ->expectsOutputToContain('Hata::dashboard()->add(\\App\\Hata\\Widgets\\RecentOrdersWidget::class);')
         ->expectsOutputToContain('did not edit')
         ->assertSuccessful();
@@ -48,7 +54,7 @@ test('it writes the widget class and its view and prints the line to register', 
 });
 
 test('it does not double the Widget suffix', function () {
-    $this->artisan('hata:dashboard-widget', ['name' => 'OrdersWidget'])
+    $this->artisan('hata:widget', ['name' => 'OrdersWidget'])
         ->expectsOutputToContain('Hata::dashboard()->add(\\App\\Hata\\Widgets\\OrdersWidget::class);')
         ->assertSuccessful();
 
@@ -56,19 +62,19 @@ test('it does not double the Widget suffix', function () {
 });
 
 test('it refuses to overwrite and rejects a bad name', function () {
-    $this->artisan('hata:dashboard-widget', ['name' => 'Orders'])->assertSuccessful();
+    $this->artisan('hata:widget', ['name' => 'Orders'])->assertSuccessful();
     $path = $this->root.'/app/Hata/Widgets/OrdersWidget.php';
     file_put_contents($path, 'mine');
 
-    $this->artisan('hata:dashboard-widget', ['name' => 'Orders'])->assertFailed();
+    $this->artisan('hata:widget', ['name' => 'Orders'])->assertFailed();
     expect(file_get_contents($path))->toBe('mine');
 
-    $this->artisan('hata:dashboard-widget', ['name' => '9lives'])->assertFailed();
+    $this->artisan('hata:widget', ['name' => '9lives'])->assertFailed();
     expect($this->root.'/app/Hata/Widgets/9livesWidget.php')->not->toBeFile();
 });
 
 test('the widget it writes renders from app/Hata/Widgets, by its class name on the dashboard', function () {
-    $this->artisan('hata:dashboard-widget', ['name' => 'Sales'])->assertSuccessful();
+    $this->artisan('hata:widget', ['name' => 'Sales'])->assertSuccessful();
     require_once $this->root.'/app/Hata/Widgets/SalesWidget.php';
     file_put_contents($this->root.'/resources/views/hata/widgets/sales.blade.php', '<div>Sales-Body</div>');
     View::addLocation($this->root.'/resources/views');
@@ -82,4 +88,55 @@ test('the widget it writes renders from app/Hata/Widgets, by its class name on t
     $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
 
     expect($this->get(route('admin.dashboard'))->assertOk()->getContent())->toContain('data-widget="sales"', 'Sales');
+});
+
+/**
+ * Writes a widget of a kind under a fresh name and loads its class.
+ *
+ * @return class-string
+ */
+function makeWidgetOfKind(string $name, array $options = []): string
+{
+    test()->artisan('hata:widget', ['name' => $name, ...$options])->assertSuccessful();
+    require_once test()->root."/app/Hata/Widgets/{$name}Widget.php";
+
+    return "App\\Hata\\Widgets\\{$name}Widget";
+}
+
+test('each ready kind writes a class of its kind that renders, with no view', function (string $flag, string $base, string $seen) {
+    $name = 'Kind'.ucfirst($flag).Str::random(6);
+    $class = makeWidgetOfKind($name, ["--{$flag}" => true]);
+    seedRolesAndPermissions();
+    $this->actingAs(User::factory()->withRole('super-admin')->create());
+
+    expect(is_subclass_of($class, $base))->toBeTrue()
+        ->and($this->root.'/resources/views/hata/widgets')->not->toBeDirectory();
+
+    Livewire::test($class)->assertSeeHtml($seen);
+})->with([
+    'stats' => ['stats', StatsOverviewWidget::class, 'data-columns='],
+    'chart' => ['chart', ChartWidget::class, 'x-data="hataChart"'],
+    'table' => ['table', TableWidget::class, 'data-test="table-widget"'],
+]);
+
+test('it refuses two kinds together and writes nothing', function () {
+    $this->artisan('hata:widget', ['name' => 'Both', '--stats' => true, '--chart' => true])
+        ->expectsOutputToContain('Choose one kind')
+        ->assertFailed();
+
+    expect($this->root.'/app/Hata/Widgets/BothWidget.php')->not->toBeFile();
+});
+
+test('with --resource it prints the line for the resource\'s getHeaderWidgets()', function () {
+    $this->artisan('hata:widget', ['name' => 'Team', '--stats' => true, '--resource' => 'users'])
+        ->expectsOutputToContain('getHeaderWidgets()')
+        ->expectsOutputToContain('return [\\App\\Hata\\Widgets\\TeamWidget::class];')
+        ->doesntExpectOutputToContain('Hata::dashboard()')
+        ->assertSuccessful();
+});
+
+test('with an unknown --resource it writes nothing', function () {
+    $this->artisan('hata:widget', ['name' => 'Ghost', '--resource' => 'ghosts'])->assertFailed();
+
+    expect($this->root.'/app/Hata/Widgets/GhostWidget.php')->not->toBeFile();
 });

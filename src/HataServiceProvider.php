@@ -14,7 +14,7 @@ use Hata\Console\Commands\InstallCommand;
 use Hata\Console\Commands\LinkThemes;
 use Hata\Console\Commands\MakeCluster;
 use Hata\Console\Commands\MakeContentType;
-use Hata\Console\Commands\MakeDashboardWidget;
+use Hata\Console\Commands\MakeWidget;
 use Hata\Console\Commands\MakeHomeType;
 use Hata\Console\Commands\MakePage;
 use Hata\Console\Commands\MakePanel;
@@ -413,7 +413,7 @@ class HataServiceProvider extends ServiceProvider
             LinkThemes::class,
             MakeContentType::class,
             MakeHomeType::class,
-            MakeDashboardWidget::class,
+            MakeWidget::class,
             MakeCluster::class,
             MakePage::class,
             MakePanel::class,

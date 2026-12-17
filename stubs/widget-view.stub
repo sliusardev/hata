@@ -1,0 +1,3 @@
+<div>
+    {{-- The widget's content. Load its data in {{ class }}::body(): it runs lazily, after the page has rendered. --}}
+</div>
