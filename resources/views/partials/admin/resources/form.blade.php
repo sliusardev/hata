@@ -32,6 +32,10 @@
     translation, the language card first in the side column (partials/admin/resources/language-card), and on the edit
     page the translation picker (`hata::resource-translation-picker`) and the unlink dialog.
 
+    On the edit page: the record's header widgets (the resource's `getRecordHeaderWidgets()` and a module's,
+    `<target>.record`) under the header, its footer widgets after the form, each in its grid
+    (partials/admin/widgets/grid) and given the record; a page without widgets draws neither.
+
     What the browser does without a request (the leave-page warning, Ctrl/Cmd+S, scrolling to the first error) is the
     Alpine component `adminForm` (resources/js/record-form.js), shared with a Hata page's form.
 --}}
@@ -64,6 +68,7 @@
     $addressTitle = $addressTitle !== null && collect($mainGroups)->contains(fn (array $group): bool => collect($group['fields'])->contains(fn ($groupField): bool => $groupField->name === $addressTitle && ! $resourceForm->isFieldHidden($groupField, $record, $this->formCardContext))) ? $addressTitle : null;
     $addressOwnCard = $addressCard !== null && ! $addressAside && $addressTitle === null;
     $viewOnSite = $this->viewOnSite;
+    [$headerWidgets, $footerWidgets] = $this->widgetGrids();
     $hasSide = $sideGroups !== [] || $canDelete || $translates || $publishes || $addressAside || collect($formCards)->contains(fn ($formCard) => in_array($formCard->area, ['side-top', 'side'], true));
     $card = 'rounded-xl border border-zinc-200 bg-white shadow-xs dark:border-zinc-700 dark:bg-zinc-900/40';
     $config = [
@@ -155,6 +160,10 @@
             @endif
         </x-hata::admin.page-header>
 
+        @if ($headerWidgets !== null)
+            {{ $headerWidgets->render() }}
+        @endif
+
         @if ($translates && $source !== null)
             {{-- A new translation of a record (an empty form, or a copy of it): nothing is stored until Save. --}}
             <flux:callout icon="language" data-test="translation-callout">
@@ -241,6 +250,10 @@
             @include('hata::partials.admin.forms.save-bar')
         @endunless
     </form>
+
+    @if ($footerWidgets !== null)
+        {{ $footerWidgets->render() }}
+    @endif
 
     @if ($canDelete)
         {{-- why the record may not be deleted (`Resource::deletionDenial()`), asked only while the dialog is open --}}

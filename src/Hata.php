@@ -18,6 +18,7 @@ use Hata\Support\Admin\Lists\BulkActions;
 use Hata\Support\Admin\Lists\RowActions;
 use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Admin\Lists\TableFilters;
+use Hata\Support\Admin\PageWidgets;
 use Hata\Support\Admin\Registry\TargetScope;
 use Hata\Support\Content\BuilderBlocks;
 use Hata\Support\PublicSite\PublicMetaHooks;
@@ -193,6 +194,19 @@ final class Hata
     public static function bulkActions(string|array $targets): TargetScope
     {
         return app(BulkActions::class)->on($targets);
+    }
+
+    /**
+     * The widgets over and under a page: `Hata::widgets('resources.users')->add(WidgetEntry::make(OrdersWidget::class))`
+     * (`->footer()` under it). The targets are a resource's list (`resources.<key>`, `resources.*`) and edit page
+     * (`resources.<key>.record`), a content type's list (`content.<type>`, `content.*`) and edit page
+     * (`content.<type>.record`), and a Hata page (`pages.<key>`, `pages.*`).
+     *
+     * @param  string|list<string>  $targets
+     */
+    public static function widgets(string|array $targets): TargetScope
+    {
+        return app(PageWidgets::class)->on($targets);
     }
 
     /**

@@ -7,7 +7,6 @@ use Hata\Contracts\HataUser;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\HasChanges;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 /**
@@ -36,8 +35,8 @@ final readonly class DashboardWidget implements Entry
     ) {}
 
     /**
-     * The entry of a widget class, read from it: the key from the class name without `Widget`, in kebab case; the
-     * order from `getSort()`; the permission `canView()`, asked as the user the registry is read for; the span from a
+     * The entry of a widget class, read from it: the key from `Widget::key()` (the class name without `Widget`, in kebab
+     * case); the order from `getSort()`; the permission `canView()`, asked as the user the registry is read for; the span from a
      * fresh instance's `getColumnSpan()`.
      *
      * @param  class-string<Widget>  $class
@@ -50,10 +49,8 @@ final readonly class DashboardWidget implements Entry
             throw new InvalidArgumentException("The widget [{$class}] is not a subclass of ".Widget::class.'.');
         }
 
-        $key = Str::kebab(Str::beforeLast(class_basename($class), 'Widget'));
-
         return new self(
-            key: $key === '' ? Str::kebab(class_basename($class)) : $key,
+            key: $class::key(),
             component: $class,
             permission: fn (HataUser $user): bool => self::canViewAs($class, $user),
             columnSpan: (new $class)->getColumnSpan(),
@@ -65,9 +62,11 @@ final readonly class DashboardWidget implements Entry
      * `canView()` of the class as the user: it reads the signed-in user, so for another user that user is signed in
      * for the call and the signed-in one put back.
      *
+     * @internal Shared with `WidgetEntry::make()`.
+     *
      * @param  class-string<Widget>  $class
      */
-    private static function canViewAs(string $class, HataUser $user): bool
+    public static function canViewAs(string $class, HataUser $user): bool
     {
         $current = Auth::user();
 

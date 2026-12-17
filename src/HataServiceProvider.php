@@ -86,6 +86,7 @@ use Hata\Support\Admin\Lists\RowActions;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Admin\Lists\TableFilters;
+use Hata\Support\Admin\PageWidgets;
 use Hata\Support\Admin\TopbarItem;
 use Hata\Support\Assets\HataAssets;
 use Hata\Support\Assets\HataVite;
@@ -271,6 +272,7 @@ class HataServiceProvider extends ServiceProvider
         $this->app->singleton(BulkActions::class);
         $this->app->singleton(FormCards::class);
         $this->app->singleton(FormExtensions::class);
+        $this->app->singleton(PageWidgets::class);
         $this->app->singleton(ThemeRepository::class);
         $this->app->scoped(Themes::class);
         $this->app->scoped(ThemeViews::class);

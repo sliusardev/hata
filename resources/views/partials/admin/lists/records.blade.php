@@ -11,15 +11,17 @@
     `rowLabel`, `rowBelow` (a view drawn under the first column's value with `record` and `context`: a translatable
     resource's chips), `recordClasses` (Closure(Model): string|array|null, a row's own classes: `recordClasses()`),
     `depths` (a tree's depth per record key: the first column indented, `data-depth` on it), `emptyActions` (an
-    Htmlable drawn in the empty state: a group's create control). The checkboxes, the inline row actions (`partials/admin/lists/inline-actions`, before the "⋮") and
+    Htmlable drawn in the empty state: a group's create control), `framed` (false: no card of their own, inside one
+    already there: a table widget's; the rows and the empty state flush with it). The checkboxes, the inline row actions (`partials/admin/lists/inline-actions`, before the "⋮") and
     the "⋮" menu read the Livewire page (`$this`), so they are drawn only in a list.
 --}}
 @php
     $inlineRowActions = $hasRowActions ? array_values(array_filter($this->listRowActions, fn ($action): bool => $action->isInline())) : [];
     $hasMenuRowActions = $hasRowActions && count($inlineRowActions) < count($this->listRowActions);
+    $framed ??= true;
 @endphp
 @if ($records->isEmpty())
-    <x-hata::admin.empty-state :icon="$emptyIcon ?? 'inbox'" :heading="$emptyHeading" :description="$emptyText" data-test="list-empty">
+    <x-hata::admin.empty-state :icon="$emptyIcon ?? 'inbox'" :heading="$emptyHeading" :description="$emptyText" :class="$framed ? null : 'border-0! py-8!'" data-test="list-empty">
         @if ($filtered ?? false)
             <flux:button size="sm" class="mt-4" wire:click="clearFilters">{{ __('hata::resources.list.no_results.clear') }}</flux:button>
         @elseif (($emptyActions ?? null) !== null)
@@ -27,8 +29,8 @@
         @endif
     </x-hata::admin.empty-state>
 @else
-    <div class="rounded-xl border border-zinc-200 bg-white px-4 shadow-xs dark:border-zinc-700 dark:bg-zinc-900/40">
-        <flux:table :paginate="$records" pagination:class="pb-3">
+    <div @class(['rounded-xl border border-zinc-200 bg-white px-4 shadow-xs dark:border-zinc-700 dark:bg-zinc-900/40' => $framed, 'border-t border-zinc-200 px-5 dark:border-white/10' => ! $framed])>
+        <flux:table :paginate="$records->hasPages() || $framed ? $records : null" pagination:class="pb-3">
             <flux:table.columns>
                 @if ($selectable)
                     <flux:table.column class="w-8">

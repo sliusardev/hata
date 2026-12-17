@@ -8,6 +8,7 @@ use Hata\Widgets\Concerns\AuthorizesWidget;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Livewire\Attributes\Reactive;
 use Livewire\Component;
@@ -85,6 +86,18 @@ abstract class Widget extends Component
      */
     #[Reactive]
     public array $tableFilters = [];
+
+    /**
+     * The widget's key where it is listed by its class (`DashboardWidget::make()`, `WidgetEntry::make()`) and its table
+     * widget's target (`widgets.<key>`): the class name without `Widget`, in kebab case (`LatestOrdersWidget` →
+     * `latest-orders`).
+     */
+    public static function key(): string
+    {
+        $key = Str::kebab(Str::beforeLast(class_basename(static::class), 'Widget'));
+
+        return $key === '' ? Str::kebab(class_basename(static::class)) : $key;
+    }
 
     /**
      * The card's title, translated. Keep it cheap: the placeholder and the listing call it.

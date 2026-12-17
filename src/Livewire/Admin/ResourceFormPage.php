@@ -41,6 +41,7 @@ use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Admin\Lists\RowActions;
 use Hata\Support\Admin\Lists\TableColumn;
+use Hata\Support\Admin\PageWidgets;
 use Hata\Support\Admin\Translations\TranslationSlot;
 use Hata\Support\Content\EntryAuthors;
 use Hata\Support\Content\LinkTitles;
@@ -55,6 +56,7 @@ use Hata\Support\Resources\ResourceTranslations;
 use Hata\Support\Resources\TranslationGroup;
 use Hata\Support\Resources\ViewOnSite;
 use Hata\Support\Toast;
+use Hata\Widgets\WidgetGrid;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -300,6 +302,34 @@ abstract class ResourceFormPage extends Component
         }
 
         return $query->whereKey($this->recordId)->first() ?? abort(404);
+    }
+
+    /**
+     * The grids of the edit page's header and footer widgets (the resource's `getRecordHeaderWidgets()`,
+     * `getRecordFooterWidgets()` and a module's, under `<target>.record`), each null when it draws none, each widget
+     * given the record; none on the create page. Code only, no query.
+     *
+     * @return array{0: WidgetGrid|null, 1: WidgetGrid|null}
+     */
+    protected function widgetGrids(): array
+    {
+        $record = $this->record;
+
+        if ($record === null) {
+            return [null, null];
+        }
+
+        $resource = $this->resource;
+
+        return app(PageWidgets::class)->grids(
+            $this->user(),
+            $resource->target().'.record',
+            $resource->getRecordHeaderWidgets(),
+            $resource->getRecordFooterWidgets(),
+            $resource->getHeaderWidgetsColumns(),
+            $resource->getFooterWidgetsColumns(),
+            fn (): array => ['record' => $record],
+        );
     }
 
     /**

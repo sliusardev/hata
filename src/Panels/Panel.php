@@ -10,6 +10,7 @@ use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Admin\AdminTopbar;
 use Hata\Support\Admin\DashboardWidgets;
 use Hata\Widgets\DashboardWidget;
+use Hata\Widgets\TableWidget;
 use Hata\Widgets\Widget;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -73,7 +74,7 @@ final class Panel
     private array $authMiddleware = [];
 
     /**
-     * @var (Closure(Builder<Model>, Page|\Hata\Resources\Resource): mixed)|null
+     * @var (Closure(Builder<Model>, Page|\Hata\Resources\Resource|TableWidget): mixed)|null
      */
     private ?Closure $modifyRecordQuery = null;
 
@@ -382,14 +383,14 @@ final class Panel
 
     /**
      * Narrows a record query of the engine to what the panel may reach (`Resource::recordQuery()`, `Page::recordQuery()`,
-     * a relation's options). Returns the query as it is, or as `modifyRecordQueryUsing()` changes it.
+     * a table widget's, a relation's options). Returns the query as it is, or as `modifyRecordQueryUsing()` changes it.
      *
      * @template TQuery of Builder
      *
      * @param  TQuery  $query
      * @return TQuery
      */
-    public function scopeRecordQuery(Builder $query, Resource|Page $owner): Builder
+    public function scopeRecordQuery(Builder $query, Resource|Page|TableWidget $owner): Builder
     {
         if ($this->modifyRecordQuery === null) {
             return $query;
@@ -413,11 +414,11 @@ final class Panel
 
     /**
      * A change of every record query of the engine in the panel (`scopeRecordQuery()`), given the query and the
-     * resource or page: the seam tenancy will use. Not part of the site-facing API yet.
+     * resource, page or table widget: the seam tenancy will use. Not part of the site-facing API yet.
      *
      * @internal
      *
-     * @param  (Closure(Builder<Model>, Page|\Hata\Resources\Resource): mixed)|null  $modify
+     * @param  (Closure(Builder<Model>, Page|\Hata\Resources\Resource|TableWidget): mixed)|null  $modify
      */
     public function modifyRecordQueryUsing(?Closure $modify): static
     {

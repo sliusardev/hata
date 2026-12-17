@@ -19,6 +19,17 @@ return [
         ],
         'recent_changes' => [
             'title' => 'Recent changes',
+            'columns' => [
+                'title' => 'Title',
+                'type' => 'Type',
+                'locale' => 'Language',
+                'status' => 'Status',
+                'updated_at' => 'Edited',
+            ],
+            'empty' => [
+                'heading' => 'Nothing edited yet',
+                'description' => 'The records you and your team edit appear here.',
+            ],
             'draft' => 'Draft',
             'published' => 'Published',
         ],

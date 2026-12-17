@@ -12,6 +12,7 @@ use Hata\Support\Admin\Lists\BulkActions;
 use Hata\Support\Admin\Lists\RowActions;
 use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Admin\Lists\TableFilters;
+use Hata\Support\Admin\PageWidgets;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\Registry;
 use Hata\Support\Admin\Registry\TargetedRegistry;
@@ -27,7 +28,7 @@ class AdminRegistriesCommand extends Command
 {
     protected $signature = 'hata:admin';
 
-    protected $description = 'List the admin menu, top bar, dashboard widgets, pages, list columns, filters and actions, form cards, the public sources, view data and head hooks, and what each resource gets';
+    protected $description = 'List the admin menu, top bar, dashboard widgets, pages, list columns, filters and actions, form cards, page widgets, the public sources, view data and head hooks, and what each resource gets';
 
     public function handle(): int
     {
@@ -63,6 +64,7 @@ class AdminRegistriesCommand extends Command
             'Row actions' => app(RowActions::class),
             'Bulk actions' => app(BulkActions::class),
             'Form cards' => app(FormCards::class),
+            'Page widgets' => app(PageWidgets::class),
             'Public view data' => app(PublicViewData::class),
             'Public head' => app(PublicMetaHooks::class),
         ];

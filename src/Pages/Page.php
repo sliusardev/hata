@@ -26,6 +26,7 @@ use Hata\Support\Admin\Forms\FormCard;
 use Hata\Support\Admin\Forms\FormCards;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Admin\Lists\ListContext;
+use Hata\Support\Admin\PageWidgets;
 use Hata\Support\Translation\VendorTranslations;
 use Hata\Tables\Actions\Action;
 use Hata\Tables\Columns\Column;
@@ -35,6 +36,9 @@ use Hata\Tables\ContentGrid;
 use Hata\Tables\Filters\Filter;
 use Hata\Tables\Record;
 use Hata\Tables\TableView;
+use Hata\Widgets\Widget;
+use Hata\Widgets\WidgetEntry;
+use Hata\Widgets\WidgetGrid;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -466,6 +470,69 @@ abstract class Page extends Component
     public function perPage(): int
     {
         return 25;
+    }
+
+    /**
+     * The widgets over the page's content, under its header (Filament's name): widget classes (`Widget::key()` names
+     * them) or entries (`WidgetEntry`), each told the table's active filters as `tableFilters`. A module adds its own
+     * with `Hata::widgets('pages.<key>')`. None by default: no grid is drawn.
+     *
+     * @return list<class-string<Widget>|WidgetEntry>
+     */
+    public function getHeaderWidgets(): array
+    {
+        return [];
+    }
+
+    /**
+     * The widgets under the page's content, as `getHeaderWidgets()`.
+     *
+     * @return list<class-string<Widget>|WidgetEntry>
+     */
+    public function getFooterWidgets(): array
+    {
+        return [];
+    }
+
+    /**
+     * The columns of the header widgets' grid: a number (from `lg`) or per breakpoint (`sm`…`2xl`, 1 to 12).
+     *
+     * @return int|array<string, int>
+     */
+    public function getHeaderWidgetsColumns(): int|array
+    {
+        return 2;
+    }
+
+    /**
+     * The columns of the footer widgets' grid, as `getHeaderWidgetsColumns()`.
+     *
+     * @return int|array<string, int>
+     */
+    public function getFooterWidgetsColumns(): int|array
+    {
+        return 2;
+    }
+
+    /**
+     * The grids of the header and footer widgets the signed-in user sees (the page's own, then those registered for
+     * `pages.<key>`), each null when it draws none. Code only; the table's filters are read only when there is one.
+     *
+     * @return array{0: WidgetGrid|null, 1: WidgetGrid|null}
+     */
+    protected function widgetGrids(): array
+    {
+        $user = Auth::user();
+
+        return app(PageWidgets::class)->grids(
+            $user instanceof HataUser ? $user : null,
+            $this->target(),
+            $this->getHeaderWidgets(),
+            $this->getFooterWidgets(),
+            $this->getHeaderWidgetsColumns(),
+            $this->getFooterWidgetsColumns(),
+            fn (): array => ['tableFilters' => $this->activeListFilters()],
+        );
     }
 
     public function newModel(): Model

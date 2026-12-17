@@ -13,6 +13,7 @@ use Hata\Resources\ResourceForm;
 use Hata\Support\Admin\Lists\SortColumn;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Translation\VendorTranslations;
+use Hata\Widgets\TableWidget;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -238,10 +239,15 @@ abstract class Column
 
     /**
      * The column as the list registries hold it, labelled by default by the site's `hata_resources.<key>.fields.<name>`
-     * (on a page's table: `hata_pages.<key>.fields.<name>`).
+     * (on a page's table: `hata_pages.<key>.fields.<name>`; on a table widget's, by its name, as Filament does:
+     * `maker.name` → "Maker").
      */
-    public function toTableColumn(Resource|Page $owner, int $order): TableColumn
+    public function toTableColumn(Resource|Page|TableWidget $owner, int $order): TableColumn
     {
+        if ($owner instanceof TableWidget) {
+            return $this->compile($this->label ?? Str::headline($this->labelName()), $order);
+        }
+
         $prefix = $owner instanceof Page ? 'hata_pages' : 'hata_resources';
 
         return $this->compile($this->label ?? "{$prefix}.{$owner->key()}.fields.{$this->labelName()}", $order, $owner instanceof Page ? [] : $this->selectLabels($owner));

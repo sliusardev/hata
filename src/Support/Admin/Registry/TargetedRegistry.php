@@ -11,7 +11,7 @@ use Hata\Support\Content\ContentTypes;
  * for form cards), every content list (`content.*`), the lists of records (`content.@records`), of taxonomies
  * (`content.@taxonomies`) or of block types (`content.@blocks`), one content type (`content.posts`), every resource
  * (`resources.*`), one resource (`resources.machines`; Hata's users are `resources.users`), every Hata page's table
- * (`pages.*`) or one page's (`pages.reports`).
+ * (`pages.*`), one page's (`pages.reports`) or a table widget's (`widgets.latest-orders`).
  *
  * `add()`, `remove()` and `modify()` are recorded per target, in call order, and nothing is decided until a list asks
  * for its own registry: `resolve()` replays the calls of the target's chain (`content.*`, then its group, then the
@@ -78,7 +78,7 @@ abstract class TargetedRegistry
      */
     protected function validTargets(): string
     {
-        return implode(', ', [...static::PLAIN_TARGETS, 'content.*', 'content.@records', 'content.@taxonomies', 'content.@blocks', 'content.<type key>', 'resources.*', 'resources.<resource key>', 'pages.*', 'pages.<page key>']);
+        return implode(', ', [...static::PLAIN_TARGETS, 'content.*', 'content.@records', 'content.@taxonomies', 'content.@blocks', 'content.<type key>', 'resources.*', 'resources.<resource key>', 'pages.*', 'pages.<page key>', 'widgets.<widget key>']);
     }
 
     /**
@@ -110,18 +110,25 @@ abstract class TargetedRegistry
     }
 
     /**
-     * The registry a list of this target reads: a fresh one, memoized until the next call.
+     * The registry a list of this target reads: a fresh one, memoized until the next call. `$own` are the entries the
+     * list declares itself (a widget's `table()`, a page's `getHeaderWidgets()`): added first, so the calls of the
+     * target change, remove or replace them as they do any entry; a registry with own entries is not memoized.
      *
+     * @param  list<Entry>  $own
      * @return TRegistry
      */
-    public function resolve(string $target): Registry
+    public function resolve(string $target, array $own = []): Registry
     {
-        if (isset($this->resolved[$target])) {
+        if ($own === [] && isset($this->resolved[$target])) {
             return $this->resolved[$target];
         }
 
         $registry = $this->newRegistry();
         $chain = $this->chain($target);
+
+        foreach ($own as $entry) {
+            $registry->add($entry);
+        }
 
         foreach (['add', 'modify', 'remove'] as $operation) {
             foreach ($chain as $link) {
@@ -145,6 +152,10 @@ abstract class TargetedRegistry
                     };
                 }
             }
+        }
+
+        if ($own !== []) {
+            return $registry;
         }
 
         return $this->resolved[$target] = $registry;
@@ -208,6 +219,7 @@ abstract class TargetedRegistry
             || $target === 'resources.*'
             || preg_match('/\Aresources\.[a-z0-9-]+\z/', $target) === 1
             || $target === 'pages.*'
-            || preg_match('/\Apages\.[a-z0-9]+(-[a-z0-9]+)*\z/', $target) === 1;
+            || preg_match('/\Apages\.[a-z0-9]+(-[a-z0-9]+)*\z/', $target) === 1
+            || preg_match('/\Awidgets\.[a-z0-9]+(-[a-z0-9]+)*\z/', $target) === 1;
     }
 }

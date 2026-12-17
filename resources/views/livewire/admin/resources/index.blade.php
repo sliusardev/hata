@@ -21,6 +21,7 @@ new #[Layout('hata::layouts.app')] class extends ResourceListPage {
     $tabs = $this->tabs();
     $trashes = $resource->trashes();
     $trashDays = (int) config('hata.content.trash_days');
+    [$headerWidgets, $footerWidgets] = $this->widgetGrids();
 @endphp
 
 <x-hata::admin.content :width="$resource->contentWidth()" class="space-y-6">
@@ -41,6 +42,10 @@ new #[Layout('hata::layouts.app')] class extends ResourceListPage {
         @endif
     </x-hata::admin.page-header>
 
+    @if ($headerWidgets !== null)
+        {{ $headerWidgets->render() }}
+    @endif
+
     @if ($tabs !== [])
         @include('hata::partials.admin.lists.tabs', [
             'tabs' => $tabs,
@@ -52,6 +57,10 @@ new #[Layout('hata::layouts.app')] class extends ResourceListPage {
     @endif
 
     {{ $this->table }}
+
+    @if ($footerWidgets !== null)
+        {{ $footerWidgets->render() }}
+    @endif
 
     @php
         $deletingRecord = $this->deletingRecord;
