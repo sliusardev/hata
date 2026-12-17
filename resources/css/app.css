@@ -564,10 +564,24 @@ html[data-hata-content='full'] [data-content-width-state='full'] {
 
 /*
  * The colours of a ChartWidget's chart (resources/js/chart-widget.js reads them when it draws, and again when the page
- * switches between light and dark): the widget colours by name (Hata\Widgets\WidgetColor), the text of axes and
- * legends, the grid lines and the card's surface (between the slices of a pie).
+ * switches between light and dark): the widget colours by name (Hata\Widgets\WidgetColor), the series palette (the
+ * accent, then `--hata-chart-series-1` to `-12`, one dropped when it is the accent's own hue, so twelve distinct
+ * colours that read on white and on the dark card), the text of axes and legends, the grid lines and the card's
+ * surface (between the slices of a pie).
  */
 :root {
+    --hata-chart-series-1: var(--color-sky-500);
+    --hata-chart-series-2: var(--color-emerald-500);
+    --hata-chart-series-3: var(--color-amber-500);
+    --hata-chart-series-4: var(--color-rose-500);
+    --hata-chart-series-5: var(--color-violet-500);
+    --hata-chart-series-6: var(--color-teal-500);
+    --hata-chart-series-7: var(--color-orange-500);
+    --hata-chart-series-8: var(--color-pink-500);
+    --hata-chart-series-9: var(--color-indigo-500);
+    --hata-chart-series-10: var(--color-lime-600);
+    --hata-chart-series-11: var(--color-cyan-600);
+    --hata-chart-series-12: var(--color-fuchsia-600);
     --hata-chart-primary: var(--color-accent);
     --hata-chart-success: var(--color-emerald-500);
     --hata-chart-danger: var(--color-red-500);
@@ -580,6 +594,18 @@ html[data-hata-content='full'] [data-content-width-state='full'] {
 }
 
 .dark {
+    --hata-chart-series-1: var(--color-sky-400);
+    --hata-chart-series-2: var(--color-emerald-400);
+    --hata-chart-series-3: var(--color-amber-400);
+    --hata-chart-series-4: var(--color-rose-400);
+    --hata-chart-series-5: var(--color-violet-400);
+    --hata-chart-series-6: var(--color-teal-400);
+    --hata-chart-series-7: var(--color-orange-400);
+    --hata-chart-series-8: var(--color-pink-400);
+    --hata-chart-series-9: var(--color-indigo-400);
+    --hata-chart-series-10: var(--color-lime-400);
+    --hata-chart-series-11: var(--color-cyan-400);
+    --hata-chart-series-12: var(--color-fuchsia-400);
     --hata-chart-gray: var(--color-zinc-500);
     --hata-chart-text: var(--color-zinc-400);
     --hata-chart-grid: color-mix(in oklab, var(--color-white) 10%, transparent);

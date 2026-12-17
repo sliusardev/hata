@@ -11,7 +11,9 @@
     `description()`, a public resource's address under its first column) is a small muted line under the value, or
     above it, outside the row's link and cut to the cell's width; nothing is drawn when it gives null or ''. The first
     cell of a list's row (`cellFirst`) takes the width the other columns leave and cuts its text to it, so a long
-    title never pushes the row's actions out of view.
+    title never pushes the row's actions out of view, but never below 8rem; the other text columns stop at 14rem
+    (20rem from 2xl) and cut their text there, a long value whole in the native tooltip, so one long column neither
+    crushes the first nor pushes the last past the card.
 --}}
 @php
     $cellValue = $column->value instanceof \Closure ? ($column->value)($record, $context) : null;
@@ -20,7 +22,10 @@
     $cellTooltip = $cellTooltip === '' ? null : $cellTooltip;
     $cellDescription = $column->description !== null ? ($column->description)($record, $context) : null;
     $cellDescription = $cellDescription === '' ? null : $cellDescription;
-    $cellClass = match ($column->visibleFrom) { 'md' => 'max-md:hidden', 'lg' => 'max-lg:hidden', 'xl' => 'max-xl:hidden', '2xl' => 'max-2xl:hidden', default => '' }.($column->wrap ? ' min-w-48 break-words' : '').(($cellFirst ?? false) && ! $column->wrap ? ' w-full max-w-0 truncate' : '');
+    $cellCapped = ! ($cellFirst ?? false) && ! $column->wrap && $column->lineClamp === null && $column->value instanceof \Closure;
+    $cellClass = match ($column->visibleFrom) { 'md' => 'max-md:hidden', 'lg' => 'max-lg:hidden', 'xl' => 'max-xl:hidden', '2xl' => 'max-2xl:hidden', default => '' }.($column->wrap ? ' min-w-48 break-words' : '').(($cellFirst ?? false) && ! $column->wrap ? ' w-full max-w-0 min-w-32 truncate' : '').($cellCapped ? ' max-w-56 truncate 2xl:max-w-xs' : '');
+    // a value long enough to be cut is whole in the tooltip, unless the column has its own
+    $cellTooltip ??= $cellCapped && is_string($cellValue) && mb_strlen($cellValue) > 28 ? $cellValue : null;
 @endphp
 <flux:table.cell :align="$column->align" :class="$cellClass" :style="$column->wrap ? 'white-space:normal' : null">
     @if ($cellDepth !== null)<div class="flex min-w-0 items-start gap-1.5" data-depth="{{ $cellDepth }}" data-depth-of="{{ $record->getKey() }}" @if ($cellDepth > 0) style="padding-inline-start: {{ min($cellDepth, 6) * 1.5 - 1.5 }}rem" @endif>@if ($cellDepth > 0)<flux:icon.arrow-turn-down-right variant="micro" class="mt-0.5 shrink-0 text-zinc-300 rtl:-scale-x-100 dark:text-zinc-600" />@endif<div class="min-w-0">@endif

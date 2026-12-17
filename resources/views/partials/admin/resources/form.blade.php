@@ -149,7 +149,7 @@
                         <flux:button variant="primary" icon="arrow-uturn-left" wire:click="restore" data-test="restore-record">{{ __('hata::resources.actions.restore') }}</flux:button>
                     @endif
                     @unless ($readOnly)
-                        <flux:button type="submit" form="record-form" variant="primary" data-test="save-record">
+                        <flux:button type="submit" form="record-form" variant="primary" wire:loading.attr="disabled" wire:target="save" data-test="save-record">
                             @if ($publishes)
                                 <span x-text="saveLabel()">{{ __('hata::forms.save') }}</span>
                             @else

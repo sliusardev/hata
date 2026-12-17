@@ -23,7 +23,7 @@
     >
         @if ($hasForm)
             <x-slot:actions>
-                <flux:button type="submit" form="page-form" variant="primary" data-test="save-page">{{ __('hata::forms.save') }}</flux:button>
+                <flux:button type="submit" form="page-form" variant="primary" wire:loading.attr="disabled" wire:target="save" data-test="save-page">{{ __('hata::forms.save') }}</flux:button>
             </x-slot:actions>
         @endif
     </x-hata::admin.page-header>
