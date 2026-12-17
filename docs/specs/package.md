@@ -994,7 +994,7 @@ All backward compatible: nothing to run and nothing to change on a site.
   `dashboard()`, `settings()` (removed in v0.17.0, see above) and `assets()`, each with `add`, `remove`, `modify`, `has` and `find`. The old
   `app(AdminMenu::class)` call keeps working.
 - The dashboard is a grid of lazy widgets (`Hata\Widgets\Widget`). Hata ships "Content" and "Recent changes"; a
-  site adds its own (`php artisan hata:dashboard-widget`) or hides Hata's with `Hata::dashboard()->remove('recent-changes')`.
+  site adds its own (`php artisan hata:widget` since v0.27.0; `hata:dashboard-widget` then) or hides Hata's with `Hata::dashboard()->remove('recent-changes')`.
 - "View site" moved from the bottom of the sidebar to a desktop top bar (`Hata::topbar()`); on a phone it stays in the
   sidebar. The content and administration menu groups can be folded (the state is kept per browser).
 - A new file in the site, `app/Providers/HataProvider.php`. A site installed before v0.4.0 runs

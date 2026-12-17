@@ -40,8 +40,9 @@ from `md` and 3 from `xl` (Filament: 2); a table widget has no search, filters b
 `columnSpan` replace them.
 
 **The card.** `render()` draws `hata::components.admin.widget-card`: heading, description, icon, the controls and
-the body. A heading row is drawn only with a heading or a description (a chart with a filter only has its select at
-the end of an otherwise empty row, with no empty title block). `placeholder()` draws the card's shape with a pulse,
+the body. The heading row is drawn when there is a heading, a description, an icon or controls; its title block only
+with a heading or a description (a chart with a filter and no heading has its select at the end of the row, with no
+empty title block). `placeholder()` draws the card's shape with a pulse,
 the same heading and icon, while a lazy widget loads.
 
 **Failures.** An exception in `body()` or `headerControls()` is thrown in `local` and `testing`; elsewhere it is
@@ -215,7 +216,7 @@ class SalesDashboard extends Dashboard   // a second dashboard: /admin/sales, pe
   (one grouped query, never one per stat). Called once per render (`getCachedStats()`), however often it is read.
 - `protected function getColumns(): int`: tiles per row on a wide card, by default as many as the stats up to 3, 4 for
   four, 3 for more; a site's value is clamped to 1–6. The tiles follow the card's width, not the window's (container
-  queries: 2 from `@md`, the full count from `@3xl`/`@4xl`), so a stats widget in a narrow cell does not cram them.
+  queries: 2 from `@md`; 3 at `@3xl`, 4 at `@4xl`, 5 at `@5xl`, 6 at `@6xl`), so a stats widget in a narrow cell does not cram them.
 - No stats: the line "No records yet".
 
 `Hata\Widgets\StatsOverviewWidget\Stat`, Filament's names:
@@ -412,7 +413,8 @@ skips the registry: no grid, no markup, the same queries as before (asserted per
 ## `Hata::widgets()`
 
 `Hata::widgets(string|array $targets): TargetScope` is a targeted registry (decision 83's shape, `PageWidgets`, name
-"page widget"), with `add()`, `remove()`, `modify()`, `has()`, `find()`:
+"page widget"); its `TargetScope` has `add()`, `addLazy()`, `remove()` and `modify()` (no `has()` or `find()`: what a
+target resolves is listed by `hata:admin`):
 
 ```php
 use Hata\Hata;

@@ -101,7 +101,7 @@ class RequestStatsWidget extends StatsOverviewWidget
                 ->description('replied by phone or email')
                 ->color('success'),
             Stat::make('Waiting', $counts['waiting'] ?? 0)
-                ->description('older than two days')
+                ->description('not answered yet')
                 ->color(($counts['waiting'] ?? 0) > 0 ? 'warning' : 'gray'),
         ];
     }

@@ -816,7 +816,7 @@ public function getHeaderWidgets(): array
 
 public function getRecordFooterWidgets(): array
 {
-    return [WidgetEntry::make(EquipmentGalleryWidget::class)->footer()];   // under the edit page, given $record
+    return [EquipmentGalleryWidget::class];          // under the edit page, given $record
 }
 ```
 
