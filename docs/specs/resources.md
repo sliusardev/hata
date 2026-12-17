@@ -588,12 +588,11 @@ it, Cancel and Save. The form uses the form core (`InteractsWithForm` on the man
 related record's page; without one `edit` links to the page. The related page (`ResourceFormPage`)
 reads the return (`ReturnAddress`):
 
-- it is accepted only as a path of the current panel that the router matches and that is the edit page of a resource
-  of that panel (its edit route gives the record this very path; never compared by prefix), of a parent the user may
+- it is accepted only as a path of the current panel that is the edit page of a resource of that panel listing such a
+  manager (the address `getUrl('edit')` gives the record it names is this very path; never compared by prefix; no
+  route is matched, so nothing is bound and a cached route list is not read through), of a parent the user may
   view or edit, whose `?relation=` names a manager that resource lists over the child's model; anything else (another
   site, a scheme-relative or backslashed address, another panel, another page) is ignored;
-- the router's match runs on a copy of the route (the page's own route keeps its parameters) and on the current
-  request's scheme and host (a panel on its own domain matches);
 - the back link reads the parent's model label and title ("Maker: Bosch") and leads there; a new record's Save and
   Delete go there; an existing record's Save stays; for the back link `view` or `edit` on the parent is enough;
 - on the create page the tie is locked (`returnTo`) and drawn read-only at the top ("Adding to Maker “Bosch”: it is set
@@ -602,7 +601,8 @@ reads the return (`ReturnAddress`):
   `BelongsToSelect` of the same foreign key is left out, and `SaveRecord` sets the foreign key (or morph type and id) as
   fixed attributes; a parent gone by the time of Save is a 404;
 - a new record of a translatable child tied to a translatable parent is made in the parent's language: the language
-  card shows it fixed, a forged `?locale=` or `locale` update is ignored, and Save uses it (`tiedLocale()`).
+  card shows it fixed, a forged `?locale=` or `locale` update is ignored, and Save uses it (`tiedLocale()`); a new
+  translation (`?from=`) keeps the language it was opened for.
 
 ## The list
 

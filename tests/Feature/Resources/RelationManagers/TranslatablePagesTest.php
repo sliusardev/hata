@@ -63,3 +63,17 @@ it('makes a product added to a category in the category\'s language, the languag
             ->and($product->category_id)->toBe($instruments->id);
     });
 });
+
+it('keeps a new translation in the language it was opened for, the tie\'s language aside', function () {
+    withShelves($this, function (): void {
+        /** @var ProductCategory $instruments */
+        $instruments = ProductCategory::query()->create(['name' => 'Інструменти', 'locale' => 'uk']);
+        /** @var Product $drill */
+        $drill = Product::query()->create(['name' => 'Дриль', 'slug' => 'dryl', 'search_index' => 'дриль', 'locale' => 'uk', 'category_id' => $instruments->id]);
+        $return = "/admin/resources/shelf-categories/{$instruments->id}/edit?relation=products";
+
+        Livewire::withQueryParams(['return' => $return, 'from' => (string) $drill->id, 'locale' => 'en'])
+            ->test('hata::admin.resources.create', ['resource' => 'products'])
+            ->assertSet('locale', 'en');
+    });
+});

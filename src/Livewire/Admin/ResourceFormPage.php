@@ -389,11 +389,12 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
 
     /**
      * The language a new record tied to a parent from its relation manager is made in: the parent's, when both follow
-     * one (`ReturnAddress::locale()`); null otherwise, or on an edit page. The language card shows it fixed.
+     * one (`ReturnAddress::locale()`); null otherwise, on an edit page, or for a new translation (`?from=`), whose
+     * language is the one it was opened for. The language card shows it fixed.
      */
     public function tiedLocale(): ?string
     {
-        return $this->recordId === null ? $this->returnAddress()?->locale($this->resource) : null;
+        return $this->recordId === null && $this->fromId === null ? $this->returnAddress()?->locale($this->resource) : null;
     }
 
     /**

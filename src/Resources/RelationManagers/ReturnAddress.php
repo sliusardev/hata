@@ -10,24 +10,27 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasOneOrMany;
 use Illuminate\Database\Eloquent\Relations\MorphOneOrMany;
 use Illuminate\Database\Eloquent\Relations\Relation;
-use Illuminate\Http\Request;
-use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Auth;
+use Throwable;
 
 /**
  * Where a related resource's create or edit page goes back to when a relation manager in pages mode opened it
  * (`?return=`): the parent's edit page with the manager's tab open. Accepted only as a path of the current panel that
- * is the edit page of a resource (matched by the router, then compared with the address its edit route gives the
- * record, never by prefix), of a parent record the user may
- * view or edit, whose `?relation=` names a manager the resource lists over the child's model; anything else (another
+ * is the edit page of a resource of that panel (the address its edit page gives the record it names, never compared
+ * by prefix; no route matched), of a parent record the user may view or edit, whose `?relation=` names a manager the resource lists over the child's model; anything else (another
  * site, another panel, another page, a record the user may not open, a relationship of another model) is ignored.
  *
  * It ties a new record to the parent (`fixed()`: the foreign key, or the morph type and id, of a `hasMany` or
- * `morphMany`) when the user may add one there through the manager (`allowsCreating()`), names the parent for the back link (`title()`), and gives the address to go back to (`url()`). One
- * route match and one query of the parent per parse.
+ * `morphMany`) when the user may add one there through the manager (`allowsCreating()`), names the parent for the back link (`title()`), and gives the address to go back to (`url()`). No
+ * route is read; one query of the parent per parse.
  */
 final readonly class ReturnAddress
 {
+    /**
+     * A record key no record has, written into a resource's edit address to find where a key sits in it.
+     */
+    private const string PROBE = '918273645546372819';
+
     /**
      * @param  class-string<RelationManager>  $manager
      */
@@ -68,24 +71,13 @@ final readonly class ReturnAddress
             return null;
         }
 
-        $route = self::route($parts['path']);
-        $key = $route?->parameters()['record'] ?? null;
+        $found = self::owner($parts['path'], $relationship, $panel, $child);
 
-        if ($route === null || (! is_string($key) && ! is_int($key))) {
+        if ($found === null) {
             return null;
         }
 
-        $owner = self::ownerResource($route, $parts['path'], $key, $panel);
-
-        if ($owner === null) {
-            return null;
-        }
-
-        $manager = self::manager($owner, $relationship, $child);
-
-        if ($manager === null) {
-            return null;
-        }
+        [$owner, $key, $manager] = $found;
 
         $record = $owner->recordQuery()->whereKey($key)->first();
 
@@ -205,18 +197,26 @@ final readonly class ReturnAddress
     }
 
     /**
-     * The route the path answers to (GET, on the current request's scheme and host, so a panel on its own domain
-     * matches), bound on a copy: the router's `match()` binds the shared route, and the page's own route may be the
-     * same one (the generic edit route), whose parameters it would then read as the parent's. Null when none answers.
+     * The resource of the panel whose edit page this path is, the record key it names, and the manager it lists for the
+     * relationship over the child's model; null when none. No route is matched (nor bound, nor every route of a cached
+     * collection read): for each resource of the panel with such a manager, the address its edit page gives a probe key
+     * is split around the key, and the path must be that address for the key it holds (compared again through
+     * `getUrl()`, so a replaced edit page and a cluster's are read as the resource writes them).
+     *
+     * @return array{0: resource, 1: string, 2: class-string<RelationManager>}|null
      */
-    private static function route(string $path): ?Route
+    private static function owner(string $path, string $relationship, Panel $panel, Resource $child): ?array
     {
-        $probe = Request::create(request()->getSchemeAndHttpHost().$path);
-        $routes = collect(app('router')->getRoutes()->get('GET'))->partition(fn (Route $route): bool => ! $route->isFallback);
+        foreach (app(Resources::class)->in($panel->getId()) as $resource) {
+            if (! $resource->hasPage('edit', $panel)) {
+                continue;
+            }
 
-        foreach ([...$routes[0], ...$routes[1]] as $route) {
-            if ($route->matches($probe)) {
-                return (clone $route)->bind($probe);
+            $manager = self::manager($resource, $relationship, $child);
+            $key = $manager !== null ? self::keyIn($resource, $path, $panel) : null;
+
+            if ($manager !== null && $key !== null) {
+                return [$resource, $key, $manager];
             }
         }
 
@@ -224,24 +224,29 @@ final readonly class ReturnAddress
     }
 
     /**
-     * The resource of the panel whose edit page (Hata's, or the one it replaces it with) this path is: the address its
-     * route gives the record is the path itself (the generic routes name the resource's key, which must be its own).
+     * The record key `$path` names as the resource's edit page in the panel, or null.
      */
-    private static function ownerResource(Route $route, string $path, int|string $key, Panel $panel): ?Resource
+    private static function keyIn(Resource $resource, string $path, Panel $panel): ?string
     {
-        $named = $route->parameter('resource');
-
-        foreach (app(Resources::class)->in($panel->getId()) as $resource) {
-            if (($named !== null && $named !== $resource->key()) || ! $resource->hasPage('edit', $panel)) {
-                continue;
-            }
-
-            if (parse_url($resource->getUrl('edit', ['record' => $key], $panel), PHP_URL_PATH) === $path) {
-                return $resource;
-            }
+        try {
+            $probe = (string) parse_url($resource->getUrl('edit', ['record' => self::PROBE], $panel), PHP_URL_PATH);
+        } catch (Throwable) {
+            return null;
         }
 
-        return null;
+        [$before, $after] = array_pad(explode(self::PROBE, $probe, 2), 2, null);
+
+        if ($after === null || ! str_starts_with($path, $before) || ! str_ends_with($path, $after) || strlen($path) <= strlen($before) + strlen($after)) {
+            return null;
+        }
+
+        $key = rawurldecode(substr($path, strlen($before), strlen($path) - strlen($before) - strlen($after)));
+
+        if ($key === '' || str_contains($key, '/') || (in_array($resource->newModel()->getKeyType(), ['int', 'integer'], true) && ! ctype_digit($key))) {
+            return null;
+        }
+
+        return parse_url($resource->getUrl('edit', ['record' => $key], $panel), PHP_URL_PATH) === $path ? $key : null;
     }
 
     /**
