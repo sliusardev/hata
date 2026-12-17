@@ -27,12 +27,19 @@
     $cellFlow = $flowFirst !== null && $flowFirst->value instanceof \Closure && ! $flowFirst->wrap && $flowFirst->lineClamp === null;
 
     if ($cellFlow) {
-        // by position: a grouped query's rows have no key
+        // by position: a grouped query's rows have no key; the scan stops at the first markup, which its cell draws
         foreach ($records as $flowRecord) {
             $flowValue = ($flowFirst->value)($flowRecord, $context);
-            $cellFlow = $cellFlow && ($flowValue === null || is_scalar($flowValue) || ($flowValue instanceof \Stringable && ! $flowValue instanceof \Illuminate\Contracts\Support\Htmlable));
-            // plain values only: markup (a view) is drawn by its cell, in the cell's own render
-            $firstValues[] = $flowValue === null || is_scalar($flowValue) ? [$flowValue] : null;
+
+            if ($flowValue instanceof \Illuminate\Contracts\Support\Htmlable || ! ($flowValue === null || is_scalar($flowValue) || $flowValue instanceof \Stringable)) {
+                $cellFlow = false;
+                $firstValues = [];
+
+                break;
+            }
+
+            // plain values only (a Stringable cast once): a view is drawn by its cell, in the cell's own render
+            $firstValues[] = [$flowValue instanceof \Stringable ? (string) $flowValue : $flowValue];
         }
     }
 @endphp

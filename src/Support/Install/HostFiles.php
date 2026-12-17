@@ -286,15 +286,17 @@ final class HostFiles
             return HostFileResult::unrecognized($manual);
         }
 
-        // a path in a comment is not an entry
-        if (preg_match('/([\'"])'.preg_quote(self::ADMIN_CSS, '/').'\1/', $this->withoutComments($source)) === 1) {
+        // comments are no code: a path or an `input:` in one counts for nothing
+        $code = $this->withoutComments($source);
+
+        if (preg_match('/([\'"])'.preg_quote(self::ADMIN_CSS, '/').'\1/', $code) === 1) {
             return HostFileResult::alreadyDone();
         }
 
         $quoted = '(?:\'[^\'\n]+\'|"[^"\n]+")';
         $list = '/(laravel\(\{\s*input:\s*\[)((?:\s*'.$quoted.'\s*,)*\s*'.$quoted.')(\s*,?)(\s*\])/';
 
-        if (substr_count($source, 'laravel(') !== 1 || substr_count($source, 'input:') !== 1 || preg_match($list, $source, $match) !== 1) {
+        if (substr_count($code, 'laravel(') !== 1 || substr_count($code, 'input:') !== 1 || preg_match($list, $code, $match) !== 1 || substr_count($source, $match[0]) !== 1) {
             return HostFileResult::unrecognized($manual);
         }
 

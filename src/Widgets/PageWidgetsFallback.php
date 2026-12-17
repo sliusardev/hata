@@ -71,11 +71,12 @@ final class PageWidgetsFallback
     private static function closingTag(string $html, string $name, int $from): ?int
     {
         // comments and script or style bodies are blanked (same length, so offsets hold): a tag inside them is text
-        $html = (string) preg_replace_callback(
+        // a PCRE failure (a huge page) keeps the HTML as it is: the tags are counted as they are, never dropped
+        $html = preg_replace_callback(
             '~<!--.*?-->|(<(script|style)\b[^>]*>).*?(?=</\2\s*>)~is',
             fn (array $m): string => ($m[1] ?? '').str_repeat(' ', strlen($m[0]) - strlen($m[1] ?? '')),
             $html,
-        );
+        ) ?? $html;
         preg_match_all('/<(\/?)'.preg_quote($name, '/').'(?=[\s>\/])[^>]*?(\/?)>/i', $html, $tags, PREG_OFFSET_CAPTURE | PREG_SET_ORDER, $from);
         $depth = 1;
 

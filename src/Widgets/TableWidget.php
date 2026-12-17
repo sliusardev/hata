@@ -55,6 +55,12 @@ use ReflectionMethod;
  */
 abstract class TableWidget extends Widget
 {
+    /**
+     * The Ukrainian and Russian letters in alphabet order (Ukrainian first where they differ: і, ї, є, ґ in their places),
+     * for the order without ext-intl (`fallbackSortKey()`).
+     */
+    private const string CYRILLIC_ORDER = 'абвгґдеёєжзиіїйклмнопрстуфхцчшщъыьэюя';
+
     use HandlesRecordTable;
     use HasListExtensions;
     use InteractsWithTable;
@@ -416,12 +422,6 @@ abstract class TableWidget extends Widget
 
         return is_int($compared) ? $compared : strcmp(self::fallbackSortKey($left), self::fallbackSortKey($right));
     }
-
-    /**
-     * The Ukrainian and Russian letters in alphabet order (Ukrainian first where they differ: і, ї, є, ґ in their places),
-     * for the order without ext-intl.
-     */
-    private const string CYRILLIC_ORDER = 'абвгґдеёєжзиіїйклмнопрстуфхцчшщъыьэюя';
 
     /**
      * A string's key for the order without `Collator`: lower case, each Cyrillic letter of `CYRILLIC_ORDER` moved to a

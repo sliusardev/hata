@@ -531,6 +531,17 @@ describe('addAdminCssToVite', function () {
 
         expect($result->status)->toBe(HostFileStatus::Unrecognized)->and($result->lines)->toContain("'resources/css/admin.css'");
     });
+
+    it('does not take the path inside a comment for the entry, and adds the entry', function (string $comment) {
+        $path = hostFile('vite.config.js', fn (string $source) => $comment."\n".$source);
+
+        expect(app(HostFiles::class)->addAdminCssToVite($path)->status)->toBe(HostFileStatus::Changed)
+            ->and(File::get($path))->toStartWith($comment."\n")
+            ->toContain("input: ['resources/css/app.css', 'resources/js/app.js', 'resources/css/admin.css'],");
+    })->with([
+        'a line comment' => ["// input: ['resources/css/admin.css'] comes later"],
+        'a block comment' => ["/*\n * 'resources/css/admin.css' is added by hata:install\n */"],
+    ]);
 });
 
 describe('registerAdminCss', function () {

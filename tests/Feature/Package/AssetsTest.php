@@ -134,6 +134,13 @@ it('leaves out an unbuilt admin asset even when the cache store is down', functi
     File::deleteDirectory(public_path('vendor/unbuilt'));
     app(AdminAssets::class)->add('vendor/unbuilt', ['resources/css/admin.css']);
     Cache::shouldReceive('add')->andThrow(new RuntimeException('cache down'));
+    Log::spy();
+    config(['app.debug' => true]);
 
-    expect(app(AdminAssets::class)->tags()->toHtml())->not->toContain('vendor/unbuilt/assets');
+    $html = app(AdminAssets::class)->tags()->toHtml();
+
+    // still warned (each time, the cache cannot say it was before) and still named in the page
+    Log::shouldHaveReceived('warning')->with(Mockery::on(fn (string $message): bool => str_contains($message, '[resources/css/admin.css] of [vendor/unbuilt] is left out')))->once();
+    expect($html)->toContain('resources/css/admin.css is not built in public/vendor/unbuilt')
+        ->not->toContain('vendor/unbuilt/assets');
 });
