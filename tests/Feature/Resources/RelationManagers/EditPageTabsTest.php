@@ -241,3 +241,13 @@ it('shows no managers on the create page', function () {
         ->assertOk()
         ->assertDontSeeHtml('data-test="relation-managers"');
 });
+
+it('reads the tabs\' badges again when a manager changes its records', function () {
+    tabbedMachines([SpecsRelationManager::class]);
+    $machine = tabbedMachine();
+    $page = tabbedEdit($machine)->assertSeeHtml('data-test="relation-badge-specs">3<');
+
+    MachineSpec::query()->where('machine_id', $machine->id)->limit(1)->delete();
+
+    $page->dispatch('hata-relations-changed')->assertSeeHtml('data-test="relation-badge-specs">2<');
+});

@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\On;
 use Livewire\Features\SupportQueryString\BaseUrl;
 
 /**
@@ -61,6 +62,15 @@ trait ShowsRelationManagers
         $query = request()->query('relation');
         $this->relation = is_string($query) ? $query : '';
         $this->relation = $this->openRelation();
+    }
+
+    /**
+     * A manager changed its records (`hata-relations-changed`): the tabs' badges are read again on this render.
+     */
+    #[On('hata-relations-changed')]
+    public function relationsChanged(): void
+    {
+        unset($this->relationTabs);
     }
 
     /**
