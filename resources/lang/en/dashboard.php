@@ -36,5 +36,6 @@ return [
     ],
     'chart_filter' => 'Chart filter',
     'widget_failed' => 'This widget could not be loaded.',
+    'notice_dismiss' => 'Dismiss',
 
 ];

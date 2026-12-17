@@ -507,6 +507,16 @@ html[data-hata-content='full'] [data-content-width-state='full'] {
     grid-template-columns: repeat(var(--hata-grid-cols), minmax(0, 1fr));
 }
 
+/*
+ * A widget that draws nothing (an empty notice, one this browser dismissed: `data-hata-hidden` on its root) takes no
+ * cell of its grid, so no gap is left where it would be; a grid with nothing left in it takes no room either.
+ */
+[data-hata-hidden],
+.hata-widget-cell:has(> [data-hata-hidden]),
+.hata-widget-grid:not(:has(> .hata-widget-cell:not(:has(> [data-hata-hidden])))) {
+    display: none !important;
+}
+
 .hata-widget-cell {
     --hata-cell-span: 1;
     grid-column: span min(var(--hata-cell-span), var(--hata-grid-cols));

@@ -14,8 +14,9 @@ use Illuminate\Support\Str;
     {--stats : A row of stats (StatsOverviewWidget)}
     {--chart : A chart (ChartWidget)}
     {--table : A table of records (TableWidget)}
+    {--notice : A notice (NoticeWidget)}
     {--resource= : Show it over this resource\'s list (its key, such as users) rather than on the dashboard}')]
-#[Description('Create a widget in app/Hata/Widgets: a plain one with its view, or stats, a chart or a table')]
+#[Description('Create a widget in app/Hata/Widgets: a plain one with its view, or stats, a chart, a table or a notice')]
 class MakeWidget extends Command
 {
     /**
@@ -25,6 +26,7 @@ class MakeWidget extends Command
         'stats' => 'widget-stats.stub',
         'chart' => 'widget-chart.stub',
         'table' => 'widget-table.stub',
+        'notice' => 'widget-notice.stub',
     ];
 
     public function handle(): int

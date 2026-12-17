@@ -4,6 +4,7 @@ use App\Hata\Widgets\SalesWidget;
 use App\Models\User;
 use Hata\Hata;
 use Hata\Widgets\ChartWidget;
+use Hata\Widgets\NoticeWidget;
 use Hata\Widgets\StatsOverviewWidget;
 use Hata\Widgets\TableWidget;
 use Illuminate\Support\Facades\File;
@@ -139,4 +140,19 @@ test('with an unknown --resource it writes nothing', function () {
     $this->artisan('hata:widget', ['name' => 'Ghost', '--resource' => 'ghosts'])->assertFailed();
 
     expect($this->root.'/app/Hata/Widgets/GhostWidget.php')->not->toBeFile();
+});
+
+test('--notice writes a notice that renders', function () {
+    $class = makeWidgetOfKind('Maintenance'.Str::random(6), ['--notice' => true]);
+    seedRolesAndPermissions();
+    $this->actingAs(User::factory()->withRole('super-admin')->create());
+
+    expect(is_subclass_of($class, NoticeWidget::class))->toBeTrue()
+        ->and($this->root.'/resources/views/hata/widgets')->not->toBeDirectory();
+
+    Livewire::test($class)->assertSeeHtml('data-test="notice"')->assertSeeHtml('data-test="notice-dismiss"');
+});
+
+test('--notice with another kind is refused', function () {
+    $this->artisan('hata:widget', ['name' => 'Both', '--notice' => true, '--table' => true])->assertFailed();
 });

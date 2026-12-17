@@ -65,7 +65,7 @@ class HataProvider extends ServiceProvider
         // Hata::topbar()->add(TopbarItem::link('help', 'Help', 'question-mark-circle', url: 'https://example.com/help', newTab: true));
         // Hata::topbar()->add(TopbarItem::component('orders-bell', 'topbar.orders-bell', permission: 'orders.view'));
 
-        // Dashboard: add a widget (`php artisan hata:widget Orders` writes one; --stats, --chart or --table for the
+        // Dashboard: add a widget (`php artisan hata:widget Orders` writes one; --stats, --chart, --table or --notice for the
         // ready kinds), or remove one of Hata's.
         //
         // Hata::dashboard()->add(\App\Hata\Widgets\OrdersWidget::class);

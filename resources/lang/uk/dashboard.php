@@ -36,5 +36,6 @@ return [
     ],
     'chart_filter' => 'Фільтр графіка',
     'widget_failed' => 'Не вдалося завантажити цей віджет.',
+    'notice_dismiss' => 'Закрити',
 
 ];
