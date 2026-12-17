@@ -772,7 +772,7 @@ on that branch (the demo) meets these:
 | `Hata\Resources\Tables\Column`, `Filter` | `Hata\Tables\Columns\*`, `Hata\Tables\Filters\*` |
 | `Info::make('x')->text('key')` | `Placeholder::make('x')->content('key')` (`blade()` kept) |
 | `BelongsTo::make('maker')->display('title')->scope(fn …)` | `Select::make('maker_id')->relationship('maker', 'title')->modifyQueryUsing(fn …)` |
-| `HasMany::make('specs')->fields([...])->orderedBy('position')->max(n)` | `Repeater::make('specs')->relationship()->schema([...])->orderColumn('position')->maxItems(n)`; `->asList()` kept |
+| `HasMany::make('specs')->fields([...])->orderedBy('position')->max(n)` | `Repeater::make('specs')->relationship()->schema([...])->orderColumn('position')->maxItems(n)`; a list on the edit page is a relation manager (`getRelations()`, v0.28.0) |
 | `Section::make('key')->fields([...])` | `Section::make('key')->schema([...])` |
 | `->withRules([...])` | `->rules([...])` |
 | `Column::make('x')` | `TextColumn::make('x')` |

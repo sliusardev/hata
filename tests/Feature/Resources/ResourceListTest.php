@@ -409,6 +409,7 @@ it('refuses the browser the form\'s own helpers, and still saves', function (str
     $form()->set('data.name', 'Press')->call('save')->assertHasNoErrors();
     expect($machine->fresh()->name)->toBe('Press');
 })->with([
-    'resource', 'record', 'relatedOptions', 'relatedList', 'authorOptions', 'formGroups', 'formCards', 'editorImages',
+    'resource', 'record', 'relatedOptions', 'authorOptions', 'formGroups', 'formCards', 'editorImages',
     'readOnly', 'linkResources', 'translationSlots', 'addressCard', 'menuDepthLimit', 'canDelete',
+    'relationTabs', 'openRelation', 'openRelationTab', 'relationManagerClass', 'hasRelationManagers', 'combinesRelationTabs',
 ]);

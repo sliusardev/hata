@@ -3,6 +3,7 @@
 namespace Hata\Support\Admin\Lists;
 
 use Hata\Content\ContentType;
+use Hata\Resources\RelationManagers\RelationContext;
 use Hata\Resources\Resource;
 
 /**
@@ -11,8 +12,10 @@ use Hata\Resources\Resource;
  * types: the Blocks list), the content types whose records the list holds in its current view (one for a content
  * type's list, the block types the Blocks list shows, none for users and a resource), the open tab's key (`all`,
  * `trash`, a site's `vip`, …) and whether that tab is a trash (`$trash`, `Tab::trash()`, whatever its key), the
- * resource of a resource's list (null elsewhere) and the one language the list shows (`$locale`, a code of the site;
- * null for every language, or a list without languages).
+ * resource of a resource's list (null elsewhere; a relation manager's related resource), the one language the list
+ * shows (`$locale`, a code of the site; null for every language, or a list without languages) and, on a relation
+ * manager's list (`relations.<resource key>.<relationship>`), the parent record, its resource and the relationship
+ * (`$relation`; null on every other list).
  */
 final readonly class ListContext
 {
@@ -32,6 +35,7 @@ final readonly class ListContext
         public ?Resource $resource = null,
         public ?string $locale = null,
         public bool $trash = false,
+        public ?RelationContext $relation = null,
     ) {
         $this->types = $types === [] && $type !== null ? [$type] : $types;
     }

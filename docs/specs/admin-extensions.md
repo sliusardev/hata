@@ -56,6 +56,10 @@ PHPStan and the IDE see the real types): `Hata::menu()`, `Hata::topbar()`, `Hata
 panels, [panels](panels.md)) and, aimed at a target, `Hata::columns($targets)`,
 `Hata::filters($targets)`, `Hata::tabs($targets)` (a list's tabs), `Hata::rowActions($targets)`,
 `Hata::bulkActions($targets)`, `Hata::formCards($targets)` and `Hata::widgets($targets)` (header and footer widgets of any admin screen, [widgets](widgets.md));
+`Hata::relations('<resource key>')` adds a relation manager (a class or a `RelationGroup`) to any resource's edit page
+with `->add(OrdersRelationManager::class)` and removes one by its relationship with `->remove('orders')`, after the
+resource's own `getRelations()`; the result is checked when the resource is first found ([resources](resources.md),
+"Relation managers");
 for the public pages `Hata::publicViewData()` and `Hata::publicMeta()`, aimed with `on($targets)`.
 `Hata::menu()`, `topbar()`, `dashboard()` and `assets()` are the admin panel's; another panel's are
 `Hata::panel('<id>')->menu()` etc., or `$panel->menu()` in its provider's `boot()`. `Hata::resources()` and
@@ -320,6 +324,8 @@ A **targeted** registry (`Hata\Support\Admin\Registry\TargetedRegistry`) holds e
 | `resources.<key>` | one resource's list and form (`resources.equipment`), key `[a-z0-9-]+`; Hata's users list and user form (create and edit) are `resources.users` (a core resource, [users](users.md)), the roles list and role form `resources.roles` ([roles](roles.md)) |
 | `pages.*` | every Hata page's table ([hata-pages](hata-pages.md)); columns, filters and row actions only: a page's table selects no rows, so `Hata::bulkActions('pages.…')` is a registration mistake |
 | `pages.<key>` | one Hata page's table (`pages.reports`), key as a page's (lowercase letters, digits and single hyphens): its `table()` and `filters()` are compiled here when the page registers, so a module adds, changes or removes a page's columns and filters as a resource's |
+| `relations.*` | every relation manager's table ([resources](resources.md), "Relation managers"): columns, filters, tabs, row and bulk actions |
+| `relations.<resource key>.<relationship>` | one manager's table (`relations.categories.equipment`): the related resource's entries (its declared ones and a module's on `resources.<related key>`, never `resources.*` or `content.*`) or the manager's own `table()` and `filters()` are compiled here as its own, so a module adds, changes or removes them by key. Not a target of `Hata::formCards()`, `Hata::widgets()` or the public hooks |
 
 | `widgets.<key>` | one table widget's table (`widgets.latest-orders`, the widget's `key()`): read by `Hata::columns()` and `Hata::rowActions()` only, every other registry refuses it ([widgets](widgets.md), "TableWidget"; since v0.27.0) |
 

@@ -6,6 +6,7 @@ use Hata\Livewire\Admin\MediaBatchPage;
 use Hata\Livewire\Admin\ResourceFormPage;
 use Hata\Livewire\Admin\ResourceListPage;
 use Hata\Livewire\Admin\ThemeSettingsPage;
+use Hata\Resources\RelationManagers\RelationManager;
 use Hata\Widgets\ChartWidget;
 use Hata\Widgets\NoticeWidget;
 use Hata\Widgets\StatsOverviewWidget;
@@ -18,7 +19,7 @@ use ReflectionMethod;
 
 /**
  * Which methods of Hata's own Livewire components the browser may call: one rule for every engine base (`BASES`: the
- * pages, the dashboard, the resource list and form, the theme settings, the media batch page and every widget base). A base's public
+ * pages, the dashboard, the resource list and form, a relation manager, the theme settings, the media batch page and every widget base). A base's public
  * API is for its code and its views (`records()`, `getTableRecords()`, `getEloquentQuery()`, `table()`, `title()`…);
  * a Livewire call to one of them would hand the browser what no column shows, so the browser may call only the
  * actions its views call (`ACTIONS`): the table's sort, filters, pages and record actions, the form's, the dialogs'.
@@ -42,6 +43,7 @@ final class BrowserCalls
         Dashboard::class,
         ResourceListPage::class,
         ResourceFormPage::class,
+        RelationManager::class,
         ThemeSettingsPage::class,
         MediaBatchPage::class,
         Widget::class,

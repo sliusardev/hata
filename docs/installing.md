@@ -346,7 +346,8 @@ class EquipmentResource extends Resource
 
 The class is listed in `config/hata.php` → `resources`, and its labels live in `lang/<locale>/hata_resources.php`. The
 list lives at `/admin/resources/equipment`. Rows of a `hasMany` relation are edited inside the form
-(`Repeater::make('specs')->relationship()->schema([...])`) or listed on the edit page (`->asList()`), and a resource may be read-only,
+(`Repeater::make('specs')->relationship()->schema([...])`) or listed under the record by a relation manager
+(`getRelations()`), and a resource may be read-only,
 for data that is not in your database at all.
 
 A **Hata page** is an admin page that is not a model's form: a report, a tool, a screen of numbers. It is declared like

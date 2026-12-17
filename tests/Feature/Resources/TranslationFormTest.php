@@ -1,7 +1,6 @@
 <?php
 
 use App\Models\User;
-use Hata\Forms\Components\Repeater;
 use Hata\Resources\Resources;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Database\Eloquent\Builder;
@@ -358,28 +357,11 @@ it('hides the language card on a one-language site', function () {
     expect(Product::query()->where('name', 'Saw')->sole()->locale)->toBe('en');
 });
 
-it('adds a related record in the parent\'s language', function () {
-    app(Resources::class)->register(new class extends ProductCategoryResource
-    {
-        public function key(): string
-        {
-            return 'listed-categories';
-        }
-
-        public function form(): array
-        {
-            return [...parent::form(), Repeater::make('products')->relationship()->asList()];
-        }
-    });
-    $user = User::factory()->withPermissions(['admin.access', 'listed-categories.view', 'listed-categories.edit', 'products.view', 'products.create'])->create();
+it('takes a related parent of the new record\'s language from the address', function () {
+    $user = User::factory()->withPermissions(['admin.access', 'products.view', 'products.create'])->create();
     $this->actingAs($user);
     $tools = formCategory('Tools');
     $instruments = formCategory('Інструменти', 'uk', $tools->translation_group);
-
-    $add = route('admin.resources.create', ['resource' => 'products', 'category_id' => $instruments->id, 'locale' => 'uk']);
-
-    Livewire::test('hata::admin.resources.edit', ['resource' => 'listed-categories', 'record' => $instruments->id])
-        ->assertSeeHtml('href="'.e($add).'"');
 
     productCreateForm(['category_id' => (string) $instruments->id, 'locale' => 'uk'])
         ->assertSet('locale', 'uk')

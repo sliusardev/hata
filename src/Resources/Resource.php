@@ -19,6 +19,8 @@ use Hata\Panels\Panels;
 use Hata\Resources\Concerns\HasAuthor;
 use Hata\Resources\Concerns\Publishable;
 use Hata\Resources\Concerns\Translatable;
+use Hata\Resources\RelationManagers\RelationGroup;
+use Hata\Resources\RelationManagers\RelationManager;
 use Hata\Support\Admin\ContentWidth;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\PublicSite\Slugs;
@@ -415,6 +417,38 @@ abstract class Resource
     final public function hasAutomaticTabs(): bool
     {
         return static::$automaticTabs;
+    }
+
+    /**
+     * The relation managers drawn as tabs under the record on its edit page (Filament's `getRelations()`), in tab order:
+     * a manager's class (`Hata\Resources\RelationManagers\RelationManager`) or a `RelationGroup` of several in one tab.
+     * Checked when the resource is first used (the relation exists and is a kind a manager takes, a relationship once,
+     * no own `form()` over translatable records); a module adds or removes managers with `Hata::relations('<key>')`.
+     * None by default: an edit page without managers reads and draws nothing of them.
+     *
+     * @return list<class-string<RelationManager>|RelationGroup>
+     */
+    public function getRelations(): array
+    {
+        return [];
+    }
+
+    /**
+     * Whether the form is the first of the tabs under the record (Filament's name), labelled `getContentTabLabel()`;
+     * false (the default) draws the managers below the form.
+     */
+    public function hasCombinedRelationManagerTabsWithContent(): bool
+    {
+        return false;
+    }
+
+    /**
+     * The label of the form's tab when the form shares the tabs with the managers (Filament's name): the record's
+     * `modelLabel()`.
+     */
+    public function getContentTabLabel(): string
+    {
+        return $this->modelLabel();
     }
 
     /**

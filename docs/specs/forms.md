@@ -1017,7 +1017,9 @@ parent in one transaction. It returns the internal `Relationships\HasManyRepeate
 | `orderColumn(string $column = 'sort')` | the child's column that keeps the rows' order; a drag rewrites it |
 | `reorderable(bool $condition = true)` | the rows change places by a drag or up and down (on by default); `false` draws neither and `moveChildRow()` moves nothing |
 | `maxItems(int $rows)` | the most rows (100 unless set, or the value given before `relationship()`) |
-| `asList()` | instead of rows: a read-only card of the related records on the edit page, with an Add button (needs a resource for the related model; no `schema()`) |
+
+Related records that have a form of their own (a resource) are listed under the parent by a relation manager, not by a
+field ([resources](resources.md), "Relation managers"; `asList()` was removed in v0.28.0).
 
 - **Validates** at most `maxItems` rows, each row's `id` a child of the record, and each row field's rules
   (`children.specs.*.value`).
@@ -1071,8 +1073,7 @@ Information in a card of its own beside the fields is an information card (`Form
 ### Resources
 
 A resource's form has two columns. The main column draws the form cards of the area `top`, then the fields and
-sections in the order `form()` lists them, then the related lists (`asList()`, edit page only), then the cards of the
-area `main`. The side column, drawn only when it holds something, has the fields and sections sent there with
+sections in the order `form()` lists them, then the cards of the area `main`. The side column, drawn only when it holds something, has the fields and sections sent there with
 `aside()`, the cards of the area `side-top` (drawn first, right after the Publication card, as a block's Placement),
 the cards of the area `side`, and Delete ([resources](resources.md), "The form").
 
@@ -1393,7 +1394,7 @@ details are not fixed yet.
 | `DatePicker::placeholder()` | not in Hata: the native date input shows no placeholder |
 
 Hata's own, with no Filament counterpart: `MediaFile`, `Gallery`, `Link`, `MenuItems`, `shared()`, `translatable()`,
-`aside()`, `Placeholder::blade()`, `Repeater::relationship()->asList()`, `Select::searchableInList()`,
+`aside()`, `Placeholder::blade()`, `Select::searchableInList()`,
 `Textarea::recommendedLength()`, `Radio::cards()`/`swatches()`, `Slider::rangeLabels()` and the automatic search of a long
 `Select`.
 
@@ -1420,7 +1421,7 @@ Declaring fields is code only: no query, no file read. What a form costs when it
 - **A relationship `Select`**: one query per render (its choices; a dialog only the chosen record's name, none while
   empty), one per search in the dialog, one `exists` check on save.
 - **A relationship `Repeater`**: one query for the rows when the form opens; on save one query for the children's
-  ids the first time a row carries one, then the writes. `asList()`: the count and the page, one per eager load.
+  ids the first time a row carries one, then the writes.
 - **`unique()`**: one query on save (none for an empty value).
 - **A `CheckboxList`** with fixed options: none (an options closure runs when the form draws and validates; with
   `disableOptionWhen()` the save reads the stored state from the record already loaded, or the page's kept fill);

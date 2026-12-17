@@ -2,11 +2,11 @@
 
 namespace Tests\Fixtures\Resources;
 
-use Hata\Forms\Components\Repeater;
 use Hata\Forms\Components\Select;
 use Hata\Forms\Components\TextInput;
 use Hata\Resources\Resource;
 use Hata\Tables\Columns\TextColumn;
+use Tests\Fixtures\Resources\RelationManagers\MachinesRelationManager;
 
 class MakerResource extends Resource
 {
@@ -18,7 +18,6 @@ class MakerResource extends Resource
             TextInput::make('name')->required(),
             TextInput::make('country'),
             Select::make('parent_id')->relationship('parent', 'name'),
-            Repeater::make('machines')->relationship()->asList(),
         ];
     }
 
@@ -29,6 +28,11 @@ class MakerResource extends Resource
     public function getPages(): array
     {
         return ['index' => 'fixtures.makers-index', 'edit' => 'fixtures.maker-edit'];
+    }
+
+    public function getRelations(): array
+    {
+        return [MachinesRelationManager::class];
     }
 
     public function table(): array

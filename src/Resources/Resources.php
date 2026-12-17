@@ -17,6 +17,7 @@ use Hata\Pages\Pages;
 use Hata\Resources\Concerns\HasPublicAddress;
 use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\Concerns\Translatable;
+use Hata\Resources\RelationManagers\RelationManagerRegistry;
 use Hata\Rules\PublicSlug;
 use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Localization\ContentLocales;
@@ -72,7 +73,7 @@ class Resources
     private array $resources = [];
 
     /**
-     * The keys of the resources whose related lists have been checked (`find()`).
+     * The keys of the resources whose relation managers have been checked (`find()`).
      *
      * @var array<string, true>
      */
@@ -149,9 +150,9 @@ class Resources
      * (`ensureMayShare()`), and a `HasManyRepeater` whose rows hold a kind other than the scalar ones
      * (`HasManyRepeater::SUB_FIELDS`), a name twice, or a sub-field named `id` or like its order column (checked on the
      * declared fields, without reading the relation), and a replaced page (`getPages()`) other than `index`, `create`
-     * and `edit` or without a component name (the component itself is found when its page opens). A related list
-     * (`HasManyRepeater::asList()`) is checked when the resource is first found (`find()`), once every resource has had
-     * the chance to register. A read-only resource registers only its `view` permission, and Hata's `edit` row action
+     * and `edit` or without a component name (the component itself is found when its page opens). Its relation
+     * managers (`getRelations()`, `Hata::relations()`) are checked when the resource is first found (`find()`), once every
+     * resource has had the chance to register. A read-only resource registers only its `view` permission, and Hata's `edit` row action
      * reads "View" on its list. Replaced public pages (`getPublicPages()`) and a public address (`publicAddress()`) are
      * checked too (`checkPublicPages()`, `checkPublicAddress()`); a public resource's address is kept, built once.
      *
@@ -1049,20 +1050,21 @@ class Resources
     }
 
     /**
-     * The resource of the key, if one is registered. The first time a resource is found its related lists
-     * (`HasManyRepeater::asList()`) are checked: each must be a `hasMany` relation of the model whose related model has a
-     * resource. That check waits until a resource is first used, so it holds whatever the order in which resources
-     * register (the related one may come later, from another provider), and it costs nothing on the requests that
-     * do not use the resource: a new model and each listed relation built once, no query.
+     * The resource of the key, if one is registered. The first time a resource is found its relation managers are
+     * resolved and checked (`RelationManagerRegistry::for()`: each relation exists and is of a kind a manager takes,
+     * a relationship once, a named related resource registered for the relation's model, no own `form()` over
+     * translatable records). That check waits until a resource is first used, so it holds whatever the order in which
+     * resources register (the related one may come later, from another provider), and it costs nothing on the requests
+     * that do not use the resource: a new model and each relation built once, no query.
      *
-     * @throws ResourceRegistrationException when a related list has no relation or its related model no resource
+     * @throws ResourceRegistrationException when a relation manager is refused
      */
     public function find(string $key): ?Resource
     {
         $resource = $this->resources[$key] ?? null;
 
         if ($resource !== null && ! isset($this->checked[$key])) {
-            $this->checkRelatedLists($resource);
+            app(RelationManagerRegistry::class)->for($resource, $this);
             $this->checked[$key] = true;
         }
 
@@ -1075,32 +1077,6 @@ class Resources
     public function get(string $key): Resource
     {
         return $this->find($key) ?? throw new InvalidArgumentException("Unknown resource [{$key}].");
-    }
-
-    /**
-     * @throws ResourceRegistrationException
-     */
-    private function checkRelatedLists(Resource $resource): void
-    {
-        $lists = ResourceForm::for($resource)->relatedLists();
-
-        if ($lists === []) {
-            return;
-        }
-
-        $model = $resource->newModel();
-
-        foreach ($lists as $field) {
-            try {
-                $related = $field->relationOf($model)->getRelated()::class;
-            } catch (InvalidArgumentException $exception) {
-                throw ResourceRegistrationException::relatedListWithoutRelation($resource, $field->relation, $exception->getMessage());
-            }
-
-            if ($this->forModel($related) === null) {
-                throw ResourceRegistrationException::relatedListWithoutResource($resource, $field->relation, $related);
-            }
-        }
     }
 
     /**

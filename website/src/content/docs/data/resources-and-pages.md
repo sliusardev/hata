@@ -138,8 +138,24 @@ While the list has no records yet it says "Nothing here yet"; a resource or a pa
 `emptyStateHeading()` and `emptyStateDescription()` (a text or a translation key) and `emptyStateIcon()`, as in
 Filament: `return 'hata_resources.equipment.empty.heading';`.
 
-On the category's form, list its equipment with an Add button: `Repeater::make('equipment')->relationship()->asList()`,
-and count it in the list with `TextColumn::make('equipment_count')->counts('equipment')->sortable()`.
+Under the category's form, list its equipment in a relation manager, a table of its own with search, sort and filters:
+
+```php
+// app/Hata/Resources/CategoryResource/RelationManagers/EquipmentRelationManager.php
+class EquipmentRelationManager extends RelationManager
+{
+    protected static string $relationship = 'equipment';
+}
+
+// in CategoryResource
+public function getRelations(): array
+{
+    return [EquipmentRelationManager::class];
+}
+```
+
+Its columns and filters are the equipment resource's. Count it in the list with
+`TextColumn::make('equipment_count')->counts('equipment')->sortable()`.
 
 The names are Filament's (decision 94): fields come from `Hata\Forms\Components`, columns from `Hata\Tables\Columns`
 and filters from `Hata\Tables\Filters`. The form's fields, sections and validation are walked through in

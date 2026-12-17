@@ -181,9 +181,13 @@ return [
         'create_first' => 'Create one',
     ],
 
-    'related' => [
-        'add' => 'Add',
-        'empty' => 'Nothing here yet.',
+    'relations' => [
+        'label' => 'Related records',
+        'tabs_label' => 'Tabs of :title',
+        'empty' => [
+            'title' => 'Nothing here yet',
+            'description' => 'Related records appear here once they are added.',
+        ],
     ],
 
     'filters' => [

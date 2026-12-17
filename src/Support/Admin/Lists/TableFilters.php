@@ -19,13 +19,15 @@ final class TableFilters extends TargetedRegistry
     }
 
     /**
-     * The filters this user sees on this list, in order.
+     * The filters this user sees on this list, in order; `$own` are the list's own, which the target's calls change (a
+     * relation manager's, `TargetedRegistry::resolve()`).
      *
+     * @param  list<TableFilter>  $own
      * @return list<TableFilter>
      */
-    public function for(HataUser $user, ListContext $context): array
+    public function for(HataUser $user, ListContext $context, array $own = []): array
     {
-        $registry = $this->resolve($context->target);
+        $registry = $this->resolve($context->target, $own);
 
         return array_values(array_filter(
             $registry->entriesFor($user, $context),

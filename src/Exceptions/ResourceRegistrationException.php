@@ -8,9 +8,9 @@ use InvalidArgumentException;
 
 /**
  * A mistake in a resource, refused when it is registered (from `config/hata.php` → `resources` or a module's
- * provider), so it shows at once instead of on the first page that uses the resource. A related list
- * (a relationship `Repeater`'s `asList()`) needs the related model's resource, which may register later, so it is refused when its
- * resource is first found (`Resources::find()`), before any of its pages draws.
+ * provider), so it shows at once instead of on the first page that uses the resource. A relation manager
+ * (`Resource::getRelations()`) reads its relation and may name a resource that registers later, so it is refused when
+ * its resource is first found (`Resources::find()`, `RelationManagerRegistry`), before any of its pages draws.
  */
 class ResourceRegistrationException extends InvalidArgumentException
 {
@@ -132,16 +132,6 @@ class ResourceRegistrationException extends InvalidArgumentException
     public static function rowsNotSupported(Resource $resource, string $relation, string $problem): self
     {
         return new self("The rows of [{$relation}] in the resource [{$resource->key()}] cannot be edited: {$problem}.");
-    }
-
-    public static function relatedListWithoutResource(Resource $resource, string $relation, string $model): self
-    {
-        return new self("The related list [{$relation}] of the resource [{$resource->key()}] needs a resource of its model [{$model}]: register one, or edit the rows in the form (remove asList()).");
-    }
-
-    public static function relatedListWithoutRelation(Resource $resource, string $relation, string $problem): self
-    {
-        return new self("The related list [{$relation}] of the resource [{$resource->key()}] cannot be drawn: {$problem}");
     }
 
     public static function ownRowAction(Resource $resource, string $name): self

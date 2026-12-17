@@ -2,7 +2,6 @@
 
 namespace Hata\Livewire\Admin;
 
-use Closure;
 use Flux\Flux;
 use Hata\Actions\Resources\SaveRecord;
 use Hata\Actions\Resources\UnlinkTranslation;
@@ -25,6 +24,7 @@ use Hata\Forms\Form;
 use Hata\Hata;
 use Hata\Livewire\Admin\Concerns\HasFormExtensions;
 use Hata\Livewire\Admin\Concerns\HasMenuItemsTree;
+use Hata\Livewire\Admin\Concerns\ShowsRelationManagers;
 use Hata\Livewire\Admin\Concerns\ShowsResourceCluster;
 use Hata\Models\BlockPlacement;
 use Hata\Models\Entry;
@@ -40,7 +40,6 @@ use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Admin\Lists\RowActions;
-use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Admin\PageWidgets;
 use Hata\Support\Admin\Translations\TranslationSlot;
 use Hata\Support\Content\EntryAuthors;
@@ -61,7 +60,6 @@ use Hata\Widgets\HasPageWidgets;
 use Hata\Widgets\WidgetGrid;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
-use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Validator;
@@ -71,7 +69,6 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Renderless;
 use Livewire\Component;
-use Livewire\WithPagination;
 
 /**
  * The create and edit pages of a resource's record: the resource's fields (in its sections, in the main column or
@@ -84,8 +81,9 @@ use Livewire\WithPagination;
  * chosen record's name); the create page takes its first value from the query string
  * (`?maker_id=5`) when the record is one of its choices. The rows of a `HasManyRepeater` field are `children[<relation>]`,
  * read when the page opens (one query per relation) and changed only in the page's state by `addChildRow()`,
- * `removeChildRow()` and `moveChildRow()` until Save. A `HasManyRepeater` declared `asList()` is a card of the related records on the edit page (`relatedList()`),
- * paged under its own page name, so turning its pages leaves the form's unsaved values as they are. The pages
+ * `removeChildRow()` and `moveChildRow()` until Save. Under the record on the edit page, the resource's relation
+ * managers (`ShowsRelationManagers`): a tab each, only the open one mounted, each its own component, so its search,
+ * pages and actions leave the form's unsaved values as they are. The pages
  * `hata::admin.resources.create|edit` extend it and hold the markup (decision 32). The form itself (`data`, `$this->form`,
  * media, editor images, repeater rows) is `InteractsWithForm`'s, over the resource's `ResourceForm`.
  *
@@ -132,8 +130,8 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
         fieldReadOnly as formFieldReadOnly;
     }
     use InteractsWithPanel;
+    use ShowsRelationManagers;
     use ShowsResourceCluster;
-    use WithPagination;
 
     #[Locked]
     public string $resourceKey = '';
@@ -270,6 +268,20 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
         $this->fillAddress($saved);
         $this->decideRelatedModes();
         $this->mountExtensions($saved);
+        $this->mountRelationManagers();
+    }
+
+    protected function relationOwnerResource(): Resource
+    {
+        return $this->resource;
+    }
+
+    /**
+     * The saved record, out of the trash (a record in the trash shows no managers).
+     */
+    protected function relationOwnerRecord(): ?Model
+    {
+        return $this->trashed() ? null : $this->record;
     }
 
     #[Computed]
@@ -1035,45 +1047,6 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
     }
 
     /**
-     * What the card of a related list (`HasManyRepeater::asList()`) draws, or null when there is none to draw: on the edit
-     * page only, for a user the related resource allows to `view`. The related resource's first columns, one page of
-     * the record's related records within its `getEloquentQuery()` (the count and the page query, and one query per eager load
-     * of the columns, whatever the number of records), each row linked to its edit page, and the address of Add (the
-     * related create page with the foreign key, `?maker_id=5`) for a user the related resource allows to `create`.
-     *
-     * @return array{resource: \Hata\Resources\Resource, columns: list<TableColumn>, records: LengthAwarePaginator<int, Model>, context: ListContext, rowUrl: Closure(Model): ?string, createUrl: string|null}|null
-     */
-    public function relatedList(HasManyRepeater $field): ?array
-    {
-        $record = $this->record;
-
-        if ($record === null) {
-            return null;
-        }
-
-        $relation = $field->relationOf($record);
-        $related = app(Resources::class)->forModel($relation->getRelated());
-        $user = $this->user();
-
-        if ($related === null || ! $related->allows('view', $user)) {
-            return null;
-        }
-
-        $columns = $field->listColumns($related);
-
-        return [
-            'resource' => $related,
-            'columns' => $columns,
-            'records' => $field->relatedPage($record, $related, $columns),
-            'context' => new ListContext($related->target(), null, resource: $related),
-            'rowUrl' => fn (Model $child): ?string => $this->relatedUrl($related, 'edit', ['record' => $child->getKey()]),
-            'createUrl' => $related->allows('create', $user)
-                ? $this->relatedUrl($related, 'create', [$relation->getForeignKeyName() => $record->getKey(), ...$this->childLocale($related, $record)])
-                : null,
-        ];
-    }
-
-    /**
      * The address of a page of a related resource in the form's panel (the current one); null when the panel does not
      * list the resource (or it has no such page), so a link never leads out of the panel.
      *
@@ -1084,19 +1057,6 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
         $panel = app(CurrentPanel::class)->get();
 
         return $related->hasPage($page, $panel) ? $related->getUrl($page, $parameters, $panel) : null;
-    }
-
-    /**
-     * The language a related list's Add opens the child's form in: the parent's, when the child is translatable, the
-     * site has more than one language and the parent's is switched on (else the child's form takes its default).
-     *
-     * @return array{locale?: string}
-     */
-    private function childLocale(Resource $related, Model $record): array
-    {
-        $locale = $record->getAttribute('locale');
-
-        return ResourceTranslations::shown($related) && is_string($locale) && app(ContentLocales::class)->isActive($locale) ? ['locale' => $locale] : [];
     }
 
     /**

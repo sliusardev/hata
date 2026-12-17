@@ -112,7 +112,6 @@ test('a subclass that declares a relationship Repeater is refused, naming the pa
         ->toThrow('The profile page ['.RepeaterProfilePage::class.'] declares a relationship Repeater');
 })->with([
     'inline' => [fn () => Repeater::make('fixtureTags')->relationship()->schema([TextInput::make('name')])],
-    'as a list' => [fn () => Repeater::make('fixtureTags')->relationship()->asList()],
 ]);
 
 test('a relationship field is labelled by its relation, as on a resource form', function () {

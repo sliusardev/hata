@@ -8,6 +8,7 @@ use Carbon\CarbonInterface;
 use Closure;
 use Exception;
 use Hata\Pages\Page;
+use Hata\Resources\RelationManagers\RelationManager;
 use Hata\Resources\Resource;
 use Hata\Support\Admin\Lists\TableFilter;
 use Illuminate\Database\Eloquent\Builder;
@@ -15,6 +16,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Stringable;
 use UnitEnum;
@@ -127,7 +129,7 @@ abstract class Filter
     /**
      * The filter as the list registries hold it.
      */
-    public function toTableFilter(Resource|Page $owner, int $order): TableFilter
+    public function toTableFilter(Resource|Page|RelationManager $owner, int $order): TableFilter
     {
         if ($this->kind === 'select' && $this->options === []) {
             throw new InvalidArgumentException("The SelectFilter [{$this->name}] of [{$owner->key()}] offers nothing: give it options() or relationship().");
@@ -137,7 +139,8 @@ abstract class Filter
 
         return new TableFilter(
             key: $this->name,
-            label: $this->label ?? "{$prefix}.{$owner->key()}.fields.{$this->name}",
+            // a relation manager without a related resource has no site lines of its own: the name made readable
+            label: $this->label ?? ($owner instanceof RelationManager ? Str::headline($this->name) : "{$prefix}.{$owner->key()}.fields.{$this->name}"),
             options: $this->optionsReader($owner),
             apply: $this->applier($owner),
             order: $order,
@@ -227,7 +230,7 @@ abstract class Filter
     /**
      * @return Closure(mixed): array<array-key, string>
      */
-    private function optionsReader(Resource|Page $owner): Closure
+    private function optionsReader(Resource|Page|RelationManager $owner): Closure
     {
         return match ($this->kind) {
             'select' => fn (): array => $this->options,
@@ -272,7 +275,7 @@ abstract class Filter
     /**
      * @return Closure(Builder<*>, string): mixed
      */
-    private function applier(Resource|Page $owner): Closure
+    private function applier(Resource|Page|RelationManager $owner): Closure
     {
         return match ($this->kind) {
             'select' => function (Builder $query, string $value): void {
@@ -314,7 +317,7 @@ abstract class Filter
     /**
      * @return BelongsTo<Model, Model>|BelongsToMany<Model, Model>
      */
-    private function relationOf(Resource|Page $owner): BelongsTo|BelongsToMany
+    private function relationOf(Resource|Page|RelationManager $owner): BelongsTo|BelongsToMany
     {
         $model = $owner->newModel();
         $name = $this->relation ?? $this->name;

@@ -17,6 +17,7 @@ use Hata\Pages\Pages;
 use Hata\Pages\ResourceClusterEntry;
 use Hata\Panels\Panel;
 use Hata\Panels\Panels;
+use Hata\Resources\RelationManagers\RelationManagerRegistry;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceGroup;
 use Hata\Resources\ResourceKind;
@@ -108,6 +109,8 @@ class ResourcesServiceProvider extends ServiceProvider
         $this->app->scoped(PublicResourceRecords::class);
         // the members of each resource group that allow an action, for the request (`ResourceGroup::allowedMembers()`)
         $this->app->scoped(ResourceGroupAccess::class);
+        // the relation managers modules add to or remove from resources (`Hata::relations()`), and each resource's resolved list
+        $this->app->singleton(RelationManagerRegistry::class);
     }
 
     /**

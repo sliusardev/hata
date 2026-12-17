@@ -8,6 +8,8 @@ use Hata\Pages\Pages;
 use Hata\Panels\CurrentPanel;
 use Hata\Panels\Panel;
 use Hata\Panels\Panels;
+use Hata\Resources\RelationManagers\RelationManagerRegistry;
+use Hata\Resources\RelationManagers\RelationManagerScope;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\AdminAssets;
 use Hata\Support\Admin\AdminMenu;
@@ -153,6 +155,16 @@ final class Hata
     public static function resources(): Resources
     {
         return app(Resources::class);
+    }
+
+    /**
+     * The relation managers a module adds to a resource it does not own, or removes from it by relationship name
+     * (`Hata::relations('machines')->add(OrdersRelationManager::class)->remove('parts')`), applied after the resource's
+     * own `getRelations()`, by its key (the resource need not be registered yet).
+     */
+    public static function relations(string $resource): RelationManagerScope
+    {
+        return app(RelationManagerRegistry::class)->on($resource);
     }
 
     /**

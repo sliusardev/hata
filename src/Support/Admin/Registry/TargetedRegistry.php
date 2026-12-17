@@ -16,7 +16,7 @@ use Hata\Support\Content\ContentTypes;
  *
  * `add()`, `remove()` and `modify()` are recorded per target, in call order, and nothing is decided until a list asks
  * for its own registry: `resolve()` replays the calls of the target's chain (`content.*`, then its group, then the
- * type; `resources.*`, then the resource; `pages.*`, then the page) into a fresh registry, adds first, then the modifications, then the
+ * type; `resources.*`, then the resource; `pages.*`, then the page; `relations.*`, then the manager) into a fresh registry, adds first, then the modifications, then the
  * removals, each from the widest target to the narrowest. So a narrower target overrides a wider one's entry of the
  * same key, and removes or changes it for itself only, whatever order the providers booted in.
  *
@@ -110,11 +110,21 @@ abstract class TargetedRegistry
     }
 
     /**
+     * Whether a relation manager's targets (`relations.*`, `relations.<resource key>.<relationship>`) are read from this
+     * registry: the list registries' (columns, filters, row and bulk actions, tabs); the form cards and the page widgets
+     * refuse them (a manager has neither).
+     */
+    protected function readsRelationTargets(): bool
+    {
+        return true;
+    }
+
+    /**
      * The targets the registry accepts, for the message of a mistake.
      */
     protected function validTargets(): string
     {
-        return implode(', ', [...static::PLAIN_TARGETS, 'content.*', 'content.@records', 'content.@taxonomies', 'content.@blocks', 'content.<type key>', 'resources.*', 'resources.<resource key>', 'pages.*', 'pages.<page key>', ...($this->readsWidgetTargets() ? ['widgets.<widget key>'] : [])]);
+        return implode(', ', [...static::PLAIN_TARGETS, 'content.*', 'content.@records', 'content.@taxonomies', 'content.@blocks', 'content.<type key>', 'resources.*', 'resources.<resource key>', 'pages.*', 'pages.<page key>', ...($this->readsRelationTargets() ? ['relations.*', 'relations.<resource key>.<relationship>'] : []), ...($this->readsWidgetTargets() ? ['widgets.<widget key>'] : [])]);
     }
 
     /**
@@ -159,15 +169,44 @@ abstract class TargetedRegistry
             return $this->resolved[$target];
         }
 
+        $registry = $this->build($this->chain($target), $own);
+
+        if ($own !== []) {
+            return $registry;
+        }
+
+        return $this->resolved[$target] = $registry;
+    }
+
+    /**
+     * A fresh registry of the calls aimed at exactly these targets, from the first to the last, none of their wider
+     * ones: what a relation manager takes from its related resource (`resources.machines`, never `resources.*`).
+     *
+     * @param  list<string>  $links
+     * @return TRegistry
+     */
+    public function resolveLinks(array $links): Registry
+    {
+        return $this->build($links, []);
+    }
+
+    /**
+     * Replays the calls of the targets, in the order of `$links`, into a fresh registry holding `$own` first.
+     *
+     * @param  list<string>  $links
+     * @param  list<Entry>  $own
+     * @return TRegistry
+     */
+    private function build(array $links, array $own): Registry
+    {
         $registry = $this->newRegistry();
-        $chain = $this->chain($target);
 
         foreach ($own as $entry) {
             $registry->add($entry);
         }
 
         foreach (['add', 'modify', 'remove'] as $operation) {
-            foreach ($chain as $link) {
+            foreach ($links as $link) {
                 foreach ($this->operations as [$on, $kind, $payload]) {
                     if ($on !== $link || $kind !== $operation) {
                         continue;
@@ -190,11 +229,7 @@ abstract class TargetedRegistry
             }
         }
 
-        if ($own !== []) {
-            return $registry;
-        }
-
-        return $this->resolved[$target] = $registry;
+        return $registry;
     }
 
     /**
@@ -211,7 +246,7 @@ abstract class TargetedRegistry
      * The targets whose calls apply to a target, from the widest to the narrowest: `content.posts` is
      * `content.*`, `content.@records`, `content.posts`; a taxonomy's group is `content.@taxonomies`, a block type's
      * `content.@blocks`; `resources.machines` is `resources.*`, `resources.machines`; `pages.reports` is `pages.*`,
-     * `pages.reports`. Reads the content types, so
+     * `pages.reports`; `relations.machines.parts` is `relations.*`, `relations.machines.parts`. Reads the content types, so
      * call it when a list opens.
      *
      * @return list<string>
@@ -224,6 +259,10 @@ abstract class TargetedRegistry
 
         if (str_starts_with($target, 'pages.') && $target !== 'pages.*') {
             return ['pages.*', $target];
+        }
+
+        if (str_starts_with($target, 'relations.') && $target !== 'relations.*') {
+            return ['relations.*', $target];
         }
 
         if (! str_starts_with($target, 'content.') || $target === 'content.*') {
@@ -256,6 +295,7 @@ abstract class TargetedRegistry
             || preg_match('/\Aresources\.[a-z0-9-]+\z/', $target) === 1
             || $target === 'pages.*'
             || preg_match('/\Apages\.[a-z0-9]+(-[a-z0-9]+)*\z/', $target) === 1
+            || ($this->readsRelationTargets() && ($target === 'relations.*' || preg_match('/\Arelations\.[a-z0-9_-]+\.[A-Za-z_][A-Za-z0-9_]*\z/', $target) === 1))
             || ($this->readsWidgetTargets() && preg_match('/\Awidgets\.[a-z0-9]+(-[a-z0-9]+)*\z/', $target) === 1);
     }
 }
