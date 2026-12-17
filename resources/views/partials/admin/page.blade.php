@@ -4,7 +4,7 @@
     when the page's target (`pages.<key>`) has columns (its table(), compiled when it registered, and a module's), the
     shared table of its records with its filters, its row actions (recordActions() and a module's: inline ones and the
     "⋮" menu) and their confirmation dialog, as a resource's list draws them (`{{ $this->table }}`, the page's
-    TableView). With a form the central area is 7xl when the form has a side column, else 3xl, as a resource's form
+    TableView), under its tab bar when it has two tabs or more (getTabs(), partials/admin/lists/tabs). With a form the central area is 7xl when the form has a side column, else 3xl, as a resource's form
     (naturalContentWidth()); the page's maxContentWidth(), then its cluster's, decide first. The header widgets
     (getHeaderWidgets() and a module's, `pages.<key>`) are drawn by the shared header, the footer widgets by the
     central area (Hata\Widgets\HasPageWidgets), as on any page.
@@ -33,6 +33,15 @@
     @endif
 
     @if ($records !== null)
+        @if ($this->showsTabs())
+            @include('hata::partials.admin.lists.tabs', [
+                'tabs' => $this->tabs(),
+                'counts' => $this->tabCounts(),
+                'active' => $this->openTabKey(),
+                'label' => $this->title(),
+            ])
+        @endif
+
         {{ $this->table }}
     @endif
 </x-hata::admin.content>

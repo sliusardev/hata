@@ -90,6 +90,7 @@ home; both use Filament's names (decision 94). Where a resource names one record
 | `getEloquentQuery(): Builder` (the model's query by default) | `getEloquentQuery(): Builder` (the model's query by default) |
 | none | `records(): array\|Collection\|LengthAwarePaginator\|null` (null: the query; "A table of an array") |
 | `defaultSort()` = `[key, 'desc']` | `defaultSort(): ?array` = `[key, 'desc']`; with `records()`, null (the array's order) |
+| `getTabs()`, `getDefaultActiveTab()`, `$automaticTabs` (built-in All, publishing tabs, Trash) | `getTabs()`, `getDefaultActiveTab()`, `$automaticTabs` (built-in All): "Tabs" |
 | `perPage()` = 25 | `perPage()` = 25 |
 | `maxContentWidth()`, `contentAlignment()` = null (the panel's, else the list full, aligned left) | `maxContentWidth()`, `contentAlignment()` = null (the panel's, else full, aligned left) |
 | `newModel()` | `newModel()` |
@@ -664,6 +665,27 @@ The demo's `App\Hata\Pages\CompanyProfilePage` (`/admin/company-profile`) is a f
   page's `filters()`, is built on every admin request, so options read eagerly in `filters()` would cost a query on
   requests that are not the page's.
 
+- **Tabs.** `getTabs()`, `getDefaultActiveTab()` and `protected static bool $automaticTabs` work as a resource's list's
+  ([resources](resources.md), "The list", "Tabs": `Hata\Tables\Tab`, `TabSet`, the trait `HasListTabs`): an override
+  map over the one built-in tab, `all`, so a page that adds a tab gets All and its tab; `$automaticTabs = false` makes
+  the map the whole list. The open tab is `$activeTab`, `?tab=` in the address (left out for the default tab); a
+  module changes the tabs with `Hata::tabs('pages.<key>')` or `pages.*`. With two tabs or more the page's view draws
+  the bar over the table (`partials/admin/lists/tabs`; a page with a view of its own includes it with `tabs()`,
+  `tabCounts()`, `openTabKey()`). On a table of `getEloquentQuery()` the open tab's `modifyQueryUsing()` narrows the
+  table and its row actions, and the counted tabs (`badge()` with no argument; the built-in All) are one query with a
+  scalar subquery each (`tabCounts()`), with the filters but not a rows-only one. On a table of `records()` there is no
+  query: `records()` reads the open tab's key in `$this->activeTab` and narrows its array itself, `modifyQueryUsing()`
+  is not applied, All is not counted, and a tab with `badge()` and no argument is refused (`LogicException`, naming the
+  page and the tab: give it a value or a closure). A page with one tab draws no bar, counts nothing and leaves
+  `$activeTab` and the address as they are, so a form's tabs kept under `?tab=` (`persistTabInQueryString()`) are not
+  disturbed; a page with both table tabs and form tabs gives the form's another key.
+
+  ```php
+  public function getTabs(): array
+  {
+      return ['strong' => Tab::make('Strong')->modifyQueryUsing(fn (Builder $query) => $query->where('power', '>', 100))->badge()];
+  }
+  ```
 - **Empty state.** `emptyStateHeading()`, `emptyStateDescription()`, `emptyStateIcon()` (Filament's names, each
   `?string`, a text or a translation key and a Flux icon name) give the table's empty state while nothing is searched
   or filtered; null (the default) for "Nothing to show", its line and an inbox. A search or filter that finds nothing
@@ -906,7 +928,8 @@ builds on PHP 8.5: Themes 0.085 ms, Maintenance 0.03 ms), so they are built eage
 
 ## Tests
 
-`tests/Feature/Pages/PagesTest.php`, `PageFormTest.php`, `ArrayRecordsTest.php` and `MakePageTest.php`, with the
+`tests/Feature/Pages/PagesTest.php`, `PageFormTest.php`, `ArrayRecordsTest.php`, `PageTabsTest.php` (tabs over a
+query's table and an array's, a module's change, the refused count on an array) and `MakePageTest.php`, with the
 fixtures `tests/fixtures/Pages/ArrayReportPage.php` (a table of an array, its `ArrayReportRecord` with casts; added by
 its test, not listed in the suite), `ReportsPage.php`, `CompanyPage.php` (a form with a field of each kind, a side column, a repeater
 and placeholders) and `OwnViewFormPage.php` (a form in a view of its own), listed in the suite's `hata.pages`, their

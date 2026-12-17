@@ -18,6 +18,7 @@ use Hata\Support\Admin\Lists\BulkActions;
 use Hata\Support\Admin\Lists\RowActions;
 use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Admin\Lists\TableFilters;
+use Hata\Support\Admin\Lists\TableTabs;
 use Hata\Support\Admin\PageWidgets;
 use Hata\Support\Admin\Registry\TargetScope;
 use Hata\Support\Content\BuilderBlocks;
@@ -194,6 +195,19 @@ final class Hata
     public static function bulkActions(string|array $targets): TargetScope
     {
         return app(BulkActions::class)->on($targets);
+    }
+
+    /**
+     * The tabs over a list's table: `Hata::tabs('resources.machines')->add('vip', fn (): Tab => Tab::make(...))`,
+     * `->modify('published', fn (Tab $tab): Tab => $tab->icon('check-circle'))`, `->remove('scheduled')`, by key,
+     * applied after the list's own `getTabs()`; the targets are the columns' targets and a Hata page's
+     * (`pages.<key>`, `pages.*`).
+     *
+     * @param  string|list<string>  $targets
+     */
+    public static function tabs(string|array $targets): TargetScope
+    {
+        return app(TableTabs::class)->on($targets);
     }
 
     /**

@@ -95,7 +95,7 @@ test('a filter hidden in a tab by visibleIn is not applied there', function () {
     Hata::filters('content.pages')->add(stockFilter(['visibleIn' => fn ($context) => ! $context->isTrash()]));
     filterEntries();
 
-    $component = Livewire::test('hata::admin.resources.index', ['resource' => 'pages'])->set('filters.stock', 'out')->set('tab', 'trash');
+    $component = Livewire::test('hata::admin.resources.index', ['resource' => 'pages'])->set('filters.stock', 'out')->set('activeTab', 'trash');
 
     expect($component->html())->not->toContain('Out of stock');
 });

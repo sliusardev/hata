@@ -12,6 +12,7 @@ use Hata\Support\Admin\Lists\BulkActions;
 use Hata\Support\Admin\Lists\RowActions;
 use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Admin\Lists\TableFilters;
+use Hata\Support\Admin\Lists\TableTabs;
 use Hata\Support\Admin\PageWidgets;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\Registry;
@@ -61,6 +62,7 @@ class AdminRegistriesCommand extends Command
         return [
             'List columns' => app(TableColumns::class),
             'List filters' => app(TableFilters::class),
+            'List tabs' => app(TableTabs::class),
             'Row actions' => app(RowActions::class),
             'Bulk actions' => app(BulkActions::class),
             'Form cards' => app(FormCards::class),

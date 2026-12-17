@@ -104,6 +104,7 @@ on the model (below).
 | `can(string $action, HataUser $user, ?Model $record = null)` | whether the user may `view`, `create`, `edit` or `delete`: the permission `<key>.<action>` by default; a site narrows it here |
 | `allows(...)` (final) | what Hata asks before it shows or takes an action: `can()`, and only `view` on a read-only resource, even for a super admin |
 | `getPages()` | Livewire components that replace Hata's `index`, `create` or `edit` page (below) |
+| `getTabs()`, `getDefaultActiveTab()`, `$automaticTabs` | the list's tabs: an override map over the built-in ones, the tab it opens on, and whether the built-in ones are there (true); "The list", "Tabs" |
 | `getHeaderWidgets()`, `getFooterWidgets()` | widgets over and under the list (Filament's names), each told the list's active filters as `$tableFilters`; none by default ("Header and footer widgets") |
 | `getCreateHeaderWidgets()`, `getCreateFooterWidgets()` | widgets over and under the create page; they get no record |
 | `getRecordHeaderWidgets()`, `getRecordFooterWidgets()` | widgets over and under the edit page, each given the record as `$record` (Hata's names: Filament has them on its own edit page class) |
@@ -367,11 +368,66 @@ related model must have a resource.
 
 `/admin/resources/<key>`, `hata::admin.resources.index` (`Hata\Livewire\Admin\ResourceListPage`). It opens for a user
 with any of `view`, `edit` and `create`, and answers 404 for a resource that is not available (`isAvailable()`: a
-switched-off content type). The address keeps the search (`q`), the sort (`sort`, `dir`), the filters
-(`filter[...]`) and the page. A content type's list is this page at `<admin>/content/<key>` (`admin.content.index`,
+switched-off content type). The address keeps the open tab (`tab`, left out for the default one), the search (`q`),
+the sort (`sort`, `dir`), the filters (`filter[...]`) and the page. A content type's list is this page at `<admin>/content/<key>` (`admin.content.index`,
 [content](content.md), "Admin"); a resource whose `getListRedirectUrl($query)` answers an address sends the user there
 instead, with the list's view (`tab`, `q`, `locale`, `sort`, `dir`; a block type's list is All blocks, `?filter[type]=<key>`), once the
 list's own authorization passed (a user without `view`, `edit` or `create` gets 403, not the redirect).
+
+**Tabs.** The list's tabs are `Hata\Tables\Tab`s (Filament's `Tab`), resolved per request by `Hata\Tables\TabSet`
+(code only, no query) and held by the trait `Hata\Livewire\Admin\Concerns\HasListTabs` (the open tab's key in
+`$activeTab`, `?tab=` in the address):
+
+1. **The built-in tabs** (`TabSet::defaults()`): `all`; `published`, `drafts` and `scheduled` for a resource that
+   `publishes()` and `publishesInForm()` (each narrowing by `PublicationStates`); `trash` (`Tab::trash()`) for a
+   `SoftDeletes` model. Each counts as its badge.
+2. **The resource's `getTabs()`**, an override map keyed by tab key (the owner's rule; not Filament's full list):
+   `false` drops a built-in tab, a `Closure(Tab): ?Tab` changes it (a returned tab replaces it, nothing returned keeps
+   the changed one; a closure for a tab the list lacks changes nothing), a `Tab` adds one, after the built-in ones and
+   before the trash, or replaces the tab of its key in its place. Anything else is refused
+   (`InvalidArgumentException` naming the tab and the target). `protected static bool $automaticTabs = false;` drops
+   every built-in tab: the map is then the whole list, as Filament's `getTabs()` is.
+3. **A module's `Hata::tabs('<target>')`** (`add('vip', fn (): Tab => ...)`, `modify()`, `remove()` by key; [admin-extensions](admin-extensions.md)),
+   applied after the map. Then the tabs a user may not see (`visible()`, `hidden()`) are left out and every trash tab
+   (`Tab::isTrash()`, whatever its key) is moved last, drawn at the far end with its icon.
+
+| `Tab` | Meaning |
+|---|---|
+| `Tab::make(?string $label = null)` | a tab; the label a translation key or a plain string, else the key made readable (`vip_clients` → "Vip Clients") |
+| `label()`, `icon()` | the text and a Flux icon before it |
+| `modifyQueryUsing(Closure(Builder): Builder\|void)` | narrows the list's query in the tab (a returned builder replaces it) |
+| `badge(int\|string\|Closure\|null $badge = null)` | called with no argument, the badge is the tab's count, read in the list's one count query; a value or a `Closure(): int\|string\|null` shows that; `null` none (the default for an added tab) |
+| `badgeColor(string)` | a Flux badge color; `zinc` (the default) draws the plain count, as the built-in tabs do |
+| `visible(Closure(HataUser): bool)`, `hidden(...)` | whether the tab shows for the user |
+| `Tab::trash(?string $label = null)` | Hata's: the records in the trash (`onlyTrashed()`), the trash's columns, row and bulk actions, empty state and "Empty the trash", counted, drawn last |
+
+The list opens on `getDefaultActiveTab()` (Filament's name) when it is one of its tabs, else the first; that tab is left
+out of the address (the `?tab=` binding's `except` is the default tab), an unknown key (an old `?tab=all` link after
+`'all' => false`) opens the default without an error, and a click on a tab sets `activeTab` (back to a known key or the
+default). A list with one tab or none draws no tab bar, counts nothing and leaves `$activeTab` and the address as they
+are (its records are the one tab's). The open tab narrows everything the list reaches: its rows, its row and bulk
+actions (a record outside the tab answers as gone), the Delete dialog; `ListContext::$tab` is its key and
+`ListContext::isTrash()` (`$trash`) whether it is a `Tab::trash()`, which every trash-only column and action asks. The
+counts (`counts()`) are one query with a scalar subquery per counted tab (`countsAsBadge()`), each over the resource's
+`getEloquentQuery()` with the filters (the language included) but neither the search nor a rows-only filter; a site's
+tab with `badge()` adds a subquery, not a query, and a list without a tab bar (one tab) runs none. A tree is indented
+only on a tab that does not narrow (`Tab::narrows()`: a trash or a `modifyQueryUsing()`), and a tab that narrows and
+is empty while the resource has records says so ("empty tab"). A resource group keeps one set of tabs (its members
+agree on publishing and trash). The partial `partials/admin/lists/tabs` draws the bar (`tabs`, `counts`, `active`,
+`label`; `data-test="tab-<key>"`, `tab-badge-<key>`).
+
+```php
+public function getTabs(): array
+{
+    return [
+        'scheduled' => false,                                         // drop a built-in tab
+        'published' => fn (Tab $tab) => $tab->icon('check-circle'),   // change a built-in tab
+        'vip' => Tab::make('hata_resources.clients.tabs.vip')         // add a tab
+            ->modifyQueryUsing(fn (Builder $query) => $query->where('vip', true))
+            ->badge(),
+    ];
+}
+```
 
 **Browser calls.** The list's and the form's public methods are their API for their code and views (`records()`,
 `resource()`, `abilities()`, `relatedOptions()`, `formGroups()`…), never the browser's: a Livewire call reaches only
@@ -2019,5 +2075,7 @@ root, the query counts) and `hata:resources-paths`
 (`ResourcesPathsCommandTest`; `resource_records()` is `tests/Feature/Themes/ResourceRecordsHelperTest`), the permissions
 per action, read-only resources, media usages, a site's column, filter, action and card on `resources.<key>`, replaced
 pages, the generator and the reindex command, and the trash (`TrashTest`: trash, restore, a taken language with the
-`Leaflet` fixture whose table has no unique index, delete for good, in use, empty, prune). The suite runs on SQLite,
-MySQL and PostgreSQL.
+`Leaflet` fixture whose table has no unique index, delete for good, in use, empty, prune). The list's tabs are
+`tests/Feature/Tables/ListTabsTest` (the built-in tabs as tabs, the map's `false`, closures and added tabs, the one count
+query, `$automaticTabs`, the default tab out of the address, an unknown tab, a module's tabs, `Tab::trash()` under
+another key). The suite runs on SQLite, MySQL and PostgreSQL.

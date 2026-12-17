@@ -211,13 +211,13 @@ it('narrows the list by language and by search, and counts the tabs by type but 
     $page->set('filters.locale', '')->set('search', 'phon');
     expect(blockRows($page->html()))->toBe([$phones->id]);
 
-    $page->set('search', '')->set('tab', 'drafts');
+    $page->set('search', '')->set('activeTab', 'drafts');
     expect(blockRows($page->html()))->toEqualCanonicalizing([$uk->id, $draft->id]);
 
-    $page->set('tab', 'trash');
+    $page->set('activeTab', 'trash');
     expect(blockRows($page->html()))->toBe([$binned->id]);
 
-    $page->set('tab', 'all')->set('filters.type', 'contacts');
+    $page->set('activeTab', 'all')->set('filters.type', 'contacts');
     expect($page->get('counts')['all'])->toBe(1);
 
     // the position narrows the rows, not the counts

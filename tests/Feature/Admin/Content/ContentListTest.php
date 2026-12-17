@@ -168,12 +168,12 @@ it('counts every tab in one query and lists what each holds', function () {
 
     $list->assertSee(['Live one', 'Draft one', 'Dateless one', 'Future one'])->assertDontSee(['Binned one', 'Other language']);
 
-    $list->set('tab', 'published')->assertSee(['Live one', 'Live two'])->assertDontSee(['Draft one', 'Future one']);
-    $list->set('tab', 'drafts')->assertSee(['Draft one', 'Dateless one'])->assertDontSee(['Live one', 'Future one']);
-    $list->set('tab', 'scheduled')->assertSee('Future one')->assertDontSee(['Live one', 'Draft one']);
-    $list->set('tab', 'trash')->assertSee('Binned one')->assertDontSee(['Live one', 'Draft one']);
+    $list->set('activeTab', 'published')->assertSee(['Live one', 'Live two'])->assertDontSee(['Draft one', 'Future one']);
+    $list->set('activeTab', 'drafts')->assertSee(['Draft one', 'Dateless one'])->assertDontSee(['Live one', 'Future one']);
+    $list->set('activeTab', 'scheduled')->assertSee('Future one')->assertDontSee(['Live one', 'Draft one']);
+    $list->set('activeTab', 'trash')->assertSee('Binned one')->assertDontSee(['Live one', 'Draft one']);
 
-    entryList(['tab' => 'nonsense'])->assertSet('tab', 'all')->assertSee('Live one');
+    entryList(['tab' => 'nonsense'])->assertSet('activeTab', 'all')->assertSee('Live one');
 });
 
 it('finds Cyrillic titles whatever their case', function (string $term) {
@@ -590,6 +590,6 @@ it('shows each record\'s address under its title, in the trash too', function ()
     entryList(type: 'posts')
         ->assertSeeHtml('>/posts/anniversary</span>')
         ->assertSeeHtml('>/uk/posts/richnytsia</span>')
-        ->set('tab', 'trash')
+        ->set('activeTab', 'trash')
         ->assertSeeHtml('>/posts/binned</span>');
 });

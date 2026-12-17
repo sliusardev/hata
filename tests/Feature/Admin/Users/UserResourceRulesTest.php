@@ -64,7 +64,8 @@ test('a soft-deleting host user model gives the users resource no trash, and the
 
     $list = Livewire::withQueryParams(['tab' => 'trash'])->test('hata::admin.resources.index', ['resource' => 'users']);
 
-    expect($list->instance()->tabs())->toBe([]);
+    expect(array_keys($list->instance()->tabs()))->toBe(['all'])
+        ->and($list->instance()->showsTabs())->toBeFalse();
 
     $list->assertDontSeeHtml('data-test="tab-trash"')->call('confirmEmptyTrash')->assertNotFound();
 });

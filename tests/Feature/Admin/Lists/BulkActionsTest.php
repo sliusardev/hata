@@ -92,7 +92,7 @@ test('an action is not shown in the trash by default, and a permission hides it'
     $entry = bulkPage('One');
     $entry->delete();
 
-    $html = Livewire::test('hata::admin.resources.index', ['resource' => 'pages'])->set('tab', 'trash')->html();
+    $html = Livewire::test('hata::admin.resources.index', ['resource' => 'pages'])->set('activeTab', 'trash')->html();
 
     expect($html)->toContain('bulk-action-trashy')->not->toContain('bulk-action-archive')->not->toContain('bulk-action-locked');
 
