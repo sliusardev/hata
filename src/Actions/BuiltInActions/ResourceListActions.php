@@ -49,6 +49,7 @@ final class ResourceListActions
         'bulk' => ['delete', 'publish', 'unpublish', 'restore', 'forceDelete'],
         'toolbar' => ['emptyTrash'],
         'header' => ['create', 'viewOnSite', 'delete', 'restore', 'forceDelete'],
+        'form' => ['save', 'cancel'],
     ];
 
     /**
@@ -60,7 +61,7 @@ final class ResourceListActions
      */
     public static function check(Resource $resource): void
     {
-        $maps = ['record' => [$resource->recordActions()], 'bulk' => [$resource->bulkActions()], 'toolbar' => [$resource->toolbarActions()], 'header' => array_map($resource->getHeaderActions(...), ['index', 'create', 'edit'])];
+        $maps = ['record' => [$resource->recordActions()], 'bulk' => [$resource->bulkActions()], 'toolbar' => [$resource->toolbarActions()], 'header' => array_map($resource->getHeaderActions(...), ['index', 'create', 'edit']), 'form' => [$resource->getFormActions()]];
 
         foreach ($maps as $placement => $pageMaps) {
             foreach ($pageMaps as $map) {

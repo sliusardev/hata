@@ -422,6 +422,19 @@ abstract class Resource
     }
 
     /**
+     * The actions under the record form, beside Save (Filament's `getFormActions()`): an override map over Hata's
+     * `save` (the form's submit) and `cancel` (back to the list, or to the parent's page): `'cancel' => false` drops
+     * one, a closure changes it, an unkeyed `Action::make('saveAndPreview')` adds one (run on the page's record). A
+     * module's `Hata::formActions('resources.<key>')`.
+     *
+     * @return array<array-key, mixed>
+     */
+    public function getFormActions(): array
+    {
+        return [];
+    }
+
+    /**
      * The list's tabs (Filament's `getTabs()`), an override map over the built-in ones, keyed by tab key: `false`
      * drops a built-in tab, a `Closure(Tab): ?Tab` changes it, a `Tab` adds one (after the built-in ones, before the
      * trash) or replaces the tab of its key. The built-in tabs are All, Published, Drafts and Scheduled of a

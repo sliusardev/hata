@@ -133,6 +133,9 @@ trait InteractsWithActions
     public function visibleActionsIn(string $placement, array $context = [], ?Model $record = null): array
     {
         $listContext = $this->actionListContext($context);
+        // a header's and a form's actions are drawn for the component's own record (a record page's), as the runner
+        // finds them
+        $record ??= in_array($placement, ['header', 'form'], true) && ! array_key_exists('record', $context) ? $this->actionRecord($context) : null;
         $shown = [];
 
         foreach ($this->actionsIn($placement, $context)->all() as $item) {

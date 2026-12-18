@@ -837,7 +837,9 @@ final class PluginsPage extends Page
 ## Actions (v0.30.0)
 
 A page runs actions on Hata's one runner ([admin-extensions](admin-extensions.md), "Actions"): header actions
-(`getHeaderActions()`, in the title row), and on its table record actions (`recordActions()`) and toolbar actions
+(`getHeaderActions()`, in the title row), form actions (`getFormActions()`, in the bar under a page's form: Hata's
+`save`, `Hata\Actions\SaveAction`, the form's submit, changed or dropped by key as any built-in; a module's
+`Hata::formActions('pages.<key>')`), and on its table record actions (`recordActions()`) and toolbar actions
 (`toolbarActions()`, in the search and filters row). Each is a `Hata\Actions\Action` with Filament's names:
 
 ```php

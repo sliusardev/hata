@@ -287,7 +287,7 @@ test('a trashed entry opens read-only and is restored with edit', function () {
         ->assertSeeHtml('data-test="restore-record"');
 
     editForm($page)->set('data.title', 'New')->call('save')->assertForbidden();
-    editForm($page)->call('restore');
+    editForm($page)->callAction('restore');
 
     expect($page->fresh()->trashed())->toBeFalse()->and($page->fresh()->title)->toBe('Old');
 });
@@ -298,9 +298,9 @@ test('moving to the trash takes the subpages along and returns to the list', fun
     Entry::factory()->childOf($page)->count(2)->sequence(['slug' => 'a', 'path' => 'about/a'], ['slug' => 'b', 'path' => 'about/b'])->create();
 
     editForm($page)
-        ->call('confirmDelete')
-        ->assertSet('showDeleteModal', true)
-        ->call('delete')
+        ->mountAction('delete')
+        ->assertActionMounted('delete')
+        ->callMountedAction()
         ->assertRedirect(route('admin.content.index', ['resource' => 'pages']));
 
     expect(Entry::onlyTrashed()->count())->toBe(3);

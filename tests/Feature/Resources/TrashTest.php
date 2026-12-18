@@ -281,7 +281,7 @@ it('opens a trashed record read-only', function () {
         ->assertRedirect(route('admin.resources.edit', ['resource' => 'products', 'record' => $ukrainian->id]));
 
     Livewire::test('hata::admin.resources.edit', ['resource' => 'products', 'record' => $ukrainian->id])
-        ->call('restore')
+        ->callAction('restore')
         ->assertRedirect(route('admin.resources.edit', ['resource' => 'products', 'record' => $ukrainian->id]));
 
     expect($ukrainian->fresh()?->trashed())->toBeFalse();
@@ -289,9 +289,9 @@ it('opens a trashed record read-only', function () {
     $ukrainian->delete();
 
     Livewire::test('hata::admin.resources.edit', ['resource' => 'products', 'record' => $ukrainian->id])
-        ->call('confirmForceDelete')
-        ->assertSet('showForceDeleteModal', true)
-        ->call('forceDelete')
+        ->mountAction('forceDelete')
+        ->assertActionMounted('forceDelete')
+        ->callMountedAction()
         ->assertRedirect(route('admin.resources.index', ['resource' => 'products', 'tab' => 'trash']));
 
     expect(Product::withTrashed()->find($ukrainian->id))->toBeNull();

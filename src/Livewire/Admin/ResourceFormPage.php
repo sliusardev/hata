@@ -3,10 +3,19 @@
 namespace Hata\Livewire\Admin;
 
 use Hata\Actions\Action;
+use Hata\Actions\ActionGroup;
 use Hata\Actions\ActionList;
 use Hata\Actions\BuiltInActions\ResourceListActions;
+use Hata\Actions\CancelAction;
+use Hata\Actions\Concerns\InteractsWithActions;
+use Hata\Actions\Contracts\HasActions;
+use Hata\Actions\DeleteAction;
+use Hata\Actions\ForceDeleteAction;
 use Hata\Actions\Resources\SaveRecord;
 use Hata\Actions\Resources\UnlinkTranslation;
+use Hata\Actions\RestoreAction;
+use Hata\Actions\SaveAction;
+use Hata\Actions\ViewOnSiteAction;
 use Hata\Blocks\BlockPositions;
 use Hata\Blocks\MenuLink;
 use Hata\Content\Cards\BlockPlacementCard;
@@ -51,7 +60,6 @@ use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Localization\Language;
 use Hata\Support\PublicSite\Slugs;
 use Hata\Support\Resources\RecordTrash;
-use Hata\Support\Resources\RecordTree;
 use Hata\Support\Resources\ResourcePaths;
 use Hata\Support\Resources\ResourceSource;
 use Hata\Support\Resources\ResourceTranslations;
@@ -114,7 +122,6 @@ use Livewire\Component;
  * @property-read Model|null $record
  * @property-read Model|null $source
  * @property-read ResourceForm $form
- * @property-read bool $canDelete
  * @property-read bool $sharedFieldsLocked
  * @property-read list<TranslationSlot> $translationSlots
  * @property-read ViewOnSite|null $viewOnSite
@@ -124,12 +131,13 @@ use Livewire\Component;
  * @property-read array<string, resource> $linkResources
  * @property-read array<int|string, array{title: string, locale: string, type: string, hierarchical: bool, withheld: bool}> $linkTitles
  */
-abstract class ResourceFormPage extends Component implements HasPageWidgets
+abstract class ResourceFormPage extends Component implements HasActions, HasPageWidgets
 {
     use ChoosesRelatedRecords;
     use DrawsPageWidgets;
     use HasFormExtensions;
     use HasMenuItemsTree;
+    use InteractsWithActions;
     use InteractsWithForm {
         fieldReadOnly as formFieldReadOnly;
     }
@@ -173,10 +181,6 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
      * @var array<string, list<array<string, mixed>>>
      */
     public array $children = [];
-
-    public bool $showDeleteModal = false;
-
-    public bool $showForceDeleteModal = false;
 
     /**
      * The language of a new record of a translatable resource (bound to the language card's select while the page
@@ -707,84 +711,6 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
     }
 
     /**
-     * Whether the page offers Delete: a live record the list's `delete` row action is registered for and allows.
-     */
-    #[Computed]
-    public function canDelete(): bool
-    {
-        $record = $this->record;
-
-        return $record !== null && ! $this->trashed() && ($this->listAction('delete', $record, $this->listContext())?->isVisibleForUser() ?? false);
-    }
-
-    /**
-     * How many records below the page's record go with it, to the trash or for good (a tree resource's, in the
-     * record's state: one query, asked only while a dialog is open).
-     */
-    public function recordsBelow(): int
-    {
-        $record = $this->record;
-
-        return $record === null ? 0 : count(RecordTree::for($this->resource)?->descendantKeys($record) ?? []);
-    }
-
-    /**
-     * Whether a record in the trash offers the Trash tab's record action of this name (`restore`, `forceDelete`): it is
-     * registered and allows the record.
-     */
-    public function canInTrash(string $key): bool
-    {
-        $record = $this->record;
-
-        return $record !== null && $this->trashed() && ($this->listAction($key, $record, $this->listContext(trash: true))?->isVisibleForUser() ?? false);
-    }
-
-    /**
-     * Restores the record in the trash through the Trash tab's row action `restore` (404 when it is not offered,
-     * 403 when it does not allow the record), then opens the page again; a refusal is a danger toast.
-     */
-    public function restore(): void
-    {
-        $message = $this->runTrashAction('restore');
-
-        if ($message === null) {
-            return;
-        }
-
-        Notification::make()->title($message !== '' ? $message : __('hata::resources.trash.restored', ['title' => $this->resource->getRecordTitle($this->record ?? abort(404))]))->success()->send();
-
-        $this->redirect($this->resource->getUrl('edit', ['record' => $this->recordId]), navigate: true);
-    }
-
-    public function confirmForceDelete(): void
-    {
-        abort_unless($this->canInTrash('forceDelete'), 403);
-
-        $this->showForceDeleteModal = true;
-    }
-
-    /**
-     * Deletes the record in the trash for good through the Trash tab's row action `forceDelete`, then goes back to
-     * the list's trash; a refusal (the record is in use) is a danger toast.
-     */
-    public function forceDelete(): void
-    {
-        $title = $this->resource->getRecordTitle($this->record ?? abort(404));
-        $message = $this->runTrashAction('forceDelete');
-        $this->showForceDeleteModal = false;
-
-        if ($message === null) {
-            return;
-        }
-
-        $this->finished = true;
-
-        Notification::make()->title($message !== '' ? $message : __('hata::resources.trash.deleted', ['title' => $title]))->success()->send();
-
-        $this->redirect($this->resource->getUrl('index', ['tab' => 'trash']), navigate: true);
-    }
-
-    /**
      * Saves the form. A new record then opens on its edit page; a saved one stays on the page with its stored values.
      */
     public function save(): void
@@ -839,48 +765,6 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
         Notification::make()->title(__('hata::forms.saved'))->success()->send();
 
         $this->dispatch('form-leave', url: $this->localUrl($url) ?? $this->resource->getUrl());
-    }
-
-    public function confirmDelete(): void
-    {
-        abort_unless($this->canDelete, 403);
-
-        $this->showDeleteModal = true;
-    }
-
-    /**
-     * Deletes the record through the list's row action `delete` as the registries hold it (404 when a site removed
-     * it, 403 when it does not allow the record), then goes back to the list; a refusal (the record is in use) is a
-     * danger toast.
-     */
-    public function delete(): void
-    {
-        $record = $this->record ?? abort(404);
-        $context = $this->listContext();
-        $action = $this->listAction('delete', $record, $context) ?? abort(404);
-
-        abort_unless($action->isVisibleForUser(), 403);
-
-        try {
-            $message = $action->call();
-        } catch (ProtectedActionException $exception) {
-            $this->showDeleteModal = false;
-            Notification::refused($exception)->send();
-
-            return;
-        } catch (ValidationException $exception) {
-            $this->showDeleteModal = false;
-            $first = collect($exception->errors())->flatten()->first();
-            Notification::refused(is_string($first) ? $first : $exception)->send();
-
-            return;
-        }
-
-        $this->finished = true;
-
-        Notification::make()->title(is_string($message) && $message !== '' ? $message : __('hata::resources.messages.deleted', ['title' => $this->resource->getRecordTitle($record)]))->success()->send();
-
-        $this->redirect($this->returnAddress()?->url() ?? $this->resource->getUrl(), navigate: true);
     }
 
     /**
@@ -1358,7 +1242,7 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
     }
 
     /**
-     * The header's "View on site" (`<x-hata::admin.view-on-site>`), or null for none: a new record, one in the trash,
+     * The header's "View on site" (the header action `viewOnSite`), or null for none: a new record, one in the trash,
      * or a resource whose `getPublicUrl()` gives no address (no query then). The rule is content's
      * (ViewOnSite::forForm()); publicness is the lookup's, shared with the Address card (recordIsPublic()).
      */
@@ -1454,50 +1338,126 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
     }
 
     /**
-     * The list's record action of this name (`delete`, `restore`, `forceDelete`) as the resource's list compiles it
-     * (Hata's built-in, the resource's map, a module's registries), given the page's record and the list's context;
-     * null when the list has none (a site dropped it).
+     * The title row's actions: on the edit page Hata's `viewOnSite`, `delete`, and for a record in the trash `restore`
+     * and `forceDelete` (the same ready actions as the list's rows, each where it allows the record), then the
+     * resource's `getHeaderActions('edit')` map (`'create'` on the create page), then a module's
+     * `Hata::headerActions('resources.<key>', page: …)`.
+     *
+     * @param  array<string, mixed>  $context
+     * @return list<Action|ActionGroup>
      */
-    private function listAction(string $name, Model $record, ListContext $context): ?Action
+    protected function placementActions(string $placement, array $context): array
     {
         $resource = $this->resource;
 
-        return ActionList::compile(ResourceListActions::record($resource), $resource->recordActions(), 'record', [$context->target], "the resource [{$resource->key()}]", "hata_resources.{$resource->key()}.actions", known: ResourceListActions::NAMES['record'])
-            ->find($name)
-            ?->livewire($this)
-            ->listContext($context)
-            ->record($record);
+        if ($placement === 'form') {
+            $base = [
+                'save' => SaveAction::make(),
+                'cancel' => CancelAction::make()->url(fn (): string => $this->returnAddress()?->url() ?? $resource->getUrl()),
+            ];
+
+            return ActionList::compile($base, $resource->getFormActions(), 'form', [$resource->target()], "the resource [{$resource->key()}]", "hata_resources.{$resource->key()}.actions", known: ResourceListActions::NAMES['form'])->all();
+        }
+
+        if ($placement !== 'header') {
+            return [];
+        }
+
+        $page = $this->recordId === null ? 'create' : 'edit';
+
+        return ActionList::compile($page === 'edit' ? $this->editHeaderActions() : [], $resource->getHeaderActions($page), 'header', [$resource->target()], "the resource [{$resource->key()}]", "hata_resources.{$resource->key()}.actions", page: $page, known: ResourceListActions::NAMES['header'])->all();
     }
 
     /**
-     * Runs the Trash tab's row action on the page's record in the trash: its message ('' when it gave none), or null
-     * when it refused (shown as a danger toast).
+     * @return array<string, Action>
      */
-    private function runTrashAction(string $key): ?string
+    private function editHeaderActions(): array
     {
-        $record = $this->record ?? abort(404);
-        $context = $this->listContext(trash: true);
-        $action = $this->trashed() ? $this->listAction($key, $record, $context) : null;
+        $resource = $this->resource;
+        $actions = [];
 
-        abort_if($action === null, 404);
-        abort_unless($action->isVisibleForUser(), 403);
+        // "View on site" for a public record, "Preview" for one only an editor may open, by the form's rule
+        // (`viewOnSite()`, ViewOnSite::forForm()); the language-off note beside it is the form's
+        $actions['viewOnSite'] = ViewOnSiteAction::make()->resource($resource)
+            ->button()
+            ->iconPosition('after')
+            ->label(fn (): string => $this->viewOnSite?->public ? 'hata::content.form.view' : 'hata::content.form.preview')
+            ->url(fn (): ?string => $this->viewOnSite?->url, shouldOpenInNewTab: true)
+            ->visible(fn (): bool => $this->viewOnSite?->url !== null)
+            ->disabled(false)
+            ->tooltip(null)
+            ->guard(null)
+            ->extraAttributes(['data-test' => 'view-record']);
 
-        try {
-            $message = $action->call();
-        } catch (ProtectedActionException $exception) {
-            // A refused restore or delete left the record as it was: read it again.
-            unset($this->record);
-            Notification::refused($exception)->send();
+        $actions['delete'] = DeleteAction::make()->resource($resource)
+            ->button()
+            ->extraAttributes(['data-test' => 'delete-record'])
+            ->successRedirectUrl(fn (): string => $this->leaving($this->returnAddress()?->url() ?? $resource->getUrl()));
 
-            return null;
-        } catch (ValidationException $exception) {
-            $first = collect($exception->errors())->flatten()->first();
-            Notification::refused(is_string($first) ? $first : $exception)->send();
+        if ($resource->trashes()) {
+            $actions['restore'] = RestoreAction::make()->resource($resource)
+                ->button()
+                ->color('primary')
+                ->extraAttributes(['data-test' => 'restore-record'])
+                ->successRedirectUrl(fn (): string => $resource->getUrl('edit', ['record' => $this->recordId]));
 
-            return null;
+            $actions['forceDelete'] = ForceDeleteAction::make()->resource($resource)
+                ->button()
+                ->extraAttributes(['data-test' => 'force-delete-record'])
+                ->successRedirectUrl(fn (): string => $this->leaving($resource->getUrl('index', ['tab' => 'trash'])));
         }
 
-        return is_string($message) ? $message : '';
+        return $actions;
+    }
+
+    /**
+     * The address a header action goes to after it removed the record: the leave-page warning is off from here.
+     */
+    private function leaving(string $url): string
+    {
+        $this->finished = true;
+
+        return $url;
+    }
+
+    /**
+     * A header or form action acts on the page's record (one in the trash too); none on the create page.
+     *
+     * @param  array<string, mixed>  $context
+     */
+    protected function actionRecord(array $context): ?Model
+    {
+        abort_if(array_key_exists('record', $context), 404);
+
+        return in_array($context['placement'] ?? null, ['header', 'form'], true) ? $this->record : null;
+    }
+
+    /**
+     * A header action is told the resource's list, in the Trash tab for a record there.
+     *
+     * @param  array<string, mixed>  $context
+     */
+    protected function actionListContext(array $context): ?ListContext
+    {
+        return $this->listContext(trash: $this->trashed());
+    }
+
+    /**
+     * After a header action ran and stayed (a refusal): the record is read again.
+     *
+     * @param  array<string, mixed>  $context
+     */
+    protected function afterActionCalled(Action $action, array $context): void
+    {
+        unset($this->record);
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected function actionPlacements(): array
+    {
+        return ['header', 'form'];
     }
 
     /**

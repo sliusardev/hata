@@ -360,6 +360,10 @@ Drawing a list or a page builds the action objects of its placements once per re
 and asks each one's `visible`/`authorize` per record as today; no form, modal or extra query until a mount. A mount
 without a modal is one request, as today's run. Exports stream in chunks; queued exports run off the request.
 
+**Deferred (owner 2026-12-19):** `ExportAction`, `ExportBulkAction`, the `Exporter` and the list query moved out of
+Livewire are not in v0.30.0; they come in a later release on this design (Part 5). Review focus 4 and the demo's
+export go with them.
+
 ## Calls I made (for the owner to check)
 
 Owner's answers to the builder check (2026-12-18): exports as above (Part 5, "Where"); `ViewAction` (`view`) is a
@@ -523,7 +527,7 @@ on `RelationManager` (its `actions()` removed), `Field::{suffixAction,hintAction
 - [ ] Demo: `ChangeStatusAction` on quote requests (row, bulk twin, edit header), Replicate on equipment.
 - [ ] Spec resources (ready actions), package (generator), website guide; commit.
 
-### Task 4: exports (subagent, Opus, fresh)
+### Task 4: exports — DEFERRED (owner 2026-12-19: not in v0.30.0, a later release; Part 5's export design stands for it)
 
 - [ ] `composer require openspout/openspout`; tests first: Review focus 4; columns, labels, `formatStateUsing`,
   dotted relations eager-loaded once (query count); XLSX and CSV; column and format choice; bulk export of a

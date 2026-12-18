@@ -458,7 +458,7 @@ it('sends the list address of a block type to All blocks, and leads a block form
         ->toContain('href="'.e(allBlocksUrl(['filter' => ['type' => 'text']])).'"');
 
     Livewire::test('hata::admin.resources.edit', ['resource' => 'text', 'record' => $block->id])
-        ->call('delete')
+        ->callAction('delete')
         ->assertRedirect(allBlocksUrl(['filter' => ['type' => 'text']]));
 });
 

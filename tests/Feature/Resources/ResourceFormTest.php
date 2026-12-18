@@ -392,10 +392,10 @@ it('asks before deleting on the edit page, deletes and goes back to the list', f
 
     machineEditForm($machine)
         ->assertSeeHtml('data-test="delete-record"')
-        ->call('confirmDelete')
-        ->assertSet('showDeleteModal', true)
+        ->mountAction('delete')
+        ->assertActionMounted('delete')
         ->assertSee('“Extruder” will be deleted for good.', false)
-        ->call('delete')
+        ->callMountedAction()
         ->assertRedirect(route('admin.resources.index', ['resource' => 'machines']));
 
     $this->assertModelMissing($machine);
@@ -409,29 +409,33 @@ it('keeps a record that others refer to and says it is in use', function () {
     formMachine('Extruder', ['maker_id' => $maker->id]);
 
     Livewire::test('hata::admin.resources.edit', ['resource' => 'makers', 'record' => $maker->id])
-        ->call('delete')
+        ->callAction('delete')
         ->assertNoRedirect()
         ->assertNotified(toastOf('danger', __('hata::resources.messages.in_use', ['title' => 'Siemens'])));
 
     $this->assertModelExists($maker);
 });
 
-it('deletes on the edit page only through the registered delete row action', function () {
+it('deletes on the edit page only through its header action, which a module may change or remove', function () {
     actingAsFormUser(['machines.view', 'machines.edit', 'machines.delete']);
     $machine = formMachine('Extruder');
 
-    Hata::recordActions('resources.machines')->modify('delete', fn (Action $action) => $action->authorize(fn (): bool => false));
+    // the list's row action is another placement: changing it leaves the record page's Delete as it is
+    Hata::recordActions('resources.machines')->remove('delete');
+    machineEditForm($machine)->assertSeeHtml('data-test="delete-record"');
+
+    Hata::headerActions('resources.machines', page: 'edit')->modify('delete', fn (Action $action) => $action->authorize(fn (): bool => false));
 
     machineEditForm($machine)
         ->assertDontSeeHtml('data-test="delete-record"')
-        ->call('delete')
+        ->callAction('delete')
         ->assertForbidden();
 
-    Hata::recordActions('resources.machines')->remove('delete');
+    Hata::headerActions('resources.machines', page: 'edit')->remove('delete');
 
     machineEditForm($machine)
         ->assertDontSeeHtml('data-test="delete-record"')
-        ->call('delete')
+        ->callAction('delete')
         ->assertNotFound();
 
     $this->assertModelExists($machine);
@@ -443,7 +447,7 @@ it('refuses a delete without the delete permission', function () {
 
     machineEditForm($machine)
         ->assertDontSeeHtml('data-test="delete-record"')
-        ->call('delete')
+        ->callAction('delete')
         ->assertForbidden();
 
     $this->assertModelExists($machine);

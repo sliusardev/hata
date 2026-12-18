@@ -116,3 +116,95 @@ it('asks before deleting a row and says why the resource refuses it, with no Sub
 
     expect(Note::query()->find($note->id))->toBeNull();
 });
+
+it('draws the record page\'s header actions from its map: Hata\'s, then the resource\'s own, which run on the page\'s record', function () {
+    $resource = new class extends NoteResource
+    {
+        public function key(): string
+        {
+            return 'edit-notes';
+        }
+
+        public function getHeaderActions(string $page): array
+        {
+            return $page === 'edit' ? ['delete' => false, Action::make('stamp')->action(fn (Note $record) => "Stamped {$record->title}")] : [];
+        }
+    };
+    app(Resources::class)->register($resource);
+    $this->actingAs(User::factory()->withRole('super-admin')->create());
+    $note = Note::query()->create(['title' => 'First']);
+
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'edit-notes', 'record' => $note->id])
+        ->assertDontSeeHtml('data-test="delete-record"')
+        ->assertSeeHtml('data-test="header-action-stamp"')
+        ->callAction('stamp')
+        ->assertNotified('Stamped First');
+
+    // the resource without a map keeps Hata's Delete, run on the page's record
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'notes', 'record' => $note->id])
+        ->assertSeeHtml('data-test="delete-record"')
+        ->mountAction('delete')
+        ->callMountedAction()
+        ->assertRedirect(app(Resources::class)->get('notes')->getUrl());
+
+    expect(Note::withTrashed()->find($note->id)?->trashed())->toBeTrue();
+});
+
+it('refuses a header action that names another record on the record page', function () {
+    $this->actingAs(User::factory()->withRole('super-admin')->create());
+    $note = Note::query()->create(['title' => 'First']);
+
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'notes', 'record' => $note->id])
+        ->call('mountAction', 'delete', [], ['placement' => 'header', 'record' => 99])
+        ->assertNotFound();
+});
+
+it('draws Save and Cancel under the record form, and lets the resource and a module change them', function () {
+    $resource = new class extends NoteResource
+    {
+        public function key(): string
+        {
+            return 'form-notes';
+        }
+
+        public function getFormActions(): array
+        {
+            return ['cancel' => false, Action::make('stamp')->action(fn (Note $record) => "Stamped {$record->title}")];
+        }
+    };
+    app(Resources::class)->register($resource);
+    $this->actingAs(User::factory()->withRole('super-admin')->create());
+    $note = Note::query()->create(['title' => 'First']);
+
+    $html = Livewire::test('hata::admin.resources.edit', ['resource' => 'notes', 'record' => $note->id])->html();
+    expect($html)->toContain('data-test="save-bar-button"')
+        ->toMatch('/<a[^>]*href="'.preg_quote(app(Resources::class)->get('notes')->getUrl(), '/').'"[^>]*data-test="cancel-record"|data-test="cancel-record"[^>]*href="'.preg_quote(app(Resources::class)->get('notes')->getUrl(), '/').'"/');
+
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'form-notes', 'record' => $note->id])
+        ->assertSeeHtml('data-test="save-bar-button"')
+        ->assertDontSeeHtml('data-test="cancel-record"')
+        ->assertSeeHtml('data-test="form-action-stamp"')
+        ->callAction('stamp')
+        ->assertNotified('Stamped First');
+
+    Hata::formActions('resources.notes')->modify('save', fn (Action $action) => $action->label('Keep it'));
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'notes', 'record' => $note->id])->assertSee('Keep it');
+});
+
+it('refuses a resource whose form map names no built-in, at registration', function () {
+    $resource = new class extends NoteResource
+    {
+        public function key(): string
+        {
+            return 'bad-form-notes';
+        }
+
+        public function getFormActions(): array
+        {
+            return ['saveAndClose' => false];
+        }
+    };
+
+    expect(fn () => app(Resources::class)->register($resource))
+        ->toThrow(InvalidArgumentException::class, 'saveAndClose');
+});

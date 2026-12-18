@@ -47,7 +47,7 @@ test('a non super admin sees a super admin read-only, and a forged save or delet
     $this->get(route('admin.users.edit', $superAdmin))->assertOk()->assertSeeHtml('data-test="read-only-callout"');
 
     userEditForm($superAdmin)->set('data.name', 'Forged')->call('save')->assertForbidden();
-    userEditForm($superAdmin)->call('confirmDelete')->assertForbidden();
+    userEditForm($superAdmin)->mountAction('delete')->assertForbidden();
 
     expect($superAdmin->fresh()->name)->toBe('Boss');
 });
@@ -75,7 +75,7 @@ describe('a user stronger than the actor (rule 8)', function () {
         $stronger = User::factory()->withRole('editor')->create(['name' => 'Strong']);
 
         userEditForm($stronger)->set('data.name', 'Forged')->call('save')->assertForbidden();
-        userEditForm($stronger)->call('confirmDelete')->assertForbidden();
+        userEditForm($stronger)->mountAction('delete')->assertForbidden();
         Livewire::test('hata::admin.resources.index', ['resource' => 'users'])->callAction('delete', record: $stronger->id)->assertForbidden();
 
         expect($stronger->fresh())->not->toBeNull()->and($stronger->fresh()->name)->toBe('Strong');
@@ -191,8 +191,8 @@ test('it deletes the user from the edit page', function () {
     $user = User::factory()->create();
 
     userEditForm($user)
-        ->call('confirmDelete')
-        ->call('delete')
+        ->mountAction('delete')
+        ->callAction('delete')
         ->assertRedirect(route('admin.users.index'));
 
     $this->assertModelMissing($user);
@@ -204,6 +204,6 @@ test('the delete button is hidden on the own account', function () {
 
     userEditForm($actor)
         ->assertDontSeeHtml('data-test="delete-record"')
-        ->call('confirmDelete')
+        ->mountAction('delete')
         ->assertForbidden();
 });

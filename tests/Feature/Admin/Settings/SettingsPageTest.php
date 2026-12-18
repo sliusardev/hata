@@ -1,8 +1,10 @@
 <?php
 
 use App\Models\User;
+use Hata\Actions\Action;
 use Hata\Forms\Components\Section;
 use Hata\Forms\Components\TextInput;
+use Hata\Hata;
 use Hata\Models\Setting;
 use Hata\Notifications\Notification;
 use Hata\Pages\Pages;
@@ -275,4 +277,20 @@ it('a module adds its page to the cluster: served under /admin/settings, a tab b
         test()->actingAs(User::factory()->withPermissions(['admin.access', 'shop.settings'])->create());
         test()->get('/admin/settings')->assertRedirect('/admin/settings/shop');
     });
+});
+
+it('draws Save under its form as a form action, which a module may change and run through the runner', function () {
+    Livewire::actingAs($this->shopAdmin)
+        ->test(ShopSettingsPage::class)
+        ->assertSeeHtml('data-test="save-bar-button"');
+
+    Hata::formActions('pages.shop-settings')->modify('save', fn (Action $action) => $action->label('Store settings'));
+
+    Livewire::actingAs($this->shopAdmin)
+        ->test(ShopSettingsPage::class)
+        ->assertSee('Store settings')
+        ->set('data.shop_currency', 'UAH')
+        ->callAction('save');
+
+    expect(app(SiteSettings::class)->value('shop_currency'))->toBe('UAH');
 });

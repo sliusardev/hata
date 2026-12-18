@@ -122,8 +122,8 @@ it('refuses a forged save, save-and-go and delete with 403, even for a super-adm
 
     officeForm(1)->set('data.city', 'Rivne')->call('save')->assertForbidden();
     officeForm(1)->set('data.city', 'Rivne')->call('saveAndGo', '/admin')->assertForbidden();
-    officeForm(1)->call('confirmDelete')->assertForbidden();
-    officeForm(1)->call('delete')->assertForbidden();
+    officeForm(1)->mountAction('delete')->assertForbidden();
+    officeForm(1)->callAction('delete')->assertForbidden();
 
     officeList()->callAction('delete', record: 1)->assertForbidden();
     officeList()->mountAction('delete', record: 1)->assertForbidden();

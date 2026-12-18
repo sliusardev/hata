@@ -7,6 +7,7 @@ use Hata\Actions\Action;
 use Hata\Actions\ActionGroup;
 use Hata\Actions\ActionList;
 use Hata\Actions\Contracts\HasActions;
+use Hata\Actions\SaveAction;
 use Hata\Contracts\HataUser;
 use Hata\Forms\Components\Contracts\Container;
 use Hata\Forms\Components\Field;
@@ -345,6 +346,18 @@ abstract class Page extends Component implements HasActions, HasPageWidgets
     }
 
     /**
+     * The actions under the page's form, beside Save (Filament's `getFormActions()`): an override map over Hata's
+     * `save` (the form's submit): `'save' => false` drops it, a closure changes it, an unkeyed `Action::make(…)` adds
+     * one. A module's `Hata::formActions('pages.<key>')`. Drawn only when the page has a form.
+     *
+     * @return array<array-key, mixed>
+     */
+    public function getFormActions(): array
+    {
+        return [];
+    }
+
+    /**
      * @return list<Action|ActionGroup>
      */
     protected function listActions(string $placement): array
@@ -364,20 +377,26 @@ abstract class Page extends Component implements HasActions, HasPageWidgets
      */
     protected function otherPlacementActions(string $placement, array $context): array
     {
-        return $placement === 'header' ? $this->compileActions('header', $this->getHeaderActions()) : [];
+        return match ($placement) {
+            'header' => $this->compileActions('header', $this->getHeaderActions()),
+            'form' => $this->hasForm() ? $this->compileActions('form', $this->getFormActions(), ['save' => SaveAction::make()->extraAttributes(['data-test' => 'save-bar-button'])], ['save']) : [],
+            default => [],
+        };
     }
 
     /**
      * One placement's actions: the page's map, then a module's registries for `pages.<key>`.
      *
      * @param  array<array-key, mixed>  $map
+     * @param  array<string, Action>  $base  Hata's built-ins of the placement
+     * @param  list<string>  $known
      * @return list<Action|ActionGroup>
      */
-    private function compileActions(string $placement, array $map): array
+    private function compileActions(string $placement, array $map, array $base = [], array $known = []): array
     {
         $key = $this->key();
 
-        return ActionList::compile([], $map, $placement, [$this->target()], "the page [{$key}]", "hata_pages.{$key}.actions")->all();
+        return ActionList::compile($base, $map, $placement, [$this->target()], "the page [{$key}]", "hata_pages.{$key}.actions", known: $known)->all();
     }
 
     /**

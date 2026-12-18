@@ -58,7 +58,7 @@
         </div>
 
         @unless ($readOnly)
-            @include('hata::partials.admin.forms.save-bar')
+            @include('hata::partials.admin.forms.save-bar', $this instanceof Hata\Pages\Page ? ['formActions' => $this->visibleActionsIn('form', ['placement' => 'form'])] : [])
         @endunless
     </form>
 

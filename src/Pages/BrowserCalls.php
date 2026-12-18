@@ -96,11 +96,6 @@ final class BrowserCalls
         'outdentMenuItem',
         'placeMenuItem',
         // a record's dialogs
-        'confirmDelete',
-        'delete',
-        'restore',
-        'confirmForceDelete',
-        'forceDelete',
         'confirmUnlink',
         'unlink',
         // a relation manager's header actions and dialog

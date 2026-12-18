@@ -310,7 +310,8 @@ Hata::formCards('resources.equipment')->add(FormCard::info('stock', 'admin.cards
 
 The same `Action` runs everywhere in the admin, as Filament's: on a row (`recordActions()` of the resource or of a
 page, or `Hata::recordActions()`), in the selection bar (`bulkActions()` with `BulkAction`), beside the search
-(`toolbarActions()`) and in a page's title row (`getHeaderActions()`). It links (`url()`) or runs (`action()`), asks
+(`toolbarActions()`), in a page's title row (`getHeaderActions()`) and beside Save under a form (`getFormActions()`,
+over Hata's `save` and, on a record form, `cancel`). It links (`url()`) or runs (`action()`), asks
 first with `requiresConfirmation()`, and opens a form in its modal with `schema([...])` (or `steps([...])`); the
 closure gets the record, the selected records or the form's `$data`. In a resource's own `recordActions()` a key
 names one of Hata's built-ins (`edit`, `view`, `viewOnSite`, `publish`, `unpublish`, `delete`, `restore`,

@@ -4,6 +4,7 @@ namespace Hata\Pages;
 
 use Closure;
 use Countable;
+use Hata\Actions\Action;
 use Hata\Actions\ActionList;
 use Hata\Hata;
 use Hata\Resources\Resources;
@@ -672,8 +673,10 @@ final class Pages extends Registry
         }
 
         // the page's actions as each request compiles them (`Page::placementActions()`): a mistake refuses the page now
-        foreach (['record' => $instance->recordActions(), 'toolbar' => $instance->toolbarActions(), 'header' => $instance->getHeaderActions()] as $placement => $map) {
-            ActionList::compile([], $map, $placement, [], "the page [{$key}]");
+        foreach (['record' => $instance->recordActions(), 'toolbar' => $instance->toolbarActions(), 'header' => $instance->getHeaderActions(), 'form' => $instance->getFormActions()] as $placement => $map) {
+            // the form's built-in Save: its closures change it per request, so they are not run here
+            $base = $placement === 'form' ? ['save' => Action::make('save')->action(static fn (): null => null)] : [];
+            ActionList::compile($base, $placement === 'form' ? array_map(static fn (mixed $value): mixed => $value instanceof Closure ? true : $value, $map) : $map, $placement, [], "the page [{$key}]");
         }
 
         parent::add($page instanceof PageEntry ? $page : new PageEntry($key, $class, $instance, $permission, $instance->navigationSort(), $cluster));

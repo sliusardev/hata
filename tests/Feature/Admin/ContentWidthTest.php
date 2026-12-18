@@ -165,8 +165,9 @@ describe('resource pages', function () {
     test('the list is full and the forms keep their widths by default, under the resource\'s key', function () {
         expect(contentArea(Livewire::test('hata::admin.resources.index', ['resource' => 'machines'])->html()))
             ->toBe(['max-w-7xl', 'hata.content-width.resources.machines', 'full'])
+            // Delete is a header action: an edit form with nothing aside keeps the create form's width
             ->and(contentArea(Livewire::test('hata::admin.resources.edit', ['resource' => 'machines', 'record' => widthMachine()])->html()))
-            ->toBe(['max-w-7xl', 'hata.content-width.resources.machines', 'left'])
+            ->toBe(['max-w-3xl', 'hata.content-width.resources.machines', 'left'])
             ->and(contentArea(Livewire::test('hata::admin.resources.create', ['resource' => 'machines'])->html()))
             ->toBe(['max-w-3xl', 'hata.content-width.resources.machines', 'left']);
     });
@@ -187,7 +188,7 @@ describe('resource pages', function () {
         expect(contentArea(Livewire::test('hata::admin.resources.index', ['resource' => 'machines'])->html()))
             ->toBe(['max-w-7xl', 'hata.content-width.resources.machines', 'full'])
             ->and(contentArea(Livewire::test('hata::admin.resources.edit', ['resource' => 'machines', 'record' => widthMachine()])->html()))
-            ->toBe(['max-w-7xl', 'hata.content-width.resources.machines', 'full'])
+            ->toBe(['max-w-3xl', 'hata.content-width.resources.machines', 'full'])
             ->and(contentArea(Livewire::test('hata::admin.resources.create', ['resource' => 'machines'])->html()))
             ->toBe(['max-w-3xl', 'hata.content-width.resources.machines', 'full']);
 

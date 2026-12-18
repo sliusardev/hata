@@ -220,9 +220,9 @@ describe('edit', function () {
         $role = Role::create(['name' => 'moderator', 'label' => 'Moderator', 'guard_name' => 'web']);
 
         roleEditForm($role)
-            ->call('confirmDelete')
-            ->assertSeeHtml('wire:click="delete"')
-            ->call('delete')
+            ->mountAction('delete')
+            ->assertSeeHtml('data-test="action-modal-submit"')
+            ->callAction('delete')
             ->assertRedirect(route('admin.roles.index'));
 
         $this->assertModelMissing($role);
@@ -234,10 +234,10 @@ describe('edit', function () {
         User::factory()->withRole('moderator')->create();
 
         roleEditForm($role)
-            ->call('confirmDelete')
+            ->mountAction('delete')
             ->assertSee(__('hata::roles.delete.in_use', ['name' => 'Moderator', 'users' => trans_choice('hata::users.count', 1)]))
-            ->assertDontSeeHtml('wire:click="delete"')
-            ->call('delete');
+            ->assertDontSeeHtml('data-test="action-modal-submit"')
+            ->callAction('delete');
 
         $this->assertModelExists($role);
     });
@@ -247,7 +247,7 @@ describe('edit', function () {
 
         roleEditForm(Role::findByName('editor'))
             ->assertDontSeeHtml('data-test="delete-record"')
-            ->call('confirmDelete')
+            ->mountAction('delete')
             ->assertForbidden();
     });
 });

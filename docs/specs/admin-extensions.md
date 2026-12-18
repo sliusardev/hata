@@ -442,7 +442,7 @@ parameter's type, or as `$action`), changes it in place or returns another of th
 Hata's built-ins and the owner's own actions by name. `remove()` drops one by name. A call that matches nothing is
 skipped quietly. A list is compiled by `Hata\Actions\ActionList::compile($base, $map, $placement, $targets, $owner)`:
 the owner's base list (Hata's built-ins), then the owner's override map (`recordActions()`, `bulkActions()`,
-`toolbarActions()`, `getHeaderActions()`: an unkeyed `Action` is added; a string key names a built-in, with `false`
+`toolbarActions()`, `getHeaderActions()`, `getFormActions()`: an unkeyed `Action` is added; a string key names a built-in, with `false`
 to drop it, `true` to turn an optional one on, or a closure to change it; any other key or value is refused), then
 the registries of the targets, in order; the result is cloned per request. A Hata page's and a resource's maps are
 checked when it registers (`Pages::register()`, `Resources::register()` through `ResourceListActions::check()`), so

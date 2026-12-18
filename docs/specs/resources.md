@@ -865,9 +865,13 @@ through its member; a site may use one in its own map (`DeleteAction::make()` re
 | bulk | `delete`, `publish`, `unpublish`; trash: `restore`, `forceDelete` | each selected record the user may act on; the toast counts the done and the kept ones |
 | toolbar | `emptyTrash` | in the Trash tab without a search, while it holds something the user may delete |
 | header (`index`) | `create` | a primary button to the create page (labelled by `createLabel()`), for a user who may `create`; not on a group's list, which keeps its members' own create control (`createMembers()`) |
+| header (`edit`) | `viewOnSite`, `delete`; trash: `restore`, `forceDelete` | the record page's title row ("Header actions" under the form) |
+| form | `save`, `cancel` | the bar under the record form: `SaveAction` submits the form (labelled as the header's Save: Publish, Schedule, Save draft on a publishing form), `CancelAction` (`data-test="cancel-record"`) links back to the list, or to the parent's page when a relation manager opened the form |
 
 The title row of each of the resource's pages is `getHeaderActions(string $page)` (`index`, `create`, `edit`), an
-override map as the others; a module's `Hata::headerActions('resources.<key>', page: 'index')`.
+override map as the others; a module's `Hata::headerActions('resources.<key>', page: 'index')`. The bar under the
+record form is `getFormActions()`, an override map over `save` and `cancel` (an added action runs on the page's
+record); a module's `Hata::formActions('resources.<key>')`.
 
 A record that other rows still point at is kept, and the toast says it is in use. The resource's own actions and
 changes go in its override maps, Filament's names:
@@ -946,7 +950,7 @@ with `AssertsListQueries`.
 
 A resource's records open on the site from the admin as content's do, through one hook, `getPublicUrl(Model $record,
 ?string $locale = null): ?string`, and one rule (`Hata\Support\Resources\ViewOnSite`), drawn by the components content's form and list draw
-too (`<x-hata::admin.view-on-site>` in the header, `<x-hata::admin.view-on-site-item>` in the "⋮" menu; texts
+too (the ready `Hata\Actions\ViewOnSiteAction`: the edit page's header action `viewOnSite` and the row action `viewOnSite` in the "⋮" menu; texts
 `hata::content.form.view|preview|language_off` and `hata::content.list.actions.view`).
 
 - **The address.** `getPublicUrl()` returns, by default, the record's public address when the resource has public
@@ -999,12 +1003,22 @@ relationship `Select`'s `exists`, the relationship `Repeater`'s rows, the search
 repeater rows) and draws the shared partials `partials/admin/forms/fields`, `save-bar` and `leave-modal`, whose texts
 are `hata::forms.*`.
 
-- **Layout.** The shared page header (the record's title, a link back to the list, "View on site" (below), Save), then two columns, like the
+- **Layout.** The shared page header (the record's title, a link back to the list, the header actions (below), Save), then two columns, like the
   entry form. The main column: the form cards of the area `top`, the fields in order (in their sections), the related
   lists (edit page only), then the form cards of the area `main`. The side column, drawn only when it has something:
   the Publication card, the form cards of the area `side-top` (a block's Placement), the language card, the Address
-  card when `addressPlacement()` is `aside` (each below), the fields and sections sent there with `aside()`, the form
-  cards of the area `side`, and Delete.
+  card when `addressPlacement()` is `aside` (each below), the fields and sections sent there with `aside()`, and the form
+  cards of the area `side`.
+- **Header actions** (v0.30.0): the edit page's title row holds Hata's ready actions `viewOnSite`
+  (`ViewOnSiteAction`, `data-test="view-record"`, "View on site" below), `delete` (`DeleteAction`, `delete-record`;
+  its dialog names the record, on a tree how many go with it, and a `deletionDenial()` shows why without a submit;
+  then back to the list, or to the parent's page when opened from a relation manager) and, for a record in the trash,
+  `restore` (`restore-record`, then the record's page again) and `forceDelete` (`force-delete-record`, asks first,
+  then the Trash tab), each where it allows the record (a header action is told the list's context, the Trash tab's
+  for a trashed record). Then the resource's `getHeaderActions('edit')` map (`'create'` on the create page), then a
+  module's `Hata::headerActions('resources.<key>', page: 'edit')`; the list's record actions are another placement
+  and do not change these. A header action runs on the runner (`mountAction('delete')`) with the page's record; a
+  refusal reads the record again and stays.
   **Folding.** The side cards fold under their headings (`<x-hata::admin.collapsible-card>`, Alpine, no request), each
   kept folded or open in the browser under `hata.collapsed.<target>.publication|language|address` (per form, shared by
   every record: a preference) and opening when an error of it appears (`publication.*`, `locale`, `address.*`): the Publication card and the Address card start open,
@@ -1138,7 +1152,7 @@ are `hata::forms.*`.
   holds, the attribute is left as it is, so a time it holds is not cut to midnight.
 - **`DeleteRecord::handle(HataUser $actor, Resource $resource, Model $record)`** authorizes `delete`, then in one
   transaction on the model's connection (as the save's): `beforeDelete()`, the record's media usages, the row, `afterDelete()`. A foreign key that refuses the delete keeps the record
-  and the refusal says it is in use. Delete on the edit page goes through the list's `delete` row action.
+  and the refusal says it is in use. Delete on the edit page is its header action `delete` (the same ready class).
 - **Read-only form.** A user with `view` but not `edit` sees the record read-only, as with content, and every write
   of a read-only form is a 403 (row actions of a relationship `Repeater` too).
 
@@ -1766,8 +1780,8 @@ parents first, so a picked parent brings back (or takes) the records that went w
   empties only the list's languages. An empty Trash tab says "The trash is empty" and how many days a record stays there.
 - **The form of a trashed record** opens (the edit page reads the record with its trash) read-only: an "In the trash"
   badge beside the title, a warning callout with the day it is deleted for good, and in the header Restore and Delete
-  for good (the Trash tab's record actions `restore` and `forceDelete` as the list compiles them, each where it allows the record;
-  Delete for good asks first, then goes back to the Trash tab); Save and Delete are not offered, and a forged save is a
+  for good (the header actions `restore` and `forceDelete`, each where it allows the record; Delete for good asks
+  first, then goes back to the Trash tab); Save and Delete are not offered, and a forged save is a
   403. A trashed record is never offered as a relationship's choice (the default scope).
 - **`Hata\Actions\Resources\RestoreRecord::handle($actor, $resource, $record): void`**: needs `edit`; restores the
   record as it was, in its group. A translatable record whose language a live record of its group now holds is

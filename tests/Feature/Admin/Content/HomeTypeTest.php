@@ -215,9 +215,8 @@ it('offers no delete on the form, and every delete is refused', function () {
     $en = savedHome('en', 'Welcome');
 
     Livewire::test('hata::admin.resources.edit', ['resource' => 'home', 'record' => $en->id])
-        ->assertSet('canDelete', false)
         ->assertDontSeeHtml('data-test="delete-record"')
-        ->call('confirmDelete')
+        ->mountAction('delete')
         ->assertForbidden();
 
     $home = app(Resources::class)->find('home');
