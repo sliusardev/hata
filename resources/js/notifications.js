@@ -75,6 +75,14 @@ const LINK_COLORS = {
 /** Icons drawn by the server, `variant:name` to SVG, shared by the toasts and the bell. */
 const icons = Object.create(null);
 
+/**
+ * A reactive counter of the registrations, read by `iconSvg()`: an item drawn before its icon arrives (a morph may start
+ * the bell's new rows before the element that registers their icons) draws it once it does. Made on first use, when
+ * Alpine is there.
+ */
+let iconsVersion = null;
+const iconsTick = () => (iconsVersion ??= window.Alpine?.reactive({ value: 0 }) ?? null);
+
 /** `map[key]` when the map has that key of its own, else the fallback (no inherited `__proto__` or `toString`). */
 const pick = (map, key, fallback) => (typeof key === 'string' && Object.hasOwn(map, key) ? map[key] : fallback);
 
@@ -83,10 +91,19 @@ export function registerIcons(map) {
         return;
     }
 
+    let added = false;
+
     for (const [key, svg] of Object.entries(map)) {
-        if (typeof svg === 'string' && svg.startsWith('<svg')) {
+        if (typeof svg === 'string' && svg.startsWith('<svg') && icons[key] !== svg) {
             icons[key] = svg;
+            added = true;
         }
+    }
+
+    const tick = added ? iconsTick() : null;
+
+    if (tick) {
+        tick.value++;
     }
 }
 
@@ -171,6 +188,8 @@ export function normalise(input) {
  */
 export const notificationView = {
     iconSvg(notification) {
+        iconsTick()?.value;
+
         if (!notification.icon) {
             return '';
         }

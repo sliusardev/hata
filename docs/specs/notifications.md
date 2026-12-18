@@ -167,7 +167,9 @@ on. In the `topNavigation()` layout it sits after the top bar items, before the 
   shows the unread count, "Mark all as read" (while any is unread) and "Clear" (while the page holds rows, drawn or
   not: a row the list drops still counts, so the badge can always be cleared). An empty list shows "No notifications".
 - Each row is drawn by **the shared item partial** (`<x-hata::notifications.item bell :unread>`, Alpine
-  `hataBellItem`; the page's icons come once, in an element before the list, `hataBellIcons`): icon, title, body, actions, then the relative time (Carbon, the interface language) and the links
+  `hataBellItem`; the page's icons come once, in an element before the list, `hataBellIcons`; the browser's icon
+  registry is reactive, so a row that "Show more" starts before its icon is registered draws it once it is): icon,
+  title, body, actions, then the relative time (Carbon, the interface language) and the links
   "Mark as read" / "Mark as unread" and "Delete". An unread row has a dot and a tinted card (a notification with a
   `color()` keeps its tint). Rows are keyed by id and read state, so a change draws them anew. Every stored row is
   checked again as it is read (`fromArray()->toArray()`): one that no longer passes (an icon, a colour, an action
