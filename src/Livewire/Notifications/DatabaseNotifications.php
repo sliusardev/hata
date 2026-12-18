@@ -24,7 +24,7 @@ use Throwable;
  * nothing. The browser may call only the bell's actions (`Hata\Pages\BrowserCalls`).
  *
  * A query that fails (the `notifications` table not migrated yet) never breaks the page: the bell shows no count
- * and no list, its methods change nothing, and the exception is reported once per application. The normal path runs no
+ * and no list, its methods change nothing, and the exception is reported once per request. The normal path runs no
  * extra query to find this out.
  */
 class DatabaseNotifications extends Component
@@ -169,7 +169,7 @@ class DatabaseNotifications extends Component
 
     /**
      * Runs a query of the bell; a `QueryException` (the table not migrated yet) gives the fallback and is reported
-     * once per application (process), so a missing table never breaks the page. Costs nothing on the normal path.
+     * once per request, so a missing table never breaks the page. Costs nothing on the normal path.
      *
      * @template TResult
      * @template TFallback

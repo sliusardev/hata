@@ -158,7 +158,8 @@ caches its config and routes, run `php artisan optimize` (or Admin → Maintenan
 ### What changed in v0.29.0
 
 - Run `php artisan migrate` (or Admin → Maintenance → Run migrations, which opens before the table exists): Hata
-  creates Laravel's `notifications` table for the bell (skipped when the site already has one). The user model needs `Illuminate\Notifications\Notifiable` (the installer's stub has it).
+  creates Laravel's `notifications` table for the bell (skipped when the site already has one). The user model needs
+  `Illuminate\Notifications\Notifiable` (the installer's stub has it).
 - Toasts are Hata's own: `Hata\Support\Toast`, `<x-hata::flash-toast>` and Flux's `Flux::toast()` / `$flux.toast()`
   are gone. Send `Hata\Notifications\Notification::make()->title('Saved')->success()->send()` in PHP and
   `window.Hata.notify({title: 'Saved', status: 'success'})` in JS; the same object goes to the bell with

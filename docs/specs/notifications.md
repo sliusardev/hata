@@ -176,7 +176,7 @@ bar items, before the user menu.
 - A `bell` icon button with a badge of the unread count (`99+` above 99), none at zero.
 - A render runs **one** query: the unread count of the user's `hata` rows. **Before the table exists** (a site updated
   without its migration run yet) a failing query (`QueryException`) never breaks the page: the bell shows no badge
-  and an empty list, its methods change nothing, and the exception is reported once per application. No
+  and an empty list, its methods change nothing, and the exception is reported once per request. No
   `Schema::hasTable()` check runs on the normal path. So Admin → Maintenance → Run migrations stays reachable
   ([maintenance](maintenance.md), "First deploy").
 - **No polling by default** (owner 2026-12-18): the count is read when a page renders, a full load or a
