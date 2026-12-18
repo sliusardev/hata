@@ -402,14 +402,142 @@ link to the record's page opened read-only (today's `show` renamed, no new page 
 - The export route's name and path inside the panel, the cache key shape, the job's retries.
 - The order of the move inside each task, as long as each task ends green.
 
-## Tasks (a plan follows after approval)
+# Implementation plan
 
-1. **The core**: `Action`, `BulkAction`, `ActionGroup`, `ActionPlace`, the evaluator, `InteractsWithActions`, the
-   modal (confirmation, form with a state root, steps, slide-over, the stack), result notifications, the testing
-   helpers; the table placements (record, bulk, toolbar) and page headers on Hata pages through the new registries.
-2. **The move**: Hata's built-ins as ready actions; resource list and record pages, content types, relation managers
-   (`HasActionModal` and the trios gone), widgets, the themes page, form actions, field actions (suffix, hint,
-   Repeater/Builder); old classes removed; specs (resources, hata-pages, admin-extensions, forms, notifications) and
-   the website guides; a new decision.
-3. **ReplicateAction, the generator, the demo's Change status.**
-4. **Exports**: openspout, `Exporter`, both actions, the route, the job, pruning, the demo's export; final review.
+> **For agentic workers:** use superpowers:subagent-driven-development task by task. Steps use `- [ ]`. Work on the
+> branch `actions`; merge, push and the tag `v0.30.0` only after the owner's yes.
+
+**Goal:** one `Hata\Actions\Action` run through one runner per component in every placement in scope, Hata's
+built-ins as ready actions, `ReplicateAction`, `ExportAction`, `hata:action`.
+**Architecture:** the action and its runner (`InteractsWithActions`, one modal) first, on Hata pages and tables;
+then every other placement moves onto it and the old classes go; then the ready actions that need new domain code.
+**Tech stack:** PHP 8.4, Laravel 13, Livewire 4, Flux free, Pest 5, openspout (new).
+
+## Global constraints
+
+- Filament's names (decision 94); camelCase action names `^[a-z][a-zA-Z0-9]*$`. No shims: every class and method
+  the header of this document lists is removed in the task that replaces it.
+- Flux free only. Every new translation key in `en` and `uk` (`TranslationParityTest`); built-ins' labels under
+  `hata::actions.<name>`.
+- Performance: rendering a list or page builds no form, modal or query for an action that is not mounted; a mount
+  without a modal is one request.
+- Security: every call resolves the action from the server's own list and re-checks visible/hidden/disabled/authorize
+  and the guard at mount and at call; records only through `recordQuery()`.
+- Tests: Pest, focused runs per task (own + nearest files), `vendor/bin/phpstan analyse <touched paths>`, Pint; the
+  full suite only at the end. Never `pest --parallel`.
+- Each task updates the specs it touches in the same commit (resources, hata-pages, admin-extensions, forms,
+  notifications, widgets, package) and the matching `website/` guide for site-facing API.
+- After `npm run build`, run `php artisan vendor:publish --tag=hata-assets --force` in the demo.
+
+## Review focus
+
+1. A forged call: an unknown name, an action hidden or unauthorized for that record, a record key outside the tab or
+   the user's `recordQuery()`, a bulk selection with a foreign key, a field action whose `form`/`path` names nothing:
+   each a 404/403, nothing changed. (Task 1 tests the runner; Task 2 one per moved placement.)
+2. Two forms on one component: the record page's form with unsaved edits, then an action with `schema()` opened,
+   validated with an error, cancelled: the page form's state, errors and leave-page warning are untouched. (Task 1.)
+3. The stack: a field action inside an action's form, cancelled, returns to the action with its data kept; closing
+   the outer one clears both. (Task 1.)
+4. An export of a filtered, searched, sorted list on a tab, by a user who sees only some records: exactly the rows on
+   screen across all pages, in that order, nothing more; a token reused by another user or after 5 minutes is
+   refused. (Task 4.)
+5. Replicate of a published content record with translations, a slug and media: a draft, a new unique slug, a new
+   group with no translations, media referencing the same files, the original untouched. (Task 3.)
+
+## File map
+
+- Create `src/Actions/{BulkAction,ActionGroup,ActionPlace}.php`, `src/Actions/Concerns/InteractsWithActions.php`,
+  `src/Actions/Exceptions/ActionNotFoundException.php`, `src/Support/Evaluator.php`,
+  `src/Actions/{Create,Edit,View,Delete,DeleteBulk,Restore,RestoreBulk,ForceDelete,ForceDeleteBulk,Attach,Detach,DetachBulk,Associate,Dissociate,DissociateBulk,ViewOnSite,Publish,PublishBulk,Unpublish,UnpublishBulk,EmptyTrash,Save,Cancel,Replicate,Export,ExportBulk}Action.php`,
+  `src/Actions/BuiltInActions/…` (base lists per owner kind), `src/Actions/Testing/TestsActions.php` (Livewire macros),
+  `src/Forms/Components/Step.php`, `src/Exports/{Exporter,ExportColumn,ExportFormat,ExportDescription,ExportWriter}.php`,
+  `src/Jobs/ExportRecords.php`, `src/Http/Controllers/ExportDownloadController.php`, `src/Tables/ListQuery.php`
+  (the list's query outside Livewire), `src/Console/Commands/{MakeAction,PruneExportsCommand}.php`, `stubs/action.stub`,
+  `resources/views/components/actions/{modal,button,group}.blade.php`, `resources/lang/{en,uk}/actions.php`.
+- Modify `src/Actions/Action.php`, `src/Forms/{Form,FormPlace,StatePath,Get,Set}.php`,
+  `src/Forms/Components/{Field,RowsField,Repeater,Builder}.php`, `src/Forms/Concerns/InteractsWithForm.php`,
+  `src/Livewire/Admin/Concerns/{HasListExtensions,HandlesRecordTable,HasRows}.php`,
+  `src/Livewire/Admin/{ResourceListPage,ResourceFormPage,ThemesPage}.php`, `src/Resources/{Resource,Resources}.php`,
+  `src/Resources/RelationManagers/{RelationManager,AutomaticActions}.php` and `Concerns/HasRelationActions.php`,
+  `src/Pages/{Page,Pages,BrowserCalls}.php`, `src/Widgets/{TableWidget,NoticeWidget}.php`, `src/Hata.php`,
+  `src/Providers/ResourcesServiceProvider.php`, `src/HataServiceProvider.php`, `config/hata.php`, `composer.json`,
+  the list, form, page, relation and field partials under `resources/views/partials/admin/`.
+- Remove `src/Tables/Actions/`, `src/Support/Admin/Lists/{RowAction,BulkAction,RowActions,BulkActions,RowActionRegistry,BulkActionRegistry}.php`,
+  `src/Widgets/NoticeWidget/NoticeAction.php`, `src/Resources/RelationManagers/Concerns/HasActionModal.php`,
+  `resources/views/partials/admin/lists/action-confirm.blade.php`, `resources/views/partials/admin/relations/modal.blade.php`.
+- Tests under `tests/Feature/Actions/` (new) and the existing ones rewritten on the helpers; `tests/Browser/` drag
+  tests on `reorder`.
+
+### Task 1: the core on Hata pages and tables (subagent, Opus)
+
+**Produces** (later tasks rely on these exact names): `Action::make(?string)`, `getDefaultName()`, `setUp()`,
+`problemIn(ActionPlace): ?string`; `InteractsWithActions::{mountAction(string $name, array $arguments = [], array
+$context = []), callMountedAction(array $arguments = []), unmountAction(bool $cancel = true),
+mountedActionStep(int $step)}`, `protected function placementActions(string $placement, array $context): array`
+(each component implements it for its placements), `#[Locked] $mountedActions`, `$mountedActionsData`;
+`Hata\Support\Evaluator::evaluate(Closure, array $named, array $typed = [])`; `Form::statePath(string $root)`;
+`FormPlace::Action`; `Step`; `<x-hata::actions.modal />`, `<x-hata::actions.button :action :context />`,
+`<x-hata::actions.group>`; registries `Hata::{recordActions,bulkActions,toolbarActions,headerActions,formActions}()`
+over `Action` objects and the pipeline (base list → owner's map → registries) as one class
+`Hata\Actions\ActionList::compile(array $base, array $map, string $placement, array $targets, string $owner)`;
+the testing macros of Part 7.
+
+- [ ] Tests first (`tests/Feature/Actions/`): builder API and `problemIn` per place; evaluator by name and type;
+  runner: mount without modal runs once, with confirmation opens and runs on call, `halt()`/`cancel()`, validation
+  errors on the action's form, lifecycle hooks order, success/failure notifications and redirect; Review focus 1
+  (runner level), 2 and 3; steps validate one step at a time; the override map (false, true, closure by type, add,
+  wrong kind refused, unknown name refused) and the registries' order; the macros themselves.
+- [ ] Implement the action, group, evaluator (move `Field::evaluate()` onto it), state root through `StatePath`,
+  `Get`/`Set`, `HasRows`, validation keys; the modal (centred and flyout, steps, stack, extra footer actions).
+- [ ] Move onto it: Hata pages (`getHeaderActions()`, `recordActions()`, `toolbarActions()`), the shared list
+  partials (record "⋮"/inline, bulk bar, toolbar) and `HasListExtensions` (the trios go), `TableWidget`.
+  Resource lists keep working through a temporary base list until Task 2 (no old class may remain after Task 2).
+- [ ] `BrowserCalls::ACTIONS` updated; build `dist/`; republish; specs hata-pages, admin-extensions, forms; commit.
+
+### Task 2: the move (the Task 1 implementer continues, Opus)
+
+**Consumes** Task 1's names. **Produces** the ready action classes listed in Part 5 (but Replicate and Export),
+`Resource::{recordActions,bulkActions,toolbarActions,getHeaderActions(string $page),getFormActions}()` and the same
+on `RelationManager` (its `actions()` removed), `Field::{suffixAction,hintAction}(Action)`,
+`RowsField::{addAction,deleteAction,cloneAction,reorderAction,collapseAction}(Closure)`.
+
+- [ ] Tests first, then move each placement, rewriting its old tests on the macros: resource list (Create, Delete
+  dialog with `deletionDenial()`, Empty trash, trash restore/forceDelete), content types (publish/unpublish, `view` /
+  `viewOnSite`), record page (Delete, Restore, Force delete, View on site; `getFormActions()` with Save/Cancel and the
+  save-and-go variants), relation managers (create/edit/attach/associate as slide-over actions with the pivot fields,
+  the "pages" mode as url actions, header/record/bulk maps), themes page, notice widget, account pages' form actions,
+  field actions and Repeater/Builder rows (drag through `reorder`; browser drag tests rewritten). Review focus 1 per
+  placement.
+- [ ] Remove every old class and view of the File map; `grep` for `Tables\\Actions`, `RowAction`, `NoticeAction`,
+  `HasActionModal`, `confirmRowAction`, `runBulkAction`, `rowActions(` in `src/ resources/ tests/ docs/ website/`
+  is empty.
+- [ ] Specs resources, hata-pages, admin-extensions, forms, widgets, notifications; website guides; build; commit.
+
+### Task 3: ReplicateAction, the generator, Change status (subagent, Opus, fresh)
+
+- [ ] Tests first: Review focus 5; a plain resource with `->relationships(['parts'])` (has-many replicated,
+  many-to-many re-attached with pivot); `excludeAttributes`, `beforeReplicaSaved`, a `schema()` editing the copy;
+  redirect to the copy's edit page; off by default, on with `'replicate' => true`; `hata:action Foo` and `--bulk`
+  write a class that passes Pint and PHPStan.
+- [ ] Implement `ReplicateAction` over `SaveRecord`, `MakeAction` + stub.
+- [ ] Demo: `ChangeStatusAction` on quote requests (row, bulk twin, edit header), Replicate on equipment.
+- [ ] Spec resources (ready actions), package (generator), website guide; commit.
+
+### Task 4: exports (subagent, Opus, fresh)
+
+- [ ] `composer require openspout/openspout`; tests first: Review focus 4; columns, labels, `formatStateUsing`,
+  dotted relations eager-loaded once (query count); XLSX and CSV; column and format choice; bulk export of a
+  selection; refused on an array-record page, a resource group and a table widget; streamed memory bound (10 000
+  rows, peak memory under a fixed limit); queued: job writes the file, sends the database notification with a signed
+  Download, failure notification, the file served only to its owner, pruning after `keep_days`.
+- [ ] Implement `ListQuery` (move the list's query out of `ResourceListPage`/`HasListExtensions`/the manager; the
+  pages call it), the exporter classes, both actions, the route, the job, the prune command and schedule,
+  `config('hata.exports.{disk,queue,keep_days}')`.
+- [ ] Demo: export on quote requests (streamed) and on equipment (queued).
+- [ ] Specs resources, package, notifications; website guide; commit.
+
+### Task 5: docs, checks, release (me, inline)
+
+- [ ] Decision 122 in `docs/decisions.md` and its line in CLAUDE.md; update decision 35/101/104/118 cross-references.
+- [ ] Browser suite; the three database suites in parallel; Pint, PHPStan.
+- [ ] Browser pass in the demo; owner check; Fable final review; merge, push, tag v0.30.0 after the owner's yes.
