@@ -2,10 +2,10 @@
 
 namespace Hata\Livewire\Account;
 
-use Flux\Flux;
 use Hata\Concerns\PasswordValidationRules;
 use Hata\Forms\Components\Section;
 use Hata\Forms\Components\TextInput;
+use Hata\Notifications\Notification;
 use Hata\Pages\AccountPage;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
@@ -130,7 +130,7 @@ final class SecurityPage extends AccountPage
 
         $this->clearPasswords();
 
-        Flux::toast(variant: 'success', text: __('hata::settings.security.password_updated'));
+        Notification::make()->title(__('hata::settings.security.password_updated'))->success()->send();
     }
 
     /**

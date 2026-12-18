@@ -3,8 +3,8 @@
 use App\Models\User;
 use Hata\Livewire\Admin\Settings\MailSettingsPage;
 use Hata\Models\Setting;
+use Hata\Notifications\Notification;
 use Hata\Support\Settings\SiteSettings;
-use Hata\Support\Toast;
 use Illuminate\Support\Facades\Crypt;
 use Livewire\Livewire;
 use Spatie\Permission\PermissionRegistrar;
@@ -36,8 +36,9 @@ it('saves only the sender and reloads the page with a message', function () {
         ->assertHasNoErrors()
         ->assertRedirect(route('admin.pages.mail-settings'));
 
-    expect(Setting::query()->pluck('value', 'key')->sortKeys()->all())->toBe(['mail_from_address' => 'site@example.com', 'mail_from_name' => 'Hata site'])
-        ->and(session(Toast::SESSION_KEY)['text'])->toBe(__('hata::site_settings.messages.saved'));
+    expect(Setting::query()->pluck('value', 'key')->sortKeys()->all())->toBe(['mail_from_address' => 'site@example.com', 'mail_from_name' => 'Hata site']);
+
+    Notification::assertNotified(__('hata::site_settings.messages.saved'));
 });
 
 it('stores the SMTP password encrypted and keeps it when the field is left empty', function () {
@@ -155,7 +156,7 @@ it('sends a test email to the current user', function () {
 
     Livewire::test(MailSettingsPage::class)
         ->call('sendTestEmail')
-        ->assertDispatched('toast-show');
+        ->assertNotified();
 
     $messages = app('mailer')->getSymfonyTransport()->messages();
     expect($messages)->toHaveCount(1)
@@ -168,7 +169,7 @@ it('reports a failed test email', function () {
 
     Livewire::test(MailSettingsPage::class)
         ->call('sendTestEmail')
-        ->assertDispatched('toast-show', fn (string $name, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger');
+        ->assertNotified(toastOf('danger'));
 });
 
 it('does not send a test email without the settings.edit permission', function () {

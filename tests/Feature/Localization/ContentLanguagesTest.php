@@ -9,12 +9,12 @@ use Hata\Exceptions\ContentLocaleException;
 use Hata\Livewire\Admin\Settings\LanguagesSettingsPage;
 use Hata\Models\Entry;
 use Hata\Models\Setting;
+use Hata\Notifications\Notification;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Localization\Language;
 use Hata\Support\Localization\LanguageCatalog;
 use Hata\Support\Localization\ReservedSlugs;
 use Hata\Support\Settings\SiteSettings;
-use Hata\Support\Toast;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Route;
@@ -469,8 +469,9 @@ describe('languages tab', function () {
             ->assertRedirect(route('admin.pages.languages-settings'));
 
         expect(app(ContentLocales::class)->has('de'))->toBeTrue()
-            ->and(app(ContentLocales::class)->isActive('de'))->toBeFalse()
-            ->and(session(Toast::SESSION_KEY)['text'])->toBe(__('hata::site_settings.languages.messages.added', ['language' => 'German']));
+            ->and(app(ContentLocales::class)->isActive('de'))->toBeFalse();
+
+        Notification::assertNotified(__('hata::site_settings.languages.messages.added', ['language' => 'German']));
     });
 
     it('refuses an unknown language with a message and stores nothing', function () {

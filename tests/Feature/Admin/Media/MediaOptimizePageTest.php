@@ -179,7 +179,7 @@ it('shows a toast when optimization is off', function () {
 
     Livewire::test('hata::admin.media.optimize')
         ->call('start')
-        ->assertDispatched('toast-show');
+        ->assertNotified();
 
     expect(app(OptimizationRunStore::class)->get())->toBeNull();
 });

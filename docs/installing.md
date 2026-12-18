@@ -155,6 +155,22 @@ against new views (or none at all after `composer install`), and without `view:c
 component names. After changing `.env` or `config/hata.php` on a site that
 caches its config and routes, run `php artisan optimize` (or Admin → Maintenance → Rebuild caches).
 
+### What changed in v0.29.0
+
+- Run `php artisan migrate` (or Admin → Maintenance → Run migrations, which opens before the table exists): Hata
+  creates Laravel's `notifications` table for the bell (skipped when the site already has one). The user model needs
+  `Illuminate\Notifications\Notifiable` (the installer's stub has it).
+- Toasts are Hata's own: `Hata\Support\Toast`, `<x-hata::flash-toast>` and Flux's `Flux::toast()` / `$flux.toast()`
+  are gone. Send `Hata\Notifications\Notification::make()->title('Saved')->success()->send()` in PHP and
+  `window.Hata.notify({title: 'Saved', status: 'success'})` in JS; the same object goes to the bell with
+  `->sendToDatabase($user)`. A view that overrides a Hata layout replaces `<flux:toast.group>` and
+  `<x-hata::flash-toast />` with `<x-hata::notifications.toasts />` and `<x-hata::notifications.flash />`.
+- A site's own `Flux::toast()` and `$flux.toast()` calls now show nothing: Hata's layouts no longer draw Flux's toast
+  group. Move them to `Notification::make()…->send()` / `window.Hata.notify()`.
+- The bell is on in the admin panel (`->databaseNotifications()`), with no polling: the count is read when a page
+  loads (`->databaseNotificationsPolling('30s')` turns polling on); read notifications are pruned after 30 days
+  (`hata.notifications.prune_read_after_days`).
+
 ## Configuration
 
 `config/hata.php` (published by the installer, or `php artisan vendor:publish --tag=hata-config`) has these sections:
@@ -401,6 +417,15 @@ notices, or a card with a view of your own. `php artisan hata:widget Orders --st
 `getHeaderWidgets()` and `Hata::widgets('resources.equipment')`. A dashboard of your own, with a filters form, is a
 subclass of `Hata\Pages\Dashboard`. Details: [docs/specs/widgets.md](specs/widgets.md).
 
+### Notifications
+
+`Notification::make()->title(…)->body(…)->success()->actions([Action::make('view')->url($url)])` is shown as a toast
+with `->send()` and kept under the bell in the admin's top bar with `->sendToDatabase($users)`
+(`Hata\Notifications\Notification`, `Hata\Actions\Action`, Filament's names). The bell does not poll: its
+count is read when a page loads (`->databaseNotificationsPolling('30s')` on a panel turns polling on). A Laravel
+notification of your own reaches the bell through the `ShowsInHataBell` trait. Details:
+[docs/specs/notifications.md](specs/notifications.md).
+
 ### Permissions
 
 ```php
@@ -450,7 +475,7 @@ Hata::assets()->add('vendor/shop', ['resources/css/admin.css']);
 A full-page Livewire component uses `#[Layout('hata::layouts.app')]`; a Blade page wraps itself in
 `<x-hata::layouts.app :title="__('reports.title')">`. Hata's components are yours to use:
 `<x-hata::admin.page-header>`, `<x-hata::admin.table>`, `<x-hata::confirm-modal>`, `<x-hata::admin.row-actions>`, `<x-hata::admin.empty-state>`, `<x-hata::admin.rich-text>`,
-`<x-hata::flash-toast>`, `<x-hata::site-logo>`, the layouts `<x-hata::layouts.app>`, `<x-hata::layouts.auth>` and
+`<x-hata::site-logo>`, the layouts `<x-hata::layouts.app>`, `<x-hata::layouts.auth>` and
 `<x-hata::layouts.focus>`, and the Livewire media picker `hata::media-picker`. Menu details:
 `docs/specs/admin-menu.md`.
 

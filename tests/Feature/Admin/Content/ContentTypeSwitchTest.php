@@ -8,9 +8,9 @@ use Hata\Livewire\Admin\Settings\ContentTypesSettingsPage;
 use Hata\Models\Entry;
 use Hata\Models\Media;
 use Hata\Models\MediaUsage;
+use Hata\Notifications\Notification;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Settings\SiteSettings;
-use Hata\Support\Toast;
 use Illuminate\Auth\Access\AuthorizationException;
 use Livewire\Livewire;
 use Tests\Fixtures\ProductsType;
@@ -129,8 +129,9 @@ test('the settings tab lists the types and switches them, asking before switchin
 
     $page->call('turnOffContentType')->assertRedirect(route('admin.pages.content-types-settings'));
 
-    expect(app(ContentTypes::class)->isActive('products'))->toBeFalse()
-        ->and(session(Toast::SESSION_KEY)['text'])->toBe(__('hata::site_settings.content.messages.turned_off', ['type' => 'Products']));
+    expect(app(ContentTypes::class)->isActive('products'))->toBeFalse();
+
+    Notification::assertNotified(__('hata::site_settings.content.messages.turned_off', ['type' => 'Products']));
 
     Livewire::test(ContentTypesSettingsPage::class)
         ->assertSeeHtml('data-test="content-type-products" data-active="false"')

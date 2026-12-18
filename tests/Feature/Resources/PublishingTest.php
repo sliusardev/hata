@@ -238,7 +238,7 @@ it('filters by tab', function () {
         ->assertDontSeeHtml('data-test="list-row-'.$scheduled->id.'"');
 
     // A row action reaches only the tab's records.
-    publishingList(['tab' => 'drafts'])->call('runRowAction', 'unpublish', $published->id)->assertOk()->assertDispatched('toast-show', recordGoneToast());
+    publishingList(['tab' => 'drafts'])->call('runRowAction', 'unpublish', $published->id)->assertOk()->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
     expect($published->fresh()?->state())->toBe(EntryState::Published);
 
     // An unknown tab is All; the trash is a tab of a resource with one.

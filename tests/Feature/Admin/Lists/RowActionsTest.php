@@ -69,7 +69,7 @@ test('a handler action runs, toasts its message escaped and reaches the handler 
 
     Livewire::test('hata::admin.resources.index', ['resource' => 'pages'])
         ->call('runRowAction', 'archive', $entry->id)
-        ->assertDispatched('toast-show', fn (string $name, array $params): bool => ($params['slots']['text'] ?? null) === 'Archived <b>it</b>' && ($params['dataset']['variant'] ?? null) === 'success');
+        ->assertNotified(toastOf('success', 'Archived <b>it</b>'));
 
     expect(ArchiveHandler::$calls)->toBe([[Entry::class, $entry->id, false]]);
 });
@@ -81,7 +81,7 @@ test('a handler returning null shows no toast', function () {
 
     Livewire::test('hata::admin.resources.index', ['resource' => 'pages'])
         ->call('runRowAction', 'archive', $entry->id)
-        ->assertNotDispatched('toast-show');
+        ->assertNotNotified();
 
     expect(ArchiveHandler::$calls)->toHaveCount(1);
 });
@@ -130,9 +130,9 @@ test('a record outside the view runs nothing and answers that it is gone', funct
 
     $component = Livewire::test('hata::admin.resources.index', ['resource' => 'pages']);
 
-    $component->call('runRowAction', 'archive', $target->id)->assertOk()->assertDispatched('toast-show', recordGoneToast());
+    $component->call('runRowAction', 'archive', $target->id)->assertOk()->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
 
-    Livewire::test('hata::admin.resources.index', ['resource' => 'pages'])->call('confirmRowAction', 'archive', $target->id)->assertOk()->assertSet('showRowActionModal', false)->assertDispatched('toast-show', recordGoneToast());
+    Livewire::test('hata::admin.resources.index', ['resource' => 'pages'])->call('confirmRowAction', 'archive', $target->id)->assertOk()->assertSet('showRowActionModal', false)->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
 
     expect(ArchiveHandler::$calls)->toBe([]);
 })->with(['other type', 'trashed on all']);
@@ -144,7 +144,7 @@ test('runRowAction answers a record outside the view with a danger toast', funct
     Livewire::test('hata::admin.resources.index', ['resource' => 'pages'])
         ->call('runRowAction', 'archive', $trashed->id)
         ->assertOk()
-        ->assertDispatched('toast-show', recordGoneToast());
+        ->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
 
     expect(ArchiveHandler::$calls)->toBe([]);
 });
@@ -237,7 +237,7 @@ test('the users list renders and runs row actions', function () {
 
     expect($component->html())->toContain('mailto:other@example.com')->toContain("confirmRowAction('archive', {$other->id})");
 
-    $component->call('runRowAction', 'archive', $other->id)->assertDispatched('toast-show');
+    $component->call('runRowAction', 'archive', $other->id)->assertNotified();
 
     expect(ArchiveHandler::$calls)->toBe([[User::class, $other->id, false]]);
 });
@@ -246,7 +246,7 @@ test('the users list answers an id that is not a user with a danger toast and a 
     Hata::rowActions('resources.users')->add(archiveAction(['permission' => fn ($user, User $record): bool => $record->name !== 'Locked']));
     $locked = User::factory()->create(['name' => 'Locked']);
 
-    Livewire::test('hata::admin.resources.index', ['resource' => 'users'])->call('runRowAction', 'archive', 999999)->assertOk()->assertDispatched('toast-show', recordGoneToast());
+    Livewire::test('hata::admin.resources.index', ['resource' => 'users'])->call('runRowAction', 'archive', 999999)->assertOk()->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
     Livewire::test('hata::admin.resources.index', ['resource' => 'users'])->call('runRowAction', 'archive', $locked->id)->assertForbidden();
 
     expect(ArchiveHandler::$calls)->toBe([]);
@@ -328,8 +328,20 @@ test('a handler refuses with a ProtectedActionException or a ValidationException
         ->assertOk()
         ->assertSet('showRowActionModal', false)
         ->assertSet('rowActionKey', null)
-        ->assertDispatched('toast-show', fn (string $name, array $params): bool => ($params['slots']['text'] ?? null) === 'Not this one' && ($params['dataset']['variant'] ?? null) === 'danger');
+        ->assertNotified(toastOf('danger', 'Not this one'));
 })->with(['refusal', 'validation']);
+
+test('a handler that refuses without a message shows the generic refusal, not an error', function () {
+    ArchiveHandler::$throw = new ProtectedActionException('');
+    Hata::rowActions('content.pages')->add(archiveAction(['confirm' => 'Sure?']));
+    $entry = pageEntry();
+
+    Livewire::test('hata::admin.resources.index', ['resource' => 'pages'])
+        ->call('confirmRowAction', 'archive', $entry->id)
+        ->call('runPendingRowAction')
+        ->assertOk()
+        ->assertNotified(toastOf('danger', __('hata::notifications.refused')));
+});
 
 test('a user who lost the list\'s permission cannot run a row action', function (string $list) {
     Hata::rowActions($list === 'users' ? 'resources.users' : 'content.pages')->add(archiveAction());
@@ -458,11 +470,11 @@ test('runs a row action on a record with a string key', function () {
     Livewire::test(RowActionsTestCodesPage::class)
         ->assertSee('Alpha')
         ->call('runRowAction', 'touch', 'abc')
-        ->assertDispatched('toast-show');
+        ->assertNotified();
 
     expect(ArchiveHandler::$calls)->toBe([[RowActionsTestCode::class, 'abc', false]]);
 
-    Livewire::test(RowActionsTestCodesPage::class)->call('runRowAction', 'touch', 'nope')->assertOk()->assertDispatched('toast-show', recordGoneToast());
+    Livewire::test(RowActionsTestCodesPage::class)->call('runRowAction', 'touch', 'nope')->assertOk()->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
     Livewire::test(RowActionsTestCodesPage::class)->call('runRowAction', 'forged', 'abc')->assertNotFound();
     Livewire::test(RowActionsTestCodesPage::class)
         ->call('confirmRowAction', 'touch', 'abc')

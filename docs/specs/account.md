@@ -23,7 +23,7 @@ The pages are `Hata\Pages\Page`s of the Account cluster (`Hata\Pages\AccountClus
 ## Language
 
 - A select from `config('hata.panel.interface_locales')`, saved to `users.locale` (`string(10)`, nullable).
-- After saving, a full redirect (no `wire:navigate`): the interface and `<html lang>` switch immediately. The toast goes through `Hata\Support\Toast` (session flash).
+- After saving, a full redirect (no `wire:navigate`): the interface and `<html lang>` switch immediately. The toast goes through `Notification::send()` (the session list, shown by the next page; spec notifications).
 - The `SetLocale` middleware (web group) applies, for a signed-in user, `users.locale` else the site's default interface language (`ContentLocales::interfaceDefault()`), and for a guest the last visited site language else the default. An unknown value falls back to the default.
 - `User` implements `HasLocalePreference`, so emails go out in the user's language.
 

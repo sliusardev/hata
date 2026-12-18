@@ -8,8 +8,7 @@ use Hata\Contracts\HataUser;
 use Hata\Support\Media\ImageEdits;
 use Hata\Support\Media\MediaSource;
 use Hata\Support\Media\MemoryGuard;
-use Hata\Support\Toast;
-use Flux\Flux;
+use Hata\Notifications\Notification;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
@@ -193,7 +192,7 @@ new #[Layout('hata::layouts.focus')] #[Title('hata::media.crop.title')] class ex
             return;
         }
 
-        Toast::success(__('hata::media.crop.messages.applied'));
+        Notification::make()->title(__('hata::media.crop.messages.applied'))->success()->send();
         $this->redirectToLibrary($media);
     }
 
@@ -205,7 +204,7 @@ new #[Layout('hata::layouts.focus')] #[Title('hata::media.crop.title')] class ex
             return;
         }
 
-        Toast::success(__('hata::media.crop.messages.copied', ['name' => $copy->name]));
+        Notification::make()->title(__('hata::media.crop.messages.copied', ['name' => $copy->name]))->success()->send();
         $this->redirectToLibrary($copy);
     }
 
@@ -238,7 +237,7 @@ new #[Layout('hata::layouts.focus')] #[Title('hata::media.crop.title')] class ex
             report($exception);
             $this->addError('crop', __('hata::media.errors.storage_failed'));
         } catch (AuthorizationException) {
-            Flux::toast(variant: 'danger', text: __('hata::media.errors.forbidden'));
+            Notification::make()->title(__('hata::media.errors.forbidden'))->danger()->send();
         }
 
         return null;

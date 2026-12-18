@@ -30,6 +30,7 @@
     }
 
     $topbarItems = $chromePanel?->topbar()->for(auth()->user()) ?? ['start' => [], 'end' => []];
+    $bellPanel = $chromePanel?->hasDatabaseNotifications() ? $chromePanel : null;
 @endphp
 
 <!DOCTYPE html>
@@ -100,6 +101,12 @@
                 </div>
             @endif
 
+            @if ($bellPanel !== null)
+                <div class="me-2 flex items-center">
+                    @include('hata::partials.admin.bell', ['panel' => $bellPanel])
+                </div>
+            @endif
+
             @include('hata::partials.admin.user-dropdown', ['position' => 'bottom'])
         </flux:header>
 
@@ -125,13 +132,9 @@
 
         {{ $slot }}
 
-        @persist('toast')
-            <flux:toast.group>
-                <flux:toast />
-            </flux:toast.group>
-        @endpersist
+        <x-hata::notifications.toasts />
+        <x-hata::notifications.flash />
 
-        <x-hata::flash-toast />
         @include('hata::partials.media-direct-probe')
 
         @include('hata::partials.collapsed-cards-script')

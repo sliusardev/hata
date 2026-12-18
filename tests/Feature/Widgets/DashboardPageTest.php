@@ -59,8 +59,9 @@ it('serves the dashboard page at the panel root with no query', function () {
     $html = $this->get('/admin')->assertOk()->getContent();
     $queries = DB::getQueryLog();
 
-    // the auth middleware's permissions and roles of the user, as before the dashboard was a page
-    expect($queries)->toHaveCount(2)
+    // the auth middleware's permissions and roles of the user, as before the dashboard was a page, and the bell's
+    // unread count (the admin has database notifications)
+    expect($queries)->toHaveCount(3)
         ->and($html)->toContain('data-test="page-dashboard"')
         ->and($html)->toContain('Hello-Title')
         ->and(route('admin.dashboard'))->toEndWith('/admin')

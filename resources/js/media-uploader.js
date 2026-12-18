@@ -471,7 +471,7 @@ export default function mediaUploader(config) {
         },
 
         toastError(text) {
-            this.$flux.toast({ text, variant: 'danger' });
+            window.Hata.notify({ title: text, status: 'danger' });
         },
 
         statusText(item) {

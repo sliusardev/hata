@@ -220,7 +220,7 @@ it('lists every member\'s records, each row linked to and authorized by its own 
     promoList()->call('confirmRowAction', 'delete', $teaser->id)->assertForbidden();
     promoList()->call('confirmRowAction', 'delete', $banner->id)->assertSet('showDeleteModal', true)
         ->call('deleteRecord', $banner->id)
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === __('hata::resources.messages.trashed', ['title' => 'Spring sale']));
+        ->assertNotified(__('hata::resources.messages.trashed', ['title' => 'Spring sale']));
 
     expect($banner->fresh()->trashed())->toBeTrue();
 });
@@ -235,7 +235,7 @@ it('treats a record whose member left the group as gone', function () {
     try {
         $list->call('deleteRecord', $teaser->id)
             ->assertOk()
-            ->assertDispatched('toast-show', fn (string $event, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger');
+            ->assertNotified(toastOf('danger'));
     } finally {
         PromoBlocksResource::$types = ['banners', 'teasers'];
     }
@@ -318,7 +318,7 @@ it('empties the group\'s trash from its list', function () {
     $teaser->delete();
 
     promoList(['tab' => 'trash'])->call('confirmEmptyTrash')->call('emptyTrash')
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === trans_choice('hata::resources.trash.deleted_many', 2));
+        ->assertNotified(trans_choice('hata::resources.trash.deleted_many', 2));
 
     expect(Entry::withTrashed()->whereKey([$banner->id, $teaser->id])->count())->toBe(0);
 });
@@ -395,11 +395,11 @@ it('lists only the records of the members the user may view, in its rows, counts
         ->and($list->instance()->counts['trash'])->toBe(0);
 
     // a forged id of a record outside the user's members is gone, never acted on
-    promoList()->call('runRowAction', 'unpublish', $teaser->id)->assertDispatched('toast-show', recordGoneToast());
-    promoList()->call('deleteRecord', $teaser->id)->assertDispatched('toast-show', recordGoneToast());
-    promoList()->call('confirmRowAction', 'delete', $teaser->id)->assertDispatched('toast-show', recordGoneToast());
+    promoList()->call('runRowAction', 'unpublish', $teaser->id)->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
+    promoList()->call('deleteRecord', $teaser->id)->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
+    promoList()->call('confirmRowAction', 'delete', $teaser->id)->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
     promoList()->set('selected', [(string) $banner->id, (string) $teaser->id])->call('runBulkAction', 'delete');
-    promoList(['tab' => 'trash'])->call('runRowAction', 'force-delete', $trashedTeaser->id)->assertDispatched('toast-show', recordGoneToast());
+    promoList(['tab' => 'trash'])->call('runRowAction', 'force-delete', $trashedTeaser->id)->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
 
     expect($banner->fresh()->trashed())->toBeTrue()
         ->and($teaser->fresh()->trashed())->toBeFalse()
@@ -416,7 +416,7 @@ it('treats a record whose member left the group as gone, from its dialog and in 
 
     PromoBlocksResource::$types = ['banners'];
 
-    $list->call('confirmRowAction', 'delete', $teaser->id)->assertSet('showDeleteModal', false)->assertDispatched('toast-show', recordGoneToast());
+    $list->call('confirmRowAction', 'delete', $teaser->id)->assertSet('showDeleteModal', false)->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
     $bulk->call('runBulkAction', 'delete');
 
     expect($teaser->fresh()->trashed())->toBeFalse()

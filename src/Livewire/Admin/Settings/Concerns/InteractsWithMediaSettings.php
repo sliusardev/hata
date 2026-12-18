@@ -3,13 +3,13 @@
 namespace Hata\Livewire\Admin\Settings\Concerns;
 
 use Closure;
-use Flux\Flux;
 use Hata\Actions\Media\CreateStorageLink;
 use Hata\Actions\Media\MoveMediaToDisk;
 use Hata\Actions\Media\OptimizeImage;
 use Hata\Actions\Settings\TestStorageConnection;
 use Hata\Exceptions\StorageLinkException;
 use Hata\Models\Media;
+use Hata\Notifications\Notification;
 use Hata\Support\Media\DirectServing;
 use Hata\Support\Media\MediaDisks;
 use Hata\Support\Media\OptimizationRun;
@@ -240,13 +240,13 @@ trait InteractsWithMediaSettings
         try {
             $createStorageLink->handle(Auth::user());
         } catch (StorageLinkException $exception) {
-            Flux::toast(variant: 'danger', text: $exception->getMessage());
+            Notification::refused($exception)->send();
 
             return;
         }
 
         unset($this->directState);
-        Flux::toast(variant: 'success', text: __('hata::site_settings.media.storage.direct.link_created'));
+        Notification::make()->title(__('hata::site_settings.media.storage.direct.link_created'))->success()->send();
         // The status line refreshes itself on the `media-direct-checked` event once the result is recorded.
         $this->js('window.checkMediaDirect?.(true)');
     }

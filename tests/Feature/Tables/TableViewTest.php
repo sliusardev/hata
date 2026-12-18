@@ -61,7 +61,7 @@ it('filters the rows and runs the confirmed action from a page\'s own view', fun
     $component->call('confirmRowAction', 'activate', 'birch')
         ->assertSet('showRowActionModal', true)
         ->call('runPendingRowAction')
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === 'Activated Birch');
+        ->assertNotified('Activated Birch');
 });
 
 it('adds recordClasses() to the row of the matching record only, read for the live page', function () {

@@ -116,7 +116,7 @@ export default function recordForm({ readonly, leaveModal, values }) {
  * server, with the record's new title on a resource's form and none on a page's; "Save and go" in the leave dialog
  * saves, and once the form is stored the server sends `form-leave` with the address to go to (the one it checked), and
  * the browser navigates there itself: a server redirect would land on the page Livewire prefetched before the save,
- * and the save's toast, shown here, stays through the navigation in the persisted toast group.
+ * and the save's toast, shown here, stays through the navigation in the persisted toast stack.
  *
  * On a publishing resource's form (`publishing`: the saved state, the site's time when the page was rendered and the
  * Save labels) its `publication` counts as a value too, and Save is labelled by what it will do (`saveLabel()`), as

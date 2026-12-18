@@ -7,9 +7,9 @@ use Hata\Livewire\Admin\Settings\SiteSettingsPage;
 use Hata\Models\Media;
 use Hata\Models\MediaUsage;
 use Hata\Models\Setting;
+use Hata\Notifications\Notification;
 use Hata\Support\Seo\SiteName;
 use Hata\Support\Settings\SiteSettings;
-use Hata\Support\Toast;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
@@ -51,9 +51,10 @@ it('saves only the site name and the timezone and reloads the page with a messag
         ->assertRedirect(route('admin.pages.site-settings'));
 
     expect(Setting::query()->pluck('value', 'key')->sortKeys()->all())->toBe(['site_name' => 'Hata', 'site_names' => '{"en":"Hata"}', 'timezone' => 'Europe/Kyiv'])
-        ->and(session(Toast::SESSION_KEY)['text'])->toBe(__('hata::site_settings.messages.saved'))
         ->and(config('app.name'))->toBe('Hata')
         ->and(config('hata.panel.timezone'))->toBe('Europe/Kyiv');
+
+    Notification::assertNotified(__('hata::site_settings.messages.saved'));
 });
 
 it('keeps an untouched site name following config', function () {

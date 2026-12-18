@@ -27,7 +27,7 @@ it('draws the partner panel with its own brand and menu, not the admin\'s', func
         ->assertSee('data-menu-group', false)
         ->assertDontSee('href="/admin/media"', false)
         ->assertDontSee('data-test="panel-top-navigation"', false)
-        // the admin's top bar (the link to the site) is the admin's only
+        // no desktop top bar: the partner panel has no top bar items and no bell
         ->assertDontSee('data-test="admin-topbar"', false);
 });
 

@@ -3,8 +3,8 @@
 namespace Hata\Http\Controllers\Admin;
 
 use Hata\Http\Controllers\Controller;
+use Hata\Notifications\Notification;
 use Hata\Support\Localization\ContentLocales;
-use Hata\Support\Toast;
 use Hata\Themes\ThemePreview;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Route;
@@ -22,7 +22,7 @@ class ThemePreviewController extends Controller
     public function __invoke(ThemePreview $preview): RedirectResponse
     {
         $preview->stop();
-        Toast::success(__('hata::themes.preview.stopped'));
+        Notification::make()->title(__('hata::themes.preview.stopped'))->success()->send();
 
         return Route::has('admin.pages.themes')
             ? redirect()->route('admin.pages.themes')

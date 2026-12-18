@@ -226,8 +226,8 @@ that fills it and a `save()` that stores it:
 namespace App\Hata\Pages;
 
 use App\Models\CompanyProfile;
-use Flux\Flux;
 use Hata\Forms\Components\{DatePicker, MediaFile, RichEditor, Section, Select, TextInput, Toggle};
+use Hata\Notifications\Notification;
 use Hata\Pages\Page;
 
 class CompanyProfilePage extends Page
@@ -276,7 +276,7 @@ class CompanyProfilePage extends Page
         $profile->forceFill($state)->save();
         $this->form->recordMediaUsages($profile, $state);
 
-        Flux::toast(variant: 'success', text: __('hata::forms.saved'));
+        Notification::make()->title(__('hata::forms.saved'))->success()->send();
     }
 }
 ```

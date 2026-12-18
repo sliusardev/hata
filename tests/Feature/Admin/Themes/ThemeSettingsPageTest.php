@@ -114,7 +114,7 @@ it('saves a text, a colour and a translatable field, which the theme then answer
         ->call('save')
         ->assertHasNoErrors()
         ->assertNoRedirect()
-        ->assertDispatched('toast-show', fn (string $name, array $params): bool => ($params['dataset']['variant'] ?? null) === 'success');
+        ->assertNotified(toastOf('success'));
 
     app(SiteSettings::class)->put(['theme' => 'nyam']);
     app(ContentLocales::class)->setCurrent('en');
@@ -235,7 +235,7 @@ it('saves every tab with one Save', function () {
         ->call('save')
         ->assertHasNoErrors()
         ->assertDispatched('record-saved')
-        ->assertDispatched('toast-show', fn (string $name, array $params): bool => ($params['dataset']['variant'] ?? null) === 'success');
+        ->assertNotified(toastOf('success'));
 
     expect(Setting::query()->where('key', 'theme.tabbed')->sole()->value)
         ->toBe(['phone' => '456', 'footer_text' => ['uk' => 'Київ', 'en' => 'Kyiv'], 'accent' => '#1a2b3c']);

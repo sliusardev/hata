@@ -303,10 +303,10 @@ trait InteractsWithForm
     /**
      * Saves the form through the component's `save()` and, when that added no error and did not leave on its own, tells
      * the browser to go on to the page the user was leaving for (`form-leave` with the address: one of this site, else
-     * the form's own page). The browser navigates itself (`adminForm`), so a toast the `save()` raised with
-     * `Flux::toast()` shows on this page and stays through the navigation (the toast group is persisted); a server
-     * redirect would land on the page Livewire prefetched before the save, which never draws a toast carried in the
-     * session. A failed save (the `ValidationException` of `getState()`) stays on the page with its errors.
+     * the form's own page). The browser navigates itself (`adminForm`), so a toast the `save()` sent
+     * (`Notification::send()`) reaches this page at the end of the request and stays through the navigation (the toast
+     * stack is persisted); a server redirect would land on the page Livewire prefetched before the save, which never
+     * pulls a toast carried in the session. A failed save (the `ValidationException` of `getState()`) stays on the page with its errors.
      */
     public function saveAndGo(string $url): void
     {

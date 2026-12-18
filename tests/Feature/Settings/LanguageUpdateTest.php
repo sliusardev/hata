@@ -2,7 +2,7 @@
 
 use App\Models\User;
 use Hata\Livewire\Account\LanguagePage;
-use Hata\Support\Toast;
+use Hata\Notifications\Notification;
 use Livewire\Livewire;
 
 test('language page is displayed', function () {
@@ -24,8 +24,13 @@ test('language can be updated', function () {
         ->call('save');
 
     $response->assertHasNoErrors()->assertRedirect(route('account.language'));
-    expect($user->refresh()->locale)->toBe('uk')
-        ->and(session(Toast::SESSION_KEY))->toBe(['text' => 'Мову змінено.', 'variant' => 'success']);
+    expect($user->refresh()->locale)->toBe('uk');
+
+    Notification::assertNotified(toastOf('success', 'Мову змінено.'));
+
+    // a full reload (no navigate): the toast waits in the session for that page, nothing was dispatched
+    expect(session()->has(Notification::SESSION_KEY))->toBeTrue()
+        ->and(collect($response->effects['dispatches'] ?? [])->where('name', Notification::EVENT))->toBeEmpty();
 });
 
 test('the interface switches to the new language right after saving', function () {

@@ -46,7 +46,7 @@ test('a bulk action gets exactly the selected records of the view and toasts its
         ->set('selected', [(string) $one->id, (string) $two->id, (string) $post->id, 'junk'])
         ->call('runBulkAction', 'archive')
         ->assertSet('selected', [])
-        ->assertDispatched('toast-show', fn (string $name, array $params): bool => ($params['slots']['text'] ?? null) === 'Archived <b>all</b>');
+        ->assertNotified('Archived <b>all</b>');
 
     expect(ArchiveBulkHandler::$calls)->toHaveCount(1);
     expect(collect(ArchiveBulkHandler::$calls[0])->sort()->values()->all())->toBe([$one->id, $two->id]);
@@ -152,7 +152,7 @@ test('a bulk handler refuses with a ProtectedActionException or a ValidationExce
         ->call('runBulkAction', 'archive')
         ->assertOk()
         ->assertSet('selected', [])
-        ->assertDispatched('toast-show', fn (string $name, array $params): bool => ($params['slots']['text'] ?? null) === 'Not these' && ($params['dataset']['variant'] ?? null) === 'danger');
+        ->assertNotified(toastOf('danger', 'Not these'));
 })->with(['refusal', 'validation']);
 
 test('a user who lost the list\'s permission cannot run a bulk action', function () {

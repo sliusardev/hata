@@ -711,9 +711,9 @@ come with no aliases (decisions 96–98).
 
 **Fixes.**
 
-- **"Save and go" shows the save's toast, its heading included**, for a resource and for a page whose `save()` calls
-  `Flux::toast()`: the server stores the form and sends the browser event `form-leave` with the checked address, the
-  toast shows on the form's page, and `adminForm` navigates (the toast group stays through it). In 0.10, a
+- **"Save and go" shows the save's toast, its heading included**, for a resource and for a page whose `save()` sends
+  a toast: the server stores the form and sends the browser event `form-leave` with the checked address, the
+  toast shows on the form's page, and `adminForm` navigates (the toast stays through it). In 0.10, a
   resource's "Save and go" redirected from the server, and its toast was lost on the page Livewire had prefetched
   when the sidebar link was pressed.
 - **A theme's settings show a field's error once**: the card's own `values` error no longer repeats the fields'.
@@ -1102,7 +1102,9 @@ default `'22rem'`, a page's or a resource's `cardWidth()` overriding it; named `
 (`users.resource`, the users resource class: `Hata\Resources\UserResource` or a site's subclass, [users](users.md)), `account`
 (`account.profile_page`, the Profile page class: `Hata\Livewire\Account\ProfilePage` or a site's subclass, [account](account.md)), `resources`
 (the site's resource classes, [resources](resources.md)), `pages` (the site's Hata page classes,
-[hata-pages](hata-pages.md)), `panels` (the panel provider classes, the admin's first, [panels](panels.md)) and `themes` (`themes.path`, the themes folder, default `base_path('themes')`).
+[hata-pages](hata-pages.md)), `panels` (the panel provider classes, the admin's first, [panels](panels.md)),
+`notifications` (`notifications.prune_read_after_days`, default 30, null keeps read notifications,
+[notifications](notifications.md)) and `themes` (`themes.path`, the themes folder, default `base_path('themes')`).
 `Hata\Support\Config\HataConfig::merge()` puts the site's file over the package's defaults: nested maps merge key by
 key (a site's file from an older Hata still gets newer keys), lists (`content.types`, `content.reserved_slugs`, `resources`, `pages`, `panels`)
 replace the default list whole, and `panel.interface_locales` replaces whole (a site can drop `uk`). Data that is not
@@ -1155,6 +1157,7 @@ Every command Hata ships is `hata:<thing>` (decision 91; no aliases).
 | `hata:media-optimize [--restart]` | optimizes the existing images ([media](media.md)) |
 | `hata:media-move-disk {public\|s3} [--restart]` | moves the media files to another disk |
 | `hata:media-prune-deleted` | deletes the replaced and deleted media objects when due (scheduled daily) |
+| `hata:notifications-prune` | deletes the bell's notifications (`type = hata`) read more than `notifications.prune_read_after_days` days ago; unread ones stay ([notifications](notifications.md); scheduled daily) |
 
 ## Languages
 
@@ -1200,7 +1203,11 @@ These are Hata features, not defaults a site can opt out of:
   it (`App\Policies\UserPolicy`) and the model's `#[UsePolicy]`. A site that needs its own user policy extends
   `Hata\Policies\UserPolicy` (Hata's admin calls its abilities) and registers it with `Gate::policy()` in its own
   `AppServiceProvider::boot()`, which runs after Hata's.
-- The schedule entries `hata:media-prune-deleted` and `hata:resources-prune-trash` (daily).
+- The schedule entries `hata:media-prune-deleted`, `hata:resources-prune-trash` and `hata:notifications-prune`
+  (daily).
+- Laravel's `notifications` table, created by Hata's migration `2026_12_18_000001_create_notifications_table` only
+  when the site has none (its `down()` leaves it); the bell lists, counts and prunes only its rows of type `hata`, so
+  the site's own database notifications are left alone ([notifications](notifications.md)).
 - A renderer on the exception handler (`Hata\Themes\ThemeErrorPages`): on a public address, while the theme in use
   has an `errors/<status>` view, that view draws the error page, ahead of a site's own `resources/views/errors/…`; on
   every other address, and without such a view, Laravel's page is drawn as before.
@@ -1292,7 +1299,7 @@ register through it.
   `Hata::assets()->add('build', ['resources/css/admin.css'])` by the provider `hata:install` writes
   (`docs/specs/widgets.md`, "Your own classes in the admin").
 - **Blade components and layouts:** `<x-hata::admin.page-header>`, `<x-hata::admin.table>`, `<x-hata::confirm-modal>`, `<x-hata::admin.row-actions>`,
-  `<x-hata::admin.empty-state>`, `<x-hata::admin.rich-text>`, `<x-hata::flash-toast>`, `<x-hata::site-logo>`,
+  `<x-hata::admin.empty-state>`, `<x-hata::admin.rich-text>`, `<x-hata::site-logo>`,
   `<x-hata::app-logo>`, …; layouts `<x-hata::layouts.app>`, `…app.sidebar`,
   `…app.header`, `…auth` (`.simple`, `.card`, `.split`), `…focus`; views `hata::layouts.app`, `hata::layouts.focus`,
   `hata::layouts.site`.

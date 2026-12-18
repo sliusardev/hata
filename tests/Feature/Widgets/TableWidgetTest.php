@@ -158,7 +158,7 @@ it('runs a record action on the live widget, and refuses it where it is not allo
     Livewire::test(LatestOrdersWidget::class)
         ->assertSee('Archive-Action')
         ->call('runRowAction', 'archive', $order->id)
-        ->assertDispatched('toast-show');
+        ->assertNotified();
 
     expect(LatestOrdersWidget::$archived)->toBe([[$order->id, LatestOrdersWidget::class]]);
 
@@ -213,7 +213,7 @@ it('runs nothing for a record outside its query', function () {
     Livewire::test(LatestOrdersWidget::class)
         ->assertDontSee('Order-2')
         ->call('runRowAction', 'archive', $outside->id)
-        ->assertDispatched('toast-show', recordGoneToast());
+        ->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
 
     expect(LatestOrdersWidget::$archived)->toBe([]);
 });
@@ -238,7 +238,7 @@ it('reaches only the records the panel lets it, its table empty and a row action
             ->assertDontSee('Order-2')
             ->assertSee(__('hata::resources.table.empty.title'))
             ->call('runRowAction', 'archive', $order->id)
-            ->assertDispatched('toast-show', recordGoneToast());
+            ->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
     } finally {
         Hata::panel('admin')->modifyRecordQueryUsing(null);
     }
@@ -260,7 +260,7 @@ it('runs a row action a module adds under widgets.<key>', function () {
     Livewire::test(LatestOrdersWidget::class)
         ->assertSee('Ping-Action')
         ->call('runRowAction', 'ping', $order->id)
-        ->assertDispatched('toast-show');
+        ->assertNotified();
 
     expect($ran)->toBe([$order->id]);
 });

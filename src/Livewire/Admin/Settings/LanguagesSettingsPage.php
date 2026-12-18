@@ -3,7 +3,6 @@
 namespace Hata\Livewire\Admin\Settings;
 
 use Closure;
-use Flux\Flux;
 use Hata\Actions\Settings\AddContentLocale;
 use Hata\Actions\Settings\RemoveContentLocale;
 use Hata\Actions\Settings\SetContentLocaleActive;
@@ -15,11 +14,11 @@ use Hata\Contracts\HataUser;
 use Hata\Exceptions\ContentLocaleException;
 use Hata\Forms\Components\Section;
 use Hata\Forms\Components\Select;
+use Hata\Notifications\Notification;
 use Hata\Pages\SettingsPage;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Localization\Language;
 use Hata\Support\Localization\LanguageCatalog;
-use Hata\Support\Toast;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
@@ -297,12 +296,12 @@ final class LanguagesSettingsPage extends SettingsPage
             $change();
         } catch (ContentLocaleException $exception) {
             unset($this->siteLanguages, $this->catalogLanguages);
-            Flux::toast(variant: 'danger', text: $exception->getMessage());
+            Notification::refused($exception)->send();
 
             return;
         }
 
-        Toast::success(__($message, ['language' => $name, ...$replace]));
+        Notification::make()->title(__($message, ['language' => $name, ...$replace]))->success()->send();
 
         // The page reloads from the stored settings; an unsaved choice in its field is dropped, so the leave-page
         // warning stays quiet on the redirect.

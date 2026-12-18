@@ -190,7 +190,7 @@ it('narrows the list in an added tab, placed before the trash', function () {
         ->assertDontSeeHtml('data-test="list-row-'.$products['saw']->id.'"');
 
     // a row action reaches only the tab's records
-    tabsList(['tab' => 'dr'])->call('runRowAction', 'unpublish', $products['saw']->id)->assertDispatched('toast-show', recordGoneToast());
+    tabsList(['tab' => 'dr'])->call('runRowAction', 'unpublish', $products['saw']->id)->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
 });
 
 it('counts a tab with badge() in the list\'s one count query', function () {

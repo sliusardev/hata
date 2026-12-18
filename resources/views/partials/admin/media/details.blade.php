@@ -182,13 +182,13 @@
                         copyText(this.url).then((copied) => (copied ? this.copied() : this.selectInstead()));
                     },
                     copied() {
-                        this.$flux.toast({ text: @js(__('hata::media.details.copied')), variant: 'success' });
+                        window.Hata.notify({ title: @js(__('hata::media.details.copied')), status: 'success' });
                     },
                     selectInstead() {
                         const field = this.$root.querySelector('input');
                         field?.focus();
                         field?.select();
-                        this.$flux.toast({ text: @js(__('hata::media.details.copy_failed')), variant: 'danger' });
+                        window.Hata.notify({ title: @js(__('hata::media.details.copy_failed')), status: 'danger' });
                     },
                 }"
             >

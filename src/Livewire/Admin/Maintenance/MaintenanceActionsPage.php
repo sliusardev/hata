@@ -2,11 +2,11 @@
 
 namespace Hata\Livewire\Admin\Maintenance;
 
-use Flux\Flux;
 use Hata\Enums\MaintenanceAction;
 use Hata\Http\Controllers\Admin\MaintenanceRunController;
 use Hata\Livewire\Admin\Maintenance\Concerns\MaintenancePageBasics;
 use Hata\Models\MaintenanceRun;
+use Hata\Notifications\Notification;
 use Hata\Pages\Page;
 use Hata\Resources\Resources;
 use Hata\Support\Maintenance\PendingMigrations;
@@ -116,13 +116,13 @@ final class MaintenanceActionsPage extends Page
         }
 
         if ($action === MaintenanceAction::Migrate && $this->pendingMigrations === []) {
-            Flux::toast(variant: 'danger', text: __('hata::maintenance.errors.nothing_pending'));
+            Notification::make()->title(__('hata::maintenance.errors.nothing_pending'))->danger()->send();
 
             return;
         }
 
         if ($action === MaintenanceAction::Seed && ! in_array($this->seeder, $this->seeders, true)) {
-            Flux::toast(variant: 'danger', text: __('hata::maintenance.errors.unknown_seeder'));
+            Notification::make()->title(__('hata::maintenance.errors.unknown_seeder'))->danger()->send();
 
             return;
         }

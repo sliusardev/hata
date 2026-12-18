@@ -2,16 +2,15 @@
 
 namespace Hata\Livewire\Admin\Settings;
 
-use Flux\Flux;
 use Hata\Actions\Settings\SetContentTypeActive;
 use Hata\Content\ContentType;
 use Hata\Content\Types\HomeType;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\Entry;
+use Hata\Notifications\Notification;
 use Hata\Pages\SettingsPage;
 use Hata\Support\Content\ContentTypes;
-use Hata\Support\Toast;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
@@ -119,14 +118,14 @@ final class ContentTypesSettingsPage extends SettingsPage
         } catch (ProtectedActionException $exception) {
             $this->contentTypeOff = '';
             unset($this->contentTypeRows);
-            Flux::toast(variant: 'danger', text: $exception->getMessage());
+            Notification::refused($exception)->send();
 
             return;
         }
 
-        Toast::success(__($active ? 'hata::site_settings.content.messages.turned_on' : 'hata::site_settings.content.messages.turned_off', [
+        Notification::make()->title(__($active ? 'hata::site_settings.content.messages.turned_on' : 'hata::site_settings.content.messages.turned_off', [
             'type' => app(ContentTypes::class)->get($key)->pluralModelLabel(),
-        ]));
+        ]))->success()->send();
 
         $this->redirectRoute('admin.pages.content-types-settings');
     }

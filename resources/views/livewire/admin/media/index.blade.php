@@ -21,7 +21,7 @@ use Hata\Support\Media\MediaFilters;
 use Hata\Support\Media\MediaIds;
 use Hata\Support\Media\StoreUploadedMedia;
 use Hata\Support\Media\UploaderConfig;
-use Flux\Flux;
+use Hata\Notifications\Notification;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -415,11 +415,11 @@ new #[Layout('hata::layouts.app')] #[Title('hata::media.index.title')] class ext
         try {
             $replaceMediaFile->handle($this->actor(), $media, $file, $pickedSize, $pickedExtension);
         } catch (MediaUploadException $exception) {
-            Flux::toast(variant: 'danger', text: $exception->getMessage());
+            Notification::refused($exception)->send();
 
             return ['ok' => false, 'error' => $exception->getMessage()];
         } catch (MediaChangedException $exception) {
-            Flux::toast(variant: 'danger', text: $exception->userMessage());
+            Notification::refused($exception->userMessage())->send();
 
             return ['ok' => false, 'error' => $exception->userMessage()];
         } catch (AuthorizationException) {
@@ -428,7 +428,7 @@ new #[Layout('hata::layouts.app')] #[Title('hata::media.index.title')] class ext
             return ['ok' => false, 'error' => __('hata::media.errors.forbidden')];
         } catch (Throwable $exception) {
             report($exception);
-            Flux::toast(variant: 'danger', text: __('hata::media.replace.failed'));
+            Notification::make()->title(__('hata::media.replace.failed'))->danger()->send();
 
             return ['ok' => false, 'error' => __('hata::media.replace.failed')];
         } finally {
@@ -436,7 +436,7 @@ new #[Layout('hata::layouts.app')] #[Title('hata::media.index.title')] class ext
         }
 
         $this->refreshAfterFileChange();
-        Flux::toast(variant: 'success', text: __('hata::media.replace.done'));
+        Notification::make()->title(__('hata::media.replace.done'))->success()->send();
 
         return ['ok' => true];
     }
@@ -474,11 +474,11 @@ new #[Layout('hata::layouts.app')] #[Title('hata::media.index.title')] class ext
         try {
             $restoreOriginal->handle($this->actor(), $media);
         } catch (ValidationException $exception) {
-            Flux::toast(variant: 'danger', text: $exception->errors()['original'][0] ?? __('hata::media.restore.failed'));
+            Notification::make()->title($exception->errors()['original'][0] ?? __('hata::media.restore.failed'))->danger()->send();
 
             return;
         } catch (MediaChangedException $exception) {
-            Flux::toast(variant: 'danger', text: $exception->userMessage());
+            Notification::refused($exception->userMessage())->send();
 
             return;
         } catch (AuthorizationException) {
@@ -487,13 +487,13 @@ new #[Layout('hata::layouts.app')] #[Title('hata::media.index.title')] class ext
             return;
         } catch (Throwable $exception) {
             report($exception);
-            Flux::toast(variant: 'danger', text: __('hata::media.restore.failed'));
+            Notification::make()->title(__('hata::media.restore.failed'))->danger()->send();
 
             return;
         }
 
         $this->refreshAfterFileChange();
-        Flux::toast(variant: 'success', text: __('hata::media.restore.done'));
+        Notification::make()->title(__('hata::media.restore.done'))->success()->send();
     }
 
     /**
@@ -640,7 +640,7 @@ new #[Layout('hata::layouts.app')] #[Title('hata::media.index.title')] class ext
         }
 
         if (count($ids) > ZipMedia::MAX_FILES) {
-            Flux::toast(variant: 'danger', text: __('hata::media.bulk.zip_too_large', ['files' => ZipMedia::MAX_FILES]));
+            Notification::make()->title(__('hata::media.bulk.zip_too_large', ['files' => ZipMedia::MAX_FILES]))->danger()->send();
 
             return;
         }
@@ -834,7 +834,7 @@ new #[Layout('hata::layouts.app')] #[Title('hata::media.index.title')] class ext
         $this->openDetails($media->id);
         unset($this->media, $this->totals, $this->folders);
         $this->closeDetailsWhenHidden();
-        Flux::toast(variant: 'success', text: __('hata::media.messages.saved'));
+        Notification::make()->title(__('hata::media.messages.saved'))->success()->send();
     }
 
     #[Computed]
@@ -887,7 +887,7 @@ new #[Layout('hata::layouts.app')] #[Title('hata::media.index.title')] class ext
         }
 
         $this->forgetDeletedMedia();
-        Flux::toast(variant: 'success', text: trans_choice('hata::media.messages.deleted', $count));
+        Notification::make()->title(trans_choice('hata::media.messages.deleted', $count))->success()->send();
     }
 
     /**
@@ -957,7 +957,7 @@ new #[Layout('hata::layouts.app')] #[Title('hata::media.index.title')] class ext
 
         unset($this->folders, $this->folderList, $this->totals, $this->media);
         $this->closeDetailsWhenHidden();
-        Flux::toast(variant: 'success', text: trans_choice('hata::media.messages.moved', $items->count()));
+        Notification::make()->title(trans_choice('hata::media.messages.moved', $items->count()))->success()->send();
     }
 
     /**
@@ -1053,7 +1053,7 @@ new #[Layout('hata::layouts.app')] #[Title('hata::media.index.title')] class ext
         try {
             app(MoveFolder::class)->handle($this->actor(), $folder, $target);
         } catch (ValidationException $exception) {
-            Flux::toast(variant: 'danger', text: collect($exception->errors())->flatten()->first() ?? __('hata::media.errors.folder_into_itself'));
+            Notification::make()->title(collect($exception->errors())->flatten()->first() ?? __('hata::media.errors.folder_into_itself'))->danger()->send();
 
             return;
         } catch (AuthorizationException) {
@@ -1064,7 +1064,7 @@ new #[Layout('hata::layouts.app')] #[Title('hata::media.index.title')] class ext
 
         $this->expandFolderId = $target?->id;
         unset($this->folders, $this->folderList, $this->currentFolder, $this->breadcrumb, $this->subfolders, $this->hasSubfolders);
-        Flux::toast(variant: 'success', text: __('hata::media.messages.folder_moved'));
+        Notification::make()->title(__('hata::media.messages.folder_moved'))->success()->send();
     }
 
     public function openMoveFolder(int $id): void
@@ -1211,7 +1211,7 @@ new #[Layout('hata::layouts.app')] #[Title('hata::media.index.title')] class ext
 
         unset($this->folders, $this->folderList, $this->currentFolder, $this->breadcrumb, $this->subfolders, $this->hasSubfolders);
         $this->forgetDeletedMedia();
-        Flux::toast(variant: 'success', text: __('hata::media.messages.folder_deleted'));
+        Notification::make()->title(__('hata::media.messages.folder_deleted'))->success()->send();
     }
 
     /**
@@ -1409,7 +1409,7 @@ new #[Layout('hata::layouts.app')] #[Title('hata::media.index.title')] class ext
 
     private function toastForbidden(): void
     {
-        Flux::toast(variant: 'danger', text: __('hata::media.errors.forbidden'));
+        Notification::make()->title(__('hata::media.errors.forbidden'))->danger()->send();
     }
 
     /**
@@ -1451,7 +1451,7 @@ new #[Layout('hata::layouts.app')] #[Title('hata::media.index.title')] class ext
         $this->folderName = '';
         $this->renamingFolderId = null;
         unset($this->folders, $this->folderList, $this->currentFolder, $this->breadcrumb, $this->subfolders, $this->hasSubfolders);
-        Flux::toast(variant: 'success', text: $success);
+        Notification::make()->title($success)->success()->send();
     }
 
     /**

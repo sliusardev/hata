@@ -96,7 +96,7 @@ see what the command printed and who ran what.
 `POST /admin/maintenance/run` (`admin.pages.maintenance-actions.run`, `Admin\MaintenanceRunController`, admin group plus
 `can:maintenance.run`) validates `action` against the enum, calls the action and redirects to the page. A
 refusal (`MaintenanceException`) becomes a danger toast; a finished run becomes a success or danger toast
-(`Hata\Support\Toast`) and its id is flashed (`LAST_RUN_KEY`), which the page's `mount()` reads for "Last
+(`Notification::send()`, spec notifications) and its id is flashed (`LAST_RUN_KEY`), which the page's `mount()` reads for "Last
 result".
 
 Why not a Livewire action (both were hit in the browser while building this):
@@ -114,7 +114,8 @@ folder.
 
 **First deploy**: `maintenance_runs` is created by a migration of this feature. Until it exists the page still
 opens (the journal is empty), "Run migrations" runs without the lock and writes its entry afterwards, and
-every other action is refused with "run the migrations first".
+every other action is refused with "run the migrations first". The admin's bell survives a missing `notifications`
+table the same way ([notifications](notifications.md)), so an update that adds it still reaches this page.
 
 ## Journal and lock (`maintenance_runs`)
 

@@ -5,10 +5,10 @@ namespace Hata\Content\Types;
 use Hata\Content\ContentType;
 use Hata\Contracts\HataUser;
 use Hata\Models\Entry;
+use Hata\Notifications\Notification;
 use Hata\Support\Content\HomePage;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Resources\RootPathLock;
-use Hata\Support\Toast;
 use Hata\Themes\Themes;
 use Hata\Themes\ThemeViews;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -260,7 +260,7 @@ class HomeType extends ContentType
                 return $this->getUrl('edit', ['record' => $source->id]);
             }
 
-            Toast::danger(__('hata::content.form.home_missing'));
+            Notification::make()->title(__('hata::content.form.home_missing'))->danger()->send();
 
             return $this->panel()->route('dashboard');
         }

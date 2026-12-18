@@ -1,6 +1,6 @@
 {{--
     Full-screen admin layout without the sidebar, for editors that need the whole window (the crop page).
-    Keeps the toast group and the flash toast of the sidebar layout, so toasts work the same way.
+    Keeps the toast stack and the flash element of the sidebar layout, so toasts work the same way.
 --}}
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="dark">
@@ -10,13 +10,8 @@
     <body class="min-h-screen bg-white dark:bg-zinc-800">
         {{ $slot }}
 
-        @persist('toast')
-            <flux:toast.group>
-                <flux:toast />
-            </flux:toast.group>
-        @endpersist
-
-        <x-hata::flash-toast />
+        <x-hata::notifications.toasts />
+        <x-hata::notifications.flash />
 
         @include('hata::partials.collapsed-cards-script')
 

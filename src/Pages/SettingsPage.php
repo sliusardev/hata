@@ -7,8 +7,8 @@ use Hata\Forms\Components\Field;
 use Hata\Forms\Components\TextInput;
 use Hata\Forms\Form;
 use Hata\Forms\Schema;
+use Hata\Notifications\Notification;
 use Hata\Support\Settings\SiteSettings;
-use Hata\Support\Toast;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -125,7 +125,7 @@ abstract class SettingsPage extends Page
         $this->loaded = $this->form->dehydrate($this->data);
         $this->finished = true;
 
-        Toast::success(__('hata::site_settings.messages.saved'));
+        Notification::make()->title(__('hata::site_settings.messages.saved'))->success()->send();
 
         if (! $this->going) {
             // A full reload, so the layout picks up what changed (the site name, the colours).

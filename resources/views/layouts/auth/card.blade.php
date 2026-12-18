@@ -20,11 +20,8 @@
             </div>
         </div>
 
-        @persist('toast')
-            <flux:toast.group>
-                <flux:toast />
-            </flux:toast.group>
-        @endpersist
+        <x-hata::notifications.toasts />
+        <x-hata::notifications.flash />
 
         @fluxScripts
     </body>

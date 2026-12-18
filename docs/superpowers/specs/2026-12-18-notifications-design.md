@@ -1,6 +1,8 @@
 # Notifications — design
 
-Date: 2026-12-18. Status: draft for the owner. Release target v0.29.0 (minor: `Hata\Support\Toast`,
+Date: 2026-12-18. Status: approved by the owner and built in v0.29.0; the current behaviour is
+[docs/specs/notifications.md](../../specs/notifications.md) (changed after this design: the bell does not poll by default
+and is always the last item of the top bar). Release target v0.29.0 (minor: `Hata\Support\Toast`,
 `<x-hata::flash-toast>` and Flux's toast group are removed with no alias).
 
 ## Intent

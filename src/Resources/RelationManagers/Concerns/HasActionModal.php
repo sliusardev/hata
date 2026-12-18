@@ -3,7 +3,6 @@
 namespace Hata\Resources\RelationManagers\Concerns;
 
 use Closure;
-use Flux\Flux;
 use Hata\Actions\Resources\SaveRecord;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\FormCardFailed;
@@ -13,6 +12,7 @@ use Hata\Forms\Components\Placeholder;
 use Hata\Forms\Components\Select;
 use Hata\Forms\Form;
 use Hata\Forms\FormPlace;
+use Hata\Notifications\Notification;
 use Hata\Resources\RelationManagers\RelationManagerMode;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
@@ -185,7 +185,7 @@ trait HasActionModal
             if ($exception->field !== null) {
                 $this->showModalErrors([Form::STATE_PATH.'.'.$exception->field => [$exception->getMessage()]]);
             } else {
-                Flux::toast(variant: 'danger', text: $exception->getMessage());
+                Notification::refused($exception)->send();
             }
 
             return;
@@ -195,7 +195,7 @@ trait HasActionModal
 
         $this->closeActionModal();
         $this->changed($message);
-        Flux::toast(variant: 'success', text: $message);
+        Notification::make()->title($message)->success()->send();
         $this->forgetList();
     }
 

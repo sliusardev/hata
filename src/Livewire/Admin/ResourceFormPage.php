@@ -2,7 +2,6 @@
 
 namespace Hata\Livewire\Admin;
 
-use Flux\Flux;
 use Hata\Actions\Resources\SaveRecord;
 use Hata\Actions\Resources\UnlinkTranslation;
 use Hata\Blocks\BlockPositions;
@@ -29,6 +28,7 @@ use Hata\Livewire\Admin\Concerns\ShowsRelationManagers;
 use Hata\Livewire\Admin\Concerns\ShowsResourceCluster;
 use Hata\Models\BlockPlacement;
 use Hata\Models\Entry;
+use Hata\Notifications\Notification;
 use Hata\Panels\Concerns\InteractsWithPanel;
 use Hata\Panels\CurrentPanel;
 use Hata\Resources\NewTranslation;
@@ -56,7 +56,6 @@ use Hata\Support\Resources\ResourceSource;
 use Hata\Support\Resources\ResourceTranslations;
 use Hata\Support\Resources\TranslationGroup;
 use Hata\Support\Resources\ViewOnSite;
-use Hata\Support\Toast;
 use Hata\Widgets\Concerns\DrawsPageWidgets;
 use Hata\Widgets\HasPageWidgets;
 use Hata\Widgets\WidgetGrid;
@@ -628,7 +627,7 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
         try {
             $unlinkTranslation->handle($this->user(), $this->resource, $target);
         } catch (ProtectedActionException $exception) {
-            Flux::toast(variant: 'danger', text: $exception->getMessage());
+            Notification::refused($exception)->send();
 
             return;
         }
@@ -636,7 +635,7 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
         $this->unlinkId = null;
         unset($this->record, $this->translationSlots);
 
-        Flux::toast(variant: 'success', text: __('hata::resources.translations.unlinked', ['title' => $this->resource->getRecordTitle($target)]));
+        Notification::make()->title(__('hata::resources.translations.unlinked', ['title' => $this->resource->getRecordTitle($target)]))->success()->send();
     }
 
     /**
@@ -751,7 +750,7 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
             return;
         }
 
-        Toast::success($message !== '' ? $message : __('hata::resources.trash.restored', ['title' => $this->resource->getRecordTitle($this->record ?? abort(404))]));
+        Notification::make()->title($message !== '' ? $message : __('hata::resources.trash.restored', ['title' => $this->resource->getRecordTitle($this->record ?? abort(404))]))->success()->send();
 
         $this->redirect($this->resource->getUrl('edit', ['record' => $this->recordId]), navigate: true);
     }
@@ -779,7 +778,7 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
 
         $this->finished = true;
 
-        Toast::success($message !== '' ? $message : __('hata::resources.trash.deleted', ['title' => $title]));
+        Notification::make()->title($message !== '' ? $message : __('hata::resources.trash.deleted', ['title' => $title]))->success()->send();
 
         $this->redirect($this->resource->getUrl('index', ['tab' => 'trash']), navigate: true);
     }
@@ -798,7 +797,7 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
         if ($this->recordId === null) {
             $this->finished = true;
 
-            Toast::success(__('hata::resources.form.created', ['title' => $this->resource->getRecordTitle($saved)]));
+            Notification::make()->title(__('hata::resources.form.created', ['title' => $this->resource->getRecordTitle($saved)]))->success()->send();
 
             // opened from a relation manager: back to the parent, its tab open
             $this->redirect($this->returnAddress()?->url() ?? $this->resource->getUrl('edit', ['record' => $saved->getKey()]), navigate: true);
@@ -818,7 +817,7 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
         $this->recordPublic = null;
         $this->storedChoices = [];
 
-        Flux::toast(variant: 'success', text: __('hata::forms.saved'));
+        Notification::make()->title(__('hata::forms.saved'))->success()->send();
 
         $this->dispatch('record-saved', title: $this->resource->getRecordTitle($saved).' - '.config('app.name'), state: $this->publicationState($saved));
     }
@@ -836,7 +835,7 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
 
         $this->finished = true;
 
-        Flux::toast(variant: 'success', text: __('hata::forms.saved'));
+        Notification::make()->title(__('hata::forms.saved'))->success()->send();
 
         $this->dispatch('form-leave', url: $this->localUrl($url) ?? $this->resource->getUrl());
     }
@@ -868,20 +867,20 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
             $message = app($handler)($record, $user, $context);
         } catch (ProtectedActionException $exception) {
             $this->showDeleteModal = false;
-            Flux::toast(variant: 'danger', text: $exception->getMessage());
+            Notification::refused($exception)->send();
 
             return;
         } catch (ValidationException $exception) {
             $this->showDeleteModal = false;
             $first = collect($exception->errors())->flatten()->first();
-            Flux::toast(variant: 'danger', text: is_string($first) ? $first : $exception->getMessage());
+            Notification::refused(is_string($first) ? $first : $exception)->send();
 
             return;
         }
 
         $this->finished = true;
 
-        Toast::success(is_string($message) && $message !== '' ? $message : __('hata::resources.messages.deleted', ['title' => $this->resource->getRecordTitle($record)]));
+        Notification::make()->title(is_string($message) && $message !== '' ? $message : __('hata::resources.messages.deleted', ['title' => $this->resource->getRecordTitle($record)]))->success()->send();
 
         $this->redirect($this->returnAddress()?->url() ?? $this->resource->getUrl(), navigate: true);
     }
@@ -1173,7 +1172,7 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
             if ($exception->field !== null) {
                 $this->showErrors([Form::STATE_PATH.'.'.$exception->field => [$exception->getMessage()]]);
             } else {
-                Flux::toast(variant: 'danger', text: $exception->getMessage());
+                Notification::refused($exception)->send();
             }
         }
 
@@ -1502,12 +1501,12 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
         } catch (ProtectedActionException $exception) {
             // A refused restore or delete left the record as it was: read it again.
             unset($this->record);
-            Flux::toast(variant: 'danger', text: $exception->getMessage());
+            Notification::refused($exception)->send();
 
             return null;
         } catch (ValidationException $exception) {
             $first = collect($exception->errors())->flatten()->first();
-            Flux::toast(variant: 'danger', text: is_string($first) ? $first : $exception->getMessage());
+            Notification::refused(is_string($first) ? $first : $exception)->send();
 
             return null;
         }

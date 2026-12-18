@@ -233,8 +233,7 @@ it('asks before deleting a row, then deletes it and says so', function () {
         ->assertSet('showDeleteModal', true)
         ->assertSee('“Extruder” will be deleted for good.', false)
         ->call('deleteRecord', $machine->id)
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => ($params['dataset']['variant'] ?? null) === 'success'
-            && $params['slots']['text'] === __('hata::resources.messages.deleted', ['title' => 'Extruder']))
+        ->assertNotified(toastOf('success', __('hata::resources.messages.deleted', ['title' => 'Extruder'])))
         ->assertSet('showDeleteModal', false);
 
     $this->assertModelMissing($machine);
@@ -299,7 +298,7 @@ it('deletes the selected records and nothing else', function () {
         ->call('confirmBulkAction', 'delete')
         ->assertSet('showBulkActionModal', true)
         ->call('runPendingBulkAction')
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === trans_choice('hata::resources.messages.deleted_many', 2))
+        ->assertNotified(trans_choice('hata::resources.messages.deleted_many', 2))
         ->assertSet('selected', []);
 
     $this->assertModelMissing($first);
@@ -314,8 +313,7 @@ it('keeps a maker its machines still refer to, and says it is in use', function 
 
     Livewire::test('hata::admin.resources.index', ['resource' => 'makers'])
         ->call('deleteRecord', $maker->id)
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger'
-            && $params['slots']['text'] === __('hata::resources.messages.in_use', ['title' => 'Siemens']));
+        ->assertNotified(toastOf('danger', __('hata::resources.messages.in_use', ['title' => 'Siemens'])));
 
     $this->assertModelExists($maker);
 });
@@ -331,8 +329,8 @@ it('deletes the free records of a bulk delete and keeps the one in use, counting
         ->set('selected', [(string) $used->id, (string) $free->id, (string) $other->id])
         ->call('confirmBulkAction', 'delete')
         ->call('runPendingBulkAction')
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => ($params['dataset']['variant'] ?? null) !== 'danger'
-            && $params['slots']['text'] === trans_choice('hata::resources.messages.deleted_many', 2).' '.trans_choice('hata::resources.messages.refused_many', 1));
+        ->assertNotified(fn (array $toast): bool => $toast['status'] !== 'danger'
+            && $toast['title'] === trans_choice('hata::resources.messages.deleted_many', 2).' '.trans_choice('hata::resources.messages.refused_many', 1));
 
     $this->assertModelExists($used);
     $this->assertModelMissing($free);
@@ -350,8 +348,7 @@ it('says nothing was deleted when every selected record is in use', function () 
         ->set('selected', [(string) $first->id, (string) $second->id])
         ->call('confirmBulkAction', 'delete')
         ->call('runPendingBulkAction')
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger'
-            && $params['slots']['text'] === trans_choice('hata::resources.messages.refused_many', 2));
+        ->assertNotified(toastOf('danger', trans_choice('hata::resources.messages.refused_many', 2)));
 
     $this->assertModelExists($first);
     $this->assertModelExists($second);

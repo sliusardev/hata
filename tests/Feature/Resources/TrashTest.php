@@ -96,7 +96,7 @@ it('moves a record to the trash and keeps its media usages', function () {
         ->call('confirmRowAction', 'delete', $product->id)
         ->assertSee(trans_choice('hata::resources.trash.move_confirm', 30, ['title' => 'Drill']))
         ->call('deleteRecord', $product->id)
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === __('hata::resources.messages.trashed', ['title' => 'Drill']));
+        ->assertNotified(__('hata::resources.messages.trashed', ['title' => 'Drill']));
 
     expect(Product::withTrashed()->find($product->id)?->trashed())->toBeTrue()
         ->and(MediaUsage::query()->whereKey($usage->id)->exists())->toBeTrue();
@@ -128,7 +128,7 @@ it('restores', function () {
 
     trashList()
         ->call('confirmRowAction', 'restore', $product->id)
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === __('hata::resources.trash.restored', ['title' => 'Drill']));
+        ->assertNotified(__('hata::resources.trash.restored', ['title' => 'Drill']));
 
     expect($product->fresh()?->trashed())->toBeFalse();
 
@@ -137,7 +137,7 @@ it('restores', function () {
     trashList()
         ->set('selected', [(string) $other->id])
         ->call('confirmBulkAction', 'restore')
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === trans_choice('hata::resources.trash.restored_many', 1));
+        ->assertNotified(trans_choice('hata::resources.trash.restored_many', 1));
 
     expect($other->fresh()?->trashed())->toBeFalse();
 });
@@ -168,7 +168,7 @@ it('deletes for good and frees the media', function () {
         // The dialog names the record.
         ->assertSee('“Drill” will be deleted for good. This cannot be undone.', false)
         ->call('runPendingRowAction')
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === __('hata::resources.trash.deleted', ['title' => 'Drill']));
+        ->assertNotified(__('hata::resources.trash.deleted', ['title' => 'Drill']));
 
     expect(Product::withTrashed()->find($product->id))->toBeNull()
         ->and(MediaUsage::query()->whereKey($usage->id)->exists())->toBeFalse();
@@ -186,8 +186,7 @@ it('reports a record in use on delete for good', function () {
 
     trashList(resource: 'notes')
         ->call('runRowAction', 'force-delete', $note->id)
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger'
-            && $params['slots']['text'] === __('hata::resources.messages.in_use', ['title' => 'Plan']));
+        ->assertNotified(toastOf('danger', __('hata::resources.messages.in_use', ['title' => 'Plan'])));
 
     expect(Note::onlyTrashed()->find($note->id))->not->toBeNull();
 });
@@ -204,7 +203,7 @@ it('empties the trash', function () {
         ->assertSet('showEmptyTrashModal', true)
         ->assertSee(trans_choice('hata::resources.trash.empty_confirm', 3))
         ->call('emptyTrash')
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === trans_choice('hata::resources.trash.deleted_many', 3));
+        ->assertNotified(trans_choice('hata::resources.trash.deleted_many', 3));
 
     expect(Product::onlyTrashed()->count())->toBe(0)
         ->and(MediaUsage::query()->whereKey($usage->id)->exists())->toBeFalse()
@@ -304,8 +303,8 @@ it('runs row actions in the trash through onlyTrashed()', function () {
     $trashed = trashedProduct('Trashed');
 
     // A live record is not in the trash's query: the trash answers that it is gone.
-    trashList()->call('runRowAction', 'restore', $live->id)->assertOk()->assertDispatched('toast-show', recordGoneToast());
-    trashList()->call('runRowAction', 'force-delete', $live->id)->assertOk()->assertDispatched('toast-show', recordGoneToast());
+    trashList()->call('runRowAction', 'restore', $live->id)->assertOk()->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
+    trashList()->call('runRowAction', 'force-delete', $live->id)->assertOk()->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
     // Nor are the trash's actions in the other tabs, nor Delete in the trash.
     trashList([])->call('runRowAction', 'restore', $trashed->id)->assertNotFound();
     trashList()->call('confirmRowAction', 'delete', $trashed->id)->assertNotFound();
@@ -354,7 +353,7 @@ it('empties only what the Trash tab shows with its filters', function () {
         ->call('confirmEmptyTrash')
         ->assertSee(trans_choice('hata::resources.trash.empty_confirm', 1))
         ->call('emptyTrash')
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === trans_choice('hata::resources.trash.deleted_many', 1));
+        ->assertNotified(trans_choice('hata::resources.trash.deleted_many', 1));
 
     expect(Product::withTrashed()->find($english->id))->toBeNull()
         ->and(Product::onlyTrashed()->whereKey([$ukrainian->id, $alsoUkrainian->id])->count())->toBe(2);

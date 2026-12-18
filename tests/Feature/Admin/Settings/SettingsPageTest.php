@@ -4,6 +4,7 @@ use App\Models\User;
 use Hata\Forms\Components\Section;
 use Hata\Forms\Components\TextInput;
 use Hata\Models\Setting;
+use Hata\Notifications\Notification;
 use Hata\Pages\Pages;
 use Hata\Pages\SettingsCluster;
 use Hata\Support\Settings\SiteSettings;
@@ -100,8 +101,9 @@ it('stores only the changed keys and reloads the page with a message', function 
         ->assertRedirect(route('admin.pages.shop-settings'));
 
     expect(Setting::query()->pluck('value', 'key')->all())->toBe(['shop_currency' => 'USD'])
-        ->and(config('shop.currency'))->toBe('USD')
-        ->and(session('toast.text'))->toBe(__('hata::site_settings.messages.saved'));
+        ->and(config('shop.currency'))->toBe('USD');
+
+    Notification::assertNotified(__('hata::site_settings.messages.saved'));
 });
 
 it('stores nothing when nothing changed, with the same message', function () {
@@ -114,8 +116,9 @@ it('stores nothing when nothing changed, with the same message', function () {
         ->assertHasNoErrors()
         ->assertRedirect(route('admin.pages.shop-settings'));
 
-    expect(Setting::count())->toBe($before)
-        ->and(session('toast.text'))->toBe(__('hata::site_settings.messages.saved'));
+    expect(Setting::count())->toBe($before);
+
+    Notification::assertNotified(__('hata::site_settings.messages.saved'));
 });
 
 it('opens with a stored value over config, and a change replaces it', function () {

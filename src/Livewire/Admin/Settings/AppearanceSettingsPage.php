@@ -14,11 +14,11 @@ use Hata\Forms\Components\Section;
 use Hata\Forms\Components\Select;
 use Hata\Forms\Components\Toggle;
 use Hata\Models\Media;
+use Hata\Notifications\Notification;
 use Hata\Pages\SettingsPage;
 use Hata\Support\ColorScheme\ColorScheme;
 use Hata\Support\Media\MediaAcceptance;
 use Hata\Support\Settings\SiteLogo;
-use Hata\Support\Toast;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
@@ -213,7 +213,7 @@ final class AppearanceSettingsPage extends SettingsPage
 
         app(RemoveLogo::class)->handle($actor, $variant);
 
-        Toast::success(__('hata::site_settings.logo.removed'));
+        Notification::make()->title(__('hata::site_settings.logo.removed'))->success()->send();
 
         $this->redirect($this->formUrl());
     }

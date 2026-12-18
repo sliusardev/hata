@@ -859,8 +859,8 @@ strip's "Activate" and the settings page's link back are left out.
   a card that draws no Activate (a broken manifest, the stored theme while it works) is a 403, as any forged hidden
   record action; the setting stays unchanged. It puts the theme in use first
   (`Themes::use()`, the guard) and refuses with its reason when that fails (`Themes::failure()`; the reason shows on
-  the card), then stores `theme` with `SiteSettings::put()` (null for the built-in), flashes the success toast
-  (`Hata\Support\Toast`, decision 8) and redirects to the page (`navigate`), so no admin view renders in the request
+  the card), then stores `theme` with `SiteSettings::put()` (null for the built-in), sends the success toast
+  (`Notification::send()`, spec notifications) and redirects to the page (`navigate`), so no admin view renders in the request
   that ran the candidate's `boot()` and composers. The confirmation's button is primary (the shared dialog confirms a
   `primary` record action with a primary button; `<x-hata::confirm-modal>`'s `variant` defaults to `danger`). It refuses too if another theme's code was
   already put in use in the request (a safeguard: the admin loads none).
@@ -885,9 +885,9 @@ stateless; the state is the session value `hata.theme_preview`, `ThemePreview::S
   (`Themes::use()`), so a theme that fails to boot is refused with its reason (recorded by `Themes::failure()`, shown
   on its card). Only then is the key stored in the session, and a failure recorded earlier is removed
   (`Themes::forgetFailure()`), so a fixed theme previews at once: the themes page keeps the preview and the card loses
-  the old reason. A started preview flashes a success toast and redirects to
-  the site's home (a full page load); a refusal flashes a danger toast and redirects to the themes page, drawn afresh. The request that loaded the
-  candidate's code only redirects.
+  the old reason. A started preview sends no toast (the public site draws none; its strip says the preview is on) and
+  redirects to the site's home (a full page load); a refusal sends a danger toast and redirects to the themes page,
+  drawn afresh. The request that loaded the candidate's code only redirects.
 - **Stop**: `DELETE admin/themes/preview` (`admin.pages.themes.preview.stop`, `ThemePreviewController`) forgets the
   session value, flashes a toast and redirects to the themes page (the site's home when a site removed that page).
   Posted by the strip and by the themes page; registered whether or not the page is.

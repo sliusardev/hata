@@ -320,12 +320,15 @@ function keysSorted(array $value): array
 }
 
 /**
- * For `assertDispatched('toast-show', …)`: the danger toast of a row action whose record is no longer in the list.
+ * For `assertNotified()` / `assertNotNotified()`: a toast with this status and, when given, this title (the toast's one
+ * line, what Hata's own toasts carry).
+ *
+ * @return Closure(array<string, mixed>): bool
  */
-function recordGoneToast(): Closure
+function toastOf(string $status, ?string $title = null): Closure
 {
-    return fn (string $event, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger'
-        && $params['slots']['text'] === __('hata::common.actions.record_gone');
+    return fn (array $notification): bool => ($notification['status'] ?? null) === $status
+        && ($title === null || ($notification['title'] ?? null) === $title);
 }
 
 /**

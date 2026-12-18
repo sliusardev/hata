@@ -8,7 +8,7 @@ This file is a map. The detail lives in the specs and decisions below: read the 
 
 PHP `^8.4` (local 8.4; CI 8.5), Laravel `^13.48`, Livewire `^4.4.13` (SFC, no Volt), Flux `~2.22.0` **free only** (pinned to the minor: its CSS is compiled into `dist/`), Blaze 1.0, spatie/laravel-permission 8.6, Fortify 1.45, Testbench 11.4, Pest 5.4, Larastan 3.16 level 7, Pint 1.33, intervention/image 4.4, flysystem-aws-s3-v3 3.35, symfony/html-sanitizer 8.2.2, Tailwind 4 built by vite-plus, Tiptap 3.35 and CodeMirror 6 (npm, lazy-loaded chunks). Exact versions: `composer.json`, `package.json`.
 
-**Flux free:** `table` (sortable, paginate), `pagination`, `toast`, `modal`, native `select`, `checkbox`, `badge`, `callout`, `dropdown`. Never a Pro component (`select variant="listbox"`, date pickers, `autocomplete`).
+**Flux free:** `table` (sortable, paginate), `pagination`, `modal`, native `select`, `checkbox`, `badge`, `callout`, `dropdown`. Never a Pro component (`select variant="listbox"`, date pickers, `autocomplete`).
 
 ## Where things are
 
@@ -42,7 +42,7 @@ name to this index, in the same commit.
 5. Registration toggle (superseded)
 6. Page titles are translation keys
 7. Vendor literals without JSON files
-8. Toast after a redirect
+8. Toast after a redirect (superseded)
 9. Language page
 10. `welcome.blade.php` is not translated (superseded)
 11. spatie/laravel-permission 8.4
@@ -155,6 +155,7 @@ name to this index, in the same commit.
 118. Relation managers: automatic related resource, mode and actions, one override map
 119. List tabs are an override map over the built-in tabs
 120. Collapsible cards: folded in the browser, kept per form
+121. Notifications: one `Notification` for toasts and the bell, Hata's own toast stack, `type = hata`
 
 ## Conventions
 
@@ -170,4 +171,4 @@ name to this index, in the same commit.
 
 Read the spec of a section before changing it. **Every change to a section's routes, permissions, forms, actions or rules updates its spec in the same commit; a new section gets a new spec, linked here.**
 
-`docs/specs/`: [account](docs/specs/account.md), [panels](docs/specs/panels.md), [users](docs/specs/users.md), [roles](docs/specs/roles.md), [languages](docs/specs/languages.md), [content](docs/specs/content.md), [site-settings](docs/specs/site-settings.md), [media](docs/specs/media.md), [admin-menu](docs/specs/admin-menu.md), [admin-extensions](docs/specs/admin-extensions.md), [package](docs/specs/package.md), [maintenance](docs/specs/maintenance.md), [themes](docs/specs/themes.md), [resources](docs/specs/resources.md), [forms](docs/specs/forms.md), [hata-pages](docs/specs/hata-pages.md), [blocks](docs/specs/blocks.md), [widgets](docs/specs/widgets.md); the step-by-step [theme guide](docs/theme-guide.md) (keep in step with the starter).
+`docs/specs/`: [account](docs/specs/account.md), [panels](docs/specs/panels.md), [users](docs/specs/users.md), [roles](docs/specs/roles.md), [languages](docs/specs/languages.md), [content](docs/specs/content.md), [site-settings](docs/specs/site-settings.md), [media](docs/specs/media.md), [admin-menu](docs/specs/admin-menu.md), [admin-extensions](docs/specs/admin-extensions.md), [package](docs/specs/package.md), [maintenance](docs/specs/maintenance.md), [themes](docs/specs/themes.md), [resources](docs/specs/resources.md), [forms](docs/specs/forms.md), [hata-pages](docs/specs/hata-pages.md), [blocks](docs/specs/blocks.md), [widgets](docs/specs/widgets.md), [notifications](docs/specs/notifications.md); the step-by-step [theme guide](docs/theme-guide.md) (keep in step with the starter).

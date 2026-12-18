@@ -149,8 +149,8 @@ The same fields on a Hata page, whose own `save()` stores the values (the page's
 default view draws it; [hata-pages](hata-pages.md), "A page with a form"):
 
 ```php
-use Flux\Flux;
 use Hata\Forms\Components\{Section, Select, TextInput, Toggle};
+use Hata\Notifications\Notification;
 
 public function form(): array
 {
@@ -173,7 +173,7 @@ public function save(): void
 {
     CompanyProfile::current()->forceFill($this->form->getState())->save();
 
-    Flux::toast(variant: 'success', text: __('hata::forms.saved'));
+    Notification::make()->title(__('hata::forms.saved'))->success()->send();
 }
 ```
 

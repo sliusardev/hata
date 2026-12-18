@@ -12,6 +12,7 @@ use Tests\Fixtures\Content\LandingType;
 use Tests\Fixtures\Pages\BrokenChartDashboard;
 use Tests\Fixtures\Pages\ChartsDashboard;
 use Tests\Fixtures\Pages\LiveFiltersDashboard;
+use Tests\Fixtures\Pages\ToastsPage;
 use Tests\Fixtures\Resources\BrowserMachineResource;
 use Tests\Fixtures\Widgets\BrokenChartWidget;
 use Tests\Fixtures\Widgets\FiltersWidget;
@@ -42,8 +43,9 @@ abstract class BrowserTestCase extends TestCase
         $app['config']->set('hata.content.types', [...(array) $app['config']->get('hata.content.types'), LandingType::class]);
         // machines with a folded section and the tags manager
         $app['config']->set('hata.resources', [...(array) $app['config']->get('hata.resources'), BrowserMachineResource::class]);
-        // second dashboards (their own keys, so the admin's stays Hata's): a filter and a lazy widget; a chart; a broken chart
-        $app['config']->set('hata.pages', [...(array) $app['config']->get('hata.pages'), LiveFiltersDashboard::class, ChartsDashboard::class, BrokenChartDashboard::class]);
+        // second dashboards (their own keys, so the admin's stays Hata's): a filter and a lazy widget; a chart; a broken chart;
+        // a page that sends toasts
+        $app['config']->set('hata.pages', [...(array) $app['config']->get('hata.pages'), LiveFiltersDashboard::class, ChartsDashboard::class, BrokenChartDashboard::class, ToastsPage::class]);
         $app->booted(function (): void {
             // fixture components live outside the host's Livewire namespace: named here, so updates find them
             HelloWidget::register();
@@ -54,6 +56,7 @@ abstract class BrowserTestCase extends TestCase
             Livewire::component('test-sales-chart-widget', SalesChartWidget::class);
             Livewire::component('test-broken-chart-dashboard', BrokenChartDashboard::class);
             Livewire::component('test-broken-chart-widget', BrokenChartWidget::class);
+            Livewire::component('test-toasts-page', ToastsPage::class);
         });
     }
 

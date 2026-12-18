@@ -5,8 +5,8 @@ use Hata\Forms\Components\TextInput;
 use Hata\Forms\Form;
 use Hata\Models\Media;
 use Hata\Models\MediaUsage;
+use Hata\Notifications\Notification;
 use Hata\Pages\Page;
-use Hata\Support\Toast;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -228,14 +228,15 @@ it('shows the toast of the page\'s save on the page, once, and puts nothing in t
         ->set('data.name', 'Acme')
         ->set('toastHeading', 'Company saved')
         ->call('saveAndGo', url('/admin'))
-        ->assertDispatched('toast-show');
+        ->assertNotified();
 
-    $toasts = collect($component->effects['dispatches'] ?? [])->where('name', 'toast-show');
+    $toasts = collect($component->effects['dispatches'] ?? [])->where('name', Notification::EVENT);
 
     expect($toasts)->toHaveCount(1)
-        ->and(data_get($toasts->first(), 'params.slots.text'))->toBe(__('hata::forms.saved'))
-        ->and(data_get($toasts->first(), 'params.slots.heading'))->toBe('Company saved')
-        ->and(session(Toast::SESSION_KEY))->toBeNull();
+        ->and(data_get($toasts->first(), 'params.notifications'))->toHaveCount(1)
+        ->and(data_get($toasts->first(), 'params.notifications.0.title'))->toBe('Company saved')
+        ->and(data_get($toasts->first(), 'params.notifications.0.body'))->toBe(__('hata::forms.saved'))
+        ->and(session()->has(Notification::SESSION_KEY))->toBeFalse();
 });
 
 it('leaves it to a save that redirects on its own', function () {

@@ -3,9 +3,9 @@
 namespace Hata\Livewire\Admin\Concerns;
 
 use Closure;
-use Flux\Flux;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
+use Hata\Notifications\Notification;
 use Hata\Support\Admin\Lists\BulkAction;
 use Hata\Support\Admin\Lists\BulkActions;
 use Hata\Support\Admin\Lists\ListContext;
@@ -435,7 +435,7 @@ trait HasListExtensions
      */
     protected function recordGone(): void
     {
-        Flux::toast(variant: 'danger', text: __('hata::common.actions.record_gone'));
+        Notification::make()->title(__('hata::common.actions.record_gone'))->danger()->send();
 
         $this->closeRowAction();
         $this->forgetList();
@@ -592,13 +592,13 @@ trait HasListExtensions
         try {
             $message = $handler();
         } catch (ProtectedActionException $exception) {
-            Flux::toast(variant: 'danger', text: $exception->getMessage());
+            Notification::refused($exception)->send();
 
             return;
         } catch (ValidationException $exception) {
             $first = collect($exception->errors())->flatten()->first();
 
-            Flux::toast(variant: 'danger', text: is_string($first) ? $first : $exception->getMessage());
+            Notification::refused(is_string($first) ? $first : $exception)->send();
 
             return;
         }
@@ -610,7 +610,7 @@ trait HasListExtensions
         }
 
         if (is_string($message) && $message !== '') {
-            Flux::toast(variant: 'success', text: $message);
+            Notification::make()->title($message)->success()->send();
         }
     }
 

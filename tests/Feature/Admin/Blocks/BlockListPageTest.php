@@ -93,12 +93,6 @@ function allBlocksUrl(array $query = []): string
     return route('admin.blocks.all.index', $query);
 }
 
-function blockListToast(string $variant, ?string $text = null): Closure
-{
-    return fn (string $event, array $params): bool => ($params['dataset']['variant'] ?? null) === $variant
-        && ($text === null || $params['slots']['text'] === $text);
-}
-
 it('lists the blocks of every type with their Type and Position columns, in the Blocks cluster', function () {
     $note = blockOf('text', 'Footer note', 'footer');
     $phones = blockOf('contacts', 'Phones', null);
@@ -270,7 +264,7 @@ it('refuses a row action on a block whose type the user may not change, and find
 
     blockList()->call('runRowAction', 'unpublish', $contacts->id)->assertForbidden();
     blockList()->call('confirmRowAction', 'delete', $contacts->id)->assertForbidden();
-    blockList()->call('confirmRowAction', 'delete', $page->id)->assertDispatched('toast-show', blockListToast('danger', __('hata::common.actions.record_gone')));
+    blockList()->call('confirmRowAction', 'delete', $page->id)->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
 
     blockList()->call('runRowAction', 'unpublish', $text->id);
 
@@ -307,8 +301,8 @@ it('acts on a mixed selection only where the type allows, and reports the rest',
     blockList()
         ->set('selected', [(string) $text->id, (string) $contacts->id, (string) $page->id])
         ->call('runBulkAction', 'unpublish')
-        ->assertDispatched('toast-show', blockListToast('success'))
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => str_contains($params['slots']['text'], trans_choice('hata::blocks.list.refused', 1)));
+        ->assertNotified(toastOf('success'))
+        ->assertNotified(fn (array $toast): bool => str_contains((string) $toast['title'], trans_choice('hata::blocks.list.refused', 1)));
 
     expect($text->fresh()->status)->toBe(EntryStatus::Draft)
         ->and($contacts->fresh()->status)->toBe(EntryStatus::Published)
@@ -522,9 +516,10 @@ it('costs the same queries for 2 blocks of 1 listed type as for 12 blocks of 4 l
 
     $few = $count(['text'], 2);
 
-    // the row count, the page of rows (its position a subquery), their translations and the tab counts
+    // the row count, the page of rows (its position a subquery), their translations and the tab counts, and the bell's
+    // unread count
     expect($count(['text', 'contacts', 'slider', 'menu'], 12))->toBe($few)
-        ->and($few)->toBe(4);
+        ->and($few)->toBe(5);
 
     $this->assertListQueriesStable(
         fn (int $blocks) => collect(range(1, $blocks))->each(fn () => blockOf('menu', 'Menu '.Str::random(8), 'header')),

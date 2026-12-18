@@ -12,7 +12,7 @@ use Hata\Support\Media\MediaIds;
 use Hata\Support\Media\MediaLookup;
 use Hata\Support\Media\StoreUploadedMedia;
 use Hata\Support\Media\UploaderConfig;
-use Flux\Flux;
+use Hata\Notifications\Notification;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -377,7 +377,7 @@ new class extends Component {
         }
 
         unset($this->focused);
-        Flux::toast(variant: 'success', text: __('hata::media.picker.alt_saved'));
+        Notification::make()->title(__('hata::media.picker.alt_saved'))->success()->send();
     }
 
     /**

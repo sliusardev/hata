@@ -1,6 +1,6 @@
 <?php
 
-use Flux\Flux;
+use Hata\Notifications\Notification;
 use Hata\Actions\Resources\LinkTranslation;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
@@ -222,7 +222,7 @@ new class extends Component {
         try {
             $linkTranslation->handle($this->user(), $resource, $this->record, $other);
         } catch (ProtectedActionException $exception) {
-            Flux::toast(variant: 'danger', text: $exception->getMessage());
+            Notification::refused($exception)->send();
             $this->confirmingId = 0;
             unset($this->candidates);
 
@@ -232,7 +232,7 @@ new class extends Component {
         $this->reset('open', 'search', 'confirmingId');
         unset($this->record, $this->candidates);
 
-        Flux::toast(variant: 'success', text: __('hata::resources.translations.linked', ['title' => $resource->getRecordTitle($other)]));
+        Notification::make()->title(__('hata::resources.translations.linked', ['title' => $resource->getRecordTitle($other)]))->success()->send();
 
         $this->dispatch('translations-changed');
     }

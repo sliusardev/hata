@@ -109,7 +109,7 @@ Details, `AdminMenuItem` and the group API: `docs/specs/admin-menu.md`. Hata's o
 
 ## Top bar
 
-Desktop only (`lg` and up): a bar across the top of the content area, the height of the sidebar header. On a phone it is not shown (a second header row would cost space), and "View site" stays at the bottom of the sidebar there. That mobile link is fixed markup, not a registry entry, so `Hata::topbar()->remove('view-site')` affects the desktop bar only. A bar with no visible item is not drawn at all. Its items are plain links (no `wire:navigate`), so a link may leave the admin.
+Desktop only (`lg` and up): a bar across the top of the content area, the height of the sidebar header. On a phone its items are not shown (a second header row would cost space), and "View site" stays at the bottom of the sidebar there. That mobile link is fixed markup, not a registry entry, so `Hata::topbar()->remove('view-site')` affects the desktop bar only. The bar and the mobile header are one header element: the items show from `lg`, the menu toggle and the user menu below it, and a panel's bell ([notifications](notifications.md)) at every size, after the spacer and before the `end` items. A bar with no visible item and no bell is not drawn on the desktop at all. Its items are plain links (no `wire:navigate`), so a link may leave the admin.
 
 `TopbarItem` entries, two kinds:
 

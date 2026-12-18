@@ -15,10 +15,10 @@ use Hata\Livewire\Admin\ResourceFormPage;
 use Hata\Models\BlockPlacement;
 use Hata\Models\Entry;
 use Hata\Models\Media;
+use Hata\Notifications\Notification;
 use Hata\Support\Admin\Forms\FormCard;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Settings\SiteSettings;
-use Hata\Support\Toast;
 use Illuminate\Support\Facades\DB;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -303,8 +303,9 @@ test('moving to the trash takes the subpages along and returns to the list', fun
         ->call('delete')
         ->assertRedirect(route('admin.content.index', ['resource' => 'pages']));
 
-    expect(Entry::onlyTrashed()->count())->toBe(3)
-        ->and(session(Toast::SESSION_KEY)['text'])->toBe(trans_choice('hata::resources.messages.trashed_with_descendants', 2, ['title' => 'About']));
+    expect(Entry::onlyTrashed()->count())->toBe(3);
+
+    Notification::assertNotified(trans_choice('hata::resources.messages.trashed_with_descendants', 2, ['title' => 'About']));
 });
 
 test('a record of another type is 404', function () {

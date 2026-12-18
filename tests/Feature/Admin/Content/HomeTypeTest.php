@@ -10,12 +10,12 @@ use Hata\Exceptions\ProtectedActionException;
 use Hata\Livewire\Admin\Settings\ContentTypesSettingsPage;
 use Hata\Models\Entry;
 use Hata\Models\EntryGroup;
+use Hata\Notifications\Notification;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Permissions\PermissionRegistry;
 use Hata\Support\Settings\SiteSettings;
-use Hata\Support\Toast;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
@@ -324,7 +324,7 @@ it('refuses the list address to a user without the home\'s permissions, before a
 
     $this->get(route('admin.content.index', ['resource' => 'home']))->assertForbidden();
 
-    expect(session(Toast::SESSION_KEY))->toBeNull();
+    Notification::assertNotNotified();
 });
 
 it('sends a user who may only view to a home that exists, else to the dashboard with a toast', function () {
@@ -333,7 +333,7 @@ it('sends a user who may only view to a home that exists, else to the dashboard 
 
     $this->get(route('admin.content.index', ['resource' => 'home']))->assertRedirect(route('admin.dashboard'));
 
-    expect(session(Toast::SESSION_KEY)['text'])->toBe(__('hata::content.form.home_missing'));
+    Notification::assertNotified(__('hata::content.form.home_missing'));
 
     $this->actingAs(homeEditor());
     $en = savedHome('en', 'Welcome');

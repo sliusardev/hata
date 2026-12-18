@@ -3,8 +3,8 @@
 namespace Hata\Livewire\Admin\Concerns;
 
 use Closure;
-use Flux\Flux;
 use Hata\Exceptions\FormCardFailed;
+use Hata\Notifications\Notification;
 use Hata\Support\Admin\Forms\FormCard;
 use Hata\Support\Admin\Forms\FormCards;
 use Hata\Support\Admin\Forms\FormContext;
@@ -157,6 +157,6 @@ trait HasFormExtensions
         }
 
         $this->formErrorRound++;
-        Flux::toast(variant: 'danger', text: implode(' ', array_unique($messages)));
+        Notification::refused(implode(' ', array_unique($messages)))->send();
     }
 }
