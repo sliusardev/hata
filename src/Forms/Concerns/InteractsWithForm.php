@@ -2,13 +2,16 @@
 
 namespace Hata\Forms\Concerns;
 
+use Hata\Actions\FieldTarget;
 use Hata\Forms\Components\CheckboxList;
 use Hata\Forms\Components\Contracts\Container;
 use Hata\Forms\Components\Field;
+use Hata\Forms\Components\RowsField;
 use Hata\Forms\Components\Select;
 use Hata\Forms\Components\Tabs;
 use Hata\Forms\Form;
 use Hata\Forms\Get;
+use Hata\Forms\RowsPath;
 use Hata\Livewire\Admin\Concerns\HasRows;
 use Hata\Models\Media;
 use Hata\Support\Admin\Forms\FormContext;
@@ -478,6 +481,31 @@ trait InteractsWithForm
         }
 
         return $field->getSearchResults($search, $record, $context);
+    }
+
+    /**
+     * The field a field action's path names in this form (`FieldTarget`): a field of the form (its name), or a list
+     * an item holds (`RowsPath`: `content.2.items`); null for anything else, or a field that is hidden. Its control is
+     * read-only in a read-only form and when it (a list's own field of the form) is disabled. A list's built-ins are
+     * its row actions (`HasRows::rowActions()`).
+     *
+     * @internal the action runner
+     */
+    protected function formFieldTarget(string $path): ?FieldTarget
+    {
+        $record = $this->formRecord();
+        $context = $this->formContext();
+        $field = $this->form->field($path);
+        $list = $field === null || $field instanceof RowsField ? RowsPath::resolve($this->form, $this->data, $path) : null;
+        $root = $list !== null ? $list->root : $field;
+
+        if ($root === null || ! $root->holdsValue() || $this->form->isFieldHidden($root, $record, $context)) {
+            return null;
+        }
+
+        $readOnly = $this->fieldReadOnly($root);
+
+        return new FieldTarget($this->form, $list !== null ? $list->field : $root, $record, $readOnly, $list === null ? [] : $this->rowActions($list, $readOnly));
     }
 
     protected function rowsForm(): Form

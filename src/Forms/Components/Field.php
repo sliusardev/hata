@@ -3,6 +3,7 @@
 namespace Hata\Forms\Components;
 
 use Closure;
+use Hata\Actions\Action;
 use Hata\Blocks\MenuLink;
 use Hata\Forms\Components\Concerns\HasAfterStateUpdatedJs;
 use Hata\Forms\Components\Concerns\HasJsVisibility;
@@ -77,6 +78,20 @@ abstract class Field
     public bool $isLabelHidden = false;
 
     public ?string $helperTextKey = null;
+
+    /**
+     * The actions drawn inside the field's input, at its end (`suffixAction()`).
+     *
+     * @var list<Action>
+     */
+    protected array $suffixActions = [];
+
+    /**
+     * The actions drawn beside the field's label (`hintAction()`).
+     *
+     * @var list<Action>
+     */
+    protected array $hintActions = [];
 
     /**
      * The stored-shape value a new form starts with (`default()`); a `Closure` is called when the form fills.
@@ -217,6 +232,101 @@ abstract class Field
         $text = $this->helperTextKey !== null ? __($this->helperTextKey) : null;
 
         return is_string($text) ? $text : null;
+    }
+
+    /**
+     * An action drawn inside the field's input, at its end (Filament's name): a `TextInput`'s only. It runs through the
+     * component's runner with the field's context (`['placement' => 'field', 'form' => …, 'path' => <name>]`), its
+     * closures given `$get`, `$set`, `$state` and `$component` besides the action's own (`$record`: the form's).
+     */
+    public function suffixAction(Action $action): static
+    {
+        // an icon alone in the input, as Filament draws one, unless the action chose its look
+        if ($action->getView() === null && $action->getIcon() !== null) {
+            $action->iconButton();
+        }
+
+        $this->suffixActions[] = $action;
+
+        return $this;
+    }
+
+    /**
+     * @param  list<Action>  $actions
+     */
+    public function suffixActions(array $actions): static
+    {
+        foreach ($actions as $action) {
+            $this->suffixAction($action);
+        }
+
+        return $this;
+    }
+
+    /**
+     * An action drawn beside the field's label (Filament's name), on any field; run as `suffixAction()`'s.
+     */
+    public function hintAction(Action $action): static
+    {
+        // a quiet link beside the label, as Filament draws one, unless the action chose its look
+        if ($action->getView() === null) {
+            $action->link();
+        }
+
+        $this->hintActions[] = $action;
+
+        return $this;
+    }
+
+    /**
+     * @param  list<Action>  $actions
+     */
+    public function hintActions(array $actions): static
+    {
+        foreach ($actions as $action) {
+            $this->hintAction($action);
+        }
+
+        return $this;
+    }
+
+    /**
+     * The names of the field's suffix actions, which the field's view draws in its input.
+     *
+     * @return list<string>
+     */
+    public function suffixActionNames(): array
+    {
+        return array_map(fn (Action $action): string => $action->getName(), $this->suffixActions);
+    }
+
+    /**
+     * The field's override map of its actions (`ActionList::compile()`): its suffix and hint actions, unkeyed; a list
+     * field adds its row actions' changes (`RowsField`).
+     *
+     * @internal the action runner
+     *
+     * @return array<array-key, mixed>
+     */
+    public function actionMap(): array
+    {
+        return [...$this->suffixActions, ...$this->hintActions];
+    }
+
+    /**
+     * Whether the field has any action of its own (a suffix or a hint action).
+     */
+    public function hasOwnActions(): bool
+    {
+        return $this->suffixActions !== [] || $this->hintActions !== [];
+    }
+
+    /**
+     * Whether the field's view has an input that draws suffix actions at its end.
+     */
+    protected function hasSuffixSlot(): bool
+    {
+        return false;
     }
 
     /**
@@ -641,6 +751,18 @@ abstract class Field
      */
     public function problemIn(FormPlace $place): ?string
     {
+        if ($this->suffixActions !== [] && ! $this->hasSuffixSlot()) {
+            return 'uses suffixAction(): only a TextInput draws an action inside its input ('.class_basename($this).' has none). Use hintAction().';
+        }
+
+        if ($this->hasOwnActions() && in_array($place, [FormPlace::ThemeSettings, FormPlace::DashboardFilters, FormPlace::RelationPivot], true)) {
+            return 'uses suffixAction() or hintAction(): '.match ($place) {
+                FormPlace::ThemeSettings => "a theme's settings run no actions",
+                FormPlace::DashboardFilters => "a dashboard's filters run no actions",
+                default => "a relation manager's pivot form runs no field code",
+            }.'. Remove them.';
+        }
+
         if ($place === FormPlace::DashboardFilters && ($problem = $this->problemInFilters()) !== null) {
             return $problem;
         }
@@ -775,6 +897,7 @@ abstract class Field
         $item = self::itemNoun($place);
 
         return match (true) {
+            $this->hasOwnActions() => "uses suffixAction() or hintAction() (a {$item}'s fields have no actions). Remove them",
             $this->isAside => "uses aside() (a {$item} has no side column). Remove aside()",
             $this->isSearchable => "uses {$this->searchIndexMethod()} (a {$item}'s fields are not searched). Remove {$this->searchIndexMethod()}",
             $this->declaresDisabled() => "uses disabled() (a {$item}'s fields are always editable). Remove disabled()",

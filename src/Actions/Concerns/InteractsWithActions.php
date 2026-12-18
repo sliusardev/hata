@@ -8,10 +8,13 @@ use Hata\Actions\ActionList;
 use Hata\Actions\BulkAction;
 use Hata\Actions\Exceptions\ActionNotFoundException;
 use Hata\Actions\Exceptions\Halt;
+use Hata\Actions\FieldTarget;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Forms\Components\Field;
+use Hata\Forms\Components\RowsField;
 use Hata\Forms\Form;
 use Hata\Forms\Get;
+use Hata\Forms\Set;
 use Hata\Notifications\Notification;
 use Hata\Support\Admin\Lists\ListContext;
 use Illuminate\Database\Eloquent\Collection;
@@ -77,6 +80,13 @@ trait InteractsWithActions
     private array $resolvedMountedActions = [];
 
     /**
+     * The fields field actions named in this request, by form and path (`fieldTarget()`).
+     *
+     * @var array<string, FieldTarget|null>
+     */
+    private array $fieldTargets = [];
+
+    /**
      * The action that halted (`halt()`) in this request, for the tests' `assertActionHalted()`; never dehydrated.
      */
     private ?string $haltedActionName = null;
@@ -118,6 +128,10 @@ trait InteractsWithActions
      */
     public function actionsIn(string $placement, array $context = []): ActionList
     {
+        if ($placement === 'field') {
+            return $this->resolvedActionLists[$this->fieldKey($context)] ??= ActionList::of($this->fieldActions($context));
+        }
+
         $key = $placement.'|'.(is_scalar($context['table'] ?? null) ? (string) $context['table'] : '');
 
         return $this->resolvedActionLists[$key] ??= ActionList::of($this->placementActions($placement, $context));
@@ -132,15 +146,23 @@ trait InteractsWithActions
      */
     public function visibleActionsIn(string $placement, array $context = [], ?Model $record = null): array
     {
-        $listContext = $this->actionListContext($context);
-        // a header's and a form's actions are drawn for the component's own record (a record page's), as the runner
-        // finds them
-        $record ??= in_array($placement, ['header', 'form'], true) && ! array_key_exists('record', $context) ? $this->actionRecord($context) : null;
+        $field = $placement === 'field' ? $this->fieldTarget($context) : null;
+
+        if ($field !== null) {
+            $prepare = fn (Action $action): Action => $this->prepareFieldAction($action, $context, $field);
+        } else {
+            $listContext = $this->actionListContext($context);
+            // a header's and a form's actions are drawn for the component's own record (a record page's), as the
+            // runner finds them
+            $record ??= in_array($placement, ['header', 'form'], true) && ! array_key_exists('record', $context) ? $this->actionRecord($context) : null;
+            $prepare = fn (Action $action): Action => $this->prepareAction($action, $listContext, $record);
+        }
+
         $shown = [];
 
         foreach ($this->actionsIn($placement, $context)->all() as $item) {
             if ($item instanceof ActionGroup) {
-                $actions = array_values(array_filter($item->getActions(), fn (Action $action): bool => $this->prepareAction($action, $listContext, $record)->isVisibleForUser()));
+                $actions = array_values(array_filter($item->getActions(), fn (Action $action): bool => $prepare($action)->isVisibleForUser()));
 
                 if ($actions !== []) {
                     $shown[] = $item->withActions($actions);
@@ -149,7 +171,7 @@ trait InteractsWithActions
                 continue;
             }
 
-            if ($this->prepareAction($item, $listContext, $record)->isVisibleForUser()) {
+            if ($prepare($item)->isVisibleForUser()) {
                 $shown[] = $item;
             }
         }
@@ -600,7 +622,8 @@ trait InteractsWithActions
             }
         }
 
-        if ($placement === 'field' && ! $this->fieldFormExists($kept['form'] ?? null)) {
+        // a field action names its form and field, never a table's record
+        if ($placement === 'field' && (! $this->fieldFormExists($kept['form'] ?? null) || ! is_string($kept['path'] ?? null) || isset($kept['record']) || isset($kept['table']))) {
             throw ActionNotFoundException::named('', $placement);
         }
 
@@ -631,6 +654,10 @@ trait InteractsWithActions
             $parent = $index > 0 ? ($this->resolvedMountedActions[$index - 1] ?? $this->findMountedParent($index - 1)) : null;
             // a copy of its own, given what its parent is given
             $action = clone ($parent?->findExtraModalFooterAction($name) ?? throw ActionNotFoundException::named($name, 'modalFooter'));
+        } elseif ($context['placement'] === 'field') {
+            // the field the context names, at the form's current state: anything else is not one of its actions
+            $field = $this->fieldTarget($context) ?? throw ActionNotFoundException::named($name, 'field');
+            $action = $this->prepareFieldAction(clone ($this->actionsIn('field', $context)->find($name) ?? throw ActionNotFoundException::named($name, 'field')), $context, $field);
         } else {
             // a copy of its own: the list's instance is re-pointed at every row as the table draws, and the modal is
             // drawn after the rows, so a mounted action must keep its own record
@@ -706,6 +733,101 @@ trait InteractsWithActions
     }
 
     /**
+     * A field action given the component, the form's record, its field and `$get`/`$set` over its form's state: the
+     * page form's `data`, or a mounted action's item of `mountedActionsData`, each held through its whole property so
+     * no item of the state is left a reference (Livewire writes the state it sends into a referenced item).
+     *
+     * @param  array<string, mixed>  $context
+     */
+    private function prepareFieldAction(Action $action, array $context, FieldTarget $target): Action
+    {
+        $root = (string) $context['form'];
+        $aliases = $target->field->stateAliases;
+        $action->livewire($this)->listContext(null)->record($target->record);
+
+        if ($root === Form::STATE_PATH && property_exists($this, 'data') && is_array($this->data)) {
+            return $action->field($target->field, new Get($this->data, $aliases), new Set($this->data, $aliases));
+        }
+
+        $index = substr($root, strlen('mountedActionsData.'));
+
+        return $action->field($target->field, new Get($this->mountedActionsData, $aliases, $index), new Set($this->mountedActionsData, $aliases, $index));
+    }
+
+    /**
+     * The memo key of a field's actions: its form and path.
+     *
+     * @param  array<string, mixed>  $context
+     */
+    private function fieldKey(array $context): string
+    {
+        return 'field|'.(is_scalar($context['form'] ?? null) ? (string) $context['form'] : '').'|'.(is_scalar($context['path'] ?? null) ? (string) $context['path'] : '');
+    }
+
+    /**
+     * The field a field action's context names (`FieldTarget`), at its form's current state, once per request until
+     * an action ran; null when it names none, or one that is hidden.
+     *
+     * @param  array<string, mixed>  $context
+     */
+    private function fieldTarget(array $context): ?FieldTarget
+    {
+        $key = $this->fieldKey($context);
+
+        if (array_key_exists($key, $this->fieldTargets)) {
+            return $this->fieldTargets[$key];
+        }
+
+        $root = $context['form'] ?? null;
+        $path = $context['path'] ?? null;
+        $target = null;
+
+        if (is_string($path) && $path !== '' && $this->fieldFormExists($root)) {
+            if ($root === Form::STATE_PATH) {
+                // the page's own form (`InteractsWithForm`), which finds its fields and lists
+                $found = method_exists($this, 'formFieldTarget') ? $this->formFieldTarget($path) : null;
+                $target = $found instanceof FieldTarget ? $found : null;
+            } else {
+                $index = (int) substr((string) $root, strlen('mountedActionsData.'));
+                $action = $this->resolvedMountedActions[$index] ?? $this->findMountedParent($index);
+                $form = $action?->getForm($this, (string) $root);
+                $field = $form?->field($path);
+                $record = $action?->getRecord();
+
+                if ($form !== null && $field !== null && $field->holdsValue() && ! $form->isFieldHidden($field, $record)) {
+                    $target = new FieldTarget($form, $field, $record, $form->isFieldDisabled($field, $record));
+                }
+            }
+        }
+
+        return $this->fieldTargets[$key] = $target;
+    }
+
+    /**
+     * A field's actions: its built-ins (a list's row actions), changed by its own map, with its suffix and hint
+     * actions after them; a read-only field keeps only the built-ins that work there (folding a list).
+     *
+     * @param  array<string, mixed>  $context
+     * @return list<Action|ActionGroup>
+     */
+    private function fieldActions(array $context): array
+    {
+        $target = $this->fieldTarget($context);
+
+        if ($target === null) {
+            return [];
+        }
+
+        $map = $target->field->actionMap();
+
+        if ($target->readOnly) {
+            $map = array_filter($map, fn (mixed $value, int|string $key): bool => is_string($key), ARRAY_FILTER_USE_BOTH);
+        }
+
+        return ActionList::compile($target->builtIns, $map, 'field', [], 'the field ['.$target->field->name.']', expanded: true, known: RowsField::ROW_ACTIONS)->all();
+    }
+
+    /**
      * Validates the action's form (but on a mount without a modal), runs it, says how it went, and unmounts it unless
      * it halted.
      */
@@ -753,7 +875,8 @@ trait InteractsWithActions
 
         if ($result instanceof RedirectResponse) {
             $action->redirectAfter($result->getTargetUrl());
-        } elseif (is_string($result) && $result !== '') {
+        } elseif (is_string($result) && $result !== '' && $context['placement'] !== 'field') {
+            // a field action's closure returns what `$set` wrote, never a toast's title
             $action->successTitleFallback($result);
         }
 
@@ -779,7 +902,12 @@ trait InteractsWithActions
     {
         $this->forgetMountedFrom($index);
         $this->resolvedActionLists = [];
-        $this->afterActionCalled($action, $context);
+        $this->fieldTargets = [];
+
+        // a field action changes its form's state: the page's record and lists stay as they are
+        if ($context['placement'] !== 'field') {
+            $this->afterActionCalled($action, $context);
+        }
     }
 
     /**

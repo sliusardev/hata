@@ -99,6 +99,7 @@ of a one-line sentence naming the method and the fix, and each place refuses on 
 | relationship `Select`/`Repeater`/`CheckboxList` | yes (a `CheckboxList` neither `shared()` nor `searchable()`) | refused | refused | refused |
 | `Link`, `MenuItems`, a `Repeater` with a `Link`, a `Builder` with a `Link` in a block | refused | yes | refused (the settings page cannot edit them) | refused |
 | `Builder` | yes (a JSON column, `array` cast) | yes (also a block type's) | refused | yes |
+| `suffixAction()`, `hintAction()` (field actions) | yes | yes | refused | yes (and an action's form, a relation manager's form; refused in a dashboard's filters, a pivot form and a row) |
 
 `disabled()` is refused in content types and theme settings for now: a content record's fields are copied between
 translations and a theme setting has no record, so each needs its own rule for keeping a disabled field's stored
@@ -199,6 +200,8 @@ Every field extends `Hata\Forms\Components\Field`. These methods return the fiel
 | `searchable(): static` | the value is kept in the record's `search_index`, so the admin list's search finds the record by it. On every field but `Select`: a `Select`'s `searchable()` is its dropdown's search, and this meaning is `Select::searchableInList()` (decision 98) | resource (the model needs `Searchable`), content type; refused elsewhere and in a repeater's row |
 | `shared(): static` | one value for every language of a record group: stored in `entries.shared` of every record of the group for a content type, in the column of every row of the group for a resource | content type; resource whose model is `Translatable` ([resources](resources.md), "Translations, publishing and trash"), never on a `Repeater` or a relationship `Select` to a `Translatable` model; refused elsewhere |
 | `translatable(): static` | one value per content language (`locale => value`): one input per content language, `required()` in the default language only, the default language's value as the fallback | theme settings and page forms; refused in a resource and a content type, and on a field holding rows (`Repeater`, `MenuItems`: their row actions work on the one value at `data.<name>`) |
+| `hintAction(Action $action): static`, `hintActions(array)` | Filament's name: an action (`Hata\Actions\Action`) drawn on the label's line, at its end (above the control when the label is hidden; before the language tabs of a `translatable()` field); a quiet link unless it chose its look ("Field actions") | resource, content type, page form, an action's form, a relation manager's form; refused in a theme's settings, a dashboard's filters, a pivot form and a row |
+| `suffixAction(Action $action): static`, `suffixActions(array)` | Filament's name: an action drawn inside the input, at its end; an icon alone (`iconButton()`) when it has an icon and chose no look | `TextInput` only (text and number; another kind refuses it: use `hintAction()`); where `hintAction()` applies |
 | `aside(): static` | the field goes to the side column of the form | resource, content type and page form; refused in a theme's settings and a repeater's row; inside a `Section` it is ignored (send the section aside) |
 
 ```php
@@ -363,6 +366,32 @@ else the headline of its name (`hero_banner` → "Hero Banner"); a block kind wi
 Validation messages name an item's field the same way (`Form::attributeLabels($state)`).
 
 `label(false)` draws no visible label: the field's own label (the one it would have without `label()`) goes to screen readers only (`aria-label`). For a field alone in a section that already names it (the users' roles, the roles' permissions). Validation messages keep naming the field by that label.
+
+### Field actions
+
+`suffixAction()` and `hintAction()` put an action on a field (Filament's names; v0.30.0). It is a full
+`Hata\Actions\Action` run by the component's action runner ([admin-extensions](admin-extensions.md), "Actions"): a
+confirmation, a form and a modal work as anywhere; without a modal it runs in the one request of its click. Its context
+is `['placement' => 'field', 'form' => 'data'|'mountedActionsData.<n>', 'path' => <the field's name>]`: `form` is the
+bound form the field is in, the page's own or a mounted action's (a field action inside an action's modal mounts on
+top of it and leaves it open with its data). Its closures get, besides the action's own (`$record` is the form's record,
+null on a create page and a page form; `$livewire`, `$data`, `$arguments`, `$user`), `$get` and `$set` over that
+form's state (`Hata\Forms\Get`/`Set`, as a state hook's), `$state` (the field's value) and `$component` (the field, also
+by its class):
+
+```php
+TextInput::make('slug')
+    ->suffixAction(Action::make('generate')->icon('sparkles')->tooltip('hata_resources.posts.actions.generate')
+        ->action(fn (Get $get, Set $set) => $set('slug', Str::slug($get('title')))))
+    ->hintAction(Action::make('preview')->url(fn (?Model $record) => $record?->url(), shouldOpenInNewTab: true));
+```
+
+A field action changes the form's state only (nothing is saved before Save); the page's record and lists are not read
+again after it, and what its closure returns is never a toast's title (a toast comes from `successNotificationTitle()`).
+The runner finds the field again on every call, at the form's current state: a path that names no field of that form
+(or another field's action), a hidden field, a read-only one (a read-only form, a `disabled()` field), or a context
+naming a record or a table is a 404; an action `hidden()` or not authorized for the form's record a 403; nothing
+changes.
 
 ## Fields
 

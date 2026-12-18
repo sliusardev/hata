@@ -26,6 +26,11 @@ abstract class RowsField extends Field
      */
     public const string ROW_KEY = '_key';
 
+    /**
+     * The names of a list's built-in row actions (`addAction()` …), in the field's action placement.
+     */
+    public const array ROW_ACTIONS = ['add', 'delete', 'clone', 'reorder', 'collapse'];
+
     public int $maxRows = 50;
 
     public int $minRows = 0;

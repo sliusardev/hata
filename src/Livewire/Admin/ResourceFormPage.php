@@ -1498,7 +1498,7 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
      */
     protected function actionPlacements(): array
     {
-        return ['header', 'form'];
+        return ['header', 'form', 'field'];
     }
 
     /**

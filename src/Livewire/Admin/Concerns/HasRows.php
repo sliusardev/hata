@@ -2,6 +2,7 @@
 
 namespace Hata\Livewire\Admin\Concerns;
 
+use Hata\Actions\Action;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\RowsField;
 use Hata\Forms\Form;
@@ -68,6 +69,17 @@ trait HasRows
      * Whether the form's field holding the list is hidden: its items are not drawn, so not even folded.
      */
     abstract protected function rowsHidden(Field $root): bool;
+
+    /**
+     * The row actions of a list (`add`, `delete`, `clone`, `reorder`, `collapse`), each running one of the methods
+     * below; a read-only list has only `collapse`.
+     *
+     * @return array<string, Action>
+     */
+    protected function rowActions(RowsPath $list, bool $readOnly): array
+    {
+        return [];
+    }
 
     /**
      * Adds an item at the end, open: a row, or for a builder a block of the kind `$type`.

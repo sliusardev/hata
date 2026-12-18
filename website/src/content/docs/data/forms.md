@@ -216,6 +216,25 @@ TextInput::make('price')
 A content type's own fields, a theme's settings and a repeater's rows refuse these hooks. Every rule is in the
 [reference](/hata/reference/forms/).
 
+### A button on a field
+
+`suffixAction()` puts an action inside a text input, at its end, and `hintAction()` beside any field's label, as in
+Filament. The action's closure gets `$get` and `$set` over the form's values, the field's `$state` and the `$record`
+the form edits; it runs in the one request of its click and changes the form only (Save stores it):
+
+```php
+use Hata\Actions\Action;
+use Hata\Forms\Get;
+use Hata\Forms\Set;
+
+TextInput::make('slug')
+    ->suffixAction(Action::make('generate')->icon('sparkles')
+        ->action(fn (Get $get, Set $set) => $set('slug', Str::slug($get('title'))))),
+```
+
+Give it `requiresConfirmation()` or a `schema()` and it opens its own modal first, as any action. A theme's settings,
+a dashboard's filters and a repeater's rows take no field actions.
+
 ## A form on a Hata page
 
 Not every screen is a model's list and form. A company profile is one row of settings: a Hata page with a form fits it

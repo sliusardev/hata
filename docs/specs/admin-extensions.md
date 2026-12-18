@@ -452,7 +452,9 @@ a mistake refuses it then, naming it; a resource's map may name any built-in a r
 **The runner.** Every Livewire component that draws actions uses `Hata\Actions\Concerns\InteractsWithActions`:
 the browser calls only `mountAction($name, $arguments, $context)`, `callMountedAction()`, `unmountAction()` and
 `mountedActionStep($step)`. The context names the placement (`header`, `record`, `bulk`, `toolbar`, `form`, `field`,
-`widget`, `modalFooter`) and, for a row, the table and the record key; anything else is a 404. On every call the
+`widget`, `modalFooter`) and, for a row, the table and the record key, for a field action the bound form (`data`
+or `mountedActionsData.<n>`) and the field's path (a field's own actions and a list's row actions, compiled by the
+runner from the field: [forms](forms.md), "Field actions"); anything else is a 404. On every call the
 action is found again in the server's own list for that context: an unknown name or a link is a 404; a hidden,
 unauthorized or disabled one is a 403; a row's record is read through the list's own query (`findListRecord()`,
 `keyFits()`), so a record outside the view answers "This record no longer exists." and runs nothing; a bulk action

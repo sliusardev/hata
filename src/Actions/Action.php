@@ -5,7 +5,10 @@ namespace Hata\Actions;
 use Closure;
 use Hata\Actions\Exceptions\Halt;
 use Hata\Contracts\HataUser;
+use Hata\Forms\Components\Field;
 use Hata\Forms\Form;
+use Hata\Forms\Get;
+use Hata\Forms\Set;
 use Hata\Notifications\Notification;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Evaluator;
@@ -106,6 +109,13 @@ class Action implements Arrayable
     protected ?Component $livewire = null;
 
     protected ?ListContext $context = null;
+
+    /**
+     * A field action's field and its form's state (`$component`, `$get`, `$set`, `$state` in its closures).
+     *
+     * @var array{component: Field, get: Get, set: Set}|null
+     */
+    private ?array $field = null;
 
     /**
      * The action itself, weakly: a copy reads here which action it was copied from (`__clone()`).
@@ -210,6 +220,16 @@ class Action implements Arrayable
     public function listContext(?ListContext $context): static
     {
         $this->context = $context;
+
+        return $this;
+    }
+
+    /**
+     * @internal the runner: the field a field action belongs to, and its form's state
+     */
+    public function field(Field $component, Get $get, Set $set): static
+    {
+        $this->field = ['component' => $component, 'get' => $get, 'set' => $set];
 
         return $this;
     }
@@ -321,6 +341,12 @@ class Action implements Arrayable
         }
 
         $user = $this->user();
+        $field = $this->field;
+
+        if ($field !== null) {
+            $named += ['component' => $field['component'], 'get' => $field['get'], 'set' => $field['set'], 'state' => ($field['get'])($field['component']->name)];
+            $typed += [Field::class => $field['component'], Get::class => $field['get'], Set::class => $field['set']];
+        }
 
         return Evaluator::evaluate($value, [
             ...$named,

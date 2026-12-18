@@ -11,10 +11,18 @@
     (`['name' => …, 'view' => …, 'data' => [...]]`) draws a view right after the field of that name, full width (a
     resource's address under its title). `$fieldReadOnly` (a `Closure(Field): bool`, optional) decides whether a field's
     control is disabled where the component's own `fieldReadOnly()` does not apply (an action's form in its modal).
+    The field's own actions (`suffixAction()`, `hintAction()`) are the runner's (`visibleActionsIn('field', …)`, with
+    `['placement' => 'field', 'form' => <state path>, 'path' => <name>]`): a hint action beside the label, a suffix
+    action passed to the view as $suffixActions (with $fieldActionContext), drawn inside its input.
 --}}
 @if (($shown ?? false) || ! $form->isFieldHidden($field, $record, $context))
     {{-- a `required()` closure answered for this form, so the views read `isRequired` as it applies here --}}
     @php($field = $field->resolvedFor($record, $context))
+    {{-- the field's own actions (`suffixAction()`, `hintAction()`), run by the component's runner with the field's context --}}
+    @php($fieldActionContext = ['placement' => 'field', 'form' => $form->getStatePath(), 'path' => $field->name])
+    @php($fieldActions = $field->hasOwnActions() && method_exists($this, 'visibleActionsIn') ? $this->visibleActionsIn('field', $fieldActionContext) : [])
+    @php($suffixActions = array_values(array_filter($fieldActions, fn ($fieldAction): bool => in_array($fieldAction->getName(), $field->suffixActionNames(), true))))
+    @php($hintActions = array_values(array_filter($fieldActions, fn ($fieldAction): bool => ! in_array($fieldAction->getName(), $field->suffixActionNames(), true))))
     @if ($field->isTranslatable)
         {{-- A value per content language, `data.<name>.<locale>`, each input in its language. With several
              languages they share one label and switch by a row of language tabs (the first with an error
@@ -32,6 +40,13 @@
                     @unless ($field->isLabelHidden)
                         <flux:label>{{ $form->labelFor($field) }}</flux:label>
                     @endunless
+                    @if ($hintActions !== [])
+                        <div class="ms-auto flex items-center gap-3" data-test="field-{{ $field->name }}-hint-actions">
+                            @foreach ($hintActions as $hintAction)
+                                <x-hata::actions.button :action="$hintAction" :context="$fieldActionContext" size="xs" data-test="field-action-{{ $hintAction->getName() }}" />
+                            @endforeach
+                        </div>
+                    @endif
                     <div class="inline-flex flex-wrap gap-0.5 rounded-lg bg-zinc-100 p-0.5 dark:bg-white/10" role="tablist" aria-label="{{ $form->labelFor($field) }}" data-test="field-{{ $field->name }}-languages">
                         @foreach ($fieldLanguages as $index => $language)
                             <button
@@ -65,12 +80,23 @@
                         'optionLabel' => $optionLabel,
                         'record' => $record,
                         'context' => $context,
+                        'suffixActions' => $suffixActions,
+                        'fieldActionContext' => $fieldActionContext,
                     ])
                 </div>
             @endforeach
         </div>
     @else
-        <div @if ($field->columnSpanClasses() !== '') class="{{ $field->columnSpanClasses() }}" @endif wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}" @if (($fieldShow = $field->xShow($form->getStatePath())) !== null) x-show="{{ $fieldShow }}" x-cloak @endif @if (($fieldInit = $field->xInit($form->getStatePath().'.'.$field->name, $form->getStatePath())) !== null) x-init="{{ $fieldInit }}" @endif>
+        @php($wrapperClasses = trim($field->columnSpanClasses().($hintActions !== [] ? ' relative' : '')))
+        <div @if ($wrapperClasses !== '') class="{{ $wrapperClasses }}" @endif wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}" @if (($fieldShow = $field->xShow($form->getStatePath())) !== null) x-show="{{ $fieldShow }}" x-cloak @endif @if (($fieldInit = $field->xInit($form->getStatePath().'.'.$field->name, $form->getStatePath())) !== null) x-init="{{ $fieldInit }}" @endif>
+            @if ($hintActions !== [])
+                {{-- on the label's line, at its end; above the control when the label is hidden --}}
+                <div @class(['flex items-center justify-end gap-3', 'absolute end-0 top-0' => ! $field->isLabelHidden, 'mb-2' => $field->isLabelHidden]) data-test="field-{{ $field->name }}-hint-actions">
+                    @foreach ($hintActions as $hintAction)
+                        <x-hata::actions.button :action="$hintAction" :context="$fieldActionContext" size="xs" data-test="field-action-{{ $hintAction->getName() }}" />
+                    @endforeach
+                </div>
+            @endif
             @include($field->viewName(), [
                 'field' => $field,
                 'model' => $form->getStatePath().'.'.$field->name,
@@ -82,6 +108,8 @@
                 'optionLabel' => $optionLabel,
                 'record' => $record,
                 'context' => $context,
+                'suffixActions' => $suffixActions,
+                'fieldActionContext' => $fieldActionContext,
             ])
         </div>
     @endif
