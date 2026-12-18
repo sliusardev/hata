@@ -31,6 +31,14 @@ final class FormCards extends TargetedRegistry
         ));
     }
 
+    /**
+     * A relation manager has no form cards.
+     */
+    protected function readsRelationTargets(): bool
+    {
+        return false;
+    }
+
     protected function newRegistry(): Registry
     {
         return new FormCardRegistry;

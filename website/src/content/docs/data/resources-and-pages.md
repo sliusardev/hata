@@ -138,8 +138,86 @@ While the list has no records yet it says "Nothing here yet"; a resource or a pa
 `emptyStateHeading()` and `emptyStateDescription()` (a text or a translation key) and `emptyStateIcon()`, as in
 Filament: `return 'hata_resources.equipment.empty.heading';`.
 
-On the category's form, list its equipment with an Add button: `Repeater::make('equipment')->relationship()->asList()`,
-and count it in the list with `TextColumn::make('equipment_count')->counts('equipment')->sortable()`.
+Under the category's form, list its equipment in a relation manager, a table of its own with search, sort and filters.
+`php artisan hata:relation-manager Category equipment` writes it and adds it to the resource (`--attach` for a
+many-to-many with a pivot form, `--form` for a form and table of its own):
+
+```php
+// app/Hata/Resources/CategoryResource/RelationManagers/EquipmentRelationManager.php
+class EquipmentRelationManager extends RelationManager
+{
+    protected static string $relationship = 'equipment';
+}
+
+// in CategoryResource
+public function getRelations(): array
+{
+    return [EquipmentRelationManager::class];
+}
+```
+
+Its columns and filters are the equipment resource's, and it comes with its actions: Create at the end of the table's
+search row, Edit and
+Delete on each row (Attach and Detach on a many-to-many). A plain equipment resource opens them in a side dialog, saved
+through the resource's own hooks and validation, the category already set; a translatable or published one, or one
+whose form has tabs, opens its own create and edit pages, which come back to the category's tab after Save. Change the
+actions as Filament does, by name (a closure changes how an action looks or runs; its `authorize()` can narrow who may
+run it, never widen it past the action's own permission):
+
+```php
+public function actions(): array
+{
+    return [
+        'delete' => false,                                                  // no Delete here
+        'dissociate' => true,                                               // turn an optional one on
+        'create' => fn (Action $action) => $action->label('Add equipment'),
+        Action::make('import')->header()->action(fn (Category $category) => ...),
+    ];
+}
+```
+
+A many-to-many manager edits the pivot's columns beside the record with `pivotForm()` (each column in the relation's
+`withPivot()`), and a manager without a related resource declares its own `form()` and `table()`. Their labels come
+from `hata_resources.<resource>.relations.<relationship>.fields.<name>`, else the related resource's lines, else the
+field's name made readable; the tab's own name, from `hata_resources.<resource>.relations.<relationship>.label`, else
+the related resource's plural:
+
+```php
+class TagsRelationManager extends RelationManager
+{
+    protected static string $relationship = 'tags';
+
+    public function pivotForm(): array
+    {
+        return [TextInput::make('note')->rules(['max:50'])];
+    }
+}
+```
+
+Count it in the list with `TextColumn::make('equipment_count')->counts('equipment')->sortable()`.
+
+### Tabs over the list
+
+A list has tabs above it: All, and Published, Drafts and Scheduled when the resource publishes, and Trash when its
+model is soft-deleted. `getTabs()` changes them by key, as one map: `false` drops a tab, a closure changes it, a `Tab`
+adds one (before Trash). `badge()` with no argument shows the tab's count, read in the list's one count query:
+
+```php
+public function getTabs(): array
+{
+    return [
+        'scheduled' => false,
+        'published' => fn (Tab $tab) => $tab->icon('check-circle'),
+        'featured' => Tab::make('Featured')
+            ->modifyQueryUsing(fn (Builder $query) => $query->where('featured', true))
+            ->badge(),
+    ];
+}
+```
+
+The open tab is `?tab=` in the address; `getDefaultActiveTab()` opens another one first, and
+`protected static bool $automaticTabs = false;` drops the built-in tabs so the map is the whole list. A relation
+manager and a Hata page with a table take the same `getTabs()`.
 
 The names are Filament's (decision 94): fields come from `Hata\Forms\Components`, columns from `Hata\Tables\Columns`
 and filters from `Hata\Tables\Filters`. The form's fields, sections and validation are walked through in

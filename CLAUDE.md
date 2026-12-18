@@ -152,6 +152,9 @@ name to this index, in the same commit.
 115. Drag and keyboard moves are tested in a real browser, in a suite of their own
 116. CI is light: no database container, no browser; MySQL, PostgreSQL and the browser suite run locally before a release
 117. Widgets on Filament's model: the dashboard is a page, ready stats/chart/table/notice widgets, widgets on every admin screen, and the site's own admin CSS
+118. Relation managers: automatic related resource, mode and actions, one override map
+119. List tabs are an override map over the built-in tabs
+120. Collapsible cards: folded in the browser, kept per form
 
 ## Conventions
 

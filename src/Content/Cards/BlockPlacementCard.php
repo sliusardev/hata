@@ -30,7 +30,7 @@ final class BlockPlacementCard extends FormExtension
 
     public static function card(): FormCard
     {
-        return new FormCard(self::KEY, self::class, order: 10, area: 'side-top', holdsLinks: true);
+        return new FormCard(self::KEY, self::class, order: 10, area: 'side-top', holdsLinks: true, heading: 'hata::blocks.placement.card', icon: 'rectangle-group', description: 'hata::blocks.placement.shared_hint');
     }
 
     /**

@@ -8,6 +8,8 @@ use Hata\Pages\Pages;
 use Hata\Panels\CurrentPanel;
 use Hata\Panels\Panel;
 use Hata\Panels\Panels;
+use Hata\Resources\RelationManagers\RelationManagerRegistry;
+use Hata\Resources\RelationManagers\RelationManagerScope;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\AdminAssets;
 use Hata\Support\Admin\AdminMenu;
@@ -18,6 +20,7 @@ use Hata\Support\Admin\Lists\BulkActions;
 use Hata\Support\Admin\Lists\RowActions;
 use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Admin\Lists\TableFilters;
+use Hata\Support\Admin\Lists\TableTabs;
 use Hata\Support\Admin\PageWidgets;
 use Hata\Support\Admin\Registry\TargetScope;
 use Hata\Support\Content\BuilderBlocks;
@@ -155,6 +158,16 @@ final class Hata
     }
 
     /**
+     * The relation managers a module adds to a resource it does not own, or removes from it by relationship name
+     * (`Hata::relations('machines')->add(OrdersRelationManager::class)->remove('parts')`), applied after the resource's
+     * own `getRelations()`, by its key (the resource need not be registered yet).
+     */
+    public static function relations(string $resource): RelationManagerScope
+    {
+        return app(RelationManagerRegistry::class)->on($resource);
+    }
+
+    /**
      * The columns of a list: `Hata::columns('resources.users')->add(new TableColumn(...))`; targets are `content.*`,
      * `content.@records`, `content.@taxonomies`, `content.@blocks`, `content.<type key>`, `resources.*` and
      * `resources.<resource key>` (Hata's users: `resources.users`).
@@ -194,6 +207,19 @@ final class Hata
     public static function bulkActions(string|array $targets): TargetScope
     {
         return app(BulkActions::class)->on($targets);
+    }
+
+    /**
+     * The tabs over a list's table: `Hata::tabs('resources.machines')->add('vip', fn (): Tab => Tab::make(...))`,
+     * `->modify('published', fn (Tab $tab): Tab => $tab->icon('check-circle'))`, `->remove('scheduled')`, by key,
+     * applied after the list's own `getTabs()`; the targets are the columns' targets and a Hata page's
+     * (`pages.<key>`, `pages.*`).
+     *
+     * @param  string|list<string>  $targets
+     */
+    public static function tabs(string|array $targets): TargetScope
+    {
+        return app(TableTabs::class)->on($targets);
     }
 
     /**

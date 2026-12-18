@@ -328,7 +328,7 @@ it('deletes for good at once for a model without soft deletes', function () {
 
     Livewire::test('hata::admin.resources.index', ['resource' => 'machines'])
         ->assertDontSeeHtml('data-test="tab-trash"')
-        ->assertSet('tab', 'all')
+        ->assertSet('activeTab', '')
         ->call('confirmRowAction', 'delete', $machine->id)
         ->assertSee(__('hata::resources.actions.delete_confirm', ['title' => 'Press']))
         ->call('deleteRecord', $machine->id);
@@ -338,7 +338,10 @@ it('deletes for good at once for a model without soft deletes', function () {
     expect(fn () => app(RestoreRecord::class)->handle($user, app(Resources::class)->find('machines'), $machine))
         ->toThrow(AuthorizationException::class);
 
-    Livewire::withQueryParams(['tab' => 'trash'])->test('hata::admin.resources.index', ['resource' => 'machines'])->assertSet('tab', 'all');
+    // no tab bar: the address's tab opens nothing but the records
+    $list = Livewire::withQueryParams(['tab' => 'trash'])->test('hata::admin.resources.index', ['resource' => 'machines']);
+    expect($list->instance()->openTabKey())->toBe('all')
+        ->and($list->instance()->inTrashTab())->toBeFalse();
 });
 
 it('empties only what the Trash tab shows with its filters', function () {

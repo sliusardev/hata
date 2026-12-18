@@ -17,6 +17,7 @@ use Hata\Console\Commands\MakeContentType;
 use Hata\Console\Commands\MakeHomeType;
 use Hata\Console\Commands\MakePage;
 use Hata\Console\Commands\MakePanel;
+use Hata\Console\Commands\MakeRelationManager;
 use Hata\Console\Commands\MakeResource;
 use Hata\Console\Commands\MakeTheme;
 use Hata\Console\Commands\MakeWidget;
@@ -86,6 +87,7 @@ use Hata\Support\Admin\Lists\RowActions;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Admin\Lists\TableFilters;
+use Hata\Support\Admin\Lists\TableTabs;
 use Hata\Support\Admin\PageWidgets;
 use Hata\Support\Admin\TopbarItem;
 use Hata\Support\Assets\HataAssets;
@@ -272,6 +274,7 @@ class HataServiceProvider extends ServiceProvider
         });
         $this->app->singleton(TableColumns::class);
         $this->app->singleton(TableFilters::class);
+        $this->app->singleton(TableTabs::class);
         $this->app->singleton(RowActions::class);
         $this->app->singleton(BulkActions::class);
         $this->app->singleton(FormCards::class);
@@ -419,6 +422,7 @@ class HataServiceProvider extends ServiceProvider
             MakeCluster::class,
             MakePage::class,
             MakePanel::class,
+            MakeRelationManager::class,
             MakeResource::class,
             MakeTheme::class,
             MoveMediaDisk::class,

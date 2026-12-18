@@ -92,7 +92,7 @@ on the model (below).
 | `form()` | the form's fields, each named by the model's attribute it edits, grouped in `Section`s where wanted |
 | `table()` | the list's columns |
 | `filters()` | the list's filters (none by default) |
-| `getEloquentQuery()` | the base query of every record the resource reaches (its list, its edit page, a related list): `$model`'s query by default; a resource adds scopes, conditions and eager loads with `parent::getEloquentQuery()->where(...)` |
+| `getEloquentQuery()` | the base query of every record the resource reaches (its list, its edit page, a relation manager's table): `$model`'s query by default; a resource adds scopes, conditions and eager loads with `parent::getEloquentQuery()->where(...)` |
 | `scopeFor(Builder $query, ?Model $record)` | narrows the queries that choose or check related rows for the record: a relationship `Select`'s choices, its `exists` check and `unique()`. Untouched by default |
 | `defaultSort()` | the list's order while the user has chosen none: `[key, 'desc']` by default |
 | `perPage()` | 25 |
@@ -104,6 +104,7 @@ on the model (below).
 | `can(string $action, HataUser $user, ?Model $record = null)` | whether the user may `view`, `create`, `edit` or `delete`: the permission `<key>.<action>` by default; a site narrows it here |
 | `allows(...)` (final) | what Hata asks before it shows or takes an action: `can()`, and only `view` on a read-only resource, even for a super admin |
 | `getPages()` | Livewire components that replace Hata's `index`, `create` or `edit` page (below) |
+| `getTabs()`, `getDefaultActiveTab()`, `$automaticTabs` | the list's tabs: an override map over the built-in ones, the tab it opens on, and whether the built-in ones are there (true); "The list", "Tabs" |
 | `getHeaderWidgets()`, `getFooterWidgets()` | widgets over and under the list (Filament's names), each told the list's active filters as `$tableFilters`; none by default ("Header and footer widgets") |
 | `getCreateHeaderWidgets()`, `getCreateFooterWidgets()` | widgets over and under the create page; they get no record |
 | `getRecordHeaderWidgets()`, `getRecordFooterWidgets()` | widgets over and under the edit page, each given the record as `$record` (Hata's names: Filament has them on its own edit page class) |
@@ -195,9 +196,9 @@ on the model (below).
   (`ResourcePaths::isReserved()`, `PublicSources::isBase()`), so no page or root record can take it. A content type
   registers through the same `register()` with its own check (`Resources::checkContentAddress()`: one public resource
   per type on `entries`, never `under()`; its base's format is checked by `ContentType::assertValidBases()`).
-- A related list (`Repeater::make('machines')->relationship()->asList()`) is checked when its resource is first used, not at registration: its relation
-  must be a `hasMany` of the model, and the related model must have a resource. So the related resource may register
-  later, from another provider.
+- A resource's relation managers (`getRelations()`, and a module's `Hata::relations()`) are checked when the resource is
+  first used, not at registration ("Relation managers"), so a related resource may register later, from another
+  provider.
 - Each resource registers its permissions (`view`, `create`, `edit`, `delete`; `view` alone for a read-only one) with
   `PermissionRegistry` under its key, labelled by the site's `hata_permissions.php`. Run
   `php artisan hata:permissions-sync`, then give them to roles.
@@ -228,6 +229,13 @@ return [
   relation's name), unless it sets one.
 - A `Section` is labelled by the key it is made with.
 - A `Placeholder`'s heading is its `label()`, else `hata_resources.<key>.fields.<name>` when that line exists, else none.
+- A relation manager's tab is `$title`, else `hata_resources.<owner key>.relations.<relationship>.label`, else the
+  related resource's plural, else the relationship made readable.
+- A relation manager's own `form()` and `pivotForm()` (and the attach/associate select) are labelled by the field's
+  `label()`, else `hata_resources.<owner key>.relations.<relationship>.fields.<name>` (the relation's own line, so a
+  site can name a field differently under one relation), else, with a related resource, its
+  `hata_resources.<related key>.fields.<name>`, else the headline of the field's name (`serial_number` → "Serial
+  Number"), never a raw key. A `Placeholder` there reads the same two lines, else has no heading.
 
 The file is `hata_resources.php`, not `resources.php`: Laravel reads a key without a dot (`__('Resources')`) as a whole
 group file, so a site file named like a plain label would turn that label into an array. Hata draws its labels through
@@ -319,11 +327,9 @@ repeater's rows refuse them.
   resource's plural label> in <language> yet", `resources.belongs_to.empty_language`) with a link to the related
   resource's create form in that language for a user who may create one (`ResourceFormPage::relatedEmptyHint()`; no
   query beyond the choices; not on a read-only form or a field searching in a dialog).
-- The create page takes its first value from the query string (`?category_id=5`) when that record is one of the
-  choices (in the new record's language, for a field that follows it) and the field is not `disabled()` (a disabled
-  field shows only what is saved: its default on create). A related list's Add button uses this, and adds the
-  parent's `locale` when the child is translatable, the site has more than one language and that language is switched
-  on, so a Ukrainian category's Add opens a Ukrainian product.
+- The create page takes no value from the query string: a record created for a parent from its relation manager is
+  tied to it through `?return=` ("Relation managers", "Pages mode"), its foreign key set by `SaveRecord` and its field
+  left out.
 
 ### A relationship `Repeater`: rows
 
@@ -353,25 +359,339 @@ removed ones deleted.
 - **Removing a row deletes it with a query**, not through the child model: the child's model events and a
   `beforeDelete()` hook do not run.
 
-### A relationship `Repeater`: a list
+## Relation managers
 
-`Repeater::make('equipment')->relationship()->asList()` (Hata's own: Filament shows such records in a relation manager)
-shows the related records as a card on the parent's **edit** page, for children
-that have a form of their own (a resource). The card shows the first three columns of the related resource's table,
-10 rows a page under the page name `<relation>_page` (so turning its pages keeps the form's unsaved values), each row
-linked to its edit page, and an Add button to the related resource's create page with the parent chosen
-(`?<foreign key>=<id>`). Nothing is saved through it. It shows only to a user who may view the related resource. The
-related model must have a resource.
+A table of a record's related records under the record on its edit page (Filament's relation manager): a
+`Hata\Resources\RelationManagers\RelationManager` class per relationship, listed by the parent's resource.
+
+```php
+class EquipmentRelationManager extends RelationManager
+{
+    protected static string $relationship = 'equipment';
+}
+
+// in the parent's resource
+public function getRelations(): array
+{
+    return [
+        EquipmentRelationManager::class,
+        RelationGroup::make('hata_resources.categories.groups.parts', [PartsRelationManager::class, SpecsRelationManager::class])->icon('cube'),
+    ];
+}
+```
+
+That is a whole manager when the related model has a resource: its table (columns, filters, record actions) is that
+resource's, and its automatic actions create, edit and delete the related records in a dialog or on the related
+resource's own pages ("Actions", "Modes").
+
+`php artisan hata:relation-manager Equipment parts` writes `app/Hata/Resources/EquipmentResource/RelationManagers/PartsRelationManager.php`
+and adds it to `EquipmentResource::getRelations()`; `--attach` scaffolds a many-to-many manager's `pivotForm()`, `--form`
+an own `form()` and `table()` ([package](package.md), "Commands").
+
+**Declaring** (Filament's names; instance methods, as Hata's `Resource` has them):
+
+| Member | Meaning |
+|---|---|
+| `protected static string $relationship` | the relation method on the parent model: `hasMany`, `morphMany`, `belongsToMany`, `morphToMany` or `hasManyThrough` (`RelationKind`) |
+| `protected static ?string $relatedResource` | the related resource's class; null finds it by the related model (`Resources::forModel()`). A content type or a resource group (which share `Entry`) is named here |
+| `protected static ?string $title`, `$icon` | the tab's label (a translation key or text; else the site's `hata_resources.<owner key>.relations.<relationship>.label`, else the related resource's `pluralModelLabel()`, else the relationship made readable) and Flux icon (else the related resource's `navigationIcon()`) |
+| `protected static ?string $recordTitleAttribute` | the attribute that names a related record (else the related resource's title) |
+| `protected static bool $showsCount = true` | whether the tab's badge is the count; `getBadge(Model $owner): ?string` gives another badge |
+| `protected static bool $automaticTabs = true` | as a resource's: false makes `getTabs()` the whole list |
+| `protected static bool $hidesInverseRelation = true` | leaves out the column and filter that point back to the parent ("The table") |
+| `table(): array` | columns; empty takes the related resource's (its `table()` and a module's columns on `resources.<related key>`) |
+| `filters(): array` | filters; empty takes the related resource's |
+| `defaultSort()`, `perPage()` (10), `emptyStateHeading()`, `emptyStateDescription()`, `emptyStateIcon()` | as a resource's; `defaultSort()` null orders by the related resource's default (`applyDefaultSort()`), else the newest first |
+| `getTabs()`, `getDefaultActiveTab()` | the manager's own tabs over its table ("Tabs"), the open one in its own state |
+| `modifyQueryUsing(Builder $query): Builder` | narrows the relation's records (the list, its tabs' counts and the tab's count) |
+| `isReadOnly(): bool` | true for `hasManyThrough` |
+| `canViewForRecord(Model $owner, HataUser $user): bool` | whether the tab shows: `view` or `edit` on the parent, and `view` on the related resource when there is one |
+| `form(): array` | the dialog's own form (`FormPlace::RelationManager`); empty takes the related resource's. Declaring it opens every record in the dialog ("Modes") |
+| `pivotForm(): array` | a many-to-many relation's pivot fields, beside the form on attach, create and edit (state in `pivot`, errors `pivot.<name>`) |
+| `actions(): array` | the override map of the automatic actions and the actions the manager adds ("Actions") |
+| `protected static ?string $mode` | `'modal'` or `'pages'` forces the mode; null (the default) lets the rules decide ("Modes") |
+| `protected static bool $automaticActions = true` | false drops every automatic action: only those `actions()` adds remain |
+
+**`Resource::getRelations(): array`** lists manager classes and `RelationGroup::make($label, [A::class, B::class])->icon()`
+in tab order (a group: one tab, its members a segmented control under it, its badge the sum of their counts).
+`hasCombinedRelationManagerTabsWithContent(): bool` (false) makes the form the first tab, labelled
+`getContentTabLabel()` (the record's `modelLabel()`). A module adds a manager to any resource with
+`Hata::relations('machines')->add(OrdersRelationManager::class)` (a class or a `RelationGroup`) and removes one by its
+relationship with `->remove('orders')` (admin-extensions).
+
+**Checks** (`RelationManagerRegistry`, when the resource is first found, `Resources::find()`; no query): each entry is
+a `RelationManager` (a group holds at least one), its relation exists on the parent model and is of a kind above, a
+relationship is listed once, a related resource named in `$relatedResource` is registered and of the relation's model,
+a manager does not declare its own `form()` or force the dialog (`$mode = 'modal'`) over translatable records (they are
+created and edited on their resource's pages) nor force it over a related resource holding what only its form page saves
+(a group, a relationship `Repeater` or `MenuItems`, form cards: `RelationManagerMode::onlyItsPagesSave()`), one that
+forces pages has a related resource, and `$mode` is null, `'modal'` or `'pages'` (`'none'` or a typo is refused, naming
+the fix). Each refusal is a `ResourceRegistrationException` naming the manager's relationship and the resource.
+
+**Forms, on the manager's first request** (its `mount()`, before any dialog opens): its own `form()` is built at its
+place (`FormPlace::RelationManager`), and a `pivotForm()` at `FormPlace::RelationPivot`, which refuses rows (`Repeater`,
+`Builder`), files, links, `translatable()`, state hooks and a server search (`getSearchResultsUsing()`: the pivot form
+runs no field code), and a pivot field whose column the relationship does not read (`withPivot()`); a `pivotForm()` on a
+relation that is not a many-to-many is refused too. Each refusal is an `InvalidArgumentException` naming the field.
+
+**On the edit page** (`ShowsRelationManagers` on `ResourceFormPage`; never on the create page or for a record in the
+trash). Below the form, the full width of both columns: a tab bar (Hata's own markup; Flux's tabs are Pro), one tab per
+manager or group the user may see, each with its icon and badge; with one tab and no combined form a heading (icon,
+title, count) instead. The open tab is `?relation=<relationship>` (a group's: its open member's); none, or one the user
+may not see, opens the first (the form's, when combined); the first tab stays out of the address, as a list's default
+tab does. In combined mode the tab bar stands under the header and the
+form is hidden in the browser on another tab, never unmounted, so its unsaved values and the leave-page warning stay;
+the header's Save and the sticky bar show on the form's tab only. The record's header and footer widgets stay where they
+are.
+
+- Only the open manager's component is mounted, lazily (the placeholder: the table's shape), right after the page.
+- **Counts:** one query on the parent for every manager that shows one (a `withCount` each, aliased
+  `hata_relation_<n>`), over the same constraints as the manager's list.
+- An edit page without managers reads, binds and draws nothing of them: no query, no component, no `?relation=`.
+
+**Which records.** The manager's query (`getRelationshipQuery()`) is the relation's query (the related model's columns
+alone on a pivot or through relation), narrowed by the related resource's base query (its `recordQuery()`: the panel's
+scope; a group's over the members the user may view) and then `modifyQueryUsing()` (`RelationQuery`). The base is
+taken with its global scopes applied: its where constraints are merged in one nested group, so an `or` in them cannot
+widen the relation, and the relation's query drops its own global scopes, which the base then holds. A base that
+narrows by a join, a union or a grouping cannot be carried and is refused at first use (a `LogicException` naming the
+manager and the related resource; narrow with where constraints, or the manager with `modifyQueryUsing()`). In the
+count of a self-relation, which Laravel runs over an aliased table, the base's constraints qualified by the table are
+requalified by the alias (a raw where keeps what it says), inside nested groups and the subqueries of `whereHas()` and
+`whereExists()` over another table or an alias; a subquery over the related table itself, unaliased, cannot be told
+from the outer query and is refused (a `LogicException` naming the manager and the related resource). A row action's record is found in that same query (else the
+"record gone" toast).
+
+**The table.** The related resource's declared columns, filters and record actions and a module's entries on
+`resources.<related key>` (and a content type's own targets), but never Hata's generic list entries of `resources.*` and
+`content.*` (Edit, Delete, publish, restore, the status and removal columns): the manager's own actions replace them. On a
+`hasMany` or `morphMany` manager the column and the filter that point back to the parent (in a maker's machines,
+`maker.name` and the maker filter, or one named by the foreign key) always show the same parent and are left out
+(`RelationEntries`): the inverse is a relation of the related model declared with a `BelongsTo` (or `MorphTo`) return
+type over the manager's foreign key (and morph type); a method without that return type is never called.
+`protected static bool $hidesInverseRelation = false` keeps them (Hata's name: Filament's `$inverseRelationship` names
+the inverse relation for another purpose).
+Everything is compiled under the manager's target `relations.<resource key>.<relationship>`, so a module adds, changes
+or removes columns, filters, actions and tabs there or under `relations.*`. The first column links to the related
+record's edit page in the current panel, with `?return=` as the `edit` action's link, for a user who may view it (a
+group's row: its member's). Search reads the
+related model's search index (`Searchable`, `HasSearchIndex`); search, sort, filters, the page and the open tab stay in
+the component's state, out of the page's address. `ListContext::$relation` (`RelationContext`: `owner`,
+`ownerResource`, `relationship`) tells a column or action it is drawn in a manager; `ListContext::$resource` is the
+related resource.
+
+**The component.** `RelationManager` is a Livewire component (`HandlesRecordTable`, `HasListExtensions`, `HasListTabs`,
+`InteractsWithTable`, `InteractsWithPanel`, `WithPagination` without the address), mounted with the parent's key and its
+resource's key, both locked. Every request (the first and each update) reads the parent again through its resource's
+`recordQuery()` (404 when it is gone, outside the query, in a resource that is not there, not in the component's panel,
+or that does not list the manager) and checks `canViewForRecord()` (403). It is one of `BrowserCalls::BASES`: the browser
+calls only the table's actions (sort, filters, pages, record and bulk actions), its header actions (`runHeaderAction`,
+`confirmHeaderAction`, `runPendingHeaderAction`) and its dialog's (`save`, `closeActionModal`, the form's calls,
+`searchRelated`).
+
+### Actions
+
+Each manager starts from the automatic actions of its relation (`AutomaticActions`), each with its permission:
+
+| Relation | Header | Record | Bulk | Optional (off until the map says `true`) |
+|---|---|---|---|---|
+| hasMany, morphMany | `create` | `edit`, `delete` | `delete` | `associate` (header), `dissociate` (record, bulk) |
+| belongsToMany, morphToMany | `attach`, `create` | `edit`, `detach` | `detach` | `delete` (record, bulk) |
+| hasManyThrough | none | none | none | none |
+| a related model with a trash | | trash tab: `restore`, `force-delete` | the same | |
+
+Header actions are buttons at the right end of the table's toolbar row, beside the search and the filters (the row is
+drawn for them alone when there is neither; on a narrow screen they wrap under the search), the tab row above holding
+only the tabs; record actions are the rows' (`⋮`) and bulk
+actions the selection bar's, compiled under the manager's target with the related resource's own record and bulk
+actions after them, so a module changes or removes them with `Hata::rowActions('relations.machines.parts')->remove('delete')`
+or adds to every manager with `Hata::rowActions('relations.*')` (header actions are the manager's alone). `delete`
+runs the related resource's `DeleteRecord` (its hooks, its refusals, the trash), `restore` and `force-delete`
+`RestoreRecord` and `ForceDeleteRecord`; without a related resource the model's own `delete()`, `restore()` and
+`forceDelete()`, all the selected records in one transaction (a record still in use, an integrity constraint, rolls the
+others back and is named in a danger toast; any other database error stays one). `detach` removes the pivot rows and
+`dissociate` sets the foreign key (and morph type) to null, in one transaction: the records stay; a key that cannot be
+null is refused with "cannot be left without a parent". Every change dispatches `hata-relations-changed`, on which the edit page reads its tab badges again. The
+key of delete for good is `force-delete`, as on a resource's trash tab (action keys hold no capitals).
+
+**The `actions()` map** (Filament's actions with Hata's map, as `getTabs()`):
+
+```php
+public function actions(): array
+{
+    return [
+        'dissociate' => true,                                         // an optional one, on
+        'delete' => false,                                            // an automatic one, off (record and bulk)
+        'create' => fn (Action $action) => $action->label('Add a part'), // changed (an optional one is turned on too)
+        Action::make('import')->header()->action(fn (Model $owner) => ...), // a header action
+        Action::make('stamp')->action(fn (Model $record) => ...),          // a record action
+        BulkAction::make('archive')->action(fn (Collection $records) => ...), // a bulk action
+    ];
+}
+```
+
+A closure gets each action of its name whose type its parameter names (`Action` or `BulkAction`; any when untyped) and
+changes it in place or returns the one to use (of the same kind, else refused); on an optional action it turns on the
+record action and its bulk twin alike. A name the manager has no automatic action of, or a value that is none of
+those, is refused (an `InvalidArgumentException` naming the manager). `Action::header()` is valid only in a manager's
+map; a header action's `visible()`, `hidden()` and `authorize()` closures and its `action()` get the parent record, and
+one that `requiresConfirmation()` asks in the manager's dialog. `Hata\Tables\Actions\BulkAction::make($name)` takes
+`label()`, `icon()`, `color('primary'|'danger')` (danger asks first), `requiresConfirmation()`, `action(Closure(Collection,
+HataUser, ListContext))`, `visible(Closure(): bool)` and `authorize(string|Closure(HataUser): bool)`. An automatic
+action keeps its permission in a slot of its own (`guard()`, internal), checked besides the site's `authorize()`: a
+closure that calls `authorize(fn () => true)` narrows, never widens, who may run it, and an action a closure returns
+instead keeps the guard too; Save in the dialog checks again through the same compiled action.
+
+**Permissions** (resources' abilities; without a related resource every action needs `edit` on the parent):
+
+| Action | With a related resource | Without |
+|---|---|---|
+| see the tab | `view`/`edit` on the parent and `view` on the related | `view`/`edit` on the parent |
+| `create` | `edit` on the parent and `create` on the related | `edit` on the parent |
+| `edit` | `edit` on the related | `edit` on the parent |
+| `delete`, `force-delete` | `delete` on the related | `edit` on the parent |
+| `restore` | `edit` on the related | `edit` on the parent |
+| `attach`, `detach`, `associate`, `dissociate` | `edit` on the parent | `edit` on the parent |
+| a many-to-many's pivot-only edit | `edit` on the parent | `edit` on the parent |
+
+A forged call is refused before anything changes: an action the user does not see here is a 404, one the record does
+not allow a 403, and a record outside the manager's query is "gone" (a danger toast).
+
+**The trash tab.** A related model with a trash (its resource's `trashes()`, or `SoftDeletes` without a resource) gives
+the manager All and Trash tabs (`TabSet::defaults(trashes: true)`): the trash lists the relation's trashed records, with
+`restore` and `force-delete` (record and bulk), and the other actions are not shown there. The relation's query keeps the
+trash as a scope (`RelationQuery` reads the related resource's base without it), so the trash tab can lift it.
+
+### Modes
+
+Where the manager creates and edits its records (`RelationManager::mode()`, `RelationManagerMode`), decided by code
+alone:
+
+1. the manager declares `form()`: **modal**, with that form;
+2. else, with a related resource: **pages** when it is translatable, publishes, has a public address, its form has tabs
+   or fields sent `aside()`, or holds what only its form page saves (a relationship `Repeater`, `MenuItems`, form cards
+   on its target), and for a group (each record is its member's); else **modal** with the related resource's form;
+3. else **none**: no create and no edit (attach and detach still work; their select needs `$recordTitleAttribute`, a
+   `LogicException` at first use without it).
+
+`protected static ?string $mode = 'modal'|'pages'` forces one ("Checks").
+
+**Modal mode** (`HasActionModal`). A Flux flyout (`variant="flyout"`, free) with the form, the pivot's fields under
+it, Cancel and Save. The form uses the form core (`InteractsWithForm` on the manager: `data`, `$this->form`, a
+`BelongsToSelect` through `ChoosesRelatedRecords` as on the form page), nothing read or bound while it is closed.
+
+- **Create and edit** save through `SaveRecord` with the related resource (its hooks, validation, `unique()`), with the
+  foreign key, or the morph type and id, of a `hasMany` or `morphMany` set from the parent after
+  `mutateFormDataBeforeCreate()`/`mutateFormDataBeforeSave()` (`SaveRecord`'s `$fixed`) and its field left out of the
+  form (`FormContext::$fixed`), so a forged `data.<fk>` moves nothing. With an own `form()` the record is saved
+  through the relation (the form's stored values and the tie, in one transaction).
+- **Many-to-many:** create runs `SaveRecord` and the attach with the pivot in its `$alsoSave`, one transaction (a
+  failing attach leaves no related row); edit saves the related form and the pivot together. A user with `edit` on
+  the parent but not on the related record edits the pivot alone (the related form is not drawn or saved).
+- **Attach** (and **associate**): a select of the related resource's records (its `recordQuery()`) not yet related to
+  the parent, with the pivot's fields. Fewer than `Select::SEARCH_RESULTS_LIMIT` (50) are its own options, in the page
+  (searched in the browser above seven, as any select; one query while the dialog is open); more, and it searches on
+  the server as the user types (`Select::getSearchResultsUsing()`, 50 an answer), as a relationship `Select` does
+  (`ResourceSearch::narrow()`: a `Searchable` model's search index, else `$recordTitleAttribute`, else the related
+  resource's title attribute, lowercased by the database; `%` and `_` are text). A record that is no longer one of
+  them is an error on the select. Save locks the parent's row while it reads the choice again and links it, and
+  attaches with `syncWithoutDetaching()`, so a second submit of the same choice is refused, never a second pivot row
+  (a pivot's unique key that refuses one is the same error).
+- The dialog's action and record are locked (`modalAction`, `modalRecordKey`); Save checks again that the action is
+  one the user may run here and the record is in the manager's query. After a save: a success toast, the flyout closed,
+  the table and the edit page's badges read again.
+- The form and the pivot are validated together, each showing its errors (`data.<name>`, `pivot.<name>`).
+
+**Pages mode.** `create` links to the related resource's create page and `edit` to its edit page, each with `?return=`
+(the parent's edit page with `?relation=<relationship>`). A many-to-many has no `create` there; with a `pivotForm()` its
+`edit` opens the dialog with the pivot form alone (`edit` on the parent), the row's first-column link still opening the
+related record's page; without one `edit` links to the page. The related page (`ResourceFormPage`)
+reads the return (`ReturnAddress`):
+
+- it is accepted only as a path of the current panel that is the edit page of a resource of that panel listing such a
+  manager (the address `getUrl('edit')` gives the record it names is this very path; never compared by prefix; no
+  route is matched, so nothing is bound and a cached route list is not read through), of a parent the user may
+  view or edit, whose `?relation=` names a manager that resource lists whose related resource is the child (or a group holding it):
+the same model is not enough, since content types share `Entry`; anything else (another
+  site, a scheme-relative or backslashed address, another panel, another page) is ignored;
+- the back link reads the parent's model label and title ("Maker: Bosch") and leads there; a new record's Save and
+  Delete go there; an existing record's Save stays; for the back link `view` or `edit` on the parent is enough;
+- on the create page the tie is locked (`returnTo`) and drawn read-only at the top ("Adding to Maker “Bosch”: it is set
+  for you."); it needs what the manager's `create` needs (`ReturnAddress::allowsCreating()`: `edit` on the parent, the
+  manager not read-only and its tab shown, its `create` action there and allowed), else the page is a 403; the
+  `BelongsToSelect` of the same foreign key is left out, and `SaveRecord` sets the foreign key (or morph type and id) as
+  fixed attributes; a parent gone by the time of Save is a 404;
+- a new record of a translatable child tied to a translatable parent is made in the parent's language: the language
+  card shows it fixed, a forged `?locale=` or `locale` update is ignored, and Save uses it (`tiedLocale()`); a new
+  translation (`?from=`) keeps the language it was opened for.
 
 ## The list
 
 `/admin/resources/<key>`, `hata::admin.resources.index` (`Hata\Livewire\Admin\ResourceListPage`). It opens for a user
 with any of `view`, `edit` and `create`, and answers 404 for a resource that is not available (`isAvailable()`: a
-switched-off content type). The address keeps the search (`q`), the sort (`sort`, `dir`), the filters
-(`filter[...]`) and the page. A content type's list is this page at `<admin>/content/<key>` (`admin.content.index`,
+switched-off content type). The address keeps the open tab (`tab`, left out for the default one), the search (`q`),
+the sort (`sort`, `dir`), the filters (`filter[...]`) and the page. A content type's list is this page at `<admin>/content/<key>` (`admin.content.index`,
 [content](content.md), "Admin"); a resource whose `getListRedirectUrl($query)` answers an address sends the user there
 instead, with the list's view (`tab`, `q`, `locale`, `sort`, `dir`; a block type's list is All blocks, `?filter[type]=<key>`), once the
 list's own authorization passed (a user without `view`, `edit` or `create` gets 403, not the redirect).
+
+**Tabs.** The list's tabs are `Hata\Tables\Tab`s (Filament's `Tab`), resolved per request by `Hata\Tables\TabSet`
+(code only, no query) and held by the trait `Hata\Livewire\Admin\Concerns\HasListTabs` (the open tab's key in
+`$activeTab`, `?tab=` in the address):
+
+1. **The built-in tabs** (`TabSet::defaults()`): `all`; `published`, `drafts` and `scheduled` for a resource that
+   `publishes()` and `publishesInForm()` (each narrowing by `PublicationStates`); `trash` (`Tab::trash()`) for a
+   `SoftDeletes` model. Each counts as its badge.
+2. **The resource's `getTabs()`**, an override map keyed by tab key (the owner's rule; not Filament's full list):
+   `false` drops a built-in tab, a `Closure(Tab): ?Tab` changes it (a returned tab replaces it, nothing returned keeps
+   the changed one; a closure for a tab the list lacks changes nothing), a `Tab` adds one, after the built-in ones and
+   before the trash, or replaces the tab of its key in its place. Anything else is refused
+   (`InvalidArgumentException` naming the tab and the target). `protected static bool $automaticTabs = false;` drops
+   every built-in tab: the map is then the whole list, as Filament's `getTabs()` is.
+3. **A module's `Hata::tabs('<target>')`** (`add('vip', fn (): Tab => ...)`, `modify()`, `remove()` by key; [admin-extensions](admin-extensions.md)),
+   applied after the map. Then the tabs a user may not see (`visible()`, `hidden()`) are left out and every trash tab
+   (`Tab::isTrash()`, whatever its key) is moved last, drawn at the far end with its icon.
+
+| `Tab` | Meaning |
+|---|---|
+| `Tab::make(?string $label = null)` | a tab; the label a translation key or a plain string, else the key made readable (`vip_clients` → "Vip Clients") |
+| `label()`, `icon()` | the text and a Flux icon before it |
+| `modifyQueryUsing(Closure(Builder): Builder\|void)` | narrows the list's query in the tab (a returned builder replaces it) |
+| `badge(int\|string\|Closure\|null $badge = null)` | called with no argument, the badge is the tab's count, read in the list's one count query; a value or a `Closure(): int\|string\|null` shows that; `null` none (the default for an added tab) |
+| `badgeColor(string)` | a Flux badge color; `zinc` (the default) draws the plain count, as the built-in tabs do |
+| `visible(Closure(HataUser): bool)`, `hidden(...)` | whether the tab shows for the user |
+| `Tab::trash(?string $label = null)` | Hata's: the records in the trash (`onlyTrashed()`), the trash's columns, row and bulk actions, empty state and "Empty the trash", counted, drawn last; on a resource without a trash it is refused (`LogicException` naming the tab and the target) |
+
+The list opens on `getDefaultActiveTab()` (Filament's name) when it is one of its tabs, else the first; that tab is left
+out of the address (the `?tab=` binding's `except` is the default tab), an unknown key (an old `?tab=all` link after
+`'all' => false`) opens the default without an error, and a click on a tab sets `activeTab` (back to a known key or the
+default; a list whose `getListRedirectUrl()` answers gets the open tab in its query, the default left out). A list
+with one tab or none draws no tab bar, counts nothing and leaves `$activeTab` and the address as they are, on load and
+on a change (its records are the one tab's). The open tab narrows everything the list reaches: its rows, its row and bulk
+actions (a record outside the tab answers as gone), the Delete dialog, and "Empty the trash" on a trash tab narrowed by
+the site (`'trash' => fn (Tab $tab) => $tab->modifyQueryUsing(...)`: it deletes for good, and counts, only what the tab
+shows with its filters); `ListContext::$tab` is its key and
+`ListContext::isTrash()` (`$trash`) whether it is a `Tab::trash()`, which every trash-only column and action asks. The
+counts (`counts()`) are one query with a scalar subquery per counted tab (`countsAsBadge()`), each over the resource's
+`getEloquentQuery()` with the filters (the language included) but neither the search nor a rows-only filter; a site's
+tab with `badge()` adds a subquery, not a query, and a list without a tab bar (one tab) runs none. A tree is indented
+only on a tab that does not narrow (`Tab::narrows()`: a trash or a `modifyQueryUsing()`), and a tab that narrows and
+is empty while the resource has records says so ("empty tab"). A resource group keeps one set of tabs (its members
+agree on publishing and trash). The partial `partials/admin/lists/tabs` draws the bar (`tabs`, `counts`, `active`,
+`label`; `data-test="tab-<key>"`, `tab-badge-<key>`).
+
+```php
+public function getTabs(): array
+{
+    return [
+        'scheduled' => false,                                         // drop a built-in tab
+        'published' => fn (Tab $tab) => $tab->icon('check-circle'),   // change a built-in tab
+        'vip' => Tab::make('hata_resources.clients.tabs.vip')         // add a tab
+            ->modifyQueryUsing(fn (Builder $query) => $query->where('vip', true))
+            ->badge(),
+    ];
+}
+```
 
 **Browser calls.** The list's and the form's public methods are their API for their code and views (`records()`,
 `resource()`, `abilities()`, `relatedOptions()`, `formGroups()`…), never the browser's: a Livewire call reaches only
@@ -430,7 +750,7 @@ removed by key.
 | `->lineClamp(2)` | at most 2 lines of the whole text, the rest hidden by CSS; the cell wraps |
 | `->wrap()` | the text wraps inside the cell |
 | `->tooltip('hata_resources.equipment.hints.model')` or `->tooltip(fn (Equipment $item) => $item->model)` | the text shown on hover: a translation key or a plain string, or a `Closure` that receives the record |
-| `->description(fn (Equipment $item) => $item->model)`, `->description('…', 'above')` | Filament's name: a small muted line under the value (`below`, the default) or above it, cut to the cell, outside the row's link: a translation key or a plain string, or a `Closure` that receives the record (no query: read the row); null or `''` draws none. In a table (a list, a page's table, a related list), not in a card |
+| `->description(fn (Equipment $item) => $item->model)`, `->description('…', 'above')` | Filament's name: a small muted line under the value (`below`, the default) or above it, cut to the cell, outside the row's link: a translation key or a plain string, or a `Closure` that receives the record (no query: read the row); null or `''` draws none. In a table (a list, a page's table, a relation manager's), not in a card |
 
 **The address line.** On a resource whose records have a public address, its list's first column, when it is a
 `TextColumn` without a `description()` of its own, has the record's address under it by default, relative to the site
@@ -461,7 +781,7 @@ a `Closure` tooltip runs over the records the page already loaded, so it reads w
 query. Search and sort read the whole value. These five are `TextColumn`'s alone (`IconColumn`, `ImageColumn` and
 `ViewColumn` have no such methods), and Hata refuses them (an `InvalidArgumentException` when the column is compiled)
 on a `badge()` and a `counts()` column, and refuses `limit()` and `words()` on `date()`; a date may wrap, clamp and carry a tooltip. The
-same methods work in a page's table and in a related list's card, which draw their cells with the same partial.
+same methods work in a page's table and in a relation manager's, which draw their cells with the same partial.
 
 ```php
 TextColumn::make('name')->searchable()->limit(40),
@@ -472,7 +792,7 @@ TextColumn::make('code')->tooltip(fn (Equipment $item): ?string => $item->model)
 ```
 
 **Formatted values and labels.** A text, badge or count column (`counts()`) draws its value through `formatStateUsing()`, else through
-`labels()`, else, on a resource's list (and its related-list card), through the option labels of the form's `Select`
+`labels()`, else, on a resource's list (and a relation manager's table), through the option labels of the form's `Select`
 of the same name: with `Select::make('status')->options(['in_work' => 'hata_resources.orders.statuses.in_work', …])`
 in the form, `TextColumn::make('status')->badge(['in_work' => 'amber'])` reads "У роботі" with no further setup. A page's
 table does not read the page's form, so only `formatStateUsing()` and `labels()` apply there. A badge keeps its colour by the stored
@@ -592,7 +912,7 @@ columns, as on a Hata page ([hata-pages](hata-pages.md) → Card grid): the chec
 the title linked to the edit page with the translation chips under it, the "⋮" menu with Hata's own items in the
 other corner, the tabs and the Trash with "Empty the trash" as in the table, the sort select in the toolbar. Layout
 components without `contentGrid()` are refused when the resource registers. `tableColumns()` gives the columns of
-`table()`, those inside layout components too (the search index and a related list read them).
+`table()`, those inside layout components too (the search index reads them).
 
 **The renderer.** The list's view (`hata::admin.resources.index`) keeps its header, tabs and the Delete and "Empty the
 trash" dialogs, and draws the table with `{{ $this->table }}` (`Hata\Tables\TableView`, built by
@@ -669,6 +989,14 @@ are `hata::forms.*`.
   the Publication card, the form cards of the area `side-top` (a block's Placement), the language card, the Address
   card when `addressPlacement()` is `aside` (each below), the fields and sections sent there with `aside()`, the form
   cards of the area `side`, and Delete.
+  **Folding.** The side cards fold under their headings (`<x-hata::admin.collapsible-card>`, Alpine, no request), each
+  kept folded or open in the browser under `hata.collapsed.<target>.publication|language|address` (per form, shared by
+  every record: a preference) and opening when an error of it appears (`publication.*`, `locale`, `address.*`): the Publication card and the Address card start open,
+  the language card folded (owner 2026-12-17; its heading still shows the record's language code and the
+  translations' count). `collapsibleSideCards(): bool` (true) turns it off for a resource. A form card with a `heading`
+  folds the same way (`hata.collapsed.<target>.card.<key>`) unless `collapsible: false`; one without a heading draws its
+  own and does not fold. A `Section` folds when it says so (`collapsible()`, [forms](forms.md)). The relation managers
+  stay full width under the form.
   The header's back link reads `formBackLabel()` (the list's `pluralModelLabel()`; a block type's "Blocks"; null leaves the link out, as the home page's type does) and
   `showsFormBadge()` adds a badge with the resource's icon and `modelLabel()` (a block type's); a card that picks
   records (`FormCard(..., holdsLinks: true)`, as the Placement) makes the page mount the record picker. A resource
@@ -2019,5 +2347,7 @@ root, the query counts) and `hata:resources-paths`
 (`ResourcesPathsCommandTest`; `resource_records()` is `tests/Feature/Themes/ResourceRecordsHelperTest`), the permissions
 per action, read-only resources, media usages, a site's column, filter, action and card on `resources.<key>`, replaced
 pages, the generator and the reindex command, and the trash (`TrashTest`: trash, restore, a taken language with the
-`Leaflet` fixture whose table has no unique index, delete for good, in use, empty, prune). The suite runs on SQLite,
-MySQL and PostgreSQL.
+`Leaflet` fixture whose table has no unique index, delete for good, in use, empty, prune). The list's tabs are
+`tests/Feature/Tables/ListTabsTest` (the built-in tabs as tabs, the map's `false`, closures and added tabs, the one count
+query, `$automaticTabs`, the default tab out of the address, an unknown tab, a module's tabs, `Tab::trash()` under
+another key). The suite runs on SQLite, MySQL and PostgreSQL.

@@ -62,10 +62,11 @@ trait HasListExtensions
     public bool $showRowActionModal = false;
 
     /**
-     * The ids of the rows picked with the checkboxes (strings, as the checkboxes send them). Cleared whenever the
-     * rows change; a bulk action gets only those that are records of the list's view.
+     * The ids of the rows picked with the checkboxes (strings, as the checkboxes send them; a crafted request may send
+     * anything, which `selectedIds()` drops). Cleared whenever the rows change; a bulk action gets only those that are
+     * records of the list's view.
      *
-     * @var list<string>
+     * @var array<array-key, mixed>
      */
     public array $selected = [];
 
@@ -533,7 +534,12 @@ trait HasListExtensions
             return;
         }
 
-        $this->runHandler(fn (): mixed => app($action->handler)($records, $user, $this->listContext()));
+        $context = $this->listContext();
+        $closure = $action->action;
+
+        $this->runHandler($closure !== null
+            ? fn (): mixed => $closure($records, $user, $context)
+            : fn (): mixed => app((string) $action->handler)($records, $user, $context));
 
         $this->forgetList();
     }
@@ -549,11 +555,29 @@ trait HasListExtensions
     }
 
     /**
-     * @return list<int>
+     * The selected keys as the model keys them: positive integers for an integer key, else non-empty strings (a ULID,
+     * a UUID); anything else the browser sent is dropped.
+     *
+     * @return list<int|string>
      */
     protected function selectedIds(): array
     {
-        return array_values(array_unique(array_filter(array_map(intval(...), $this->selected), fn (int $id): bool => $id > 0)));
+        $integer = in_array($this->recordQuery()->getModel()->getKeyType(), ['int', 'integer'], true);
+        $ids = [];
+
+        foreach ($this->selected as $id) {
+            if ($integer) {
+                $id = filter_var($id, FILTER_VALIDATE_INT);
+
+                if (is_int($id) && $id > 0) {
+                    $ids[] = $id;
+                }
+            } elseif ((is_string($id) || is_int($id)) && $id !== '' && strlen((string) $id) <= 255) {
+                $ids[] = (string) $id;
+            }
+        }
+
+        return array_values(array_unique($ids));
     }
 
     /**

@@ -20,6 +20,8 @@ introduction is the guide page "Forms and fields" on the documentation site.
 | A content type's form (and a block type's) | `ContentType::fields()`: fields, `Section`s and `Tabs` (the type's whole form is `ContentType::form()`, a resource form; with any container or `aside()` field the type places its own part, [content](content.md), "Layout of a type's fields") | every field but the relationship ones; no `translatable()` field | the record's JSON column `entries.fields` (the field named `fields.<name>` in the form), or `entries.shared` (`shared.<name>`, the same on every record of the group) for a `shared()` field; no migration needed |
 | A theme's settings | the manifest's `settings` (a list, or tabs of lists) | `TextInput`, `Textarea`, `RichEditor`, `DatePicker`, `Toggle`, `Select`, `Radio`, `Slider`, `MediaFile`, `Gallery`, `ColorPicker` and a site's own field kind; not `Repeater`, `Builder`, `MenuItems`, `Link`, `Placeholder` or a relationship field | one row of the `settings` table per theme (`theme.<key>`), a JSON object of the fields' stored values; a `translatable()` field holds `locale => value` |
 | A Hata page's form | `Page::form()`: fields, `Section`s and `Tabs` | the fields a resource accepts, without the relationship ones, `unique()` and `searchable()` (refused, see "Where each method applies"); plus `translatable()` | wherever the page's `save()` puts the values `$this->form->getState()` returns (a model with `forceFill`, a settings row, …); a `translatable()` field's value is the map `locale => value` |
+| A relation manager's dialog (v0.28.0) | `RelationManager::form()` ([resources](resources.md), "Relation managers", "Modes"): the dialog's own form (`FormPlace::RelationManager`, `Field::problemInRelationManager()`), and `pivotForm()`, a second form with state path `pivot` beside it; without `form()` the dialog draws the related resource's form (the resource's place) | the fields a Hata page's form accepts but a relationship `Repeater` (saved by a resource's form page), `MenuItems`, `Link` and `aside()` (the dialog has no side column) | the related record's attributes (written with `forceFill` through the relation, with the tie to the parent); the pivot's fields are the pivot row's columns |
+| A relation manager's pivot form (v0.28.0) | `RelationManager::pivotForm()` ([resources](resources.md), "Relation managers"): state path `pivot`, beside the dialog's form, checked on the manager's first request | the fields of the dialog's own form but rows (`Repeater`, `Builder`), media, `translatable()`, state hooks and `Select::getSearchResultsUsing()` (it runs no field code), and a field whose column the relationship's `withPivot()` does not read (`FormPlace::RelationPivot`, `Field::problemInPivot()`) | the pivot row's columns |
 | A dashboard's filters (v0.27.0) | `Dashboard::filtersForm()` ([widgets](widgets.md), "Filters"): a second form of the page, state path `filters` (`Form::statePath()`, `getStatePath()`; `data` for every other form), every field made `live()` | the fields a Hata page's form accepts but media (`MediaFile`, `Gallery`), rows (`Repeater`, `Builder`, `MenuItems`), `Link`, rich text, `translatable()`, `aside()`, `visibleJs()`/`hiddenJs()`, `afterStateUpdatedJs()` and state hooks other than `live()` (`FormPlace::DashboardFilters`, `Field::problemInFilters()`) | nowhere: the page's `$filters`, kept in the session per panel and dashboard; each widget reads `$pageFilters` |
 
 A wrong field is refused where it is declared, never on a later request. Which methods apply in which place is one
@@ -496,7 +498,9 @@ empty choice ("None", or "Choose…" on a required one) in the select and on the
 - **Stores** the related key (an int), null for none; nullable unless `required()`.
 - **Validates** `integer` and that the key is one of the choices (`exists` through the same scopes); a record never
   belongs to itself.
-- The create page takes its first value from the query string (`?category_id=5`), unless the field is `disabled()`.
+- The create page takes no value from the query string. Opened from a relation manager (`?return=`), the field of the
+  parent's foreign key is left out and the key set by `SaveRecord` as a fixed attribute (`FormContext::$fixed`: a field
+  it names is hidden, so neither drawn, validated nor saved).
 
 Details: [resources](resources.md), "A relationship `Select`".
 
@@ -1017,7 +1021,9 @@ parent in one transaction. It returns the internal `Relationships\HasManyRepeate
 | `orderColumn(string $column = 'sort')` | the child's column that keeps the rows' order; a drag rewrites it |
 | `reorderable(bool $condition = true)` | the rows change places by a drag or up and down (on by default); `false` draws neither and `moveChildRow()` moves nothing |
 | `maxItems(int $rows)` | the most rows (100 unless set, or the value given before `relationship()`) |
-| `asList()` | instead of rows: a read-only card of the related records on the edit page, with an Add button (needs a resource for the related model; no `schema()`) |
+
+Related records that have a form of their own (a resource) are listed under the parent by a relation manager, not by a
+field ([resources](resources.md), "Relation managers"; `asList()` was removed in v0.28.0).
 
 - **Validates** at most `maxItems` rows, each row's `id` a child of the record, and each row field's rules
   (`children.specs.*.value`).
@@ -1071,8 +1077,7 @@ Information in a card of its own beside the fields is an information card (`Form
 ### Resources
 
 A resource's form has two columns. The main column draws the form cards of the area `top`, then the fields and
-sections in the order `form()` lists them, then the related lists (`asList()`, edit page only), then the cards of the
-area `main`. The side column, drawn only when it holds something, has the fields and sections sent there with
+sections in the order `form()` lists them, then the cards of the area `main`. The side column, drawn only when it holds something, has the fields and sections sent there with
 `aside()`, the cards of the area `side-top` (drawn first, right after the Publication card, as a block's Placement),
 the cards of the area `side`, and Delete ([resources](resources.md), "The form").
 
@@ -1084,6 +1089,23 @@ the cards of the area `side`, and Delete ([resources](resources.md), "The form")
 | `description(?string $key)` | a line under the card's heading (Filament's name): a translation key or a plain string |
 | `aside()` | the card goes to the side column |
 | `columns(int\|array $columns)` | a grid of the fields (Filament's name): a number of columns from the `lg` breakpoint up, one below it (a phone stacks them), or a number per breakpoint (`['default' => 1, 'md' => 2]`, breakpoints `default`, `sm`, `md`, `lg`, `xl`, `2xl`, 1 to 12; anything else throws). Without it the fields stack as before |
+| `collapsible(bool $on = true)` | the heading becomes a button (`aria-expanded`, a chevron) that folds the card in the browser (Alpine and its collapse plugin, no request; the fields stay in the page, so their values and the leave-page warning stay) (Filament's name) |
+| `collapsed(bool $on = true)` | starts the card folded; makes it collapsible (Filament's name) |
+| `persistCollapsed(bool $on = true)` | keeps the open or folded state in `localStorage` under `hata.collapsed.<form target>.section.<heading key>@<place>` (the form's `FormContext::$target`: `resources.<key>`, `content.<type>`, `pages.<key>`, …, and the section's place in the form; `InteractsWithForm::collapseStoreKey()`); makes it collapsible (Filament's name). The key is per form, not per record or panel: an editor's preference, the same on every record of the form |
+
+The kept state is applied before the page is painted by an inline script at the end of the layout
+(`partials/collapsed-cards-script`), so it never flashes the server's default, and by Alpine when it starts. A
+collapsible card opens when a validation error of one of its fields (`data.<name>`, nested keys too) appears: a small
+marker keyed by the card's error keys and the component's count of failed validations (`InteractsWithForm::$formErrorRound`,
+locked, bumped by Livewire's exception hook and where a page adds caught errors itself), drawn only then, sets it open;
+the card keeps its `wire:key`, so once the error is fixed it stays as the user left it, and a save that fails again,
+even with the same error, opens a card the user folded over it. The heading is an `h2` holding the button (the accordion pattern): the whole
+heading row, a chevron at its end that follows `aria-expanded`, a "Collapse"/"Expand" tooltip and screen-reader text.
+A section that does not fold is drawn by the same component, so `collapsible()` changes nothing but the fold. Every form on the shared core takes them
+(resources, content types, Hata pages, theme settings, a relation manager's dialog); the card is drawn by
+`<x-hata::admin.collapsible-card>` (heading, icon, description, an `aside` slot at the heading's end), which the
+resource form's side cards and the form cards with a heading use too ([resources](resources.md), "The form"). No query,
+no request; the state is the browser's alone.
 
 A field in such a grid takes one column, or what its **`columnSpan(int|string|array $span)`** says (Filament's name):
 a number from `lg` up, `'full'` for the whole row at every width, or a value per breakpoint (`['md' => 2, 'xl' => 1]`).
@@ -1393,7 +1415,7 @@ details are not fixed yet.
 | `DatePicker::placeholder()` | not in Hata: the native date input shows no placeholder |
 
 Hata's own, with no Filament counterpart: `MediaFile`, `Gallery`, `Link`, `MenuItems`, `shared()`, `translatable()`,
-`aside()`, `Placeholder::blade()`, `Repeater::relationship()->asList()`, `Select::searchableInList()`,
+`aside()`, `Placeholder::blade()`, `Select::searchableInList()`,
 `Textarea::recommendedLength()`, `Radio::cards()`/`swatches()`, `Slider::rangeLabels()` and the automatic search of a long
 `Select`.
 
@@ -1420,7 +1442,7 @@ Declaring fields is code only: no query, no file read. What a form costs when it
 - **A relationship `Select`**: one query per render (its choices; a dialog only the chosen record's name, none while
   empty), one per search in the dialog, one `exists` check on save.
 - **A relationship `Repeater`**: one query for the rows when the form opens; on save one query for the children's
-  ids the first time a row carries one, then the writes. `asList()`: the count and the page, one per eager load.
+  ids the first time a row carries one, then the writes.
 - **`unique()`**: one query on save (none for an empty value).
 - **A `CheckboxList`** with fixed options: none (an options closure runs when the form draws and validates; with
   `disableOptionWhen()` the save reads the stored state from the record already loaded, or the page's kept fill);

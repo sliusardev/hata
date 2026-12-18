@@ -20,14 +20,16 @@ final class BulkActions extends TargetedRegistry
 
     /**
      * The actions this list shows the user, in order: those they have the permission for and that are visible in the
-     * list's tab (by default every tab but the trash).
+     * list's tab (by default every tab but the trash). `$own` are the list's own, which the target's calls change (a
+     * relation manager's, `TargetedRegistry::resolve()`).
      *
+     * @param  list<BulkAction>  $own
      * @return list<BulkAction>
      */
-    public function for(HataUser $user, ListContext $context): array
+    public function for(HataUser $user, ListContext $context, array $own = []): array
     {
         return array_values(array_filter(
-            $this->resolve($context->target)->entriesFor($user, $context),
+            $this->resolve($context->target, $own)->entriesFor($user, $context),
             fn (BulkAction $action): bool => $action->visibleIn !== null ? (bool) ($action->visibleIn)($context) : ! $context->isTrash(),
         ));
     }
@@ -42,7 +44,7 @@ final class BulkActions extends TargetedRegistry
 
     protected function validTargets(): string
     {
-        return implode(', ', [...self::PLAIN_TARGETS, 'content.*', 'content.@records', 'content.@taxonomies', 'content.@blocks', 'content.<type key>', 'resources.*', 'resources.<resource key>'])
+        return implode(', ', [...self::PLAIN_TARGETS, 'content.*', 'content.@records', 'content.@taxonomies', 'content.@blocks', 'content.<type key>', 'resources.*', 'resources.<resource key>', 'relations.*', 'relations.<resource key>.<relationship>'])
             .' (a Hata page\'s table selects no rows, so pages.* and pages.<page key> take no bulk action)';
     }
 

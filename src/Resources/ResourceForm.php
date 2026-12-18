@@ -38,9 +38,6 @@ use WeakMap;
  * form checks that once, the first time its fields are asked for, which reads the relation from a new model (no
  * query). Registration reads `declared()`, so it never does.
  *
- * A `HasManyRepeater` declared `asList()` is no part of the form: it is left out of the fields, the layout (a section that
- * held only related lists is dropped), the rules and the values, and the edit page draws it as a card (`relatedLists()`).
- *
  * A field named `column.key` (`specs.color`, as Filament addresses JSON attributes) lives in the model's JSON column
  * `column` (cast to `array`): its state is nested (`data.specs.color`, so are its rules and errors), it reads
  * `data_get($record->column, 'key')`, and a save writes the column whole with the declared keys set into what the
@@ -435,16 +432,6 @@ class ResourceForm extends Form
     }
 
     /**
-     * The `HasManyRepeater` fields declared `asList()`, in their order: read-only cards of related records on the edit page.
-     *
-     * @return list<HasManyRepeater>
-     */
-    public function relatedLists(): array
-    {
-        return array_values(array_filter($this->declared, fn (Field $field): bool => $field instanceof HasManyRepeater && $field->isList));
-    }
-
-    /**
      * The `HasManyRepeater` field of the relation, if the form has one.
      */
     public function hasMany(string $relation): ?HasManyRepeater
@@ -617,8 +604,7 @@ class ResourceForm extends Form
 
     /**
      * Checks once that each relationship `Select` is named by its relation's foreign key and that each relationship
-     * `CheckboxList` names a `belongsToMany` relation, and lays the fields out in their columns, leaving out the related
-     * lists.
+     * `CheckboxList` names a `belongsToMany` relation, and lays the fields out in their columns.
      *
      * @throws InvalidArgumentException when a relationship `Select` is named otherwise, or a relationship
      *                                  `CheckboxList`'s relation is not a `belongsToMany` of the model
@@ -632,7 +618,7 @@ class ResourceForm extends Form
         $model = null;
 
         $this->arrange(
-            fn (Field $field): bool => ! $field instanceof HasManyRepeater || ! $field->isList,
+            null,
             function (Field $field) use (&$model): void {
                 if ($field instanceof CheckboxList && $field->isRelationship()) {
                     $model ??= $this->resource->newModel();

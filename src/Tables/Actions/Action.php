@@ -5,11 +5,13 @@ namespace Hata\Tables\Actions;
 use Closure;
 use Hata\Contracts\HataUser;
 use Hata\Pages\Page;
+use Hata\Resources\RelationManagers\RelationManager;
 use Hata\Resources\Resource;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Admin\Lists\RowAction;
 use Hata\Widgets\TableWidget;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 
@@ -61,9 +63,18 @@ final class Action
     private string|Closure|null $authorize = null;
 
     /**
+     * Hata's own permission of an automatic action, checked besides (never replaced by) `authorize()`.
+     */
+    private ?Closure $guard = null;
+
+    /**
      * @var 'menu'|'button'|'link'|'icon'
      */
     private string $display = 'menu';
+
+    private bool $header = false;
+
+    private ?Closure $visibleIn = null;
 
     private function __construct(public readonly string $name) {}
 
@@ -197,6 +208,37 @@ final class Action
     }
 
     /**
+     * Hata's own permission of an automatic action (`Closure(Model, HataUser): bool`): it holds besides whatever the
+     * site's `authorize()` says, so a map closure that calls `authorize()` narrows the action, never widens it.
+     *
+     * @internal a relation manager's automatic actions
+     *
+     * @param  Closure(Model, HataUser): bool  $guard
+     */
+    public function guard(Closure $guard): self
+    {
+        $this->guard = $guard;
+
+        return $this;
+    }
+
+    /**
+     * Takes the guard of the automatic action it replaces.
+     *
+     * @internal a relation manager's map closures
+     */
+    public function guardLike(self $action): self
+    {
+        if ($action !== $this && $action->guard !== null) {
+            $own = $this->guard;
+            $theirs = $action->guard;
+            $this->guard = $own === null ? $theirs : fn (mixed ...$arguments): bool => $theirs(...$arguments) && $own(...$arguments);
+        }
+
+        return $this;
+    }
+
+    /**
      * Drawn inline as a small button, before the "⋮" menu.
      */
     public function button(): self
@@ -227,13 +269,49 @@ final class Action
     }
 
     /**
+     * A header action of a relation manager (Hata's name: Filament lists them in `headerActions()`): drawn as a button
+     * over the manager's table, not on a row; its `visible()`, `hidden()` and `authorize()` closures receive the
+     * parent record. Only a relation manager's `actions()` takes one.
+     */
+    public function header(bool $condition = true): self
+    {
+        $this->header = $condition;
+
+        return $this;
+    }
+
+    public function isHeader(): bool
+    {
+        return $this->header;
+    }
+
+    /**
+     * The views of the list it shows in (`Closure(ListContext): bool`); by default every view but the trash.
+     *
+     * @internal Hata's automatic actions of a manager's trash tab
+     *
+     * @param  Closure(ListContext): bool  $visibleIn
+     */
+    public function visibleIn(Closure $visibleIn): self
+    {
+        $this->visibleIn = $visibleIn;
+
+        return $this;
+    }
+
+    /**
      * The action as the row action registry holds it, under the owner's target, at this order.
      *
-     * @throws InvalidArgumentException when it neither links nor runs, does both, or is an icon button without an icon
+     * @throws InvalidArgumentException when it neither links nor runs, does both, is an icon button without an icon,
+     *                                  or is a header action outside a relation manager
      */
-    public function toRowAction(Page|Resource|TableWidget $owner, int $order): RowAction
+    public function toRowAction(Page|Resource|TableWidget|RelationManager $owner, int $order): RowAction
     {
         $where = 'The record action ['.$this->name.'] of ['.$owner::class.']';
+
+        if ($this->header && ! $owner instanceof RelationManager) {
+            throw new InvalidArgumentException("{$where} is a header() action: only a relation manager's actions() has a header. Remove header().");
+        }
 
         if (($this->url === null) === ($this->action === null)) {
             throw new InvalidArgumentException("{$where} needs either url() or action(), not both or neither.");
@@ -243,20 +321,17 @@ final class Action
             throw new InvalidArgumentException("{$where} is an iconButton() without an icon().");
         }
 
-        $authorize = $this->authorize;
-
         return new RowAction(
             key: $this->name,
             label: $this->label ?? match (true) {
-                $owner instanceof TableWidget => Str::headline($this->name),
+                $owner instanceof TableWidget, $owner instanceof RelationManager => Str::headline($this->name),
                 $owner instanceof Page => "hata_pages.{$owner->key()}.actions.{$this->name}",
                 default => "hata_resources.{$owner->key()}.actions.{$this->name}",
             },
             icon: $this->icon ?? '',
             url: $this->url,
-            permission: $authorize instanceof Closure
-                ? fn (HataUser $user, Model $record): bool => (bool) $authorize($record, $user)
-                : $authorize,
+            visibleIn: $this->visibleIn,
+            permission: $this->permission(),
             order: $order,
             newTab: $this->newTab,
             danger: $this->color === 'danger',
@@ -271,5 +346,28 @@ final class Action
             modalSubmitActionLabel: $this->modalSubmitActionLabel,
             ownerClass: $owner instanceof Page || $owner instanceof TableWidget ? $owner::class : null,
         );
+    }
+
+    /**
+     * The row action's permission: the site's `authorize()` (an ability or a closure), and Hata's guard with it.
+     *
+     * @return string|(Closure(HataUser, Model): bool)|null
+     */
+    private function permission(): string|Closure|null
+    {
+        $authorize = $this->authorize;
+        $guard = $this->guard;
+
+        if ($guard === null) {
+            return $authorize instanceof Closure
+                ? fn (HataUser $user, Model $record): bool => (bool) $authorize($record, $user)
+                : $authorize;
+        }
+
+        return fn (HataUser $user, Model $record): bool => $guard($record, $user) && match (true) {
+            $authorize instanceof Closure => (bool) $authorize($record, $user),
+            is_string($authorize) => Gate::forUser($user)->allows($authorize, $record),
+            default => true,
+        };
     }
 }

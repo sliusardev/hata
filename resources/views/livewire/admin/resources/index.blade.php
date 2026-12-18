@@ -18,7 +18,6 @@ new #[Layout('hata::layouts.app')] class extends ResourceListPage {
     $canCreate = $abilities['create'] && $resource->hasPage('create');
     // a group's own control (`createMembers()`): its members' create pages
     $createMembers = $isGroup ? $this->createMembers : [];
-    $tabs = $this->tabs();
     $trashes = $resource->trashes();
     $trashDays = (int) config('hata.content.trash_days');
 @endphp
@@ -41,13 +40,12 @@ new #[Layout('hata::layouts.app')] class extends ResourceListPage {
         @endif
     </x-hata::admin.page-header>
 
-    @if ($tabs !== [])
+    @if ($this->showsTabs())
         @include('hata::partials.admin.lists.tabs', [
-            'tabs' => $tabs,
+            'tabs' => $this->tabs(),
             'counts' => $this->counts,
-            'tab' => $tab,
+            'active' => $this->openTabKey(),
             'label' => $resource->pluralModelLabel(),
-            'labelPrefix' => 'hata::resources.list.tabs.',
         ])
     @endif
 

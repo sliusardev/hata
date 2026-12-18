@@ -271,24 +271,13 @@ it('decides select or dialog once when the page opens, so a later render of a di
     expect(fn () => $select->set('relatedSearch', ['maker_id' => true]))->toThrow(CannotUpdateLockedPropertyException::class);
 });
 
-it('opens the create page with the maker from the address, and ignores one outside the scope', function () {
+it('takes no value from the address: a relation manager ties a new record to its parent through ?return=', function () {
     belongsToSuperAdmin();
     registerGermanMachines();
     $german = belongsToMaker('Siemens', ['country' => 'DE']);
-    $french = belongsToMaker('Renault', ['country' => 'FR']);
 
     Livewire::withQueryParams(['maker_id' => (string) $german->id])->test('hata::admin.resources.create', ['resource' => 'german-machines'])
-        ->assertSet('data.maker_id', (string) $german->id);
-
-    Livewire::withQueryParams(['maker_id' => (string) $french->id])->test('hata::admin.resources.create', ['resource' => 'german-machines'])
         ->assertSet('data.maker_id', '');
-
-    Livewire::withQueryParams(['maker_id' => 'x'])->test('hata::admin.resources.create', ['resource' => 'german-machines'])
-        ->assertSet('data.maker_id', '');
-
-    $this->get(route('admin.resources.create', ['resource' => 'machines']).'?maker_id='.$french->id)
-        ->assertOk()
-        ->assertSeeHtml('&quot;maker_id&quot;:&quot;'.$french->id.'&quot;');
 });
 
 it('never offers a record as its own parent, nor accepts it', function () {

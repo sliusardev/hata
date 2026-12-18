@@ -311,6 +311,10 @@ class Select extends Field
             return "uses getSearchResultsUsing(): only a resource's or a page's field may (the search is a call to the form's page). Remove getSearchResultsUsing().";
         }
 
+        if ($this->searchResultsCallback !== null && $place === FormPlace::RelationPivot) {
+            return "uses getSearchResultsUsing(): a relation manager's pivot form runs no field code (the search is a call to the dialog's form). Use options().";
+        }
+
         if ($this->searchResultsCallback !== null && $this->isTranslatable) {
             return 'uses getSearchResultsUsing() with translatable(): the search answers one value, not a value per language. Remove one of them.';
         }

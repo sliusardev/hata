@@ -18,6 +18,7 @@ use Tests\Fixtures\Resources\MakerResource;
 use Tests\Fixtures\Resources\ProductCategory;
 use Tests\Fixtures\Resources\ProductCategoryResource;
 use Tests\Fixtures\Resources\ProductResource;
+use Tests\Fixtures\Resources\RelationManagers\MachinesRelationManager;
 
 it('builds a resource\'s address in the first panel it appears in when no panel is current', function () {
     $resources = app(Resources::class);
@@ -119,9 +120,11 @@ it('links a related resource from a form only in the form\'s panel, and not at a
     ProductCategory::query()->create(['name' => 'Tools', 'locale' => 'en']);
 
     Livewire::test('hata::admin.resources.edit', ['resource' => 'partner-makers', 'record' => $maker->id])
-        ->assertSeeHtml('data-test="related-machines-row-'.$drill->id.'"')
-        ->assertDontSeeHtml('resources/admin-machines')
-        ->assertDontSeeHtml('data-test="related-machines-add"');
+        ->assertSeeHtml('data-test="relation-managers"');
+
+    Livewire::test(MachinesRelationManager::class, ['ownerResource' => 'partner-makers', 'ownerKey' => $maker->id])
+        ->assertSee('Drill')
+        ->assertDontSeeHtml('resources/admin-machines');
 
     Livewire::withQueryParams(['locale' => 'uk'])->test('hata::admin.resources.create', ['resource' => 'products'])
         ->assertSeeHtml('data-test="belongs-to-empty-category_id"')

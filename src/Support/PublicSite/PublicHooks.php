@@ -76,6 +76,14 @@ abstract class PublicHooks extends TargetedRegistry
         return $rest === '*' ? [$target] : ["{$source}.*", $target];
     }
 
+    /**
+     * A relation manager has no public pages.
+     */
+    protected function readsRelationTargets(): bool
+    {
+        return false;
+    }
+
     protected function validTarget(string $target): bool
     {
         return parent::validTarget($target) || preg_match('/\A[a-z0-9-]+\.(\*|[a-z0-9][a-z0-9_-]*)\z/', $target) === 1;

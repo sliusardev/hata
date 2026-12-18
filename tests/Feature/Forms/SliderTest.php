@@ -55,7 +55,7 @@ it('draws a range input with its value, the words at its ends, and the section d
         ->assertSeeHtml('data-test="slider-value-quality">80<')
         ->assertSee('Smaller')
         ->assertSee('Better')
-        ->assertSeeHtml('data-test="form-section-description"')
+        ->assertSeeHtml('data-test="card-description"')
         ->assertSee('How images are compressed.');
 });
 

@@ -558,3 +558,19 @@ back link, redirects), the trash tab of a manager; specs resources, forms.
 - [ ] `npm run build` if any asset changed; demo: republish assets, managers and a tab as in Part 4; demo commits local.
 - [ ] `composer test`; final review on Fable over `main..relation-managers`; the MySQL, PostgreSQL and SQLite suites in
   parallel; browser pass in the demo; then ask the owner to merge, push and tag v0.28.0.
+
+### Task 3b: collapsible cards (owner 2026-12-17; subagent, Opus)
+
+Owner: every card of a form may fold; a site turns it on per section ("a class added to a section or a card"); the
+relation managers stay full width under the form.
+
+- `Section::collapsible(bool $on = true)`, `collapsed(bool $on = true)`, `persistCollapsed(bool $on = true)`
+  (Filament's names): the header is a button (`aria-expanded`, chevron) that folds the card in the browser (Alpine,
+  no request, the inputs stay in the DOM); `collapsed()` starts it folded; `persistCollapsed()` remembers the state in
+  `localStorage` under `hata.collapsed.<form target>.<section key>`. A card holding a validation error unfolds itself.
+- The built-in side cards (Publication, Language and translations, Address `aside`) and `FormCard`s are collapsible and
+  persisted by default; **Language and translations starts folded** (owner 2026-12-17), the others open. A
+  `FormCard(..., collapsible: false)` and a resource's `collapsibleSideCards(): bool` (true) turn it off.
+- Every form on the shared core: resources, Hata pages, content types, theme settings, a manager's modal.
+- Specs forms (Section) and resources (the form's side column); tests: the markup and attributes, the default folded
+  card, the error unfolding (a rendered error inside a folded card renders it open), `collapsible: false`.

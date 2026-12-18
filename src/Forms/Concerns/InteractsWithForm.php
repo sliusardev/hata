@@ -15,11 +15,13 @@ use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Media\MediaLookup;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Renderless;
 use LogicException;
 use ReflectionMethod;
+use Throwable;
 
 use function Livewire\store;
 
@@ -70,6 +72,15 @@ trait InteractsWithForm
     public bool $finished = false;
 
     /**
+     * Counts the failed validations (a `ValidationException` Livewire shows, `exceptionInteractsWithForm()`, or errors a
+     * component adds itself after catching one): part of the key of a folding
+     * card's error marker (`<x-hata::admin.collapsible-card>`), so a card the user folded over an error opens again when
+     * a save fails again, even with the same error.
+     */
+    #[Locked]
+    public int $formErrorRound = 0;
+
+    /**
      * The bound form of this request.
      */
     private ?Form $boundForm = null;
@@ -98,6 +109,14 @@ trait InteractsWithForm
      * What the form's `Placeholder` views and cards are told about it.
      */
     abstract protected function formContext(): FormContext;
+
+    /**
+     * Where the form's folded cards keep their state in the browser: `hata.collapsed.<form target>.<card key>`.
+     */
+    public function collapseStoreKey(string $card): string
+    {
+        return 'hata.collapsed.'.$this->formContext()->target.'.'.$card;
+    }
 
     /**
      * Whether every control of the form is disabled.
@@ -167,6 +186,17 @@ trait InteractsWithForm
      * only a field's first one in the request is kept: its state before the request (`data.title.en` and
      * `data.title.uk` in one request keep the map before both). Nothing for any other path.
      */
+    /**
+     * Livewire's exception hook: a failed validation counts a round (`$formErrorRound`); the exception goes on to
+     * Livewire, which shows its errors.
+     */
+    public function exceptionInteractsWithForm(Throwable $e): void
+    {
+        if ($e instanceof ValidationException) {
+            $this->formErrorRound++;
+        }
+    }
+
     public function updatingInteractsWithForm(string $path, mixed $value): void
     {
         $get = null;

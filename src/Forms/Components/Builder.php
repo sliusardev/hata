@@ -315,7 +315,7 @@ class Builder extends RowsField
      */
     public function problemIn(FormPlace $place): ?string
     {
-        if ($place === FormPlace::Resource || $place === FormPlace::Page) {
+        if ($place === FormPlace::Resource || $place === FormPlace::Page || $place === FormPlace::RelationManager) {
             foreach ($this->blocks as $block) {
                 if (array_any($block->fields, fn (Field $field): bool => $field->holdsLinks())) {
                     return "links to content records (Link, MenuItems) in its block [{$block->name}], which only a content type's form supports. Remove the link from the block.";

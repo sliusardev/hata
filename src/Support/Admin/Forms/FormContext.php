@@ -12,8 +12,9 @@ use Illuminate\Database\Eloquent\Model;
  * `register`, `resources.machines`), the content type (null outside a content type's form), the signed-in actor (null
  * for a guest on registration), whether the form creates a record, the resource of a resource's form (null
  * elsewhere), the record's language on a translatable resource's form (null on the forms that have none) and the
- * saved record of a resource's form (null on a new record and elsewhere), and a new translation's source (null
- * elsewhere).
+ * saved record of a resource's form (null on a new record and elsewhere), a new translation's source (null
+ * elsewhere), and the attributes the form may not set (`fixed`: the foreign key, or the morph pair, that ties a record
+ * created or edited from a relation manager to its parent), whose fields are left out of the form.
  */
 final readonly class FormContext
 {
@@ -26,6 +27,8 @@ final readonly class FormContext
         public ?string $locale = null,
         public ?Model $record = null,
         public ?Model $source = null,
+        /** @var list<string> */
+        public array $fixed = [],
     ) {}
 
     public function isCreate(): bool

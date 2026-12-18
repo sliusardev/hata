@@ -103,6 +103,34 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.28.0 (relation managers, list tabs, collapsible cards)
+
+Nothing to migrate and nothing stored changes shape. Republish the assets (`php artisan vendor:publish
+--tag=hata-assets --force`): the CSS and JS changed. Decisions 118–120; the reference is [resources](resources.md)
+("Relation managers", "The list" → "Tabs") and [forms](forms.md) (`Section`).
+
+Renamed or removed, **with no alias** (no real site yet):
+
+| Before | Now |
+|---|---|
+| `Repeater::make('…')->relationship()->asList()` (a read-only card of related records on the edit page) | a relation manager listed by the resource's `getRelations()` (`php artisan hata:relation-manager <Resource> <relationship>`) |
+| the `?<foreign key>=<id>` prefill of a create page opened from that card | the tie through `?return=` (the parent's edit address), drawn read-only and set on save |
+| `ResourceListPage::$tab` | `$activeTab` (the address keeps `?tab=`, the default tab left out) |
+| the list's built-in tabs (All, Published, Drafts, Scheduled, Trash) as fixed markup | `Hata\Tables\Tab`s in a `TabSet`, changed by `getTabs()` and `Hata::tabs()` |
+
+New:
+
+- **Relation managers** (`Hata\Resources\RelationManagers\RelationManager`, `RelationGroup`): tabs under the record on
+  its edit page, one lazily mounted table each; the related resource, the mode (a flyout dialog or the related
+  resource's pages) and the actions (by the relation's kind) are automatic; `actions()` is one override map;
+  `pivotForm()` for a many-to-many's pivot; a module adds managers with `Hata::relations('<resource key>')` and reaches
+  their tables under `relations.<resource key>.<relationship>`; `hata:relation-manager` writes one.
+- **List tabs**: `getTabs()`, `getDefaultActiveTab()`, `$automaticTabs` on resources, Hata pages with a table and
+  relation managers; `Tab::make()->modifyQueryUsing()->badge()->icon()`; `Hata::tabs($targets)`.
+- **Collapsible cards**: `Section::collapsible()`, `collapsed()`, `persistCollapsed()`; the form's side cards and a
+  `FormCard` with a heading fold too (Language and translations starts folded); `Resource::collapsibleSideCards()`
+  and `FormCard(..., collapsible: false)` turn it off.
+
 ### What changed for v0.27.0 (widgets)
 
 Nothing to migrate and nothing stored changes shape. Republish the assets (`php artisan vendor:publish
@@ -772,7 +800,7 @@ on that branch (the demo) meets these:
 | `Hata\Resources\Tables\Column`, `Filter` | `Hata\Tables\Columns\*`, `Hata\Tables\Filters\*` |
 | `Info::make('x')->text('key')` | `Placeholder::make('x')->content('key')` (`blade()` kept) |
 | `BelongsTo::make('maker')->display('title')->scope(fn …)` | `Select::make('maker_id')->relationship('maker', 'title')->modifyQueryUsing(fn …)` |
-| `HasMany::make('specs')->fields([...])->orderedBy('position')->max(n)` | `Repeater::make('specs')->relationship()->schema([...])->orderColumn('position')->maxItems(n)`; `->asList()` kept |
+| `HasMany::make('specs')->fields([...])->orderedBy('position')->max(n)` | `Repeater::make('specs')->relationship()->schema([...])->orderColumn('position')->maxItems(n)`; a list on the edit page is a relation manager (`getRelations()`, v0.28.0) |
 | `Section::make('key')->fields([...])` | `Section::make('key')->schema([...])` |
 | `->withRules([...])` | `->rules([...])` |
 | `Column::make('x')` | `TextColumn::make('x')` |
@@ -1113,6 +1141,7 @@ Every command Hata ships is `hata:<thing>` (decision 91; no aliases).
 | `hata:content-type {name} [--key=] [--base=] [--tree] [--block] [--icon=]` | writes a content or block type ([content](content.md)) |
 | `hata:home` | writes the site's home page type, `app/Hata/HomeType.php` (a `HomeType` subclass with example sectioned fields), and names it in `config/hata.php` → `content.home` ([content](content.md), "The home page type") |
 | `hata:resource {name} [--model=] [--migration]` | writes a resource ([resources](resources.md)) |
+| `hata:relation-manager {resource} {relationship} [--attach] [--form] [--force]` | writes a relation manager into `app/Hata/Resources/<Resource>/RelationManagers/<Relationship>RelationManager.php` and adds it to the resource's `getRelations()` (a new method when there is none; a method that is not a plain `return [...]` list is left alone and the line to add printed); `--attach` adds a `pivotForm()`, `--form` an own `form()` and `table()`; refuses an existing class without `--force` and a resource not in `app/Hata/Resources` (one in a subfolder of it is not supported), and, when the resource's class loads through the site's autoloader, a relation the model lacks, one of a kind no manager takes, or `--attach` on one that is not many-to-many ([resources](resources.md), "Relation managers") |
 | `hata:page {name} [--cluster=]` | writes a Hata page, with `--cluster` a tab of that cluster ([hata-pages](hata-pages.md)) |
 | `hata:cluster {name}` | writes a cluster of Hata pages (and resources) into `app/Hata/Clusters`; refuses the keys `pages`, `clusters` and `blocks` ([hata-pages](hata-pages.md)) |
 | `hata:widget {name} [--stats\|--chart\|--table\|--notice] [--resource=]` | writes a widget into `app/Hata/Widgets` (a plain one with its view in `resources/views/hata/widgets`, or a ready kind) and prints the line that lists it on the dashboard or, with `--resource`, over that resource's list ([widgets](widgets.md)) |

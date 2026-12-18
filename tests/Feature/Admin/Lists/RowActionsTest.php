@@ -190,11 +190,11 @@ test('row actions are not shown in the trash by default, and load with onlyTrash
     Hata::rowActions('content.pages')->add(archiveAction(['key' => 'archive-trash', 'visibleIn' => fn () => true]));
     $trashed = tap(pageEntry('Gone'))->delete();
 
-    $component = Livewire::test('hata::admin.resources.index', ['resource' => 'pages'])->set('tab', 'trash');
+    $component = Livewire::test('hata::admin.resources.index', ['resource' => 'pages'])->set('activeTab', 'trash');
 
     expect($component->html())->toContain("confirmRowAction('archive-trash', {$trashed->id})")->not->toContain("confirmRowAction('archive', {$trashed->id})");
 
-    Livewire::test('hata::admin.resources.index', ['resource' => 'pages'])->set('tab', 'trash')->call('runRowAction', 'archive', $trashed->id)->assertNotFound();
+    Livewire::test('hata::admin.resources.index', ['resource' => 'pages'])->set('activeTab', 'trash')->call('runRowAction', 'archive', $trashed->id)->assertNotFound();
     expect(ArchiveHandler::$calls)->toBe([]);
 
     $component->call('runRowAction', 'archive-trash', $trashed->id);
@@ -285,7 +285,7 @@ test('a cancelled dialog does not break a later tab switch', function () {
         ->assertSet('showRowActionModal', true)
         ->set('showRowActionModal', false)
         ->assertSet('rowActionKey', null)
-        ->set('tab', 'trash')
+        ->set('activeTab', 'trash')
         ->assertOk();
 
     expect($component->html())->not->toContain('Really archive this?');
@@ -298,7 +298,7 @@ test('a pending key that left the context renders nothing instead of a 404', fun
 
     Livewire::test('hata::admin.resources.index', ['resource' => 'pages'])
         ->call('confirmRowAction', 'archive', $entry->id)
-        ->set('tab', 'trash')
+        ->set('activeTab', 'trash')
         ->assertOk();
 });
 
@@ -369,7 +369,7 @@ test('permission closures of list entries get the list context', function () {
     Hata::bulkActions('content.pages')->add(new BulkAction(key: 'feature', label: 'Feature', icon: 'star', handler: ArchiveBulkHandler::class, permission: $remember('bulk')));
     pageEntry();
 
-    Livewire::test('hata::admin.resources.index', ['resource' => 'pages'])->set('tab', 'published')->assertOk();
+    Livewire::test('hata::admin.resources.index', ['resource' => 'pages'])->set('activeTab', 'published')->assertOk();
 
     expect(array_keys($seen))->toEqualCanonicalizing(['column', 'filter', 'row', 'bulk']);
 

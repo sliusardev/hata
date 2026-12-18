@@ -19,6 +19,8 @@ use Hata\Panels\Panels;
 use Hata\Resources\Concerns\HasAuthor;
 use Hata\Resources\Concerns\Publishable;
 use Hata\Resources\Concerns\Translatable;
+use Hata\Resources\RelationManagers\RelationGroup;
+use Hata\Resources\RelationManagers\RelationManager;
 use Hata\Support\Admin\ContentWidth;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\PublicSite\Slugs;
@@ -29,6 +31,7 @@ use Hata\Tables\Actions\Action;
 use Hata\Tables\Columns\Column;
 use Hata\Tables\Columns\Layout\Component;
 use Hata\Tables\Filters\Filter;
+use Hata\Tables\Tab;
 use Hata\Widgets\Widget;
 use Hata\Widgets\WidgetEntry;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -56,6 +59,11 @@ abstract class Resource
      * @var class-string<Model>
      */
     public static string $model;
+
+    /**
+     * Whether the list starts from the built-in tabs (`getTabs()` changes them); false makes `getTabs()` the whole list.
+     */
+    protected static bool $automaticTabs = true;
 
     /**
      * The traits of the model, read once per resource instance.
@@ -375,6 +383,75 @@ abstract class Resource
     }
 
     /**
+     * The list's tabs (Filament's `getTabs()`), an override map over the built-in ones, keyed by tab key: `false`
+     * drops a built-in tab, a `Closure(Tab): ?Tab` changes it, a `Tab` adds one (after the built-in ones, before the
+     * trash) or replaces the tab of its key. The built-in tabs are All, Published, Drafts and Scheduled of a
+     * publishing resource and Trash of one with a trash; `$automaticTabs = false` drops them all, so the map is the
+     * whole list. A list with one tab draws no tab bar. A module changes them with `Hata::tabs('<target>')`.
+     *
+     *     return [
+     *         'scheduled' => false,
+     *         'published' => fn (Tab $tab) => $tab->icon('check-circle'),
+     *         'vip' => Tab::make('hata_resources.clients.tabs.vip')->modifyQueryUsing(fn (Builder $query) => $query->where('vip', true))->badge(),
+     *     ];
+     *
+     * @return array<string, false|Closure(Tab): (Tab|null|void)|Tab>
+     */
+    public function getTabs(): array
+    {
+        return [];
+    }
+
+    /**
+     * The key of the tab the list opens on (Filament's name); null (or a key the list lacks) opens the first. The
+     * default tab is left out of the address.
+     */
+    public function getDefaultActiveTab(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * Whether the built-in tabs are there for `getTabs()` to change (`$automaticTabs`).
+     */
+    final public function hasAutomaticTabs(): bool
+    {
+        return static::$automaticTabs;
+    }
+
+    /**
+     * The relation managers drawn as tabs under the record on its edit page (Filament's `getRelations()`), in tab order:
+     * a manager's class (`Hata\Resources\RelationManagers\RelationManager`) or a `RelationGroup` of several in one tab.
+     * Checked when the resource is first used (the relation exists and is a kind a manager takes, a relationship once,
+     * no own `form()` over translatable records); a module adds or removes managers with `Hata::relations('<key>')`.
+     * None by default: an edit page without managers reads and draws nothing of them.
+     *
+     * @return list<class-string<RelationManager>|RelationGroup>
+     */
+    public function getRelations(): array
+    {
+        return [];
+    }
+
+    /**
+     * Whether the form is the first of the tabs under the record (Filament's name), labelled `getContentTabLabel()`;
+     * false (the default) draws the managers below the form.
+     */
+    public function hasCombinedRelationManagerTabsWithContent(): bool
+    {
+        return false;
+    }
+
+    /**
+     * The label of the form's tab when the form shares the tabs with the managers (Filament's name): the record's
+     * `modelLabel()`.
+     */
+    public function getContentTabLabel(): string
+    {
+        return $this->modelLabel();
+    }
+
+    /**
      * The heading of the list's empty state while the resource has no record yet (Filament's `emptyStateHeading()`):
      * a text or a translation key; null (the default) for Hata's "Nothing here yet". An empty tab, an empty trash and a
      * search or filter that finds nothing keep their own texts.
@@ -667,7 +744,7 @@ abstract class Resource
 
     /**
      * Called once the form page filled its form (Filament's name), with its state (a new record's: defaults, a
-     * translation's copied values, a prefilled parent); what it returns is the form's state.
+     * translation's copied values); what it returns is the form's state. A relation manager's dialog calls it too.
      *
      * @param  array<string, mixed>  $state
      * @return array<string, mixed>
@@ -1280,6 +1357,16 @@ abstract class Resource
      * them (the home page's type: its records are one group, one per language). In memory.
      */
     public function allowsTranslationRegrouping(): bool
+    {
+        return true;
+    }
+
+    /**
+     * Whether the form's built-in side cards (Publication, Language and translations, an `aside` Address) fold under
+     * their headings, each kept folded or open in the browser (`hata.collapsed.<target>.<card>`): true by default, the
+     * language card starting folded and the others open; false draws them as plain cards.
+     */
+    public function collapsibleSideCards(): bool
     {
         return true;
     }

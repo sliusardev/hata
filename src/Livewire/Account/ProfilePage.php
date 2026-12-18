@@ -171,7 +171,7 @@ class ProfilePage extends AccountPage
         $form = ResourceForm::for($this->profileResource());
         $form->labelsUsing(...$this->formLabels());
 
-        if ($form->inlineChildren() !== [] || $form->relatedLists() !== []) {
+        if ($form->inlineChildren() !== []) {
             throw new InvalidArgumentException('The profile page ['.static::class.'] declares a relationship Repeater (HasManyRepeater): the profile page neither draws nor saves its rows. Use a CheckboxList or Select relationship() instead.');
         }
 

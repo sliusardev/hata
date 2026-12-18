@@ -225,7 +225,7 @@ class TextInput extends Field
             return "uses unique(): only a resource's field may (it checks the resource's table). Remove unique().";
         }
 
-        $formOnly = $place === FormPlace::Resource || $place === FormPlace::Page;
+        $formOnly = $place === FormPlace::Resource || $place === FormPlace::Page || $place === FormPlace::RelationManager;
 
         if ($this->isPassword && ! $formOnly) {
             return "uses password(): only a resource's or a page's field may (a stored password is never shown, so only a form that keeps a value it does not write may hold one). Remove password().";

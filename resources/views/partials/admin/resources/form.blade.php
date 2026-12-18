@@ -3,8 +3,7 @@
 
     The resource's fields in their cards (a Section is a card with its heading, the fields between sections share
     one), in the main column or, sent there with aside(), in the side one; the cards a site or module registers
-    (Hata::formCards()) after them in their area, the `top` ones above the main column's first card; on the edit page the related lists (a relationship Repeater's asList()) come as
-    cards of their own after the main column's fields, before the registered cards. The fields' cards, the sticky bar
+    (Hata::formCards()) after them in their area, the `top` ones above the main column's first card. The fields' cards, the sticky bar
     and the leave dialog are the shared form partials (partials/admin/forms/fields, save-bar, leave-modal); a field's
     view gets $field, $model (`data.<name>`), $readOnly, $images, $locale, $fieldLabel, $record and $context (the
     FormContext, which a Placeholder's view gets too).
@@ -32,6 +31,13 @@
     translation, the language card first in the side column (partials/admin/resources/language-card), and on the edit
     page the translation picker (`hata::resource-translation-picker`) and the unlink dialog.
 
+    On the edit page of a resource with relation managers (Hata\Livewire\Admin\Concerns\ShowsRelationManagers): their
+    tabs (or one's heading) below the form, the full width of both columns, and the open manager's component, mounted
+    lazily (partials/admin/relations/tabs). With the form combined into the tabs (hasCombinedRelationManagerTabsWithContent())
+    the tab bar stands under the header, the form its first tab: hidden in the browser on another tab, never unmounted,
+    so its unsaved values and the leave-page warning stay, and the header's Save and the sticky bar go with it. A page
+    without managers draws none of it.
+
     The header stands before the `<form>` (its Save submits it with form="record-form"). The page's header widgets
     (the edit page's `getRecordHeaderWidgets()`, `<target>.record`, each given the record; the create page's
     `getCreateHeaderWidgets()`, `<target>.create`) are drawn by the shared header, so outside the form, as Filament's:
@@ -49,7 +55,10 @@
     $sideGroups = $this->formGroups('side');
     $formCards = $this->formCards;
     $formContext = $this->formCardContext;
-    $relatedLists = $record !== null ? $resourceForm->relatedLists() : [];
+    $relationTabs = $this->relationTabs;
+    $combined = $this->combinesRelationTabs();
+    $openRelation = $relationTabs !== [] ? $this->openRelation() : '';
+    $formOpen = ! $combined || $openRelation === '';
     $canDelete = $this->canDelete;
     $translates = $this->translates();
     $source = $this->source;
@@ -69,6 +78,9 @@
     $addressTitle = $addressTitle !== null && collect($mainGroups)->contains(fn (array $group): bool => collect($group['fields'])->contains(fn ($groupField): bool => $groupField->name === $addressTitle && ! $resourceForm->isFieldHidden($groupField, $record, $this->formCardContext))) ? $addressTitle : null;
     $addressOwnCard = $addressCard !== null && ! $addressAside && $addressTitle === null;
     $viewOnSite = $this->viewOnSite;
+    // opened from a relation manager (`?return=`): back to the parent, and a new record tied to it
+    $returnAddress = $this->returnAddress();
+    $tied = $returnAddress !== null && $record === null;
     $hasSide = $sideGroups !== [] || $canDelete || $translates || $publishes || $addressAside || collect($formCards)->contains(fn ($formCard) => in_array($formCard->area, ['side-top', 'side'], true));
     $card = 'rounded-xl border border-zinc-200 bg-white shadow-xs dark:border-zinc-700 dark:bg-zinc-900/40';
     $config = [
@@ -112,8 +124,8 @@
     <div class="mb-6 space-y-6">
         <x-hata::admin.page-header
             :heading="$record !== null ? $resource->getRecordTitle($record) : $resource->newRecordHeading()"
-            :back-url="$resource->formBackLabel() !== null ? $resource->getUrl() : null"
-            :back-label="$resource->formBackLabel()"
+            :back-url="$returnAddress?->url() ?? ($resource->formBackLabel() !== null ? $resource->getUrl() : null)"
+            :back-label="$returnAddress?->backLabel() ?? $resource->formBackLabel()"
         >
             @if ($showsBadge || $trashed || ($translates && $this->translationSlots !== []) || ($recordState !== null && $recordState !== Hata\Enums\EntryState::Published))
                 <x-slot:below>
@@ -149,7 +161,7 @@
                         <flux:button variant="primary" icon="arrow-uturn-left" wire:click="restore" data-test="restore-record">{{ __('hata::resources.actions.restore') }}</flux:button>
                     @endif
                     @unless ($readOnly)
-                        <flux:button type="submit" form="record-form" variant="primary" wire:loading.attr="disabled" wire:target="save" data-test="save-record">
+                        <flux:button type="submit" form="record-form" variant="primary" wire:loading.attr="disabled" wire:target="save" data-test="save-record" :x-show="$combined ? '$wire.relation === \'\'' : null" :style="$formOpen ? null : 'display: none'">
                             @if ($publishes)
                                 <span x-text="saveLabel()">{{ __('hata::forms.save') }}</span>
                             @else
@@ -160,9 +172,21 @@
                 </x-slot:actions>
             @endif
         </x-hata::admin.page-header>
+        @if ($tied)
+            {{-- the parent a new record is added to from its relation manager: fixed, its field left out of the form --}}
+            <flux:callout icon="link" color="zinc" data-test="return-tie">
+                <flux:callout.text>{{ $returnAddress->tieNote() }}</flux:callout.text>
+            </flux:callout>
+        @endif
     </div>
 
-    <form id="record-form" wire:submit="save" x-ref="form" class="space-y-6" novalidate>
+    @if ($combined)
+        <div class="mb-6">
+            @include('hata::partials.admin.relations.tabs', ['tabs' => $relationTabs, 'openTab' => $this->openRelationTab(), 'open' => $openRelation, 'combined' => true, 'formLabel' => $resource->getContentTabLabel()])
+        </div>
+    @endif
+
+    <form id="record-form" wire:submit="save" x-ref="form" class="space-y-6" novalidate @if ($combined) x-show="$wire.relation === ''" @unless ($formOpen) style="display: none" @endunless data-test="relation-form-panel" @endif>
         @if ($translates && $source !== null)
             {{-- A new translation of a record (an empty form, or a copy of it): nothing is stored until Save. --}}
             <flux:callout icon="language" data-test="translation-callout">
@@ -222,15 +246,6 @@
 
                     @include('hata::partials.admin.forms.fields', ['form' => $resourceForm, 'column' => $column, 'groups' => $groups, 'images' => $images, 'locale' => $locale, 'record' => $record, 'context' => $formContext, 'card' => $card, 'afterField' => $column === 'main' && $addressTitle !== null ? ['name' => $addressTitle, 'view' => 'hata::partials.admin.resources.address-field', 'data' => ['readOnly' => $readOnly, 'address' => $addressCard]] : null])
 
-                    @if ($column === 'main')
-                        @foreach ($relatedLists as $relatedField)
-                            @php($relatedList = $this->relatedList($relatedField))
-                            @if ($relatedList !== null)
-                                @include($relatedField->viewName(), ['field' => $relatedField, 'list' => $relatedList, 'card' => $card])
-                            @endif
-                        @endforeach
-                    @endif
-
                     @if ($formCards !== [])
                         @include('hata::partials.admin.forms.cards', ['cards' => $formCards, 'area' => $column, 'frame' => $card, 'values' => $this->extensions, 'livewire' => true, 'readOnly' => $readOnly, 'record' => $record, 'context' => $formContext])
                     @endif
@@ -249,6 +264,20 @@
             @include('hata::partials.admin.forms.save-bar')
         @endunless
     </form>
+
+    @if ($relationTabs !== [] && (! $combined || $openRelation !== ''))
+        <section @class(['space-y-4', 'mt-10' => ! $combined]) data-test="relation-managers">
+            @unless ($combined)
+                @include('hata::partials.admin.relations.tabs', ['tabs' => $relationTabs, 'openTab' => $this->openRelationTab(), 'open' => $openRelation, 'combined' => false, 'formLabel' => ''])
+            @endunless
+
+            @if ($openRelation !== '')
+                <div wire:key="relation-manager-{{ $openRelation }}">
+                    @livewire($this->relationManagerClass($openRelation), ['ownerResource' => $resource->key(), 'ownerKey' => $record->getKey(), 'lazy' => 'on-load'], key('relation-manager-'.$openRelation))
+                </div>
+            @endif
+        </section>
+    @endif
 
     @if ($canDelete)
         {{-- why the record may not be deleted (`Resource::deletionDenial()`), asked only while the dialog is open --}}

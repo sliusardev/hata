@@ -82,7 +82,7 @@ function promoList(array $query = []): Testable
 
 function promoContext(string $tab = 'all'): ListContext
 {
-    return new ListContext(promoGroup()->target(), null, $tab, resource: promoGroup());
+    return new ListContext(promoGroup()->target(), null, $tab, resource: promoGroup(), trash: $tab === 'trash');
 }
 
 it('is the resource of a plain resource\'s records, and a group\'s member of a group\'s', function () {

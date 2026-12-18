@@ -10,8 +10,8 @@ use Hata\Actions\Resources\ForceDeleteRecord;
 use Hata\Actions\Resources\PruneRecordTrash;
 use Hata\Content\ContentType;
 use Hata\Contracts\HataUser;
-use Hata\Enums\EntryState;
 use Hata\Livewire\Admin\Concerns\HasListExtensions;
+use Hata\Livewire\Admin\Concerns\HasListTabs;
 use Hata\Livewire\Admin\Concerns\ShowsResourceCluster;
 use Hata\Models\Concerns\HasSearchIndex;
 use Hata\Panels\Concerns\InteractsWithPanel;
@@ -23,7 +23,6 @@ use Hata\Support\Admin\Lists\BulkAction;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Admin\PageWidgets;
-use Hata\Support\Content\PublicationStates;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Resources\RecordTrash;
 use Hata\Support\Resources\RecordTree;
@@ -31,13 +30,14 @@ use Hata\Support\Resources\ResourceTranslations;
 use Hata\Support\Translation\VendorTranslations;
 use Hata\Tables\Concerns\InteractsWithTable;
 use Hata\Tables\ContentGrid;
+use Hata\Tables\Tab;
 use Hata\Tables\TableView;
+use Hata\Tables\TabSet;
 use Hata\Widgets\Concerns\DrawsPageWidgets;
 use Hata\Widgets\HasPageWidgets;
 use Hata\Widgets\WidgetGrid;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Query\Expression;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
@@ -58,13 +58,15 @@ use Throwable;
  * title (`showsTranslations()`; the page reads their groups once, `ResourceTranslations::load()`) and Hata's filter
  * `locale`: the list opens on every language until one is chosen, and the session remembers the choice
  * (`<target>.locale`: `resources.<key>.locale`, `content.<key>.locale`), so the list opens in it again and a new record
- * starts in it. On a publishing resource (a `Publishable` model whose editors set the publication,
- * `publishesInForm()`) the tabs All, Published, Drafts and Scheduled (`tab` in the address), each with its count from
- * one query (`counts()`), Hata's column `status` and its row and bulk actions `publish` and `unpublish`. On a resource
- * with a trash (a `SoftDeletes` model) the tab Trash at the end (`onlyTrashed()`, the newest trashed first), where
- * Hata's column `removal`, its row and bulk `restore` and `force-delete` and "Empty the trash" (`EmptyRecordTrash`)
- * are; Delete then moves a record to the trash, and the list prunes the resource's trash at most once an hour, after
- * the response (`PruneRecordTrash::forResource()`). A resource without either has no tabs and reads nothing of them.
+ * starts in it. The tabs (`tabs()`, `HasListTabs`: the built-in ones changed by the resource's `getTabs()` and a
+ * module's `Hata::tabs()`, `TabSet`; `?tab=` in the address, the default left out) count in one query (`counts()`).
+ * On a publishing resource (a `Publishable` model whose editors set the publication, `publishesInForm()`) the built-in
+ * tabs All, Published, Drafts and Scheduled, Hata's column `status` and its row and bulk actions `publish` and
+ * `unpublish`. On a resource with a trash (a `SoftDeletes` model) the tab Trash at the end (`Tab::trash()`, the newest
+ * trashed first), where Hata's column `removal`, its row and bulk `restore` and `force-delete` and "Empty the trash"
+ * (`EmptyRecordTrash`) are; Delete then moves a record to the trash, and the list prunes the resource's trash at most
+ * once an hour, after the response (`PruneRecordTrash::forResource()`). A list with one tab draws no tab bar and
+ * counts nothing.
  * On a tree resource (`Resource::treeRelation()`) the rows come in tree order (`RecordTree::sort()`, one query) until a
  * column is sorted, with "Tree order" to go back, and on All, unsearched and unfiltered (the language aside), the
  * first column is indented by depth; Delete moves the subtree to the trash and its dialogs count the records below.
@@ -92,6 +94,7 @@ abstract class ResourceListPage extends Component implements HasPageWidgets
         updatedFilters as protected updatedRegisteredFilters;
         bulkActionTexts as protected registeredBulkActionTexts;
     }
+    use HasListTabs;
     use InteractsWithPanel;
     use InteractsWithTable;
     use ShowsResourceCluster;
@@ -123,12 +126,6 @@ abstract class ResourceListPage extends Component implements HasPageWidgets
     public const string TREE_SORT = 'tree';
 
     /**
-     * The tab the list shows: one of `tabs()`, else All.
-     */
-    #[Url(except: 'all')]
-    public string $tab = 'all';
-
-    /**
      * The record the delete dialog asks about.
      */
     #[Locked]
@@ -145,7 +142,8 @@ abstract class ResourceListPage extends Component implements HasPageWidgets
         $this->authorizeList();
         $locale = $this->filters['locale'] ?? '';
         $redirect = $this->resource->getListRedirectUrl(array_filter([
-            'tab' => $this->tab === 'all' ? '' : $this->tab,
+            // the default tab is out of the address
+            'tab' => $this->activeTab === $this->defaultTabKey() ? '' : $this->activeTab,
             'q' => $this->search,
             'locale' => is_string($locale) ? $locale : '',
             'sort' => $this->sort,
@@ -159,71 +157,52 @@ abstract class ResourceListPage extends Component implements HasPageWidgets
         }
 
         $this->search = mb_substr($this->search, 0, self::SEARCH_MAX);
-        $this->tab = $this->knownTab($this->tab);
         $this->openInRememberedLocale();
         $this->rememberLocale();
         $this->pruneTrash();
     }
 
-    public function updatedTab(): void
-    {
-        $this->tab = $this->knownTab($this->tab);
-        $this->selected = [];
-        $this->resetPage();
-    }
-
     /**
-     * The tabs the list offers, in order: All, Published, Drafts and Scheduled for a publishing resource, and Trash
-     * last for one with a trash (All and Trash alone without publishing); none otherwise (the list is then All alone,
-     * without a tab bar).
+     * The built-in tabs (`TabSet::defaults()`: All, the publishing ones for a resource whose editors publish, Trash
+     * for one with a trash), changed by the resource's `getTabs()` and a module's `Hata::tabs()` on its target.
      *
-     * @return list<string>
+     * @return array<string, Tab>
+     *
+     * @throws \LogicException when a trash tab is on a resource without a trash
      */
-    public function tabs(): array
+    protected function makeListTabs(): array
     {
         $resource = $this->resource;
-        $tabs = $resource->publishes() && $resource->publishesInForm() ? ['all', 'published', 'drafts', 'scheduled'] : [];
 
-        if ($resource->trashes()) {
-            $tabs = [...($tabs === [] ? ['all'] : $tabs), 'trash'];
-        }
+        $tabs = TabSet::resolve(
+            TabSet::defaults($resource->publishes() && $resource->publishesInForm(), $resource->trashes()),
+            $resource->getTabs(),
+            $resource->hasAutomaticTabs(),
+            $resource->target(),
+            $this->listUser(),
+        );
+        TabSet::ensureTrashIsKept($tabs, $resource->trashes(), $resource->target());
 
         return $tabs;
     }
 
+    protected function defaultActiveTab(): ?string
+    {
+        return $this->resource->getDefaultActiveTab();
+    }
+
     /**
-     * How many records each tab holds, by tab, in the language and filters the list shows, whatever the search and the
-     * filters that narrow the rows only (`TableFilter::$rowsOnly`): one
-     * query of a scalar subquery per tab, each over the resource's `getEloquentQuery()`. Empty (and no query) for a
-     * list without tabs.
+     * How many records each counted tab holds (`Tab::countsAsBadge()`; the built-in ones), by tab, in the language and
+     * filters the list shows, whatever the search and the filters that narrow the rows only
+     * (`TableFilter::$rowsOnly`): one query of a scalar subquery per tab, each over the resource's
+     * `getEloquentQuery()`. Empty (and no query) for a list without a tab bar.
      *
      * @return array<string, int>
      */
     #[Computed]
     public function counts(): array
     {
-        $tabs = $this->tabs();
-
-        if ($tabs === []) {
-            return [];
-        }
-
-        $model = $this->resource->newModel();
-        $counts = $model->getConnection()->query();
-
-        // `select()` replaces whatever columns the resource's query selects (a `withCount()`), so each is one value.
-        foreach ($tabs as $tab) {
-            $counts->selectSub($this->applyFilters($this->inTab($this->listBaseQuery(), $tab), rows: false)->reorder()->toBase()->select(new Expression('count(*)')), $tab.'_count');
-        }
-
-        $row = (array) $counts->first();
-        $result = [];
-
-        foreach ($tabs as $tab) {
-            $result[$tab] = (int) ($row[$tab.'_count'] ?? 0);
-        }
-
-        return $result;
+        return $this->countTabs(fn (Tab $tab): Builder => $this->applyFilters($tab->applyTo($this->listBaseQuery()), rows: false));
     }
 
     public function updatedFilters(): void
@@ -354,12 +333,12 @@ abstract class ResourceListPage extends Component implements HasPageWidgets
     }
 
     /**
-     * Whether the rows are indented by depth: in tree order on All, with no search and no filter but the language
-     * (the tree of one language is whole), where every record's parent is listed before it.
+     * Whether the rows are indented by depth: in tree order on a tab that does not narrow (All), with no search and no
+     * filter but the language (the tree of one language is whole), where every record's parent is listed before it.
      */
     public function indentsTree(): bool
     {
-        return $this->sortColumn() === self::TREE_SORT && $this->tab === 'all' && trim($this->search) === ''
+        return $this->sortColumn() === self::TREE_SORT && ! ($this->openTab()?->narrows() ?? false) && trim($this->search) === ''
             && array_diff_key($this->activeListFilters(), ['locale' => true]) === [];
     }
 
@@ -389,12 +368,19 @@ abstract class ResourceListPage extends Component implements HasPageWidgets
     #[Computed]
     public function hasAnyRecords(): bool
     {
-        // The tabs' counts are read for the page anyway, and All's is every record (the filters are off here).
-        if ($this->tabs() !== []) {
-            return ($this->counts['all'] ?? 0) + ($this->counts['trash'] ?? 0) > 0;
+        // The tabs' counts are read for the page anyway, and an unchanged All's is every live record (the filters are
+        // off here), the trash's every trashed one.
+        $tabs = $this->tabs();
+        $counts = $this->counts;
+        $all = $tabs['all'] ?? null;
+        $trash = array_find_key($tabs, fn (Tab $tab): bool => $tab->isTrash() && ! $tab->narrows());
+        $trashes = $this->resource->trashes();
+
+        if ($all !== null && ! $all->narrows() && isset($counts['all']) && (! $trashes || ($trash !== null && isset($counts[$trash])))) {
+            return $counts['all'] + ($trash !== null ? $counts[$trash] : 0) > 0;
         }
 
-        return $this->recordQuery()->exists();
+        return $this->listBaseQuery()->exists() || ($trashes && RecordTrash::only($this->listBaseQuery())->exists());
     }
 
     /**
@@ -409,7 +395,7 @@ abstract class ResourceListPage extends Component implements HasPageWidgets
 
         // The trash is in the order its records were trashed, which no column shows; a tree is in its own order.
         return match (true) {
-            $this->tab === 'trash' => '',
+            $this->inTrashTab() => '',
             $this->resource->treeRelation() !== null => self::TREE_SORT,
             default => $this->resource->defaultSort()[0],
         };
@@ -616,8 +602,8 @@ abstract class ResourceListPage extends Component implements HasPageWidgets
     }
 
     /**
-     * How many records "Empty the trash" deletes: what the Trash tab shows with its filters (the language included),
-     * not the search, which hides the button, nor a filter that narrows the rows only.
+     * How many records "Empty the trash" deletes: what the Trash tab shows with its own narrowing and its filters (the
+     * language included), not the search, which hides the button, nor a filter that narrows the rows only.
      */
     public function trashCount(): int
     {
@@ -628,7 +614,21 @@ abstract class ResourceListPage extends Component implements HasPageWidgets
         }
 
         // a group's: what `EmptyRecordTrash` empties, the trash of the members the user sees and may delete from
-        return $this->applyFilters(RecordTrash::only($resource instanceof ResourceGroup ? $resource->membersQuery($resource->trashMembers($this->listUser())) : $resource->recordQuery()), rows: false)->count();
+        return $this->inEmptiedTrash(RecordTrash::only($resource instanceof ResourceGroup ? $resource->membersQuery($resource->trashMembers($this->listUser())) : $resource->recordQuery()))->count();
+    }
+
+    /**
+     * The trash narrowed to what "Empty the trash" deletes: the open trash tab's own narrowing (a site's
+     * `modifyQueryUsing()` on it) and the filters, not the search nor a filter that narrows the rows only.
+     *
+     * @param  Builder<Model>  $query
+     * @return Builder<*>
+     */
+    private function inEmptiedTrash(Builder $query): Builder
+    {
+        $tab = $this->openTab();
+
+        return $this->applyFilters($tab !== null && $tab->isTrash() ? $tab->applyTo($query) : $query, rows: false);
     }
 
     /**
@@ -638,7 +638,7 @@ abstract class ResourceListPage extends Component implements HasPageWidgets
      */
     public function canEmptyTrash(): bool
     {
-        return $this->tab === 'trash' && $this->abilities['delete'] && $this->emptiesSomething() && trim($this->search) === '' && ($this->counts['trash'] ?? 0) > 0;
+        return $this->inTrashTab() && $this->abilities['delete'] && $this->emptiesSomething() && trim($this->search) === '' && ($this->counts[$this->openTabKey()] ?? $this->trashCount()) > 0;
     }
 
     /**
@@ -660,7 +660,7 @@ abstract class ResourceListPage extends Component implements HasPageWidgets
         $this->authorizeList();
 
         // Not while searching: the search narrows the rows shown, not what is emptied (the button is hidden then).
-        abort_unless($this->resource->trashes() && $this->tab === 'trash' && trim($this->search) === '', 404);
+        abort_unless($this->resource->trashes() && $this->inTrashTab() && trim($this->search) === '', 404);
         abort_unless($this->resource->allows('delete', $this->listUser()) && $this->emptiesSomething(), 403);
 
         $this->showEmptyTrashModal = true;
@@ -674,10 +674,10 @@ abstract class ResourceListPage extends Component implements HasPageWidgets
         $this->authorizeList();
 
         // Not while searching: the search narrows the rows shown, not what is emptied (the button is hidden then).
-        abort_unless($this->resource->trashes() && $this->tab === 'trash' && trim($this->search) === '', 404);
+        abort_unless($this->resource->trashes() && $this->inTrashTab() && trim($this->search) === '', 404);
         abort_unless($this->resource->allows('delete', $this->listUser()) && $this->emptiesSomething(), 403);
 
-        $removed = $emptyTrash->handle($this->listUser(), $this->resource, fn (Builder $query) => $this->applyFilters($query, rows: false));
+        $removed = $emptyTrash->handle($this->listUser(), $this->resource, fn (Builder $query) => $this->inEmptiedTrash($query));
 
         $this->showEmptyTrashModal = false;
         $this->selected = [];
@@ -699,7 +699,7 @@ abstract class ResourceListPage extends Component implements HasPageWidgets
             ? array_values(array_filter($resource->listedMembers($this->listUser(), $this->filters), fn (Resource $member): bool => $member instanceof ContentType))
             : [];
 
-        return new ListContext($resource->target(), $resource->contentType(), $this->tab, $types, resource: $resource, locale: $shown ? $locale : null);
+        return new ListContext($resource->target(), $resource->contentType(), $this->openTabKey(), $types, resource: $resource, locale: $shown ? $locale : null, trash: $this->inTrashTab());
     }
 
     /**
@@ -754,7 +754,9 @@ abstract class ResourceListPage extends Component implements HasPageWidgets
      */
     protected function recordQuery(): Builder
     {
-        return $this->inTab($this->listBaseQuery(), $this->tab);
+        $query = $this->listBaseQuery();
+
+        return $this->openTab()?->applyTo($query) ?? $query;
     }
 
     /**
@@ -769,36 +771,6 @@ abstract class ResourceListPage extends Component implements HasPageWidgets
         $resource = $this->resource;
 
         return $resource instanceof ResourceGroup ? $resource->membersQuery($resource->allowedMembers('view', $this->listUser())) : $resource->recordQuery();
-    }
-
-    /**
-     * The query narrowed to the records of a tab (All: as it is).
-     *
-     * @param  Builder<Model>  $query
-     * @return Builder<Model>
-     */
-    protected function inTab(Builder $query, string $tab): Builder
-    {
-        if ($tab === 'trash') {
-            return $this->resource->trashes() ? RecordTrash::only($query) : $query;
-        }
-
-        $state = match ($tab) {
-            'published' => EntryState::Published,
-            'drafts' => EntryState::Draft,
-            'scheduled' => EntryState::Scheduled,
-            default => null,
-        };
-
-        return $state === null || ! $this->resource->publishes() || ! $this->resource->publishesInForm() ? $query : PublicationStates::apply($query, $state, $query->getModel()->getTable());
-    }
-
-    /**
-     * The tab, when the list offers it; else All.
-     */
-    private function knownTab(string $tab): string
-    {
-        return in_array($tab, $this->tabs(), true) ? $tab : 'all';
     }
 
     protected function forgetList(): void
@@ -866,8 +838,8 @@ abstract class ResourceListPage extends Component implements HasPageWidgets
         $records = $this->records;
         $filtered = $this->isFiltered();
         $nothingYet = $records->isEmpty() && ! $filtered && ! $this->hasAnyRecords;
-        $emptyTab = $records->isEmpty() && ! $filtered && ! $nothingYet && $this->tab !== 'all';
-        $emptyTrashTab = $this->tab === 'trash' && $records->isEmpty() && ! $filtered;
+        $emptyTab = $records->isEmpty() && ! $filtered && ! $nothingYet && ($this->openTab()?->narrows() ?? false);
+        $emptyTrashTab = $this->inTrashTab() && $records->isEmpty() && ! $filtered;
 
         [$emptyIcon, $emptyHeading, $emptyText] = match (true) {
             $emptyTrashTab => ['trash', __('hata::resources.trash.empty_state.title'), trans_choice('hata::resources.trash.empty_state.description', (int) config('hata.content.trash_days'))],
@@ -896,7 +868,7 @@ abstract class ResourceListPage extends Component implements HasPageWidgets
             grid: ContentGrid::for($resource),
             layout: app(Resources::class)->layout($resource->key()),
             depths: $this->indentsTree() ? RecordTree::for($resource)?->depths($records->getCollection()) : null,
-            treeOrder: $resource->treeRelation() !== null && $this->tab !== 'trash' && $this->sortColumn() !== self::TREE_SORT,
+            treeOrder: $resource->treeRelation() !== null && ! $this->inTrashTab() && $this->sortColumn() !== self::TREE_SORT,
             // a group's list with no record yet offers its create control there too
             emptyActions: $nothingYet && $this->createMembers !== [] ? new HtmlString(view('hata::partials.admin.resources.group-create', [
                 'members' => $this->createMembers,

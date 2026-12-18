@@ -132,6 +132,14 @@ final class PageWidgets extends TargetedRegistry
         return "widgets.<key> names a table widget's table, not a screen: aim page widgets at {$this->validTargets()}.";
     }
 
+    /**
+     * A relation manager has no page widgets.
+     */
+    protected function readsRelationTargets(): bool
+    {
+        return false;
+    }
+
     protected function validTarget(string $target): bool
     {
         if (in_array($target, self::PLAIN_TARGETS, true)) {

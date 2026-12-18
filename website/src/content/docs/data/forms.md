@@ -125,6 +125,17 @@ public function form(): array
 
 A section only arranges the form: its fields are saved and validated exactly as if they were listed one by one.
 
+A long form reads better with some cards folded. As in Filament, `collapsible()` makes a section's heading fold it,
+`collapsed()` starts it folded, and `persistCollapsed()` remembers each editor's choice in their browser. A folded card
+that holds a validation error opens by itself:
+
+```php
+Section::make('hata_resources.equipment.sections.purchase')->collapsed()->persistCollapsed()->schema([...]),
+```
+
+The cards in the side column (Publication, Language and translations, Address) fold the same way out of the box, the
+language card starting folded; a resource returns `false` from `collapsibleSideCards()` to keep them plain.
+
 ## 5. Validation
 
 Each field kind brings its own rules (a `TextInput` is a string of at most 255 characters, a `DatePicker` a date, a

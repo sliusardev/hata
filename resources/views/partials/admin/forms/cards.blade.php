@@ -12,7 +12,9 @@
     - $record    the form's record, null on a create form;
     - $context   the form's FormContext.
 
-    A card's view gets $key, $field (Closure(string): ComponentAttributeBag), $errorName (Closure(string): string) and
+    A card with a `heading` is drawn by <x-hata::admin.collapsible-card>: Hata's heading (its icon and description), which
+    folds the card unless `collapsible: false` (on a Livewire form only), kept folded or open in the browser, opening
+    when an error of the card appears; without one the card's view draws its own heading. A card's view gets $key, $field (Closure(string): ComponentAttributeBag), $errorName (Closure(string): string) and
     $values (its own). An information card's view (FormCard::info()) gets $record and $context.
 --}}
 @php
@@ -22,21 +24,28 @@
     @continue($formCard->area !== $area)
     @php
         $cardKey = $formCard->key;
+        $cardHeading = $formCard->heading !== null ? Hata\Support\Translation\VendorTranslations::label($formCard->heading) : null;
+        $cardFolds = $cardHeading !== null && $formCard->collapsible && $livewire && ! ($bare ?? false);
+        // the card's error keys: a folded card holding one opens
+        $cardErrors = $cardFolds ? array_values(array_filter($errors->keys(), fn (string $errorKey): bool => str_starts_with($errorKey, "extensions.{$cardKey}."))) : [];
     @endphp
-    <div @class([$frame.' p-5' => ! ($bare ?? false)]) @if ($livewire) wire:key="form-card-{{ $cardKey }}" @endif data-test="form-card-{{ $cardKey }}">
-        @if ($formCard->isInfo())
-            <div class="min-w-0">
-                @include($formCard->view, ['record' => $record ?? null, 'context' => $context])
-            </div>
-        @else
-            <fieldset class="min-w-0" @disabled($readOnly ?? false)>
-                @include(app($formCard->extension)->view(), [
-                    'key' => $cardKey,
-                    'field' => fn (string $field) => $formExtensions->field($cardKey, $field, $livewire),
-                    'errorName' => fn (string $field): string => "extensions.{$cardKey}.{$field}",
-                    'values' => $values[$cardKey] ?? [],
-                ])
-            </fieldset>
-        @endif
-    </div>
+    @if ($cardHeading !== null)
+        <x-hata::admin.collapsible-card
+            :heading="$cardHeading"
+            :icon="$formCard->icon"
+            :description="$formCard->description !== null ? Hata\Support\Translation\VendorTranslations::label($formCard->description) : null"
+            :collapsible="$cardFolds"
+            :store-key="$cardFolds ? $this->collapseStoreKey('card.'.$cardKey) : null"
+            :error-keys="$cardErrors"
+            :class="($bare ?? false) ? '' : $frame.' p-5'"
+            :wire:key="$livewire ? 'form-card-'.$cardKey : null"
+            :data-test="'form-card-'.$cardKey"
+        >
+            @include('hata::partials.admin.forms.card-body')
+        </x-hata::admin.collapsible-card>
+    @else
+        <div @class([$frame.' p-5' => ! ($bare ?? false)]) @if ($livewire) wire:key="form-card-{{ $cardKey }}" @endif data-test="form-card-{{ $cardKey }}">
+            @include('hata::partials.admin.forms.card-body')
+        </div>
+    @endif
 @endforeach

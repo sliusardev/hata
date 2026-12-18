@@ -5,6 +5,8 @@ return [
     'actions' => [
         'back' => 'Back',
         'cancel' => 'Cancel',
+        'collapse' => 'Collapse',
+        'expand' => 'Expand',
         'close' => 'Close',
         'confirm' => 'Confirm',
         'confirm_run' => 'Run this action?',

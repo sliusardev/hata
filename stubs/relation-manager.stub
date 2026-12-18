@@ -1,0 +1,14 @@
+<?php
+
+namespace {{ namespace }};
+
+{{ uses }}
+
+/**
+ * The {{ relationship }} of a record, as a table under it on its edit page (listed by {{ resource }}::getRelations()).
+ * Without its own table() and form() it uses the related resource's; its actions follow the relation's kind.
+ */
+class {{ class }} extends RelationManager
+{
+    protected static string $relationship = '{{ relationship }}';
+{{ members }}}

@@ -12,8 +12,10 @@ use Hata\Forms\Components\Tabs;
 use Hata\Forms\Concerns\InteractsWithForm;
 use Hata\Forms\Form;
 use Hata\Forms\FormPlace;
+use Hata\Forms\Schema;
 use Hata\Livewire\Admin\Concerns\HasFormExtensions;
 use Hata\Livewire\Admin\Concerns\HasListExtensions;
+use Hata\Livewire\Admin\Concerns\HasListTabs;
 use Hata\Livewire\Admin\Concerns\WithRecordTable;
 use Hata\Pages\Concerns\GuardsPage;
 use Hata\Panels\Concerns\InteractsWithPanel;
@@ -26,6 +28,7 @@ use Hata\Support\Admin\Forms\FormCard;
 use Hata\Support\Admin\Forms\FormCards;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Admin\Lists\ListContext;
+use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Admin\PageWidgets;
 use Hata\Support\Translation\VendorTranslations;
 use Hata\Tables\Actions\Action;
@@ -35,7 +38,9 @@ use Hata\Tables\Concerns\InteractsWithTable;
 use Hata\Tables\ContentGrid;
 use Hata\Tables\Filters\Filter;
 use Hata\Tables\Record;
+use Hata\Tables\Tab;
 use Hata\Tables\TableView;
+use Hata\Tables\TabSet;
 use Hata\Widgets\Concerns\DrawsPageWidgets;
 use Hata\Widgets\HasPageWidgets;
 use Hata\Widgets\Widget;
@@ -45,6 +50,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Pagination\LengthAwarePaginator as Paginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -74,6 +80,8 @@ use ReflectionMethod;
  * list registries under `pages.<key>` (`target()`) when the page registers, and the table reads them from there
  * (`HasListExtensions`), so a module extends a page's table with `Hata::columns('pages.<key>')` as it does a list's.
  * The table is drawn by `{{ $this->table }}` (`InteractsWithTable`, a `TableView`), as the form by `{{ $this->form }}`.
+ * Its tabs (`getTabs()`, `getDefaultActiveTab()`, `$automaticTabs`; `HasListTabs`) are a resource's list's, over the
+ * built-in All; a table of `records()` reads the open tab in `$this->activeTab`.
  * A page with a view of its own overrides `render()`; `<x-hata::admin.page-header>`, `{{ $this->table }}`,
  * `{{ $this->form }}`, and `<x-hata::admin.table>` with `tableRecords()` (any query) are there for it.
  *
@@ -99,6 +107,7 @@ abstract class Page extends Component implements HasPageWidgets
     use GuardsPage;
     use HasFormExtensions;
     use HasListExtensions;
+    use HasListTabs;
     use InteractsWithForm {
         __get as protected formProperty;
     }
@@ -113,6 +122,12 @@ abstract class Page extends Component implements HasPageWidgets
      * @var class-string<Model>
      */
     public static string $model;
+
+    /**
+     * Whether the table's tabs start from the built-in All (`getTabs()` changes it); false makes `getTabs()` the
+     * whole list.
+     */
+    protected static bool $automaticTabs = true;
 
     /**
      * The page of records `getTableRecords()` read in this request, until `forgetList()`. Not public: never in the state.
@@ -300,6 +315,28 @@ abstract class Page extends Component implements HasPageWidgets
     public function recordActions(): array
     {
         return [];
+    }
+
+    /**
+     * The table's tabs (Filament's `getTabs()`), as a resource's list's: an override map over the built-in All, keyed
+     * by tab key (`false` drops it, a `Closure(Tab): ?Tab` changes it, a `Tab` adds one); `$automaticTabs = false`
+     * makes the map the whole list. A table of `getEloquentQuery()` narrows by `modifyQueryUsing()`; a table of
+     * `records()` reads the open tab's key in `$this->activeTab`, and its tabs take no `badge()` without a value (no
+     * query to count in). A module changes them with `Hata::tabs('pages.<key>')`.
+     *
+     * @return array<string, false|Closure(Tab): (Tab|null|void)|Tab>
+     */
+    public function getTabs(): array
+    {
+        return [];
+    }
+
+    /**
+     * The key of the tab the table opens on (Filament's name); null (or a key the table lacks) opens the first.
+     */
+    public function getDefaultActiveTab(): ?string
+    {
+        return null;
     }
 
     /**
@@ -826,16 +863,95 @@ abstract class Page extends Component implements HasPageWidgets
 
     protected function listContext(): ListContext
     {
-        return new ListContext($this->target(), null);
+        return new ListContext($this->target(), null, $this->openTabKey(), trash: $this->inTrashTab());
+    }
+
+    /**
+     * The table's tabs: the built-in All (not counted on a table of `records()`) changed by `getTabs()` and a
+     * module's `Hata::tabs('pages.<key>')`; none for a page without a table.
+     *
+     * @return array<string, Tab>
+     *
+     * @throws LogicException when a tab of a `records()` table counts its records (`badge()` with no argument), a trash
+     *                        tab is on records without a trash, or the form's tabs keep theirs under `?tab=`
+     */
+    protected function makeListTabs(): array
+    {
+        $user = Auth::user();
+
+        // the compiled columns, not `listColumns`: those ask the list's context, which names the open tab
+        if (! $user instanceof HataUser || app(TableColumns::class)->resolve($this->target())->all() === []) {
+            return [];
+        }
+
+        $arrayRecords = $this->declaresRecords();
+        $tabs = TabSet::resolve(TabSet::defaults(counted: ! $arrayRecords), $this->getTabs(), static::$automaticTabs, $this->target(), $user);
+        TabSet::ensureTrashIsKept($tabs, ! $arrayRecords && isset(class_uses_recursive($this->recordClass())[SoftDeletes::class]), $this->target());
+
+        foreach ($arrayRecords ? $tabs : [] as $key => $tab) {
+            if ($tab->countsAsBadge()) {
+                throw new LogicException("The page [{$this->key()}] shows records(), so its tab [{$key}] cannot count its records: badge() with no argument needs a query. Give badge() a value or a closure.");
+            }
+        }
+
+        if (count($tabs) > 1) {
+            $this->ensureFormTabsKeepOffTab();
+        }
+
+        return $tabs;
+    }
+
+    /**
+     * The table's tab bar keeps the open tab under `?tab=`: a form's `Tabs` persisted under the same key would
+     * overwrite it in the address.
+     *
+     * @throws LogicException naming the page and the form's tabs
+     */
+    private function ensureFormTabsKeepOffTab(): void
+    {
+        foreach (Schema::containers($this->formComponents()) as $component) {
+            if ($component instanceof Tabs && $component->queryKey === 'tab') {
+                throw new LogicException("The page [{$this->key()}] has table tabs, which keep the open tab under the query string key [tab], and its form's tabs [{$component->displayName()}] keep theirs under the same key. Give the form's tabs another key: persistTabInQueryString('…').");
+            }
+        }
+    }
+
+    protected function defaultActiveTab(): ?string
+    {
+        return $this->getDefaultActiveTab();
+    }
+
+    /**
+     * The counts of the tabs whose badge is their count, by key, with the table's filters (not those that narrow the
+     * rows only): one query; none without a tab bar or on a table of `records()`.
+     *
+     * @return array<string, int>
+     */
+    public function tabCounts(): array
+    {
+        return $this->declaresRecords() ? [] : $this->countTabs(fn (Tab $tab): Builder => $this->applyFilters($tab->applyTo($this->scopedQuery()), rows: false));
     }
 
     /**
      * The page's base query (`getEloquentQuery()`, its scopes) narrowed by the current panel
-     * (`Panel::scopeRecordQuery()`; as it is outside the panels): what its table and its row actions may reach.
+     * (`Panel::scopeRecordQuery()`; as it is outside the panels) and the open tab: what its table and its row actions
+     * may reach.
      *
      * @return Builder<Model>
      */
     final protected function recordQuery(): Builder
+    {
+        $query = $this->scopedQuery();
+
+        return $this->openTab()?->applyTo($query) ?? $query;
+    }
+
+    /**
+     * The page's base query narrowed by the current panel, in every tab.
+     *
+     * @return Builder<Model>
+     */
+    private function scopedQuery(): Builder
     {
         $query = $this->getEloquentQuery();
 

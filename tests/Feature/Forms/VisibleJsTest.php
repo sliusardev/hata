@@ -191,7 +191,7 @@ it('draws on a resource\'s form, in a tab too', function () {
 it('cloaks a field and a section with a condition until Alpine decides, also after an update of another field', function () {
     $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
 
-    $cloaked = fn (string $html, string $test): bool => preg_match('/data-test="'.preg_quote($test, '/').'"[^>]*?\sx-show="[^"]*"\s+x-cloak[\s>]/', $html) === 1;
+    $cloaked = fn (string $html, string $test): bool => preg_match('/data-test="'.preg_quote($test, '/').'"[^>]*?\sx-show="[^"]*"\s+x-cloak(?:="[^"]*")?[\s>]/', $html) === 1;
     $page = Livewire::test(VisibleJsFormPage::class);
 
     // The browser keeps the shown state over a morph: Alpine drops x-cloak from the new markup as it clones the old state in.

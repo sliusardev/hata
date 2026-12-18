@@ -27,7 +27,7 @@ class EmptyRecordTrash
     public function __construct(private readonly ForceDeleteRecord $forceDelete) {}
 
     /**
-     * @param  (Closure(Builder<Model>): mixed)|null  $narrow  Narrows the trash further (the list's filters).
+     * @param  (Closure(Builder<Model>): mixed)|null  $narrow  Narrows the trash further (the open trash tab and the list's filters), in place or by returning the query.
      * @return int How many records were deleted.
      *
      * @throws AuthorizationException when the resource has no trash, or the user may not delete its records
@@ -61,7 +61,9 @@ class EmptyRecordTrash
         $query = RecordTrash::of($resource);
 
         if ($narrow !== null) {
-            $narrow($query);
+            // a narrowing closure may change the query or return another one
+            $narrowed = $narrow($query);
+            $query = $narrowed instanceof Builder ? $narrowed : $query;
         }
 
         $query->reorder()

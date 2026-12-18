@@ -1,9 +1,11 @@
 <?php
 
 use App\Models\User;
+use Hata\Contracts\HataUser;
 use Hata\Hata;
 use Hata\Pages\Page;
 use Hata\Pages\Pages;
+use Hata\Resources\RelationManagers\RelationManager;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Admin\Lists\TableColumn;
@@ -15,11 +17,12 @@ use Hata\Tables\Columns\ImageColumn;
 use Hata\Tables\Columns\TextColumn;
 use Hata\Tables\Columns\ViewColumn;
 use Hata\Testing\AssertsListQueries;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Tests\Fixtures\Resources\Machine;
-use Tests\Fixtures\Resources\MachineResource;
 use Tests\Fixtures\Resources\Maker;
+use Tests\Fixtures\Resources\MakerResource;
 
 uses(AssertsListQueries::class);
 
@@ -83,31 +86,53 @@ function columnTextPage(array $columns): string
 }
 
 /**
- * The maker's edit page, its related list of machines drawn with the given columns.
+ * The maker's relation manager of machines, drawn with the given columns (its own `table()`).
  *
  * @param  list<Column>  $columns
  */
 function columnTextRelatedList(Maker $maker, array $columns): string
 {
-    $resource = new class extends MachineResource
+    ColumnTextMachinesManager::$columns = $columns;
+
+    if (app(Resources::class)->find('column-makers') === null) {
+        app(Resources::class)->register(new class extends MakerResource
+        {
+            public function key(): string
+            {
+                return 'column-makers';
+            }
+
+            public function getPages(): array
+            {
+                return [];
+            }
+
+            public function getRelations(): array
+            {
+                return [ColumnTextMachinesManager::class];
+            }
+
+            public function can(string $action, HataUser $user, ?Model $record = null): bool
+            {
+                return true;
+            }
+        });
+    }
+
+    return Livewire::test(ColumnTextMachinesManager::class, ['ownerResource' => 'column-makers', 'ownerKey' => $maker->id])->html();
+}
+
+class ColumnTextMachinesManager extends RelationManager
+{
+    /** @var list<Column> */
+    public static array $columns = [];
+
+    protected static string $relationship = 'machines';
+
+    public function table(): array
     {
-        /** @var list<Column> */
-        public array $columns = [];
-
-        public function key(): string
-        {
-            return 'machines';
-        }
-
-        public function table(): array
-        {
-            return $this->columns;
-        }
-    };
-    $resource->columns = $columns;
-    (fn () => $this->resources['machines'] = $resource)->call(app(Resources::class));
-
-    return Livewire::test('hata::admin.resources.edit', ['resource' => 'makers', 'record' => $maker->id])->html();
+        return static::$columns;
+    }
 }
 
 function columnTextMaker(): Maker
@@ -137,12 +162,12 @@ class ColumnTextTestPage extends Page
 }
 
 /**
- * Draws one table of each kind with the column: the resource list, a page's table and the related-list card.
+ * Draws one table of each kind with the column: the resource list, a page's table and a relation manager's.
  */
 dataset('column text tables', [
     'a resource list' => [fn (Column $column): string => columnTextList($column)],
     'a page table' => [fn (Column $column): string => columnTextPage([$column])],
-    'the related-list card' => [fn (Column $column): string => columnTextRelatedList(Maker::query()->firstOrFail(), [$column])],
+    'a relation manager' => [fn (Column $column): string => columnTextRelatedList(Maker::query()->firstOrFail(), [$column])],
 ]);
 
 function columnTextSetUp(): Maker

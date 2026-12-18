@@ -1,6 +1,7 @@
 {{--
     The Placement card of a block's form (Hata\Content\Cards\BlockPlacementCard, a form card on `content.@blocks`):
-    where the block's group is drawn, the same for every language. Drawn inside Hata's card frame with the card's
+    where the block's group is drawn, the same for every language. Its heading and hint are the card's (`heading`,
+    `description`: Hata draws them, folding the card). Drawn inside Hata's card frame with the card's
     `$key`, `$field`, `$errorName` and `$values`; the form's language and context are the form page's.
 
     The position select offers the positions of the theme in use (`BlockPositions`, its manifest only) and keeps a
@@ -52,14 +53,6 @@
     @if ($editable) x-on:link-entry-chosen.window="if ($event.detail.target === 'placement') { add($event.detail.group) }" @endif
     data-test="placement-card"
 >
-    <div class="mb-5">
-        <flux:heading level="2" class="flex items-center gap-2">
-            <flux:icon.rectangle-group variant="micro" class="text-zinc-400" />
-            {{ __('hata::blocks.placement.card') }}
-        </flux:heading>
-        <flux:text class="mt-1 text-xs">{{ __('hata::blocks.placement.shared_hint') }}</flux:text>
-    </div>
-
     <div class="space-y-6">
         {{-- Position and order --}}
         <div class="space-y-4">

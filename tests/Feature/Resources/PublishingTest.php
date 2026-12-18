@@ -226,14 +226,14 @@ it('filters by tab', function () {
     $published = publishingProduct('Plane', ['status' => EntryStatus::Published, 'published_at' => now()->subWeek()]);
 
     publishingList(['tab' => 'drafts'])
-        ->assertSet('tab', 'drafts')
+        ->assertSet('activeTab', 'drafts')
         ->assertSeeHtml('data-test="list-row-'.$draft->id.'"')
         ->assertDontSeeHtml('data-test="list-row-'.$scheduled->id.'"')
         ->assertDontSeeHtml('data-test="list-row-'.$published->id.'"')
-        ->set('tab', 'scheduled')
+        ->set('activeTab', 'scheduled')
         ->assertSeeHtml('data-test="list-row-'.$scheduled->id.'"')
         ->assertDontSeeHtml('data-test="list-row-'.$draft->id.'"')
-        ->set('tab', 'published')
+        ->set('activeTab', 'published')
         ->assertSeeHtml('data-test="list-row-'.$published->id.'"')
         ->assertDontSeeHtml('data-test="list-row-'.$scheduled->id.'"');
 
@@ -242,8 +242,8 @@ it('filters by tab', function () {
     expect($published->fresh()?->state())->toBe(EntryState::Published);
 
     // An unknown tab is All; the trash is a tab of a resource with one.
-    publishingList(['tab' => 'nonsense'])->assertSet('tab', 'all')->assertSeeHtml('data-test="list-row-'.$published->id.'"');
-    publishingList()->set('tab', 'trash')->assertSet('tab', 'trash');
+    publishingList(['tab' => 'nonsense'])->assertSet('activeTab', 'all')->assertSeeHtml('data-test="list-row-'.$published->id.'"');
+    publishingList()->set('activeTab', 'trash')->assertSet('activeTab', 'trash');
 });
 
 it('refuses publishing without edit', function () {
@@ -278,12 +278,13 @@ it('shows no tabs or status for a resource without publishing', function () {
         ->assertDontSeeHtml('data-test="record-state-')
         ->assertDontSeeHtml('data-test="row-action-publish-')
         ->assertDontSeeHtml('data-test="bulk-action-publish"')
-        ->assertSet('tab', 'all');
+        // one tab, no tab bar: nothing is set, the tab opens all the records
+        ->assertSet('activeTab', '');
 
     expect($sql)->not->toContain('published_at')
         ->and($list->instance()->counts())->toBe([]);
 
-    publishingList(['tab' => 'drafts'], 'product-categories')->assertSet('tab', 'all')->assertSeeHtml('data-test="list-row-'.$category->id.'"');
+    expect(publishingList(['tab' => 'drafts'], 'product-categories')->assertSeeHtml('data-test="list-row-'.$category->id.'"')->instance()->openTabKey())->toBe('all');
 
     Livewire::test('hata::admin.resources.create', ['resource' => 'product-categories'])
         ->assertDontSeeHtml('data-test="publication-card"')

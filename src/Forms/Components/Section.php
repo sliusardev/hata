@@ -13,7 +13,8 @@ use InvalidArgumentException;
  * ->schema([...])`) and, with `description()`, a line under it, in the main column or, with `aside()`, in the side one. It only arranges the form: its fields
  * are the resource's fields as if they were listed one by one. `visibleJs()`/`hiddenJs()` show or hide the whole card in
  * the browser; its fields stay in the form. `columns()` lays its fields out in a grid, each one column wide unless its
- * `columnSpan()` says otherwise.
+ * `columnSpan()` says otherwise. `collapsible()`, `collapsed()` and `persistCollapsed()` (Filament's names) let the heading
+ * fold the card in the browser.
  */
 class Section implements Container
 {
@@ -37,6 +38,16 @@ class Section implements Container
      * @var array<string, int>
      */
     public array $columns = [];
+
+    /**
+     * Whether the heading folds the card (`collapsible()`), it starts folded (`collapsed()`), and its state is kept in
+     * the browser (`persistCollapsed()`).
+     */
+    public bool $isCollapsible = false;
+
+    public bool $isCollapsed = false;
+
+    public bool $persistsCollapsed = false;
 
     final public function __construct(public readonly string $labelKey) {}
 
@@ -84,6 +95,51 @@ class Section implements Container
     public function descriptionText(): ?string
     {
         return $this->descriptionKey === null ? null : VendorTranslations::label($this->descriptionKey);
+    }
+
+    /**
+     * Makes the heading a button that folds the card (Filament's name), in the browser: no request, its fields stay in
+     * the form. A card holding a validation error is drawn open.
+     */
+    public function collapsible(bool $condition = true): static
+    {
+        $this->isCollapsible = $condition;
+
+        return $this;
+    }
+
+    /**
+     * Starts the card folded (Filament's name); it makes the card collapsible.
+     */
+    public function collapsed(bool $condition = true): static
+    {
+        $this->isCollapsed = $condition;
+        $this->isCollapsible = $this->isCollapsible || $condition;
+
+        return $this;
+    }
+
+    /**
+     * Keeps the card's open or folded state in the browser (Filament's name), under
+     * `hata.collapsed.<form target>.section.<heading key>@<place>` (`collapseKey()`); it makes the card collapsible.
+     */
+    public function persistCollapsed(bool $condition = true): static
+    {
+        $this->persistsCollapsed = $condition;
+        $this->isCollapsible = $this->isCollapsible || $condition;
+
+        return $this;
+    }
+
+    /**
+     * The key the card's state is kept under in the form's scope: `section.`, its heading key and its place in the form
+     * (`$at`, the form view's group key), so two sections of one heading keep their own.
+     */
+    public function collapseKey(string $at = ''): string
+    {
+        $key = 'section.'.(preg_replace('/[^A-Za-z0-9._-]+/', '-', $this->labelKey) ?? $this->labelKey);
+
+        return $at === '' ? $key : $key.'@'.$at;
     }
 
     /**
