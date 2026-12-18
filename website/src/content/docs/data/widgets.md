@@ -252,7 +252,7 @@ class LatestRequestsWidget extends TableWidget
 namespace App\Hata\Widgets;
 
 use Hata\Widgets\NoticeWidget;
-use Hata\Widgets\NoticeWidget\NoticeAction;
+use Hata\Actions\Action;
 
 class PriceListNoticeWidget extends NoticeWidget
 {
@@ -267,8 +267,8 @@ class PriceListNoticeWidget extends NoticeWidget
     public function getActions(): array
     {
         return [
-            NoticeAction::make('Open equipment')->url(\Hata\Hata::resources()->get('equipment')->getUrl()),
-            NoticeAction::make('Price list (PDF)')->url('/files/prices-2027.pdf', shouldOpenInNewTab: true)->icon('arrow-down-tray'),
+            Action::make('equipment')->label('Open equipment')->url(\Hata\Hata::resources()->get('equipment')->getUrl()),
+            Action::make('prices')->label('Price list (PDF)')->url('/files/prices-2027.pdf', shouldOpenInNewTab: true)->icon('arrow-down-tray'),
         ];
     }
 }

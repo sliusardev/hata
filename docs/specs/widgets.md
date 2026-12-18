@@ -347,14 +347,15 @@ never in a card.
 | `protected ?string $message` / `getMessage(): string\|Htmlable` | a translation key or text; a string is escaped, an `Htmlable` printed as markup. Null or `''` (after trimming) draws nothing |
 | `protected string $color = 'info'` / `getColor()` | `NoticeWidget::COLORS`: `info` (Flux `sky`, `information-circle`), `success` (`green`, `check-circle`), `warning` (`amber`, `exclamation-triangle`), `danger` (`red`, `x-circle`), `gray` (`zinc`, `bell`); another throws an `InvalidArgumentException` naming it |
 | `icon()` | the colour's icon; return null for none |
-| `getActions(): list<NoticeAction>` | links at the end |
+| `getActions(): list<Hata\Actions\Action>` | links at the end: actions with `url()` |
 | `protected bool $isDismissible = false` / `isDismissible()` | a close button |
 | `$isLazy = false`, `$columnSpan = 'full'` | drawn with the page (it is cheap), across the row |
 
-`Hata\Widgets\NoticeWidget\NoticeAction::make(string $label)->url(?string $url, bool $shouldOpenInNewTab =
-false)->icon(?string $icon)`; getters `getLabel()` (translated), `getUrl()`, `shouldOpenUrlInNewTab()`, `getIcon()`. A
-same-tab link uses `wire:navigate`; a new-tab one gets `target="_blank" rel="noopener"`. A link without `url()` is
-refused when the notice renders ("… has the link [label] without an address: give it url().").
+Each link is a `Hata\Actions\Action` with `url()` (v0.30.0; `NoticeAction` is gone):
+`Action::make('guide')->label('Read more')->url('/docs', shouldOpenInNewTab: true)->icon('book-open')`, drawn with its
+label, icon and address. A same-tab link uses `wire:navigate`; a new-tab one gets `target="_blank" rel="noopener"`. An
+action without an address, or one that runs something or opens a modal, is refused when the notice renders ("… has the
+link [name] without an address: a notice's action is a link, give it url() and nothing to run.").
 
 - **Nothing to say**: an empty message draws an empty root with `data-hata-hidden`: no callout, and in a grid no cell
   (the grid's CSS above).

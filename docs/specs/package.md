@@ -161,7 +161,7 @@ New ([widgets](widgets.md)):
   `$tableFilters`.
 - **Ready widgets**: `StatsOverviewWidget` with `Stat` (server-drawn sparkline), `ChartWidget` (Chart.js 4.5.1, a
   lazy chunk; `Hata\Support\RawJs`), `TableWidget` (on the shared table; `Hata::columns('widgets.<key>')`,
-  `Hata::rowActions('widgets.<key>')`), `NoticeWidget` with `NoticeAction` (Hata's own).
+  `Hata::recordActions('widgets.<key>')`), `NoticeWidget` with url actions (Hata's own; `NoticeAction` until v0.30.0).
 - **Widgets on every admin screen**: header and footer widgets on Hata pages (`Page::getHeaderWidgets()`, …), on a
   resource's list, create and edit pages (`Resource::getHeaderWidgets()`, `getCreateHeaderWidgets()`,
   `getRecordHeaderWidgets()` and their footer twins), on content and block types, settings, account, maintenance,

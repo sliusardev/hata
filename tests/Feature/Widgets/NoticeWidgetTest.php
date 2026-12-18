@@ -1,8 +1,8 @@
 <?php
 
 use App\Models\User;
+use Hata\Actions\Action;
 use Hata\Hata;
-use Hata\Widgets\NoticeWidget\NoticeAction;
 use Hata\Widgets\WidgetEntry;
 use Illuminate\Support\HtmlString;
 use Livewire\Livewire;
@@ -17,8 +17,8 @@ beforeEach(function () {
 it('draws its heading, message, colour, icon and links as a callout, a link in a new tab when asked', function () {
     ServiceNoticeWidget::$tone = 'warning';
     ServiceNoticeWidget::$links = [
-        NoticeAction::make('Read-More')->url('https://example.com/guide', shouldOpenInNewTab: true)->icon('arrow-top-right-on-square'),
-        NoticeAction::make('Settings-Link')->url('/admin/settings'),
+        Action::make('readMore')->label('Read-More')->url('https://example.com/guide', shouldOpenInNewTab: true)->icon('arrow-top-right-on-square'),
+        Action::make('settingsLink')->label('Settings-Link')->url('/admin/settings'),
     ];
 
     $html = Livewire::test(ServiceNoticeWidget::class)->html();
@@ -62,10 +62,16 @@ it('refuses a colour it does not know, naming it', function () {
 })->throws(Exception::class, 'The notice ['.ServiceNoticeWidget::class.'] has the colour [purple]: use one of info, success, warning, danger, gray.');
 
 it('refuses a link without an address, naming it', function () {
-    ServiceNoticeWidget::$links = [NoticeAction::make('Dead-Link')];
+    ServiceNoticeWidget::$links = [Action::make('deadLink')->label('Dead-Link')];
 
     Livewire::test(ServiceNoticeWidget::class);
-})->throws(Exception::class, 'has the link [Dead-Link] without an address: give it url().');
+})->throws(Exception::class, 'has the link [deadLink] without an address');
+
+it('refuses an action that runs something instead of linking', function () {
+    ServiceNoticeWidget::$links = [Action::make('runIt')->url('/x')->requiresConfirmation()];
+
+    Livewire::test(ServiceNoticeWidget::class);
+})->throws(Exception::class, 'has the link [runIt] without an address');
 
 it('draws nothing for an empty message, and its cell is not drawn in a grid', function () {
     ServiceNoticeWidget::$text = '';
