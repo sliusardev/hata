@@ -250,3 +250,39 @@ it('draws the bell in the top navigation layout too', function () {
 
     expect(substr_count($html, 'data-test="hata-bell-button"'))->toBe(1);
 });
+
+it('keeps mark-all and clear reachable when the only unread rows are ones the list drops', function () {
+    $ann = User::factory()->create();
+    DB::table('notifications')->insert([
+        'id' => (string) Str::uuid(), 'type' => 'hata', 'notifiable_type' => $ann->getMorphClass(), 'notifiable_id' => $ann->getKey(),
+        'data' => json_encode(['title' => 'Evil', 'format' => 'hata', 'actions' => [['name' => 'x', 'url' => 'javascript:alert(1)']]]),
+        'read_at' => null, 'created_at' => now(), 'updated_at' => now(),
+    ]);
+    $this->actingAs($ann);
+
+    $bell = Livewire::test(DatabaseNotifications::class)->set('open', true)
+        ->assertSeeHtml('data-test="hata-bell-badge"')
+        ->assertSeeHtml('data-test="hata-bell-mark-all"')
+        ->assertSeeHtml('data-test="hata-bell-clear"');
+
+    $bell->call('markAllNotificationsAsRead')
+        ->assertDontSeeHtml('data-test="hata-bell-badge"')
+        ->assertDontSeeHtml('data-test="hata-bell-mark-all"')
+        ->assertSeeHtml('data-test="hata-bell-clear"');
+
+    $bell->call('clearNotifications')->assertDontSeeHtml('data-test="hata-bell-clear"');
+    expect(StoredNotification::query()->count())->toBe(0);
+});
+
+it('registers the icons once per list, not per row', function () {
+    $ann = User::factory()->create();
+    bellRow($ann, 'One');
+    bellRow($ann, 'Two');
+    Notification::make()->title('Three')->success()->sendToDatabase($ann);
+    $this->actingAs($ann);
+
+    $html = Livewire::test(DatabaseNotifications::class)->set('open', true)->html();
+
+    expect(substr_count($html, 'hataBellIcons('))->toBe(1)
+        ->and(substr_count($html, '\u003Csvg'))->toBe(1);
+});

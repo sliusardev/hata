@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use Hata\Actions\Action;
+use Hata\Livewire\Notifications\DatabaseNotifications;
 use Hata\Notifications\Notification;
 use Hata\Notifications\ToastDelivery;
 use Illuminate\Support\Facades\Blade;
@@ -131,6 +132,46 @@ it('leaves the list in the session when only polls are in the request', function
 
     expect(hataNotifyDispatches($response->json('components.0.effects')))->toBe([])
         ->and(collect(session(Notification::SESSION_KEY))->pluck('notification.title')->all())->toBe(['Waiting']);
+});
+
+it('lets a model.live sync carry the toast only when nothing better is in the request', function () {
+    $live = Livewire::test(ToastSender::class);
+    $sender = Livewire::test(ToastSender::class);
+
+    $response = $this->withHeaders(['X-Livewire' => '1'])->postJson(app('livewire')->getUpdateUri(), [
+        'components' => [
+            ['snapshot' => json_encode($sender->snapshot), 'updates' => [], 'calls' => [['method' => 'notify', 'params' => ['Saved'], 'metadata' => []]]],
+            ['snapshot' => json_encode($live->snapshot), 'updates' => [], 'calls' => [['method' => '$refresh', 'params' => [], 'metadata' => ['type' => 'model.live']]]],
+        ],
+    ])->assertOk();
+
+    expect(hataNotifyDispatches($response->json('components.0.effects')))->toHaveCount(1)
+        ->and(hataNotifyDispatches($response->json('components.1.effects')))->toBe([]);
+
+    session()->push(Notification::SESSION_KEY, queuedToast(Notification::make()->title('Live')) + ['sentAt' => now()->getTimestamp()]);
+
+    $response = $this->withHeaders(['X-Livewire' => '1'])->postJson(app('livewire')->getUpdateUri(), [
+        'components' => [
+            ['snapshot' => json_encode($live->snapshot), 'updates' => [], 'calls' => [['method' => '$refresh', 'params' => [], 'metadata' => ['type' => 'model.live']]]],
+        ],
+    ])->assertOk();
+
+    expect(hataNotifyDispatches($response->json('components.0.effects')))->toHaveCount(1);
+});
+
+it('lets the bell refresh ride on a poll when nothing else is in the request', function () {
+    $this->actingAs(User::factory()->create());
+    $poller = Livewire::test(ToastSender::class);
+
+    $response = $this->withHeaders(['X-Livewire' => '1'])->postJson(app('livewire')->getUpdateUri(), [
+        'components' => [
+            ['snapshot' => json_encode($poller->snapshot), 'updates' => [], 'calls' => [['method' => 'sendToMe', 'params' => [true], 'metadata' => ['type' => 'poll']]]],
+        ],
+    ])->assertOk();
+
+    $names = collect($response->json('components.0.effects.dispatches'))->pluck('name')->all();
+
+    expect($names)->toBe([DatabaseNotifications::CHANGED_EVENT]);
 });
 
 it('sends both toasts when the same id is sent twice, each with its own token', function () {

@@ -90,26 +90,33 @@ class DatabaseNotifications extends Component
         $rows = $this->rows();
         $unreadCount = $rows === null ? 0 : (clone $rows)->whereNull('read_at')->count();
         $items = [];
+        $hasRows = false;
         $hasMore = false;
+        $icons = [];
 
         if ($this->open && $rows !== null) {
             $page = $rows->latest()->orderByDesc('id')->limit($this->limit + 1)->get();
+            // rows the list drops still count: Clear (and Mark all as read, by the count) must stay reachable for them
+            $hasRows = $page->isNotEmpty();
             $hasMore = $page->count() > $this->limit;
-            $delivery = app(ToastDelivery::class);
 
             foreach ($page->take($this->limit) as $row) {
                 $item = $this->item($row);
 
                 if ($item !== null) {
-                    $items[] = [...$item, 'icons' => $delivery->icons([$item['notification']])];
+                    $items[] = $item;
                 }
             }
+
+            $icons = app(ToastDelivery::class)->icons(array_column($items, 'notification'));
         }
 
         return view('hata::notifications.database-notifications', [
             'unreadCount' => $unreadCount,
             'badge' => $unreadCount > 99 ? '99+' : (string) $unreadCount,
             'items' => $items,
+            'icons' => $icons,
+            'hasRows' => $hasRows,
             'hasMore' => $hasMore,
         ]);
     }

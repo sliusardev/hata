@@ -73,6 +73,8 @@ event (`Notification::EVENT`) whose `detail` is `{notifications: [...], tokens: 
   browser cancels it, effects and all, when a user's action on that component starts while it is in flight; a
   `wire:model.live` sync (which a newer one may supersede) carries only when nothing better is in the request; a
   redirect with navigate is preferred. With no carrier the list stays in the session for the next request or page.
+  So do not send a toast from a polled method: it waits for the next request that is not a poll (or the next page),
+  and is dropped after 120 s.
   A component redirecting with `navigate: true` still gets it at once: the stack is persisted, so the toast stays through the navigation (a
   navigate redirect may land on a page Livewire prefetched before the save, which never sees the session). A
   redirect without navigate (a full page load) leaves the list in the session for that page.
@@ -135,8 +137,8 @@ table may be the host's). The user model uses `Illuminate\Notifications\Notifiab
 see it. The row's `type` is **`hata`** (`Notification::DATABASE_TYPE`, through Laravel's `databaseType()`), its `data`
 the notification's array plus `"format": "hata"` (`getDatabaseMessage()`). A notification with neither title nor body
 is refused (`LogicException`). With `isEventDispatched: true`, when the signed-in user is a recipient, the Livewire
-response dispatches `hata-notifications-changed` (`DatabaseNotifications::CHANGED_EVENT`, on the same carrier as a
-toast) and the bell counts again at once.
+response dispatches `hata-notifications-changed` (`DatabaseNotifications::CHANGED_EVENT`, on a toast's carrier, else
+on any component, a poll too: a lost refresh only delays the count) and the bell counts again at once.
 
 **Which rows are the bell's: `type = hata`, never a JSON query** (`data` is a text column; no database indexes a key in
 it, and PostgreSQL cannot read one from text). The bell lists, counts and prunes by `type`, on Laravel's
@@ -162,9 +164,10 @@ on. In the `topNavigation()` layout it sits after the top bar items, before the 
   `wire:poll.<interval>` (no `keep-alive`: Livewire slows a background tab); a poll is never a toast's carrier (above).
 - Clicking opens a flyout (`flux:modal variant="flyout"`, `wire:model.self="open"`); only while it is open is the list
   read: newest first, 20 at a time (`PER_PAGE`), "Show more" adds 20 (`loadMore()`; `limit` is `#[Locked]`). The heading
-  shows the unread count, "Mark all as read" and "Clear". An empty list shows "No notifications".
+  shows the unread count, "Mark all as read" (while any is unread) and "Clear" (while the page holds rows, drawn or
+  not: a row the list drops still counts, so the badge can always be cleared). An empty list shows "No notifications".
 - Each row is drawn by **the shared item partial** (`<x-hata::notifications.item bell :unread>`, Alpine
-  `hataBellItem`): icon, title, body, actions, then the relative time (Carbon, the interface language) and the links
+  `hataBellItem`; the page's icons come once, in an element before the list, `hataBellIcons`): icon, title, body, actions, then the relative time (Carbon, the interface language) and the links
   "Mark as read" / "Mark as unread" and "Delete". An unread row has a dot and a tinted card (a notification with a
   `color()` keeps its tint). Rows are keyed by id and read state, so a change draws them anew. Every stored row is
   checked again as it is read (`fromArray()->toArray()`): one that no longer passes (an icon, a colour, an action
@@ -176,7 +179,7 @@ is one of `Hata\Pages\BrowserCalls`' bases: the browser may call only `markAsRea
 `removeNotification`, `markAllNotificationsAsRead`, `clearNotifications` and `loadMore`.
 
 **Pruning.** `hata:notifications-prune` (scheduled daily) deletes the `hata` rows read more than
-`config('hata.notifications.prune_read_after_days')` days ago (default 30; null keeps them). Unread rows are never
-pruned.
+`config('hata.notifications.prune_read_after_days')` days ago (default 30; null keeps them; anything but a whole number
+of 0 or more fails the command and deletes nothing). Unread rows are never pruned.
 
 Translations: `hata::notifications.bell.*`.

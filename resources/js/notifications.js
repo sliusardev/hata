@@ -380,17 +380,25 @@ const BELL_CARD_CLASSES = {
 };
 
 /**
+ * The SVGs the bell's listed rows name, registered once per list. The bell keys this element by the names it carries, so
+ * a page that names new icons draws it anew (and registers them) before the rows that use them.
+ */
+export function hataBellIcons(icons = {}) {
+    registerIcons(icons);
+
+    return {};
+}
+
+/**
  * One stored notification in the bell's flyout (Hata\Livewire\Notifications\DatabaseNotifications), drawn by the
- * shared item partial. `key` is the stored row's id; `unread` tints the card (one with a colour keeps its tint); `icons`
- * are the SVGs its icon and actions name. Morphing keeps an item's state, so the bell keys an item by its id and its read
- * state: a change of either draws it anew.
+ * shared item partial. `key` is the stored row's id; `unread` tints the card (one with a colour keeps its tint). The
+ * icons come once per list (`hataBellIcons`, drawn before the rows). Morphing keeps an item's state, so the bell keys an
+ * item by its id and its read state: a change of either draws it anew.
  *
  * Its actions: `markAsRead()` / `markAsUnread()` call the bell for this row; `close()` closes the flyout. A same-tab link
  * that also marks the row waits for the mark before it leaves (a navigation would cancel the request).
  */
-export function hataBellItem(input, key, unread = false, icons = {}) {
-    registerIcons(icons);
-
+export function hataBellItem(input, key, unread = false) {
     return {
         ...notificationView,
 

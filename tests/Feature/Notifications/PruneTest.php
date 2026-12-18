@@ -46,3 +46,23 @@ it('runs daily from Hata\'s schedule', function () {
 it('defaults to 30 days in the config', function () {
     expect(require dirname(__DIR__, 3).'/config/hata.php')->toHaveKey('notifications.prune_read_after_days', 30);
 });
+
+it('refuses a setting that is not a whole number of days, and deletes nothing', function (mixed $days) {
+    config()->set('hata.notifications.prune_read_after_days', $days);
+    Notification::make()->title('kept')->sendToDatabase(User::factory()->create());
+    StoredNotification::query()->update(['read_at' => now()->subYears(2)]);
+
+    $this->artisan('hata:notifications-prune')->assertFailed();
+
+    expect(StoredNotification::query()->count())->toBe(1);
+})->with(['a word' => 'thirty', 'negative' => -5, 'a fraction' => '1.5', 'empty' => '']);
+
+it('accepts the days as a numeric string', function () {
+    config()->set('hata.notifications.prune_read_after_days', '30');
+    Notification::make()->title('old')->sendToDatabase(User::factory()->create());
+    StoredNotification::query()->update(['read_at' => now()->subDays(31)]);
+
+    $this->artisan('hata:notifications-prune')->assertSuccessful();
+
+    expect(StoredNotification::query()->count())->toBe(0);
+});

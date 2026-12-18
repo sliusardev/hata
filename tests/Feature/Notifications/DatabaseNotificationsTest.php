@@ -111,8 +111,11 @@ it('does not tell the bell to refresh for another user\'s notification', functio
 it('creates Laravel\'s notifications table only when the site has none, and never drops it', function () {
     $migration = require dirname(__DIR__, 3).'/database/migrations/2026_12_18_000001_create_notifications_table.php';
 
+    Schema::drop('notifications');
+    $migration->up();
+
     expect(Schema::hasTable('notifications'))->toBeTrue()
-        ->and(Schema::hasColumns('notifications', ['id', 'type', 'notifiable_type', 'notifiable_id', 'data', 'read_at', 'created_at']))->toBeTrue();
+        ->and(Schema::hasColumns('notifications', ['id', 'type', 'notifiable_type', 'notifiable_id', 'data', 'read_at', 'created_at', 'updated_at']))->toBeTrue();
 
     $migration->up(); // the table is there (the host's or an earlier run): nothing happens
     $migration->down();

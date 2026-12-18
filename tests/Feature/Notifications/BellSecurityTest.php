@@ -6,6 +6,7 @@ use Hata\Notifications\Notification;
 use Hata\Pages\BrowserCalls;
 use Illuminate\Notifications\DatabaseNotification as StoredNotification;
 use Livewire\Exceptions\MethodNotFoundException;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 use Tests\Fixtures\Notifications\PlainDatabaseNotification;
 
@@ -17,15 +18,22 @@ function bobsRow(): StoredNotification
     return StoredNotification::query()->where('notifiable_id', $bob->getKey())->sole();
 }
 
-it('answers 404 and changes nothing for another user\'s notification', function (string $method) {
+it('answers 404 and changes nothing for another user\'s notification', function (string $method, bool $read) {
     $row = bobsRow();
+    $readAt = $read ? now()->subDay()->startOfSecond() : null;
+    $row->forceFill(['read_at' => $readAt])->save();
     $this->actingAs(User::factory()->create());
 
     Livewire::test(DatabaseNotifications::class)->call($method, $row->getKey())->assertNotFound();
 
     $fresh = StoredNotification::query()->find($row->getKey());
-    expect($fresh)->not->toBeNull()->and($fresh->read_at)->toBeNull();
-})->with(['markAsRead', 'markAsUnread', 'removeNotification']);
+    expect($fresh)->not->toBeNull()
+        ->and($fresh->read_at?->getTimestamp())->toBe($readAt?->getTimestamp());
+})->with([
+    'mark as read an unread row' => ['markAsRead', false],
+    'mark as unread a read row' => ['markAsUnread', true],
+    'delete' => ['removeNotification', false],
+]);
 
 it('answers 404 for a row of another format, even the user\'s own', function (string $method) {
     $ann = User::factory()->create();
@@ -56,7 +64,7 @@ it('leaves other users\' rows alone on mark-all and clear', function () {
 it('does not let the browser raise the page size', function () {
     $this->actingAs(User::factory()->create());
 
-    expect(fn () => Livewire::test(DatabaseNotifications::class)->set('limit', 100000))->toThrow(Exception::class);
+    expect(fn () => Livewire::test(DatabaseNotifications::class)->set('limit', 100000))->toThrow(CannotUpdateLockedPropertyException::class);
 });
 
 it('lets the browser call only the bell\'s actions', function () {

@@ -6,7 +6,9 @@
 
     @var int $unreadCount
     @var string $badge
-    @var list<array{key: string, notification: array<string, mixed>, unread: bool, time: ?string, icons: array<string, string>}> $items
+    @var list<array{key: string, notification: array<string, mixed>, unread: bool, time: ?string}> $items
+    @var array<string, string> $icons  the SVGs the listed rows name, registered once by the element before the list
+    @var bool $hasRows  the page holds rows, drawn or not (a row that no longer passes the checks is not drawn)
     @var bool $hasMore
 --}}
 <div
@@ -44,16 +46,18 @@
                     @endif
                 </div>
 
-                @if ($items !== [])
+                @if ($hasRows || $unreadCount > 0)
                     <div class="flex items-center gap-4 text-sm">
                         @if ($unreadCount > 0)
                             <button type="button" wire:click="markAllNotificationsAsRead" class="font-medium text-[var(--color-accent-content)] underline-offset-4 hover:underline" data-test="hata-bell-mark-all">
                                 {{ __('hata::notifications.bell.mark_all_read') }}
                             </button>
                         @endif
-                        <button type="button" wire:click="clearNotifications" class="font-medium text-red-600 underline-offset-4 hover:underline dark:text-red-400" data-test="hata-bell-clear">
-                            {{ __('hata::notifications.bell.clear') }}
-                        </button>
+                        @if ($hasRows)
+                            <button type="button" wire:click="clearNotifications" class="font-medium text-red-600 underline-offset-4 hover:underline dark:text-red-400" data-test="hata-bell-clear">
+                                {{ __('hata::notifications.bell.clear') }}
+                            </button>
+                        @endif
                     </div>
                 @endif
             </div>
@@ -71,11 +75,13 @@
                     <flux:text>{{ __('hata::notifications.bell.empty') }}</flux:text>
                 </div>
             @else
+                <div wire:key="hata-bell-icons-{{ md5(implode(',', array_keys($icons))) }}" x-data="hataBellIcons(@js($icons))" hidden></div>
+
                 <ul class="space-y-3" data-test="hata-bell-list">
                     @foreach ($items as $item)
                         <li
                             wire:key="hata-bell-{{ $item['key'] }}-{{ $item['unread'] ? 'unread' : 'read' }}"
-                            x-data="hataBellItem(@js($item['notification']), @js($item['key']), @js($item['unread']), @js($item['icons']))"
+                            x-data="hataBellItem(@js($item['notification']), @js($item['key']), @js($item['unread']))"
                             data-test="hata-bell-item"
                         >
                             <x-hata::notifications.item bell :unread="$item['unread']">

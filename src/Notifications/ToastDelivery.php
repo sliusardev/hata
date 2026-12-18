@@ -93,7 +93,8 @@ class ToastDelivery
      * `interceptAction`), so a poll (the bell's, a widget's) never carries a toast; a `wire:model.live` message may be
      * superseded by the next one, so it carries only when nothing better is in the request. A component redirecting with
      * `navigate: true` is preferred. With no carrier, or when a component leaves by a full page load, the list stays in
-     * the session for the next request or page.
+     * the session for the next request or page. The bell's refresh (`BellRefresh`) rides on the carrier, else on any
+     * component, a poll too: a lost one only delays the count.
      *
      * @param  array<string, mixed>  $payload
      * @param  array<mixed>|null  $request  the request's `components` (same order as the response's), for their calls
@@ -110,6 +111,7 @@ class ToastDelivery
 
         $carrier = null;
         $rank = 0;
+        $any = null;
 
         foreach ($payload['components'] as $index => $component) {
             $effects = is_array($component) ? ($component['effects'] ?? null) : null;
@@ -122,6 +124,7 @@ class ToastDelivery
                 return $payload;
             }
 
+            $any = $index;
             $componentRank = $this->carrierRank($effects, is_array($request[$index] ?? null) ? $request[$index] : null);
 
             if ($componentRank > 0 && $componentRank >= $rank) {
@@ -129,18 +132,15 @@ class ToastDelivery
             }
         }
 
-        if ($carrier === null) {
-            return $payload;
-        }
-
-        $entries = $toasts ? $this->pull() : [];
+        $entries = $toasts && $carrier !== null ? $this->pull() : [];
 
         if ($entries !== []) {
             $payload['components'][$carrier]['effects']['dispatches'][] = (new Event(Notification::EVENT, $this->detail($entries)))->serialize();
         }
 
-        if ($refreshBell) {
-            $payload['components'][$carrier]['effects']['dispatches'][] = (new Event(DatabaseNotifications::CHANGED_EVENT, []))->serialize();
+        // a lost refresh costs only a late count (the next poll or page), so it rides on any component, a poll too
+        if ($refreshBell && ($carrier ?? $any) !== null) {
+            $payload['components'][$carrier ?? $any]['effects']['dispatches'][] = (new Event(DatabaseNotifications::CHANGED_EVENT, []))->serialize();
         }
 
         return $payload;

@@ -107,3 +107,20 @@ it('returns the singletons from Admin', function () {
         ->and(Hata::topbar())->toBe(app(AdminTopbar::class))
         ->and(Hata::assets())->toBe(app(AdminAssets::class));
 });
+
+it('keeps one header for both sizes: the toggle and the user menu below lg, the items from lg, the bell at every size', function () {
+    $this->actingAs(User::factory()->withRole('super-admin')->create());
+
+    $document = new DOMDocument;
+    @$document->loadHTML('<?xml encoding="utf-8"?>'.$this->get(route('admin.dashboard'))->getContent());
+    $xpath = new DOMXPath($document);
+    $bar = $xpath->query('//header[@data-test="admin-topbar"]')->item(0);
+    $classOf = fn (string $query): string => (string) $xpath->query($query, $bar)->item(0)?->getAttribute('class');
+
+    expect($xpath->query('//header[@data-flux-header]')->length)->toBe(1)
+        ->and($bar->getAttribute('class'))->toContain('lg:h-16')->not->toContain('lg:hidden')
+        ->and($classOf('.//*[@data-flux-sidebar-toggle]'))->toContain('lg:hidden')
+        ->and($classOf('./div[.//*[@data-flux-profile]]'))->toContain('lg:hidden')
+        ->and($classOf('./div[.//a[@target="_blank"]]'))->toContain('max-lg:hidden')
+        ->and($classOf('./div[.//*[@data-test="hata-bell"]]'))->not->toContain('hidden');
+});
