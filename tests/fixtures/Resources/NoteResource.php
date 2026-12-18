@@ -2,10 +2,10 @@
 
 namespace Tests\Fixtures\Resources;
 
+use Hata\Actions\Action;
 use Hata\Forms\Components\Textarea;
 use Hata\Forms\Components\TextInput;
 use Hata\Resources\Resource;
-use Hata\Tables\Actions\Action;
 use Hata\Tables\Columns\TextColumn;
 use Illuminate\Database\Eloquent\Model;
 

@@ -258,16 +258,15 @@ describe('activating', function () {
         $this->actingAs(themesManager());
 
         $component = Livewire::test(ThemesPage::class)
-            ->call('confirmRowAction', 'activate', 'full')
-            ->assertSet('rowActionKey', 'activate')
-            ->assertSet('rowActionId', 'full')
-            ->assertSet('showRowActionModal', true)
+            ->mountAction('activate', record: 'full')
+            ->assertActionMounted('activate')
+            ->assertSet('mountedActions.0.context.record', 'full')
             ->assertSee(__('hata::themes.confirm.heading'))
             ->assertSee(__('hata::themes.confirm.text', ['name' => 'Full']));
 
-        expect(Str::between($component->html(), 'data-test="row-action-modal"', '</dialog>'))->not->toContain('bg-red-500');
+        expect(Str::between($component->html(), 'data-test="action-modal-activate"', '</dialog>'))->not->toContain('bg-red-500');
 
-        $component->call('runPendingRowAction')
+        $component->callMountedAction()
             ->assertHasNoErrors()
             ->assertRedirect(route('admin.pages.themes'));
 
@@ -283,7 +282,7 @@ describe('activating', function () {
         $this->actingAs(themesManager());
 
         Livewire::test(ThemesPage::class)
-            ->call('runRowAction', 'activate', 'boot-fails')
+            ->callAction('activate', record: 'boot-fails')
             ->assertNotified(toastOf('danger'))
             ->assertSee('The theme fails to boot on purpose.');
 
@@ -295,7 +294,7 @@ describe('activating', function () {
         $this->actingAs(themesManager());
 
         Livewire::test(ThemesPage::class)
-            ->call('runRowAction', 'activate', $key)
+            ->callAction('activate', record: $key)
             ->assertNotified(toastOf('danger'));
 
         expect(storedTheme())->toBe('partial');
@@ -305,7 +304,7 @@ describe('activating', function () {
         app(SiteSettings::class)->put(['theme' => 'partial']);
         $this->actingAs(themesManager());
 
-        Livewire::test(ThemesPage::class)->call('runRowAction', 'activate', 'broken')->assertForbidden();
+        Livewire::test(ThemesPage::class)->callAction('activate', record: 'broken')->assertForbidden();
 
         expect(storedTheme())->toBe('partial');
     });
@@ -315,9 +314,9 @@ describe('activating', function () {
         $this->actingAs(themesManager());
 
         Livewire::test(ThemesPage::class)
-            ->call('confirmRowAction', 'activate', '@builtin')
+            ->mountAction('activate', record: '@builtin')
             ->assertSee(__('hata::themes.confirm.builtin_text'))
-            ->call('runPendingRowAction')
+            ->callMountedAction()
             ->assertRedirect(route('admin.pages.themes'));
 
         expect(storedTheme())->toBeNull()
@@ -329,7 +328,7 @@ describe('activating', function () {
         $component = Livewire::test(ThemesPage::class);
 
         $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
-        $component->call('runRowAction', 'activate', 'full')->assertForbidden();
+        $component->callAction('activate', record: 'full')->assertForbidden();
 
         expect(storedTheme())->toBeNull();
     });
@@ -349,7 +348,7 @@ describe('activating', function () {
 
         expect(themeCardIsActive($component->html(), 'alpha'))->toBeTrue();
 
-        $component->call('runRowAction', 'activate', 'beta')
+        $component->callAction('activate', record: 'beta')
             ->assertRedirect(route('admin.pages.themes'));
 
         expect(storedTheme())->toBe('beta')->and(function_exists($function))->toBeTrue();
@@ -383,7 +382,7 @@ describe('a stored theme that fails to boot', function () {
 
         $this->get(route('admin.pages.themes'))->assertSee('It failed yesterday.');
 
-        Livewire::test(ThemesPage::class)->call('runRowAction', 'activate', 'alpha')->assertRedirect(route('admin.pages.themes'));
+        Livewire::test(ThemesPage::class)->callAction('activate', record: 'alpha')->assertRedirect(route('admin.pages.themes'));
 
         expect(Cache::get(Themes::FAILURE_CACHE_PREFIX.'alpha'))->toBeNull();
         $this->get(route('admin.pages.themes'))->assertDontSee('It failed yesterday.')->assertDontSee('data-test="themes-active-unusable"', escape: false);
@@ -423,7 +422,7 @@ describe('theme independence', function () {
             ->assertSee('data-test="card-beta"', escape: false)
             ->assertSee('data-test="row-action-activate-beta"', escape: false);
 
-        Livewire::test(ThemesPage::class)->call('runRowAction', 'activate', 'beta')->assertRedirect(route('admin.pages.themes'));
+        Livewire::test(ThemesPage::class)->callAction('activate', record: 'beta')->assertRedirect(route('admin.pages.themes'));
 
         expect(storedTheme())->toBe('beta');
     });

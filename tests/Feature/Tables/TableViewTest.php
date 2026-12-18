@@ -48,8 +48,7 @@ it('draws the table where a page\'s own view prints {{ $this->table }}: rows, fi
         ->toContain('data-test="list-row-aurora"')
         ->toContain('data-test="list-row-birch"')
         ->toContain('data-test="list-filter-kind"')
-        ->toContain('data-test="row-action-activate-aurora"')
-        ->toContain('data-test="row-action-modal"');
+        ->toContain('data-test="row-action-activate-aurora"');
 });
 
 it('filters the rows and runs the confirmed action from a page\'s own view', function () {
@@ -58,9 +57,9 @@ it('filters the rows and runs the confirmed action from a page\'s own view', fun
     expect($component->html())->toContain('data-test="list-row-birch"')
         ->not->toContain('data-test="list-row-aurora"');
 
-    $component->call('confirmRowAction', 'activate', 'birch')
-        ->assertSet('showRowActionModal', true)
-        ->call('runPendingRowAction')
+    $component->mountAction('activate', record: 'birch')
+        ->assertNotSet('mountedActions', [])
+        ->callMountedAction()
         ->assertNotified('Activated Birch');
 });
 

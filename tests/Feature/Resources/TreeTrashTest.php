@@ -67,10 +67,9 @@ it('moves the children to the trash with their parent, counting them in the dial
     [$parent, $first, $second, $beside] = treeOf($make);
 
     treeTrashList($resource)
-        ->call('confirmRowAction', 'delete', $parent->getKey())
-        ->assertSeeHtml('data-test="delete-descendants"')
+        ->mountAction('delete', record: $parent->getKey())
         ->assertSee(trans_choice('hata::resources.trash.with_descendants', 2))
-        ->call('deleteRecord', $parent->getKey());
+        ->callMountedAction();
 
     expect($parent->fresh()->trashed())->toBeTrue()
         ->and($first->fresh()->trashed())->toBeTrue()
@@ -78,8 +77,8 @@ it('moves the children to the trash with their parent, counting them in the dial
         ->and($beside->fresh()->trashed())->toBeFalse();
 
     treeTrashList($resource)
-        ->call('confirmRowAction', 'delete', $beside->getKey())
-        ->assertDontSeeHtml('data-test="delete-descendants"');
+        ->mountAction('delete', record: $beside->getKey())
+        ->assertDontSee(trans_choice('hata::resources.trash.with_descendants', 2));
 })->with('trees');
 
 it('restores a child\'s trashed parent first, and only the records that went with the restored one', function (string $resource, Closure $make) {
@@ -90,13 +89,13 @@ it('restores a child\'s trashed parent first, and only the records that went wit
     $this->travelBack();
     app(DeleteRecord::class)->handle(auth()->user(), $definition, $parent);
 
-    treeTrashList($resource, ['tab' => 'trash'])->call('confirmRowAction', 'restore', $first->getKey());
+    treeTrashList($resource, ['tab' => 'trash'])->mountAction('restore', record: $first->getKey());
 
     expect($parent->fresh()->trashed())->toBeFalse()
         ->and($first->fresh()->trashed())->toBeFalse()
         ->and($second->fresh()->trashed())->toBeTrue();
 
-    treeTrashList($resource, ['tab' => 'trash'])->call('confirmRowAction', 'restore', $second->getKey());
+    treeTrashList($resource, ['tab' => 'trash'])->mountAction('restore', record: $second->getKey());
 
     expect($second->fresh()->trashed())->toBeFalse();
 })->with('trees');
@@ -105,7 +104,7 @@ it('restores a parent with the children that went with it', function (string $re
     [$parent, $first, $second] = treeOf($make);
     app(DeleteRecord::class)->handle(auth()->user(), app(Resources::class)->get($resource), $parent);
 
-    treeTrashList($resource, ['tab' => 'trash'])->call('confirmRowAction', 'restore', $parent->getKey());
+    treeTrashList($resource, ['tab' => 'trash'])->mountAction('restore', record: $parent->getKey());
 
     expect($parent->fresh()->trashed())->toBeFalse()
         ->and($first->fresh()->trashed())->toBeFalse()
@@ -117,9 +116,9 @@ it('deletes for good the trashed records under a record, counting them in the di
     app(DeleteRecord::class)->handle(auth()->user(), app(Resources::class)->get($resource), $parent);
 
     treeTrashList($resource, ['tab' => 'trash'])
-        ->call('confirmRowAction', 'force-delete', $parent->getKey())
+        ->mountAction('forceDelete', record: $parent->getKey())
         ->assertSee(trans_choice('hata::resources.trash.with_descendants', 2))
-        ->call('runPendingRowAction');
+        ->callMountedAction();
 
     $model = $parent::class;
 
@@ -132,8 +131,8 @@ it('moves picked rows to the trash parents first, counting a child that went wit
 
     treeTrashList($resource)
         ->set('selected', [(string) $first->getKey(), (string) $parent->getKey()])
-        ->call('confirmBulkAction', 'delete')
-        ->call('runPendingBulkAction')
+        ->mountAction('delete', placement: 'bulk')
+        ->callMountedAction()
         ->assertNotified(trans_choice('hata::resources.messages.trashed_many', 2));
 
     expect($second->fresh()->trashed())->toBeTrue()->and($beside->fresh()->trashed())->toBeFalse();
@@ -179,7 +178,7 @@ it('restores picked rows parents first, bringing back what went with each, whate
 
     treeTrashList($resource, ['tab' => 'trash'])
         ->set('selected', [(string) $first->getKey(), (string) $parent->getKey()])
-        ->call('confirmBulkAction', 'restore')
+        ->mountAction('restore', placement: 'bulk')
         ->assertNotified(trans_choice('hata::resources.trash.restored_many', 2));
 
     expect($parent->fresh()->trashed())->toBeFalse()

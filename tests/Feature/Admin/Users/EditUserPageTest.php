@@ -60,12 +60,12 @@ describe('a user stronger than the actor (rule 8)', function () {
         $weaker = User::factory()->withPermissions(['admin.access', 'users.view'])->create();
 
         Livewire::test('hata::admin.resources.index', ['resource' => 'users'])
-            ->assertSeeHtml('data-test="row-action-show-'.$stronger->id.'"')
+            ->assertSeeHtml('data-test="row-action-view-'.$stronger->id.'"')
             ->assertDontSeeHtml('data-test="row-action-edit-'.$stronger->id.'"')
             ->assertDontSeeHtml('data-test="row-action-delete-'.$stronger->id.'"')
             ->assertSeeHtml('data-test="row-action-edit-'.$weaker->id.'"')
             ->assertSeeHtml('data-test="row-action-delete-'.$weaker->id.'"')
-            ->assertDontSeeHtml('data-test="row-action-show-'.$weaker->id.'"');
+            ->assertDontSeeHtml('data-test="row-action-view-'.$weaker->id.'"');
 
         $this->get(route('admin.users.edit', $stronger))->assertOk()->assertSeeHtml('data-test="read-only-callout"');
     });
@@ -76,7 +76,7 @@ describe('a user stronger than the actor (rule 8)', function () {
 
         userEditForm($stronger)->set('data.name', 'Forged')->call('save')->assertForbidden();
         userEditForm($stronger)->call('confirmDelete')->assertForbidden();
-        Livewire::test('hata::admin.resources.index', ['resource' => 'users'])->call('deleteRecord', $stronger->id)->assertForbidden();
+        Livewire::test('hata::admin.resources.index', ['resource' => 'users'])->callAction('delete', record: $stronger->id)->assertForbidden();
 
         expect($stronger->fresh())->not->toBeNull()->and($stronger->fresh()->name)->toBe('Strong');
     });

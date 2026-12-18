@@ -9,7 +9,8 @@
     "<label> · <language>" as $fieldLabel, switched by a row of language tabs. A list's view gets the field's label key
     (`Form::labelKeyFor()`) as $labelKey, under which its items' fields are named. `$afterField`
     (`['name' => …, 'view' => …, 'data' => [...]]`) draws a view right after the field of that name, full width (a
-    resource's address under its title).
+    resource's address under its title). `$fieldReadOnly` (a `Closure(Field): bool`, optional) decides whether a field's
+    control is disabled where the component's own `fieldReadOnly()` does not apply (an action's form in its modal).
 --}}
 @if (($shown ?? false) || ! $form->isFieldHidden($field, $record, $context))
     {{-- a `required()` closure answered for this form, so the views read `isRequired` as it applies here --}}
@@ -25,7 +26,7 @@
         @php($panelField = $tabbed ? (clone $field)->label(false) : $field)
         {{-- more than three languages are named by their address prefix (UA, PL, EN), the full name on hover --}}
         @php($shortTabs = count($fieldLanguages) > 3)
-        <div @class(['space-y-2', $field->columnSpanClasses()]) wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}" @if ($tabbed) x-data="{ language: @js(($firstWithError ?? $fieldLanguages[0])->code) }" @endif @if ($field->xShow() !== null) x-show="{{ $field->xShow() }}" x-cloak @endif @if (($fieldInit = $field->xInit($form->getStatePath().'.'.$field->name)) !== null) x-init="{{ $fieldInit }}" @endif>
+        <div @class(['space-y-2', $field->columnSpanClasses()]) wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}" @if ($tabbed) x-data="{ language: @js(($firstWithError ?? $fieldLanguages[0])->code) }" @endif @if (($fieldShow = $field->xShow($form->getStatePath())) !== null) x-show="{{ $fieldShow }}" x-cloak @endif @if (($fieldInit = $field->xInit($form->getStatePath().'.'.$field->name, $form->getStatePath())) !== null) x-init="{{ $fieldInit }}" @endif>
             @if ($tabbed)
                 <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                     @unless ($field->isLabelHidden)
@@ -57,7 +58,7 @@
                     @include($panelField->viewName(), [
                         'field' => $panelField,
                         'model' => $languageModels[$index],
-                        'readOnly' => $this->fieldReadOnly($field),
+                        'readOnly' => isset($fieldReadOnly) ? $fieldReadOnly($field) : $this->fieldReadOnly($field),
                         'images' => $images,
                         'locale' => $language->code,
                         'fieldLabel' => $tabbed ? $form->languageLabel($field, $language) : $form->labelFor($field),
@@ -69,11 +70,11 @@
             @endforeach
         </div>
     @else
-        <div @if ($field->columnSpanClasses() !== '') class="{{ $field->columnSpanClasses() }}" @endif wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}" @if ($field->xShow() !== null) x-show="{{ $field->xShow() }}" x-cloak @endif @if (($fieldInit = $field->xInit($form->getStatePath().'.'.$field->name)) !== null) x-init="{{ $fieldInit }}" @endif>
+        <div @if ($field->columnSpanClasses() !== '') class="{{ $field->columnSpanClasses() }}" @endif wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}" @if (($fieldShow = $field->xShow($form->getStatePath())) !== null) x-show="{{ $fieldShow }}" x-cloak @endif @if (($fieldInit = $field->xInit($form->getStatePath().'.'.$field->name, $form->getStatePath())) !== null) x-init="{{ $fieldInit }}" @endif>
             @include($field->viewName(), [
                 'field' => $field,
                 'model' => $form->getStatePath().'.'.$field->name,
-                'readOnly' => $this->fieldReadOnly($field),
+                'readOnly' => isset($fieldReadOnly) ? $fieldReadOnly($field) : $this->fieldReadOnly($field),
                 'images' => $images,
                 'locale' => $locale,
                 'fieldLabel' => $field instanceof Hata\Forms\Components\Placeholder ? $form->headingFor($field) : $form->labelFor($field),

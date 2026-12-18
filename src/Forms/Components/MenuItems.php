@@ -5,6 +5,7 @@ namespace Hata\Forms\Components;
 use Closure;
 use Hata\Blocks\MenuLink;
 use Hata\Rules\LinkTargets;
+use Hata\Support\Evaluator;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 
@@ -47,7 +48,7 @@ class MenuItems extends Field
 
     /**
      * The deepest level an item may sit at, 1 being the top (a flat list); three unless set, with no upper limit. A
-     * `Closure` is called with nothing (`Field::evaluate()`) each time the depth is read: by the editor, its actions
+     * `Closure` is called with nothing (`Evaluator::evaluate()`) each time the depth is read: by the editor, its actions
      * and the save, so they always agree.
      *
      * @param  int|(Closure(): int)  $depth
@@ -65,7 +66,7 @@ class MenuItems extends Field
             return $this->maxDepth;
         }
 
-        $depth = self::evaluate($this->maxDepth, []);
+        $depth = Evaluator::evaluate($this->maxDepth, []);
 
         if (! is_int($depth)) {
             throw new InvalidArgumentException("The maxDepth() closure of the menu items field [{$this->name}] must return an integer.");

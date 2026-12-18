@@ -14,7 +14,7 @@
 
     A record in the trash (a resource with a trash): read-only, with the "In the trash" badge, a callout of the day it
     is deleted for good, and Restore and Delete for good in the header (the Trash tab's row actions `restore` and
-    `force-delete`, each where it allows the record; Delete for good asks first).
+    `forceDelete`, each where it allows the record; Delete for good asks first).
 
     "View on site" in the header (`<x-hata::admin.view-on-site>`, ResourceFormPage::viewOnSite()) when the resource's
     `getPublicUrl()` gives the saved record an address, by content's rule: "View on site" for a public record in a
@@ -70,7 +70,7 @@
     $trashed = $this->trashed();
     $recordState = $record !== null && $publishes && ! $trashed ? $record->state() : null;
     $canRestore = $trashed && $this->canInTrash('restore');
-    $canForceDelete = $trashed && $this->canInTrash('force-delete');
+    $canForceDelete = $trashed && $this->canInTrash('forceDelete');
     $addressCard = $this->addressCard;
     $addressAside = $addressCard !== null && $resource->addressPlacement() === 'aside';
     $addressTitle = $addressCard !== null && ! $addressAside ? $resource->recordTitleAttribute() : null;

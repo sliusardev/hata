@@ -2,9 +2,9 @@
 
 namespace Tests\Fixtures\Pages;
 
+use Hata\Actions\Action;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Pages\Page;
-use Hata\Tables\Actions\Action;
 use Hata\Tables\Columns\TextColumn;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;

@@ -3,8 +3,8 @@
 namespace Tests\Fixtures\Pages;
 
 use Closure;
+use Hata\Actions\Action;
 use Hata\Pages\Page;
-use Hata\Tables\Actions\Action;
 use Hata\Tables\Columns\TextColumn;
 use Hata\Tables\Filters\SelectFilter;
 use Illuminate\Contracts\View\View;

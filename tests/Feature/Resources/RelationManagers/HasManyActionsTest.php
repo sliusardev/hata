@@ -44,7 +44,7 @@ it('creates a record in the dialog through SaveRecord and its hooks, tied to the
     $saw = rmMachine('Saw');
 
     $manager = rmManager(PartsRelationManager::class, $drill)
-        ->call('runHeaderAction', 'create')
+        ->callAction('create', placement: 'header')
         ->assertSet('modalAction', 'create')
         ->assertSet('showActionModal', true)
         ->assertSeeHtml('data-test="relation-modal"')
@@ -74,7 +74,7 @@ it('validates the dialog with the related resource\'s rules, unique() included',
     rmPart('Bolt', $drill, ['sku' => 'B-1']);
 
     rmManager(PartsRelationManager::class, $drill)
-        ->call('runHeaderAction', 'create')
+        ->callAction('create', placement: 'header')
         ->set('data.name', '')
         ->set('data.sku', 'B-1')
         ->call('save')
@@ -93,7 +93,7 @@ it('edits a record of the relation in the dialog, its key locked, and never one 
     $blade = rmPart('Blade', $saw);
 
     $manager = rmManager(PartsRelationManager::class, $drill)
-        ->call('runRowAction', 'edit', $bolt->id)
+        ->callAction('edit', record: $bolt->id)
         ->assertSet('modalAction', 'edit')
         ->assertSet('modalRecordKey', $bolt->id)
         ->assertSet('data.name', 'Bolt');
@@ -112,7 +112,7 @@ it('edits a record of the relation in the dialog, its key locked, and never one 
 
     // a record of another machine is not in the manager: nothing opens
     rmManager(PartsRelationManager::class, $drill)
-        ->call('runRowAction', 'edit', $blade->id)
+        ->callAction('edit', record: $blade->id)
         ->assertSet('modalAction', '')
         ->assertNotified();
 });
@@ -125,9 +125,9 @@ it('deletes a record of the relation through DeleteRecord (to the trash) and not
     $blade = rmPart('Blade', rmMachine('Saw'));
 
     rmManager(PartsRelationManager::class, $drill)
-        ->call('runRowAction', 'delete', $bolt->id)
+        ->callAction('delete', record: $bolt->id)
         ->assertDispatched('hata-relations-changed')
-        ->call('runRowAction', 'delete', $blade->id);
+        ->callAction('delete', record: $blade->id);
 
     expect(Part::query()->find($bolt->id))->toBeNull()
         ->and(Part::withTrashed()->find($bolt->id)?->trashed())->toBeTrue()
@@ -158,20 +158,20 @@ it('turns associate and dissociate on with true, and runs them', function () {
         'bulk' => ['delete', 'dissociate'],
     ]);
 
-    $found = $testable->call('runHeaderAction', 'associate')->assertSet('modalAction', 'associate')->instance()->linkableOptions('');
+    $found = $testable->callAction('associate', placement: 'header')->assertSet('modalAction', 'associate')->instance()->linkableOptions('');
 
     // the parts not on this machine: loose and on another machine, never its own
     expect(array_values($found))->toBe(['Blade', 'Loose nut']);
 
     $testable->set('data.recordId', (string) $loose->id)->call('save')->assertHasNoErrors();
-    $testable->call('runRowAction', 'dissociate', $bolt->id);
+    $testable->callAction('dissociate', record: $bolt->id);
 
     expect($loose->fresh()?->machine_id)->toBe($drill->id)
         ->and($bolt->fresh()?->machine_id)->toBeNull()
         ->and($blade->fresh()?->machine_id)->not->toBe($drill->id);
 
     // a part already on the machine cannot be associated again
-    $testable->call('runHeaderAction', 'associate')->set('data.recordId', (string) $loose->id)->call('save')->assertHasErrors(['data.recordId']);
+    $testable->callAction('associate', placement: 'header')->set('data.recordId', (string) $loose->id)->call('save')->assertHasErrors(['data.recordId']);
 });
 
 it('drops an action with false, changes one with a closure, and runs the actions it adds', function () {
@@ -209,14 +209,14 @@ it('drops an action with false, changes one with a closure, and runs the actions
         'record' => ['edit', 'stamp'],
         // `'delete' => false` drops the record and the bulk Delete
         'bulk' => ['archive'],
-    ])->and($instance->headerActions()[0]->label)->toBe('Add a part');
+    ])->and($instance->headerActions()[0]->getLabel())->toBe('Add a part');
 
     $testable->assertSee('Add a part')
-        ->call('runHeaderAction', 'import')
+        ->callAction('import', placement: 'header')
         ->assertNotified(fn (array $toast): bool => str_contains((string) $toast['title'], 'Imported for Drill'))
-        ->call('runRowAction', 'stamp', $bolt->id)
+        ->callAction('stamp', record: $bolt->id)
         ->set('selected', [(string) $nut->id])
-        ->call('runBulkAction', 'archive');
+        ->callAction('archive', placement: 'bulk');
 
     expect($bolt->fresh()?->sku)->toBe('S-1')
         ->and($nut->fresh()?->sku)->toBe('ARCH');
@@ -275,8 +275,8 @@ it('refuses a forged action the user may not run, and changes nothing', function
     $drill = rmMachine();
     $bolt = rmPart('Bolt', $drill);
 
-    rmManager(PartsRelationManager::class, $drill)->call('runHeaderAction', 'create')->assertNotFound();
-    rmManager(PartsRelationManager::class, $drill)->call('runRowAction', 'delete', $bolt->id)->assertForbidden();
+    rmManager(PartsRelationManager::class, $drill)->callAction('create', placement: 'header')->assertForbidden();
+    rmManager(PartsRelationManager::class, $drill)->callAction('delete', record: $bolt->id)->assertForbidden();
     rmManager(PartsRelationManager::class, $drill)->call('save')->assertNotFound();
 
     expect(Part::query()->count())->toBe(1);
@@ -306,12 +306,12 @@ it('keeps an automatic action\'s permission when a map closure calls authorize()
 
     expect(rmActions(rmManager($manager::class, $drill), $bolt))->toBe(['header' => [], 'record' => [], 'bulk' => []]);
 
-    rmManager($manager::class, $drill)->call('runHeaderAction', 'create')->assertNotFound();
-    rmManager($manager::class, $drill)->call('runRowAction', 'edit', $bolt->id)->assertForbidden();
-    rmManager($manager::class, $drill)->call('runRowAction', 'delete', $bolt->id)->assertForbidden();
-    rmManager($manager::class, $drill)->call('runRowAction', 'dissociate', $bolt->id)->assertForbidden();
-    rmManager($manager::class, $drill)->set('selected', [(string) $bolt->id])->call('runBulkAction', 'delete')->assertNotFound();
-    rmManager($manager::class, $drill)->set('selected', [(string) $bolt->id])->call('runBulkAction', 'dissociate')->assertNotFound();
+    rmManager($manager::class, $drill)->callAction('create', placement: 'header')->assertForbidden();
+    rmManager($manager::class, $drill)->callAction('edit', record: $bolt->id)->assertForbidden();
+    rmManager($manager::class, $drill)->callAction('delete', record: $bolt->id)->assertForbidden();
+    rmManager($manager::class, $drill)->callAction('dissociate', record: $bolt->id)->assertForbidden();
+    rmManager($manager::class, $drill)->set('selected', [(string) $bolt->id])->callAction('delete', placement: 'bulk')->assertForbidden();
+    rmManager($manager::class, $drill)->set('selected', [(string) $bolt->id])->callAction('dissociate', placement: 'bulk')->assertForbidden();
 
     expect($bolt->fresh()?->machine_id)->toBe($drill->id)
         ->and($bolt->fresh()?->trashed())->toBeFalse();
@@ -331,7 +331,7 @@ it('creates a morphMany record with its own form, setting both morph columns', f
     $drill = rmMachine();
 
     rmManager(DocumentsRelationManager::class, $drill)
-        ->call('runHeaderAction', 'create')
+        ->callAction('create', placement: 'header')
         ->set('data.title', 'Manual')
         ->call('save')
         ->assertHasNoErrors();
@@ -357,7 +357,7 @@ it('says a record whose key cannot be null cannot be dissociated, and leaves it'
     $manual->forceFill(['title' => 'Manual', 'documentable_type' => $drill->getMorphClass(), 'documentable_id' => $drill->id])->save();
 
     rmManager($manager::class, $drill)
-        ->call('runRowAction', 'dissociate', $manual->id)
+        ->callAction('dissociate', record: $manual->id)
         ->assertNotified(fn (array $toast): bool => str_contains((string) $toast['title'], 'cannot be left without a parent'));
 
     expect($manual->fresh()?->documentable_id)->toBe($drill->id);

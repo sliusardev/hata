@@ -271,7 +271,7 @@ it('links create and edit to the related resource\'s pages with the way back', f
     $return = urlencode(pagesReturn($bosch));
 
     expect($instance->mode())->toBe(RelationManagerMode::Pages)
-        ->and($instance->headerActions()[0]->urlFor($bosch, (fn () => $this->listContext())->call($instance)))->toBe(route('admin.resources.create', ['resource' => 'machines', 'return' => pagesReturn($bosch)]))
+        ->and($instance->headerActions()[0]->getUrl())->toBe(route('admin.resources.create', ['resource' => 'machines', 'return' => pagesReturn($bosch)]))
         ->and($manager->html())->toContain("machines/create?return={$return}")
         ->toContain("machines/{$drill->id}/edit?return={$return}")
         // the first column's link keeps the way back too
@@ -318,7 +318,7 @@ it('searches the records to associate through the search index, without regard t
     }
 
     $found = Livewire::test($manager::class, ['ownerResource' => 'search-makers', 'ownerKey' => $bosch->id])
-        ->call('runHeaderAction', 'associate')
+        ->callAction('associate', placement: 'header')
         ->instance();
 
     expect(array_values($found->linkableOptions('бош')))->toBe(['Дриль Бош'])

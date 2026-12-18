@@ -51,10 +51,11 @@ refused with an `InvalidArgumentException` and dropped by the browser's check), 
 closes the flyout, and `markAsRead()` / `markAsUnread()` mark the row (a same-tab link that also marks waits for the
 mark before it leaves).
 
-An address must be `http(s)://…`, protocol-relative to this host (`//host/…`, the host of `app.url` or of the
-request), or relative (`/x`, `x`, `?x`, `#x`). Anything else is refused with an `InvalidArgumentException` when it is
-set, when a closure's result is turned into an array, and when it is read back by `fromArray()`: `javascript:`,
-`data:`, `mailto:`, another host without a scheme, and any address with a backslash, whitespace or control
+An address must be `http(s)://…`, `mailto:` or `tel:` (they open the visitor's own mail or phone app; allowed since
+v0.30.0, where record actions run on the same `Action`), protocol-relative to this host (`//host/…`, the host of
+`app.url` or of the request), or relative (`/x`, `x`, `?x`, `#x`). Anything else is refused with an
+`InvalidArgumentException` when it is set, when a closure's result is turned into an array, and when it is read back
+by `fromArray()`: `javascript:`, `data:`, another host without a scheme, and any address with a backslash, whitespace or control
 character. The icon, colour, size and view are checked when the action is turned into an array. In the browser an
 action's address is a plain link, never `wire:navigate`: it may be a file (an export's download) or a page outside
 the panel.

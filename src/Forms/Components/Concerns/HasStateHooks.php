@@ -6,6 +6,7 @@ use Closure;
 use Hata\Forms\Get;
 use Hata\Forms\Set;
 use Hata\Support\Admin\Forms\FormContext;
+use Hata\Support\Evaluator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Js;
 use InvalidArgumentException;
@@ -14,7 +15,7 @@ use InvalidArgumentException;
  * A field's server-side state hooks, with Filament 5's names and semantics: `afterStateHydrated()` (after the form is
  * filled), `beforeStateDehydrated()` (before its stored values are taken, after validation), `live()` and
  * `afterStateUpdated()` (each time Livewire updates the field's state). Each closure is called by the names of its
- * parameters (`Field::evaluate()`), `Get $get` and `Set $set` also by their type, and works on the whole form state
+ * parameters (`Evaluator::evaluate()`), `Get $get` and `Set $set` also by their type, and works on the whole form state
  * through them (a dotted path from the form's root). Nothing runs for a field that declares none: the form checks one
  * property per field. A resource's and a page's field only (`problemIn()`, `problemInRow()`).
  */
@@ -188,15 +189,17 @@ trait HasStateHooks
         $aliases = $this->stateAliases;
         $get = new Get($state, $aliases);
 
-        self::evaluate($callback, [
+        $set = new Set($state, $aliases);
+
+        Evaluator::evaluate($callback, [
             'state' => $get($this->name),
             ...$extra,
             'get' => $get,
-            'set' => new Set($state, $aliases),
+            'set' => $set,
             'record' => $record,
             'operation' => self::operation($record, $context),
             'context' => $context,
-        ]);
+        ], [Get::class => $get, Set::class => $set]);
     }
 
     /**

@@ -3,6 +3,10 @@
 namespace Hata\Pages;
 
 use Closure;
+use Hata\Actions\Action;
+use Hata\Actions\ActionGroup;
+use Hata\Actions\ActionList;
+use Hata\Actions\Contracts\HasActions;
 use Hata\Contracts\HataUser;
 use Hata\Forms\Components\Contracts\Container;
 use Hata\Forms\Components\Field;
@@ -31,7 +35,6 @@ use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Admin\PageWidgets;
 use Hata\Support\Translation\VendorTranslations;
-use Hata\Tables\Actions\Action;
 use Hata\Tables\Columns\Column;
 use Hata\Tables\Columns\Layout\Component as LayoutComponent;
 use Hata\Tables\Concerns\InteractsWithTable;
@@ -101,7 +104,7 @@ use ReflectionMethod;
  * @property-read TableView $table
  */
 #[Layout('hata::layouts.app')]
-abstract class Page extends Component implements HasPageWidgets
+abstract class Page extends Component implements HasActions, HasPageWidgets
 {
     use DrawsPageWidgets;
     use GuardsPage;
@@ -306,15 +309,75 @@ abstract class Page extends Component implements HasPageWidgets
 
     /**
      * The actions on one record of the table (Filament's `recordActions()`), in the "⋮" menu unless drawn inline
-     * (`button()`, `link()`, `iconButton()`). Labelled by the site's `hata_pages.<key>.actions.<name>` unless they set
-     * one. Their closures (`action()`, `visible()`, `hidden()`, `url()`, a closure `modalDescription()`) run with
-     * `$this` the live page serving the request, so an action reads and sets the page's state and redirects from it.
+     * (`button()`, `link()`, `iconButton()`) or grouped (`ActionGroup`): `Action::make('approve')->action(fn (Model
+     * $record) => …)`. Labelled by the site's `hata_pages.<key>.actions.<name>` unless they set one. Built on the live
+     * page for each request, so their closures read and set its state; run by the page's runner
+     * (`InteractsWithActions`), which finds the record through the table's own query. A module adds, changes or
+     * removes them with `Hata::recordActions('pages.<key>')`.
      *
-     * @return list<Action>
+     * @return array<array-key, mixed> an override map (`ActionList::compile()`); a page has no built-in one
      */
     public function recordActions(): array
     {
         return [];
+    }
+
+    /**
+     * The actions beside the table's search and filters (Filament's `toolbarActions()`), as `recordActions()` with no
+     * record; a module's `Hata::toolbarActions('pages.<key>')`.
+     *
+     * @return array<array-key, mixed>
+     */
+    public function toolbarActions(): array
+    {
+        return [];
+    }
+
+    /**
+     * The actions in the page's header (Filament's `getHeaderActions()`), before Save; a module's
+     * `Hata::headerActions('pages.<key>')`.
+     *
+     * @return array<array-key, mixed>
+     */
+    public function getHeaderActions(): array
+    {
+        return [];
+    }
+
+    /**
+     * @return list<Action|ActionGroup>
+     */
+    protected function listActions(string $placement): array
+    {
+        $map = match ($placement) {
+            'record' => $this->recordActions(),
+            'toolbar' => $this->toolbarActions(),
+            default => null,
+        };
+
+        return $map === null ? [] : $this->compileActions($placement, $map);
+    }
+
+    /**
+     * @param  array<string, mixed>  $context
+     * @return list<Action|ActionGroup>
+     */
+    protected function otherPlacementActions(string $placement, array $context): array
+    {
+        return $placement === 'header' ? $this->compileActions('header', $this->getHeaderActions()) : [];
+    }
+
+    /**
+     * One placement's actions: the page's map, then a module's registries for `pages.<key>`.
+     *
+     * @param  array<array-key, mixed>  $map
+     * @return list<Action|ActionGroup>
+     */
+    private function compileActions(string $placement, array $map): array
+    {
+        $key = $this->key();
+
+        return ActionList::compile([], $map, $placement, [$this->target()], "the page [{$key}]", "hata_pages.{$key}.actions")->all();
     }
 
     /**

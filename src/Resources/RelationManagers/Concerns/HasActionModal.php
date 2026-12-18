@@ -3,6 +3,8 @@
 namespace Hata\Resources\RelationManagers\Concerns;
 
 use Closure;
+use Hata\Actions\Action;
+use Hata\Actions\ActionList;
 use Hata\Actions\Resources\SaveRecord;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\FormCardFailed;
@@ -158,15 +160,15 @@ trait HasActionModal
 
             if ($record === null) {
                 $this->closeActionModal();
-                $this->recordGone();
+                $this->actionRecordGone([]);
 
                 return;
             }
 
-            $edit = $this->rowActionNamed('edit');
-            abort_unless($edit->allows($user, $record, $this->listContext()), 403);
+            $edit = ActionList::of($this->compiledActions('record'))->find('edit') ?? abort(404);
+            abort_unless($edit->livewire($this)->listContext($this->listContext())->record($record)->isVisibleForUser(), 403);
         } else {
-            $this->headerActionNamed($this->modalAction);
+            abort_unless(in_array($this->modalAction, array_map(fn (Action $action): string => $action->getName(), $this->headerActions()), true), 404);
         }
 
         $this->resetErrorBag();

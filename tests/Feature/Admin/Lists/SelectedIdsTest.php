@@ -33,6 +33,11 @@ function selectedIdsOf(string $keyType, array $selected): array
 
         protected function authorizeList(): void {}
 
+        protected function listActions(string $placement): array
+        {
+            return [];
+        }
+
         public function ids(): array
         {
             return $this->selectedIds();

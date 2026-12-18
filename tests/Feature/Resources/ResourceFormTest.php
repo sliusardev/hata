@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Hata\Actions\Action;
 use Hata\Forms\Components\Section;
 use Hata\Forms\Components\TextInput;
 use Hata\Forms\Components\Toggle;
@@ -9,7 +10,6 @@ use Hata\Notifications\Notification;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\Forms\FormCard;
-use Hata\Support\Admin\Lists\RowAction;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\View;
 use Livewire\Features\SupportTesting\Testable;
@@ -420,14 +420,14 @@ it('deletes on the edit page only through the registered delete row action', fun
     actingAsFormUser(['machines.view', 'machines.edit', 'machines.delete']);
     $machine = formMachine('Extruder');
 
-    Hata::rowActions('resources.machines')->modify('delete', fn (RowAction $action): RowAction => $action->with(permission: fn (): bool => false));
+    Hata::recordActions('resources.machines')->modify('delete', fn (Action $action) => $action->authorize(fn (): bool => false));
 
     machineEditForm($machine)
         ->assertDontSeeHtml('data-test="delete-record"')
         ->call('delete')
         ->assertForbidden();
 
-    Hata::rowActions('resources.machines')->remove('delete');
+    Hata::recordActions('resources.machines')->remove('delete');
 
     machineEditForm($machine)
         ->assertDontSeeHtml('data-test="delete-record"')

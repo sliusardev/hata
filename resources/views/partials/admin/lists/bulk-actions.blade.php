@@ -1,4 +1,11 @@
-{{-- The registered bulk actions (Hata::bulkActions()) as buttons of a list's bulk bar, after the list's own. Needs the HasListExtensions trait. --}}
-@foreach ($this->listBulkActions as $action)
-    <flux:button size="sm" :icon="$action->icon" :variant="$action->danger ? 'danger' : null" x-on:click="$wire.confirmBulkAction('{{ $action->key }}')" wire:key="bulk-action-{{ $action->key }}" data-test="bulk-action-{{ $action->key }}">{{ \Hata\Support\Translation\VendorTranslations::label($action->label) }}</flux:button>
+{{-- The list's bulk actions (Hata\Actions\BulkAction: the `bulk` placement) as buttons of its selection bar. Needs the HasListExtensions trait. --}}
+@php
+    $bulkContext = $this->listActionContext('bulk');
+@endphp
+@foreach ($this->visibleActionsIn('bulk', $bulkContext) as $bulkItem)
+    @if ($bulkItem instanceof \Hata\Actions\ActionGroup)
+        <x-hata::actions.group :group="$bulkItem" :context="$bulkContext" wire:key="bulk-group-{{ $loop->index }}" />
+    @else
+        <x-hata::actions.button :action="$bulkItem" :context="$bulkContext" wire:key="bulk-action-{{ $bulkItem->getName() }}" data-test="bulk-action-{{ $bulkItem->getName() }}" />
+    @endif
 @endforeach

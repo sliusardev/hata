@@ -9,8 +9,6 @@
     Variables: as `records`, plus `grid` (the ContentGrid) and `layout` (a Stack or null).
 --}}
 @php
-    $inlineRowActions = $hasRowActions ? array_values(array_filter($this->listRowActions, fn ($action): bool => $action->isInline())) : [];
-    $hasMenuRowActions = $hasRowActions && count($inlineRowActions) < count($this->listRowActions);
     $cardColumns = [];
 
     foreach ($columns as $column) {
@@ -38,6 +36,7 @@
         @foreach ($records as $record)
             @php
                 $cardKey = $record->getKey();
+                $cardActions = $hasRowActions ? $this->listRecordActions($record) : ['inline' => [], 'menu' => []];
                 $cardValues = [];
 
                 foreach ($cardColumns as $key => $column) {
@@ -81,11 +80,9 @@
                                 <input type="checkbox" class="{{ $checkbox }}" value="{{ $cardKey }}" x-model="$wire.selected" data-row-check aria-label="{{ $cardCheck }}" data-test="select-record-{{ $cardKey }}" />
                             </span>
                         @endif
-                        @if ($hasMenuRowActions)
+                        @if ($cardActions['menu'] !== [])
                             <span class="absolute end-3 top-3 rounded-lg bg-white/90 shadow-xs dark:bg-zinc-900/90">
-                                <x-hata::admin.row-actions data-test="record-actions-{{ $cardKey }}">
-                                    @include('hata::partials.admin.lists.row-actions', ['record' => $record, 'context' => $context, 'hasOwn' => false, 'inlineDrawn' => true])
-                                </x-hata::admin.row-actions>
+                                @include('hata::partials.admin.lists.record-actions', ['record' => $record, 'actions' => $cardActions, 'part' => 'menu'])
                             </span>
                         @endif
                     </div>
@@ -106,18 +103,16 @@
                             @endforeach
                         </div>
 
-                        @if ($cover === null && $hasMenuRowActions)
+                        @if ($cover === null && $cardActions['menu'] !== [])
                             <div class="-me-2 -mt-1.5 shrink-0">
-                                <x-hata::admin.row-actions data-test="record-actions-{{ $cardKey }}">
-                                    @include('hata::partials.admin.lists.row-actions', ['record' => $record, 'context' => $context, 'hasOwn' => false, 'inlineDrawn' => true])
-                                </x-hata::admin.row-actions>
+                                @include('hata::partials.admin.lists.record-actions', ['record' => $record, 'actions' => $cardActions, 'part' => 'menu'])
                             </div>
                         @endif
                     </div>
 
-                    @if ($inlineRowActions !== [])
+                    @if ($cardActions['inline'] !== [])
                         <div class="mt-auto flex flex-wrap items-center justify-end gap-2" data-test="record-footer-{{ $cardKey }}">
-                            @include('hata::partials.admin.lists.inline-actions', ['record' => $record, 'context' => $context, 'actions' => $inlineRowActions])
+                            @include('hata::partials.admin.lists.record-actions', ['record' => $record, 'actions' => $cardActions, 'part' => 'inline'])
                         </div>
                     @endif
                 </div>

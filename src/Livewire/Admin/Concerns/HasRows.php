@@ -12,7 +12,7 @@ use Livewire\Attributes\Locked;
 /**
  * The row actions of the lists of a Livewire form page (a `Repeater`'s rows, a `Builder`'s blocks, a block's
  * repeater): add an item, remove, move up or down, duplicate, fold or unfold one. The browser names a list by its path
- * from the form's state (`RowsPath`: `offices`, `fields.slides`, `content.2.items`) and an item by its index, never a
+ * from the state of the form `rowsForm()` gives, under that form's root (`Form::getStatePath()`) (`RowsPath`: `offices`, `fields.slides`, `content.2.items`) and an item by its index, never a
  * property path; anything that is not an editable list of the form at its current state, an index outside the list,
  * or a count over the list's limits changes nothing (folding only needs a list that is drawn: a read-only form folds). The actions change only the form's state and the folded items;
  * nothing is stored before the form is saved.
@@ -216,8 +216,9 @@ trait HasRows
             return;
         }
 
-        $prefix = Form::STATE_PATH.'.';
-        $state = data_get($this, Form::STATE_PATH);
+        $root = $this->rowsForm()->getStatePath();
+        $prefix = $root.'.';
+        $state = data_get($this, $root);
 
         foreach ($this->rowsForm()->valueFields() as $field) {
             if (! $field instanceof RowsField) {
@@ -249,7 +250,7 @@ trait HasRows
      */
     private function resolveRows(string $path): ?RowsPath
     {
-        $state = data_get($this, Form::STATE_PATH);
+        $state = data_get($this, $this->rowsForm()->getStatePath());
 
         return RowsPath::resolve($this->rowsForm(), is_array($state) ? $state : [], $path);
     }
@@ -259,7 +260,7 @@ trait HasRows
      */
     private function rowItems(RowsPath $list): array
     {
-        return $list->field->items(data_get($this, Form::STATE_PATH.'.'.$list->statePath));
+        return $list->field->items(data_get($this, $this->rowsForm()->getStatePath().'.'.$list->statePath));
     }
 
     /**
@@ -279,6 +280,6 @@ trait HasRows
      */
     private function putRows(RowsPath $list, array $items): void
     {
-        data_set($this, Form::STATE_PATH.'.'.$list->statePath, array_values($items));
+        data_set($this, $this->rowsForm()->getStatePath().'.'.$list->statePath, array_values($items));
     }
 }

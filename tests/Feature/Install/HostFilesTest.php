@@ -377,13 +377,13 @@ describe('addHataProvider', function () {
         exec('php -l '.escapeshellarg($provider).' 2>&1', $output, $code);
         expect($code)->toBe(0, implode("\n", $output));
 
-        foreach (['Hata\\Hata', 'Hata\\Support\\Admin\\AdminMenuItem', 'Hata\\Support\\Admin\\TopbarItem', 'Hata\\Widgets\\WidgetEntry', 'Hata\\Support\\Admin\\Forms\\FormCard', 'Hata\\Support\\Admin\\Lists\\BulkAction', 'Hata\\Support\\Admin\\Lists\\RowAction', 'Hata\\Support\\Admin\\Lists\\TableColumn', 'Hata\\Support\\Admin\\Lists\\TableFilter'] as $imported) {
+        foreach (['Hata\\Hata', 'Hata\\Support\\Admin\\AdminMenuItem', 'Hata\\Support\\Admin\\TopbarItem', 'Hata\\Widgets\\WidgetEntry', 'Hata\\Support\\Admin\\Forms\\FormCard', 'Hata\\Actions\\Action', 'Hata\\Actions\\BulkAction', 'Hata\\Support\\Admin\\Lists\\TableColumn', 'Hata\\Support\\Admin\\Lists\\TableFilter'] as $imported) {
             expect(File::get($provider))->toContain("use {$imported};")
                 ->and(class_exists($imported))->toBeTrue();
         }
 
         $uncommented = preg_replace('/^(\s*)\/\/ (?=Hata::|    |\)\);)/m', '$1', File::get($provider));
-        expect($uncommented)->toContain('Hata::columns(', 'Hata::filters(', 'Hata::rowActions(', 'Hata::bulkActions(', 'Hata::formCards(')
+        expect($uncommented)->toContain('Hata::columns(', 'Hata::filters(', 'Hata::recordActions(', 'Hata::bulkActions(', 'Hata::formCards(')
             ->not->toContain('// Hata::columns(');
         $copy = $this->hostDirectory.'/Uncommented.php';
         File::put($copy, $uncommented);

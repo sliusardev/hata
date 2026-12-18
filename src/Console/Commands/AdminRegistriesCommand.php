@@ -3,13 +3,13 @@
 namespace Hata\Console\Commands;
 
 use Closure;
+use Hata\Actions\ActionPlace;
+use Hata\Actions\Registry\ActionRegistries;
 use Hata\Hata;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceKind;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\Forms\FormCards;
-use Hata\Support\Admin\Lists\BulkActions;
-use Hata\Support\Admin\Lists\RowActions;
 use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Admin\Lists\TableFilters;
 use Hata\Support\Admin\Lists\TableTabs;
@@ -63,8 +63,11 @@ class AdminRegistriesCommand extends Command
             'List columns' => app(TableColumns::class),
             'List filters' => app(TableFilters::class),
             'List tabs' => app(TableTabs::class),
-            'Row actions' => app(RowActions::class),
-            'Bulk actions' => app(BulkActions::class),
+            'Record actions' => app(ActionRegistries::class)->for(ActionPlace::Record),
+            'Bulk actions' => app(ActionRegistries::class)->for(ActionPlace::Bulk),
+            'Toolbar actions' => app(ActionRegistries::class)->for(ActionPlace::Toolbar),
+            'Header actions' => app(ActionRegistries::class)->for(ActionPlace::Header),
+            'Form actions' => app(ActionRegistries::class)->for(ActionPlace::Form),
             'Form cards' => app(FormCards::class),
             'Page widgets' => app(PageWidgets::class),
             'Public view data' => app(PublicViewData::class),

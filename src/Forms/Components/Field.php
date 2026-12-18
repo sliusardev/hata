@@ -8,21 +8,19 @@ use Hata\Forms\Components\Concerns\HasAfterStateUpdatedJs;
 use Hata\Forms\Components\Concerns\HasJsVisibility;
 use Hata\Forms\Components\Concerns\HasStateHooks;
 use Hata\Forms\Components\Concerns\ResponsiveColumns;
+use Hata\Forms\Form;
 use Hata\Forms\FormPlace;
 use Hata\Forms\Get;
 use Hata\Forms\Set;
 use Hata\Support\Admin\Forms\FormContext;
+use Hata\Support\Evaluator;
 use Hata\Support\Translation\VendorTranslations;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Validation\NestedRules;
 use InvalidArgumentException;
 use ReflectionClass;
-use ReflectionFunction;
-use ReflectionNamedType;
-use ReflectionParameter;
 use ReflectionProperty;
-use WeakMap;
 
 /**
  * An extra field of a content type. Converts between the form value and the stored value.
@@ -38,7 +36,7 @@ abstract class Field
     public bool $isRequired = false;
 
     /**
-     * `required()` given a closure, decided per form (`Field::evaluate()`: `$operation`, `$record`, `$context`).
+     * `required()` given a closure, decided per form (`Evaluator::evaluate()`: `$operation`, `$record`, `$context`).
      */
     public ?Closure $requiredCondition = null;
 
@@ -117,13 +115,6 @@ abstract class Field
      * @var list<Closure>
      */
     protected array $rulesCallbacks = [];
-
-    /**
-     * The parameter names of each closure `evaluate()` has called.
-     *
-     * @var WeakMap<Closure, list<array{name: string, default: mixed, optional: bool, type: string|null}>>|null
-     */
-    private static ?WeakMap $parameters = null;
 
     final public function __construct(public readonly string $name) {}
 
@@ -332,13 +323,13 @@ abstract class Field
         }
 
         $named = ['record' => $record, 'operation' => self::operation($record, $context), 'context' => $context];
-        $hidden = $this->hiddenCondition instanceof Closure ? (bool) self::evaluate($this->hiddenCondition, $named) : $this->hiddenCondition;
+        $hidden = $this->hiddenCondition instanceof Closure ? (bool) Evaluator::evaluate($this->hiddenCondition, $named) : $this->hiddenCondition;
 
         if ($hidden) {
             return true;
         }
 
-        return ! ($this->visibleCondition instanceof Closure ? (bool) self::evaluate($this->visibleCondition, $named) : $this->visibleCondition);
+        return ! ($this->visibleCondition instanceof Closure ? (bool) Evaluator::evaluate($this->visibleCondition, $named) : $this->visibleCondition);
     }
 
     /**
@@ -395,7 +386,7 @@ abstract class Field
     }
 
     /**
-     * The value may not be empty. A `Closure` decides per form, given by name what it asks for (`Field::evaluate()`):
+     * The value may not be empty. A `Closure` decides per form, given by name what it asks for (`Evaluator::evaluate()`):
      * `$operation` (`'create'` or `'edit'`), `$record` (null on a create form) and `$context` (`FormContext`):
      * `->required(fn (string $operation) => $operation === 'create')`. A closure is for a resource's and a page's
      * field only (`problemIn()`).
@@ -415,7 +406,7 @@ abstract class Field
     public function isRequiredIn(?Model $record = null, ?FormContext $context = null): bool
     {
         return $this->requiredCondition !== null
-            ? (bool) self::evaluate($this->requiredCondition, ['operation' => self::operation($record, $context), 'record' => $record, 'context' => $context])
+            ? (bool) Evaluator::evaluate($this->requiredCondition, ['operation' => self::operation($record, $context), 'record' => $record, 'context' => $context])
             : $this->isRequired;
     }
 
@@ -458,7 +449,7 @@ abstract class Field
     public function isDehydrated(mixed $state, ?Model $record = null, ?FormContext $context = null): bool
     {
         return $this->dehydratedCondition instanceof Closure
-            ? (bool) self::evaluate($this->dehydratedCondition, ['state' => $state, 'operation' => self::operation($record, $context), 'record' => $record])
+            ? (bool) Evaluator::evaluate($this->dehydratedCondition, ['state' => $state, 'operation' => self::operation($record, $context), 'record' => $record])
             : $this->dehydratedCondition;
     }
 
@@ -481,7 +472,7 @@ abstract class Field
     public function dehydrateState(mixed $stored, ?Model $record = null, ?FormContext $context = null): mixed
     {
         return $this->dehydrateStateCallback !== null
-            ? self::evaluate($this->dehydrateStateCallback, ['state' => $stored, 'operation' => self::operation($record, $context), 'record' => $record])
+            ? Evaluator::evaluate($this->dehydrateStateCallback, ['state' => $stored, 'operation' => self::operation($record, $context), 'record' => $record])
             : $stored;
     }
 
@@ -506,7 +497,7 @@ abstract class Field
     public function formatState(mixed $state, ?Model $record = null, ?FormContext $context = null): mixed
     {
         return $this->formatStateCallback !== null
-            ? self::evaluate($this->formatStateCallback, ['state' => $state, 'record' => $record, 'operation' => self::operation($record, $context), 'context' => $context])
+            ? Evaluator::evaluate($this->formatStateCallback, ['state' => $state, 'record' => $record, 'operation' => self::operation($record, $context), 'context' => $context])
             : $state;
     }
 
@@ -530,43 +521,6 @@ abstract class Field
         }
 
         return $record !== null && $record->exists ? 'edit' : 'create';
-    }
-
-    /**
-     * Calls a closure of the site with what it asks for, by the names of its parameters (`fn (string $operation)`,
-     * `fn (?Model $record, array $state)`), as Filament does; a parameter of another name gets the value at its place
-     * in `$named` (so `fn ($v, $l)` works where `$value, $label` are given first), else its default, else null. A
-     * parameter typed `Get` or `Set` gets `$get` or `$set` whatever its name (`fn (Get $read)`), as in Filament.
-     * Reads each closure's parameters once.
-     *
-     * @param  array<string, mixed>  $named  name => value, in the order of the closure's documented parameters
-     */
-    public static function evaluate(Closure $closure, array $named): mixed
-    {
-        self::$parameters ??= new WeakMap;
-        $parameters = self::$parameters[$closure] ??= array_map(
-            fn (ReflectionParameter $parameter): array => [
-                'name' => $parameter->getName(),
-                'default' => $parameter->isDefaultValueAvailable() ? $parameter->getDefaultValue() : null,
-                'optional' => $parameter->isOptional(),
-                'type' => ($type = $parameter->getType()) instanceof ReflectionNamedType && ! $type->isBuiltin() ? $type->getName() : null,
-            ],
-            array_values(array_filter((new ReflectionFunction($closure))->getParameters(), fn (ReflectionParameter $parameter): bool => ! $parameter->isVariadic())),
-        );
-        $positional = array_values($named);
-        $arguments = [];
-
-        foreach ($parameters as $index => $parameter) {
-            $arguments[] = match (true) {
-                array_key_exists($parameter['name'], $named) => $named[$parameter['name']],
-                $parameter['type'] === Get::class && array_key_exists('get', $named) => $named['get'],
-                $parameter['type'] === Set::class && array_key_exists('set', $named) => $named['set'],
-                array_key_exists($index, $positional) && ! $parameter['optional'] => $positional[$index],
-                default => $parameter['default'],
-            };
-        }
-
-        return $closure(...$arguments);
     }
 
     /**
@@ -635,7 +589,7 @@ abstract class Field
         $rules = $this->addedRules;
 
         foreach ($this->rulesCallbacks as $callback) {
-            $given = self::evaluate($callback, ['record' => $record, 'operation' => self::operation($record, $context), 'context' => $context]);
+            $given = Evaluator::evaluate($callback, ['record' => $record, 'operation' => self::operation($record, $context), 'context' => $context]);
             $rules = [...$rules, ...(is_array($given) ? array_values($given) : [$given])];
         }
 
@@ -699,11 +653,15 @@ abstract class Field
             return $problem;
         }
 
+        if ($place === FormPlace::Action && ($problem = $this->problemInAction()) !== null) {
+            return $problem;
+        }
+
         $resource = $place === FormPlace::Resource;
         $content = $place === FormPlace::ContentType;
         $theme = $place === FormPlace::ThemeSettings;
         // a relation manager's own form takes what a page's form takes (its dialog has an operation: create or edit)
-        $page = $place === FormPlace::Page || $place === FormPlace::RelationManager || $place === FormPlace::RelationPivot;
+        $page = $place === FormPlace::Page || $place === FormPlace::RelationManager || $place === FormPlace::RelationPivot || $place === FormPlace::Action;
         $noun = match ($place) {
             FormPlace::Resource => 'resource',
             FormPlace::ContentType => 'content type',
@@ -712,6 +670,7 @@ abstract class Field
             FormPlace::DashboardFilters => 'dashboard filter',
             FormPlace::RelationManager => "relation manager's form",
             FormPlace::RelationPivot => "relation manager's pivot form",
+            FormPlace::Action => "action's form",
         };
 
         return match (true) {
@@ -745,6 +704,22 @@ abstract class Field
         return match (true) {
             $this->holdsLinks() => "links to content records (Link, MenuItems), which a relation manager's dialog cannot save. Remove the field, or let the manager open the related resource's pages (remove form()).",
             $this->isAside => "uses aside(): a relation manager's dialog has no side column. Remove aside().",
+            default => null,
+        };
+    }
+
+    /**
+     * What an action's form refuses (`FormPlace::Action`): it lives in the action's modal at `mountedActionsData.<n>`,
+     * beside the page's own form, and its data goes to the action's closure; so nothing that needs a record page (a
+     * side column, links to content records) and no rows, whose buttons change the page's own form. The rest is
+     * refused as on a page's form.
+     */
+    protected function problemInAction(): ?string
+    {
+        return match (true) {
+            $this->holdsLinks() => "links to content records (Link, MenuItems), which an action's form cannot hold. Remove the field.",
+            $this->isAside => "uses aside(): an action's modal has no side column. Remove aside().",
+            $this->holdsRows() => 'holds rows ('.class_basename($this)."): their buttons change the page's own form, not an action's. Use other fields.",
             default => null,
         };
     }
@@ -849,9 +824,9 @@ abstract class Field
      * The Alpine `x-init` of the field's wrapper at the state path (`data.title`): the `afterStateUpdatedJs()` watcher
      * and the `live()` one, each when declared, joined as statements; null when the field has neither.
      */
-    public function xInit(string $statePath): ?string
+    public function xInit(string $statePath, string $root = Form::STATE_PATH): ?string
     {
-        $init = array_filter([$this->xAfterStateUpdated($statePath), $this->xLive($statePath)], fn (?string $part): bool => $part !== null);
+        $init = array_filter([$this->xAfterStateUpdated($statePath, $root), $this->xLive($statePath)], fn (?string $part): bool => $part !== null);
 
         return $init === [] ? null : implode('; ', $init);
     }

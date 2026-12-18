@@ -3,33 +3,24 @@
 namespace Hata\Tables\Actions;
 
 use Closure;
+use Hata\Actions\Action as HataAction;
 use Hata\Contracts\HataUser;
-use Hata\Pages\Page;
 use Hata\Resources\RelationManagers\RelationManager;
-use Hata\Resources\Resource;
 use Hata\Support\Admin\Lists\ListContext;
-use Hata\Support\Admin\Lists\RowAction;
-use Hata\Widgets\TableWidget;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 /**
- * An action on one record of a page's, a resource's or a table widget's table, declared in its `recordActions()` with Filament's names:
- * `Action::make('activate')->button()->color('primary')->requiresConfirmation()->action(fn (Model $record) => …)`.
+ * A relation manager's action (its `actions()`), as v0.29 declared them: `Action::make('activate')->button()
+ * ->requiresConfirmation()->action(fn (Model $record) => …)`, `header()` for one over its table. The manager turns it
+ * into a `Hata\Actions\Action` (`toAction()`), which its runner runs; a module changes it with
+ * `Hata::recordActions('relations.<key>.<relationship>')` (`headerActions()`) by its name. Its closures get the
+ * record (the parent for a header action), then the user and the list's context.
  *
- * It either links (`url()`, `openUrlInNewTab()`) or runs (`action()`): the closure gets the record (and the user and
- * the list's context after it) and may return a text (a success toast) or a redirect, or throw
- * `ProtectedActionException`/`ValidationException` (a danger toast). On a page or a table widget, its closures run
- * with `$this` the live component serving the request. `visible()`/`hidden()` take `Closure(Model): bool`, `authorize()` an ability checked
- * against the record (`Gate`) or a `Closure(Model, HataUser): bool`. It goes into the "⋮" menu (decision 35) unless
- * it is drawn inline with `button()`, `link()` or `iconButton()`.
- *
- * The registries compile it once, when the page or resource registers (a table widget's on its first use,
- * `toRowAction()`), into the row actions of the owner's target, so a module changes or removes it with
- * `Hata::rowActions('pages.<key>')` (`widgets.<key>`) by its name. A table widget's action without `label()` is named
- * by its name, as Filament does (`archive` → "Archive").
+ * @internal until the relation managers declare `Hata\Actions` actions themselves (the next step of the actions
+ * release); pages, resources and table widgets declare those already
  */
 final class Action
 {
@@ -300,18 +291,16 @@ final class Action
     }
 
     /**
-     * The action as the row action registry holds it, under the owner's target, at this order.
+     * The action as the runner runs it (`Hata\Actions\Action`): its closures called as they were (`visible($record)`,
+     * `url($record, $context)`, `action($record, $user, $context)`), its permission in the new action's guard.
      *
-     * @throws InvalidArgumentException when it neither links nor runs, does both, is an icon button without an icon,
-     *                                  or is a header action outside a relation manager
+     * @internal a relation manager's actions, until they are `Hata\Actions` themselves
+     *
+     * @throws InvalidArgumentException when it neither links nor runs, does both, or is an icon button without an icon
      */
-    public function toRowAction(Page|Resource|TableWidget|RelationManager $owner, int $order): RowAction
+    public function toAction(RelationManager $owner): HataAction
     {
         $where = 'The record action ['.$this->name.'] of ['.$owner::class.']';
-
-        if ($this->header && ! $owner instanceof RelationManager) {
-            throw new InvalidArgumentException("{$where} is a header() action: only a relation manager's actions() has a header. Remove header().");
-        }
 
         if (($this->url === null) === ($this->action === null)) {
             throw new InvalidArgumentException("{$where} needs either url() or action(), not both or neither.");
@@ -321,35 +310,48 @@ final class Action
             throw new InvalidArgumentException("{$where} is an iconButton() without an icon().");
         }
 
-        return new RowAction(
-            key: $this->name,
-            label: $this->label ?? match (true) {
-                $owner instanceof TableWidget, $owner instanceof RelationManager => Str::headline($this->name),
-                $owner instanceof Page => "hata_pages.{$owner->key()}.actions.{$this->name}",
-                default => "hata_resources.{$owner->key()}.actions.{$this->name}",
-            },
-            icon: $this->icon ?? '',
-            url: $this->url,
-            visibleIn: $this->visibleIn,
-            permission: $this->permission(),
-            order: $order,
-            newTab: $this->newTab,
-            danger: $this->color === 'danger',
-            requiresConfirmation: $this->requiresConfirmation,
-            modalDescription: $this->modalDescription,
-            action: $this->action,
-            visible: $this->visible,
-            hidden: $this->hidden,
-            display: $this->display,
-            color: $this->color,
-            modalHeading: $this->modalHeading,
-            modalSubmitActionLabel: $this->modalSubmitActionLabel,
-            ownerClass: $owner instanceof Page || $owner instanceof TableWidget ? $owner::class : null,
-        );
+        $url = $this->url;
+        $run = $this->action;
+        $description = $this->modalDescription;
+        $visible = $this->visible;
+        $hidden = $this->hidden;
+        $visibleIn = $this->visibleIn;
+        $permission = $this->permission();
+        $action = HataAction::make(Str::camel($this->name))
+            ->label($this->label ?? Str::headline($this->name))
+            ->icon($this->icon)
+            ->color($this->color)
+            ->visible(static fn (?Model $record, ?ListContext $context): bool => ($visibleIn !== null ? (bool) $visibleIn($context) : ! ($context?->isTrash() ?? false))
+                && ($visible === null || ($record !== null && (bool) $visible($record))))
+            ->hidden(static fn (?Model $record): bool => $hidden !== null && $record !== null && (bool) $hidden($record))
+            ->guard(static fn (?Model $record, ?HataUser $user, ?ListContext $context): bool => $permission === null || ($record !== null && $user !== null && match (true) {
+                $permission instanceof Closure => (bool) $permission($user, $record),
+                default => Gate::forUser($user)->allows($permission, $record),
+            }));
+
+        if ($url !== null) {
+            $action->url(static fn (Model $record, ?ListContext $context): string => (string) $url($record, $context), $this->newTab);
+        } elseif ($run !== null) {
+            $action->action(static fn (Model $record, HataUser $user, ListContext $context): mixed => $run($record, $user, $context));
+        }
+
+        if ($this->requiresConfirmation || $description !== null) {
+            $action->requiresConfirmation()
+                ->modalHeading($this->modalHeading)
+                ->modalSubmitActionLabel($this->modalSubmitActionLabel)
+                ->modalDescription($description instanceof Closure ? static fn (Model $record): string => (string) $description($record) : $description);
+        }
+
+        return match ($this->display) {
+            'button' => $action->button(),
+            'link' => $action->link(),
+            'icon' => $action->iconButton(),
+            default => $action,
+        };
     }
 
     /**
-     * The row action's permission: the site's `authorize()` (an ability or a closure), and Hata's guard with it.
+     * The action's permission: the site's `authorize()` (an ability or a closure), and Hata's guard with it.
      *
      * @return string|(Closure(HataUser, Model): bool)|null
      */

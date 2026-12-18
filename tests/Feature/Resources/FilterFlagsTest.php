@@ -85,9 +85,9 @@ it('narrows the rows only with a rowsOnly() filter: "Empty the trash" empties th
     expect($list->html())->toContain('data-test="list-row-'.$drill->id.'"')->not->toContain('data-test="list-row-'.$saw->id.'"');
 
     // the dialog counts and empties the trashed tools, whatever their name; the parts are not listed
-    $list->call('confirmEmptyTrash')
+    $list->mountAction('emptyTrash', placement: 'toolbar')
         ->assertSeeHtml(trans_choice('hata::resources.trash.empty_confirm', 2))
-        ->call('emptyTrash');
+        ->callMountedAction();
 
     expect(Product::withTrashed()->whereKey([$drill->id, $saw->id])->count())->toBe(0)
         ->and(Product::withTrashed()->find($part->id))->not->toBeNull();

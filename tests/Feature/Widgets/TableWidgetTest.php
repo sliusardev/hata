@@ -2,10 +2,10 @@
 
 use App\Models\Order;
 use App\Models\User;
+use Hata\Actions\Action;
 use Hata\Hata;
 use Hata\Panels\CurrentPanel;
 use Hata\Support\Admin\Lists\ListContext;
-use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Testing\AssertsListQueries;
 use Hata\Widgets\TableWidget;
@@ -157,7 +157,7 @@ it('runs a record action on the live widget, and refuses it where it is not allo
 
     Livewire::test(LatestOrdersWidget::class)
         ->assertSee('Archive-Action')
-        ->call('runRowAction', 'archive', $order->id)
+        ->callAction('archive', record: $order->id)
         ->assertNotified();
 
     expect(LatestOrdersWidget::$archived)->toBe([[$order->id, LatestOrdersWidget::class]]);
@@ -165,7 +165,7 @@ it('runs a record action on the live widget, and refuses it where it is not allo
     LatestOrdersWidget::$allowArchive = false;
 
     Livewire::test(LatestOrdersWidget::class)
-        ->call('runRowAction', 'archive', $order->id)
+        ->callAction('archive', record: $order->id)
         ->assertForbidden();
 
     expect(LatestOrdersWidget::$archived)->toHaveCount(1);
@@ -203,7 +203,7 @@ it('has no search, filters bar or bulk bar', function () {
 
 it('refuses a filter, a bulk action or a form card aimed at a table widget, which reads none', function (string $registry) {
     Hata::{$registry}('widgets.latest-orders');
-})->with(['filters', 'bulkActions', 'formCards'])->throws(LogicException::class, 'a table widget reads only its columns and row actions');
+})->with(['filters', 'bulkActions', 'formCards'])->throws(LogicException::class, 'a table widget reads only its columns, record actions and toolbar actions');
 
 it('runs nothing for a record outside its query', function () {
     widgetOrders(2);
@@ -212,7 +212,7 @@ it('runs nothing for a record outside its query', function () {
 
     Livewire::test(LatestOrdersWidget::class)
         ->assertDontSee('Order-2')
-        ->call('runRowAction', 'archive', $outside->id)
+        ->callAction('archive', record: $outside->id)
         ->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
 
     expect(LatestOrdersWidget::$archived)->toBe([]);
@@ -237,7 +237,7 @@ it('reaches only the records the panel lets it, its table empty and a row action
             ->assertDontSee('Order-1')
             ->assertDontSee('Order-2')
             ->assertSee(__('hata::resources.table.empty.title'))
-            ->call('runRowAction', 'archive', $order->id)
+            ->callAction('archive', record: $order->id)
             ->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
     } finally {
         Hata::panel('admin')->modifyRecordQueryUsing(null);
@@ -251,7 +251,7 @@ it('runs a row action a module adds under widgets.<key>', function () {
     widgetOrders(1);
     $order = Order::query()->first();
     $ran = [];
-    Hata::rowActions('widgets.latest-orders')->add(new RowAction('ping', 'Ping-Action', 'bolt', action: function (Model $record) use (&$ran): string {
+    Hata::recordActions('widgets.latest-orders')->add(Action::make('ping')->label('Ping-Action')->icon('bolt')->action(function (Model $record) use (&$ran): string {
         $ran[] = $record->getKey();
 
         return 'Pinged';
@@ -259,7 +259,7 @@ it('runs a row action a module adds under widgets.<key>', function () {
 
     Livewire::test(LatestOrdersWidget::class)
         ->assertSee('Ping-Action')
-        ->call('runRowAction', 'ping', $order->id)
+        ->callAction('ping', record: $order->id)
         ->assertNotified();
 
     expect($ran)->toBe([$order->id]);

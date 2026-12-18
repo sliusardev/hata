@@ -18,7 +18,7 @@ use Illuminate\Database\Eloquent\Model;
  * | belongsToMany, morphToMany | `attach`, `create` | `edit`, `detach` | `detach` | `delete` (record, bulk) |
  * | hasManyThrough | none | none | none | none |
  *
- * A related model with a trash adds `restore` and `force-delete` (record and bulk) to the manager's trash tab, where the
+ * A related model with a trash adds `restore` and `forceDelete` (record and bulk) to the manager's trash tab, where the
  * others do not show. `create` and `edit` open the manager's dialog (`RelationManagerMode::Modal`) or link to the
  * related resource's pages with `?return=` (`Pages`); without a form (`None`) there is neither, but a many-to-many's
  * pivot-only edit. Pages mode on a many-to-many has no `create`, and with a `pivotForm()` its `edit` opens the dialog
@@ -26,7 +26,7 @@ use Illuminate\Database\Eloquent\Model;
  *
  * Each action carries its permission (resources' abilities, see the spec's table), checked before a site's closures
  * from the map: with a related resource, `create` needs `edit` on the parent and `create` on the related, `edit`
- * `edit` on the related (a many-to-many's pivot-only edit `edit` on the parent), `delete`/`force-delete` `delete` and
+ * `edit` on the related (a many-to-many's pivot-only edit `edit` on the parent), `delete`/`forceDelete` `delete` and
  * `restore` `edit` on the related; `attach`, `detach`, `associate` and `dissociate` need `edit` on the parent. Without a
  * related resource every action needs `edit` on the parent.
  *
@@ -84,9 +84,9 @@ final class AutomaticActions
 
         if ($manager->hasTrash()) {
             $record['restore'] = self::restore($manager);
-            $record['force-delete'] = self::forceDelete($manager);
+            $record['forceDelete'] = self::forceDelete($manager);
             $bulk['restore'] = self::bulkRestore($manager);
-            $bulk['force-delete'] = self::bulkForceDelete($manager);
+            $bulk['forceDelete'] = self::bulkForceDelete($manager);
         }
 
         return [
@@ -210,7 +210,7 @@ final class AutomaticActions
 
     private static function forceDelete(RelationManager $manager): Action
     {
-        return Action::make('force-delete')
+        return Action::make('forceDelete')
             ->icon('trash')
             ->color('danger')
             ->label('hata::resources.actions.force_delete')
@@ -263,7 +263,7 @@ final class AutomaticActions
 
     private static function bulkForceDelete(RelationManager $manager): BulkAction
     {
-        return BulkAction::make('force-delete')
+        return BulkAction::make('forceDelete')
             ->icon('trash')
             ->color('danger')
             ->label('hata::resources.actions.force_delete')

@@ -93,9 +93,9 @@ it('moves a record to the trash and keeps its media usages', function () {
     $usage = photoUsage($product);
 
     trashList([])
-        ->call('confirmRowAction', 'delete', $product->id)
+        ->mountAction('delete', record: $product->id)
         ->assertSee(trans_choice('hata::resources.trash.move_confirm', 30, ['title' => 'Drill']))
-        ->call('deleteRecord', $product->id)
+        ->callMountedAction()
         ->assertNotified(__('hata::resources.messages.trashed', ['title' => 'Drill']));
 
     expect(Product::withTrashed()->find($product->id)?->trashed())->toBeTrue()
@@ -115,7 +115,7 @@ it('lists the trash with the removal date', function () {
         ->assertDontSee('Live saw')
         ->assertSee(__('hata::resources.trash.removed_on', ['date' => 'January 4, 2027']))
         ->assertSee(__('hata::resources.trash.removed_on', ['date' => 'December 31, 2026']))
-        ->assertSeeHtml('data-test="empty-trash"');
+        ->assertSeeHtml('data-test="toolbar-action-emptyTrash"');
 
     expect($list->get('counts'))->toMatchArray(['all' => 1, 'trash' => 2]);
 
@@ -127,7 +127,7 @@ it('restores', function () {
     $product = trashedProduct('Drill');
 
     trashList()
-        ->call('confirmRowAction', 'restore', $product->id)
+        ->mountAction('restore', record: $product->id)
         ->assertNotified(__('hata::resources.trash.restored', ['title' => 'Drill']));
 
     expect($product->fresh()?->trashed())->toBeFalse();
@@ -136,7 +136,7 @@ it('restores', function () {
 
     trashList()
         ->set('selected', [(string) $other->id])
-        ->call('confirmBulkAction', 'restore')
+        ->mountAction('restore', placement: 'bulk')
         ->assertNotified(trans_choice('hata::resources.trash.restored_many', 1));
 
     expect($other->fresh()?->trashed())->toBeFalse();
@@ -163,11 +163,11 @@ it('deletes for good and frees the media', function () {
     $live = trashProduct('Saw');
 
     trashList()
-        ->call('confirmRowAction', 'force-delete', $product->id)
-        ->assertSet('showRowActionModal', true)
+        ->mountAction('forceDelete', record: $product->id)
+        ->assertNotSet('mountedActions', [])
         // The dialog names the record.
         ->assertSee('“Drill” will be deleted for good. This cannot be undone.', false)
-        ->call('runPendingRowAction')
+        ->callMountedAction()
         ->assertNotified(__('hata::resources.trash.deleted', ['title' => 'Drill']));
 
     expect(Product::withTrashed()->find($product->id))->toBeNull()
@@ -185,7 +185,7 @@ it('reports a record in use on delete for good', function () {
     $note->delete();
 
     trashList(resource: 'notes')
-        ->call('runRowAction', 'force-delete', $note->id)
+        ->callAction('forceDelete', record: $note->id)
         ->assertNotified(toastOf('danger', __('hata::resources.messages.in_use', ['title' => 'Plan'])));
 
     expect(Note::onlyTrashed()->find($note->id))->not->toBeNull();
@@ -199,10 +199,10 @@ it('empties the trash', function () {
     $live = trashProduct('Live');
 
     trashList()
-        ->call('confirmEmptyTrash')
-        ->assertSet('showEmptyTrashModal', true)
+        ->mountAction('emptyTrash', placement: 'toolbar')
+        ->assertNotSet('mountedActions', [])
         ->assertSee(trans_choice('hata::resources.trash.empty_confirm', 3))
-        ->call('emptyTrash')
+        ->callMountedAction()
         ->assertNotified(trans_choice('hata::resources.trash.deleted_many', 3));
 
     expect(Product::onlyTrashed()->count())->toBe(0)
@@ -213,7 +213,7 @@ it('empties the trash', function () {
     actingAsTrashUser(['view', 'edit']);
     trashedProduct('Four');
 
-    trashList()->assertDontSeeHtml('data-test="empty-trash"')->call('confirmEmptyTrash')->assertForbidden();
+    trashList()->assertDontSeeHtml('data-test="toolbar-action-emptyTrash"')->mountAction('emptyTrash', placement: 'toolbar')->assertForbidden();
 });
 
 it('prunes after the trash days', function () {
@@ -303,21 +303,21 @@ it('runs row actions in the trash through onlyTrashed()', function () {
     $trashed = trashedProduct('Trashed');
 
     // A live record is not in the trash's query: the trash answers that it is gone.
-    trashList()->call('runRowAction', 'restore', $live->id)->assertOk()->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
-    trashList()->call('runRowAction', 'force-delete', $live->id)->assertOk()->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
-    // Nor are the trash's actions in the other tabs, nor Delete in the trash.
-    trashList([])->call('runRowAction', 'restore', $trashed->id)->assertNotFound();
-    trashList()->call('confirmRowAction', 'delete', $trashed->id)->assertNotFound();
+    trashList()->callAction('restore', record: $live->id)->assertOk()->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
+    trashList()->callAction('forceDelete', record: $live->id)->assertOk()->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
+    // A trashed record is not in the other tabs' query, and Delete is refused in the trash.
+    trashList([])->callAction('restore', record: $trashed->id)->assertOk()->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
+    trashList()->mountAction('delete', record: $trashed->id)->assertForbidden();
     // A forged bulk selection drops what is not in the trash.
-    trashList()->set('selected', [(string) $live->id])->call('runBulkAction', 'force-delete');
+    trashList()->set('selected', [(string) $live->id])->callAction('forceDelete', placement: 'bulk');
 
     expect($live->fresh())->not->toBeNull()->and($live->fresh()?->trashed())->toBeFalse();
 
     // Without `delete`, no delete for good; without `edit`, no restore.
     actingAsTrashUser(['view', 'edit']);
-    trashList()->call('runRowAction', 'force-delete', $trashed->id)->assertForbidden();
+    trashList()->callAction('forceDelete', record: $trashed->id)->assertForbidden();
     actingAsTrashUser(['view', 'delete']);
-    trashList()->call('runRowAction', 'restore', $trashed->id)->assertForbidden();
+    trashList()->callAction('restore', record: $trashed->id)->assertForbidden();
 });
 
 it('deletes for good at once for a model without soft deletes', function () {
@@ -328,9 +328,9 @@ it('deletes for good at once for a model without soft deletes', function () {
     Livewire::test('hata::admin.resources.index', ['resource' => 'machines'])
         ->assertDontSeeHtml('data-test="tab-trash"')
         ->assertSet('activeTab', '')
-        ->call('confirmRowAction', 'delete', $machine->id)
+        ->mountAction('delete', record: $machine->id)
         ->assertSee(__('hata::resources.actions.delete_confirm', ['title' => 'Press']))
-        ->call('deleteRecord', $machine->id);
+        ->callMountedAction();
 
     $this->assertModelMissing($machine);
 
@@ -350,9 +350,9 @@ it('empties only what the Trash tab shows with its filters', function () {
     $alsoUkrainian = trashedProduct('Пила', locale: 'uk');
 
     trashList(['tab' => 'trash', 'filter' => ['locale' => 'en']])
-        ->call('confirmEmptyTrash')
+        ->mountAction('emptyTrash', placement: 'toolbar')
         ->assertSee(trans_choice('hata::resources.trash.empty_confirm', 1))
-        ->call('emptyTrash')
+        ->callMountedAction()
         ->assertNotified(trans_choice('hata::resources.trash.deleted_many', 1));
 
     expect(Product::withTrashed()->find($english->id))->toBeNull()
@@ -360,9 +360,9 @@ it('empties only what the Trash tab shows with its filters', function () {
 
     // While searching the button is hidden, and a forged call is refused.
     trashList(['tab' => 'trash', 'q' => 'пила'])
-        ->assertDontSeeHtml('data-test="empty-trash"')
-        ->call('emptyTrash')
-        ->assertNotFound();
+        ->assertDontSeeHtml('data-test="toolbar-action-emptyTrash"')
+        ->callAction('emptyTrash', placement: 'toolbar')
+        ->assertForbidden();
 
     expect(Product::onlyTrashed()->count())->toBe(2);
 });
@@ -396,12 +396,12 @@ it('says that a bulk Delete moves the records to the trash', function () {
 
     Livewire::test('hata::admin.resources.index', ['resource' => 'products'])
         ->set('selected', [(string) $drill->id, (string) $saw->id])
-        ->call('confirmBulkAction', 'delete')
-        ->assertSet('showBulkActionModal', true)
+        ->mountAction('delete', placement: 'bulk')
+        ->assertNotSet('mountedActions', [])
         ->assertSee('Move the records to the trash?')
         ->assertSee(trans_choice('hata::resources.trash.move_many_confirm', (int) config('hata.content.trash_days')))
         ->assertSee('Move to trash')
-        ->call('runPendingBulkAction');
+        ->callMountedAction();
 
     expect(Product::onlyTrashed()->count())->toBe(2);
 });

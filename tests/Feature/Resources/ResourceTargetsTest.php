@@ -1,10 +1,12 @@
 <?php
 
+use Hata\Actions\Action;
+use Hata\Actions\ActionPlace;
+use Hata\Actions\BulkAction;
+use Hata\Actions\Registry\ActionRegistries;
 use Hata\Hata;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\Forms\FormCards;
-use Hata\Support\Admin\Lists\BulkActions;
-use Hata\Support\Admin\Lists\RowActions;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Admin\Lists\TableFilters;
@@ -30,13 +32,19 @@ test('an entry under resources.* and one under resources.machines are both on th
         ->and(resourceColumnKeys('content.pages'))->not->toContain('origin', 'power');
 });
 
-test('every targeted registry accepts a resource target, existing or not yet', function (string $registry) {
+test('every targeted registry accepts a resource target, existing or not yet', function (Closure $registry) {
     /** @var TargetedRegistry<*> $targeted */
-    $targeted = app($registry);
+    $targeted = $registry();
     $targeted->on(['resources.*', 'resources.machines', 'resources.quote-requests'])->remove('nothing');
 
     expect($targeted->targets())->toContain('resources.*', 'resources.machines', 'resources.quote-requests');
-})->with([TableColumns::class, TableFilters::class, RowActions::class, BulkActions::class, FormCards::class]);
+})->with([
+    'columns' => fn () => app(TableColumns::class),
+    'filters' => fn () => app(TableFilters::class),
+    'record actions' => fn () => app(ActionRegistries::class)->for(ActionPlace::Record),
+    'bulk actions' => fn () => app(ActionRegistries::class)->for(ActionPlace::Bulk),
+    'form cards' => fn () => app(FormCards::class),
+]);
 
 test('a bad resource target is a registration mistake', function (string $target) {
     expect(fn () => Hata::columns($target))->toThrow(LogicException::class, "[{$target}]");
@@ -54,8 +62,8 @@ test('hata:admin lists each resource with what its target resolves', function ()
 
 test('hata:admin lists a resource\'s own columns and Hata\'s actions, and names a resource that nothing targets', function () {
     app(Resources::class)->register(new QuoteRequestResource);
-    Hata::rowActions('resources.quote-requests')->remove('edit')->remove('show')->remove('view')->remove('delete')->remove('publish')->remove('unpublish')->remove('restore')->remove('force-delete');
-    Hata::bulkActions('resources.quote-requests')->remove('delete')->remove('publish')->remove('unpublish')->remove('restore')->remove('force-delete');
+    Hata::recordActions('resources.makers')->add(Action::make('audit')->url(fn (): string => '/audit'));
+    Hata::bulkActions('resources.makers')->add(BulkAction::make('tag')->action(fn () => null));
     Hata::columns('resources.quote-requests')->remove('status')->remove('removal');
     Hata::filters('resources.quote-requests')->remove('locale');
 
@@ -63,7 +71,7 @@ test('hata:admin lists a resource\'s own columns and Hata\'s actions, and names 
         ->expectsOutputToContain('Resources')
         ->expectsOutputToContain('List columns [resources.makers]')
         ->expectsOutputToContain('machines_count')
-        ->expectsOutputToContain('Row actions [resources.makers]')
+        ->expectsOutputToContain('Record actions [resources.makers]')
         ->expectsOutputToContain('Bulk actions [resources.makers]')
         ->expectsOutputToContain('quote-requests: nothing registered')
         ->assertSuccessful();

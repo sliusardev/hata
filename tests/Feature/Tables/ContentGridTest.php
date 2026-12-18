@@ -222,7 +222,7 @@ it('lists a resource\'s trashed records as cards in the Trash tab, with "Empty t
 
     expect($html)->toContain('data-test="card-'.$trashed->id.'"')
         ->not->toContain('data-test="card-'.$kept->id.'"')
-        ->toContain('data-test="empty-trash"');
+        ->toContain('data-test="toolbar-action-emptyTrash"');
 });
 
 it('draws a translatable resource\'s chips under the card\'s title', function () {

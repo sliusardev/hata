@@ -2,6 +2,9 @@
 
 namespace Hata\Livewire\Admin;
 
+use Hata\Actions\Action;
+use Hata\Actions\ActionList;
+use Hata\Actions\BuiltInActions\ResourceListActions;
 use Hata\Actions\Resources\SaveRecord;
 use Hata\Actions\Resources\UnlinkTranslation;
 use Hata\Blocks\BlockPositions;
@@ -40,8 +43,6 @@ use Hata\Resources\TranslationState;
 use Hata\Support\Admin\Forms\FormCard;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Admin\Lists\ListContext;
-use Hata\Support\Admin\Lists\RowAction;
-use Hata\Support\Admin\Lists\RowActions;
 use Hata\Support\Admin\PageWidgets;
 use Hata\Support\Admin\Translations\TranslationSlot;
 use Hata\Support\Content\EntryAuthors;
@@ -100,7 +101,7 @@ use Livewire\Component;
  *
  * Trash (a `SoftDeletes` model, `Resource::trashes()`): the edit page opens a record in the trash too, read-only,
  * with a callout of the day it is deleted for good and, in the header, Restore and Delete for good, each through the
- * list's registered row action of the Trash tab (`restore`, `force-delete`) as the registries hold it; Delete there
+ * list's registered row action of the Trash tab (`restore`, `forceDelete`) as the registries hold it; Delete there
  * moves the record to the trash.
  *
  * Publishing (a `Publishable` model, `Resource::publishes()`): the Publication card first in the side column, its
@@ -713,7 +714,7 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
     {
         $record = $this->record;
 
-        return $record !== null && ! $this->trashed() && ($this->deleteAction()?->allows($this->user(), $record, $this->listContext()) ?? false);
+        return $record !== null && ! $this->trashed() && ($this->listAction('delete', $record, $this->listContext())?->isVisibleForUser() ?? false);
     }
 
     /**
@@ -728,14 +729,14 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
     }
 
     /**
-     * Whether a record in the trash offers the Trash tab's row action of this key (`restore`, `force-delete`): it is
+     * Whether a record in the trash offers the Trash tab's record action of this name (`restore`, `forceDelete`): it is
      * registered and allows the record.
      */
     public function canInTrash(string $key): bool
     {
         $record = $this->record;
 
-        return $record !== null && $this->trashed() && ($this->trashAction($key)?->allows($this->user(), $record, $this->listContext(trash: true)) ?? false);
+        return $record !== null && $this->trashed() && ($this->listAction($key, $record, $this->listContext(trash: true))?->isVisibleForUser() ?? false);
     }
 
     /**
@@ -757,19 +758,19 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
 
     public function confirmForceDelete(): void
     {
-        abort_unless($this->canInTrash('force-delete'), 403);
+        abort_unless($this->canInTrash('forceDelete'), 403);
 
         $this->showForceDeleteModal = true;
     }
 
     /**
-     * Deletes the record in the trash for good through the Trash tab's row action `force-delete`, then goes back to
+     * Deletes the record in the trash for good through the Trash tab's row action `forceDelete`, then goes back to
      * the list's trash; a refusal (the record is in use) is a danger toast.
      */
     public function forceDelete(): void
     {
         $title = $this->resource->getRecordTitle($this->record ?? abort(404));
-        $message = $this->runTrashAction('force-delete');
+        $message = $this->runTrashAction('forceDelete');
         $this->showForceDeleteModal = false;
 
         if ($message === null) {
@@ -855,16 +856,13 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
     public function delete(): void
     {
         $record = $this->record ?? abort(404);
-        $user = $this->user();
         $context = $this->listContext();
-        $action = $this->deleteAction() ?? abort(404);
+        $action = $this->listAction('delete', $record, $context) ?? abort(404);
 
-        abort_unless($action->allows($user, $record, $context), 403);
-
-        $handler = (string) $action->handler;
+        abort_unless($action->isVisibleForUser(), 403);
 
         try {
-            $message = app($handler)($record, $user, $context);
+            $message = $action->call();
         } catch (ProtectedActionException $exception) {
             $this->showDeleteModal = false;
             Notification::refused($exception)->send();
@@ -1455,29 +1453,20 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
         $this->dispatch('record-form-invalid');
     }
 
-    private function deleteAction(): ?RowAction
-    {
-        foreach (app(RowActions::class)->for($this->user(), $this->listContext()) as $action) {
-            if ($action->key === 'delete' && ! $action->isLink()) {
-                return $action;
-            }
-        }
-
-        return null;
-    }
-
     /**
-     * The Trash tab's registered row action of this key, when it is a handler shown there.
+     * The list's record action of this name (`delete`, `restore`, `forceDelete`) as the resource's list compiles it
+     * (Hata's built-in, the resource's map, a module's registries), given the page's record and the list's context;
+     * null when the list has none (a site dropped it).
      */
-    private function trashAction(string $key): ?RowAction
+    private function listAction(string $name, Model $record, ListContext $context): ?Action
     {
-        foreach (app(RowActions::class)->for($this->user(), $this->listContext(trash: true)) as $action) {
-            if ($action->key === $key && ! $action->isLink()) {
-                return $action;
-            }
-        }
+        $resource = $this->resource;
 
-        return null;
+        return ActionList::compile(ResourceListActions::record($resource), $resource->recordActions(), 'record', [$context->target], "the resource [{$resource->key()}]", "hata_resources.{$resource->key()}.actions")
+            ->find($name)
+            ?->livewire($this)
+            ->listContext($context)
+            ->record($record);
     }
 
     /**
@@ -1487,17 +1476,14 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
     private function runTrashAction(string $key): ?string
     {
         $record = $this->record ?? abort(404);
-        $user = $this->user();
         $context = $this->listContext(trash: true);
-        $action = $this->trashed() ? $this->trashAction($key) : null;
+        $action = $this->trashed() ? $this->listAction($key, $record, $context) : null;
 
         abort_if($action === null, 404);
-        abort_unless($action->allows($user, $record, $context), 403);
-
-        $handler = (string) $action->handler;
+        abort_unless($action->isVisibleForUser(), 403);
 
         try {
-            $message = app($handler)($record, $user, $context);
+            $message = $action->call();
         } catch (ProtectedActionException $exception) {
             // A refused restore or delete left the record as it was: read it again.
             unset($this->record);

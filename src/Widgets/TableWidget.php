@@ -2,19 +2,19 @@
 
 namespace Hata\Widgets;
 
+use Hata\Actions\Action;
+use Hata\Actions\ActionGroup;
+use Hata\Actions\ActionList;
+use Hata\Actions\Contracts\HasActions;
 use Hata\Contracts\HataUser;
 use Hata\Livewire\Admin\Concerns\HandlesRecordTable;
 use Hata\Livewire\Admin\Concerns\HasListExtensions;
 use Hata\Panels\CurrentPanel;
-use Hata\Support\Admin\Lists\BulkAction;
 use Hata\Support\Admin\Lists\ListContext;
-use Hata\Support\Admin\Lists\RowAction;
-use Hata\Support\Admin\Lists\RowActions;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Admin\Lists\TableFilter;
 use Hata\Support\Translation\VendorTranslations;
-use Hata\Tables\Actions\Action;
 use Hata\Tables\Columns\Column;
 use Hata\Tables\Concerns\InteractsWithTable;
 use Hata\Tables\Record;
@@ -38,22 +38,24 @@ use ReflectionMethod;
  * and `table()` (its columns), `getEloquentQuery()` or `records()` (an array or a `Collection` of attributes by key),
  * `defaultSort()`, `recordActions()`, `perPage()` (5; `false` shows every record of the query, in one query with no
  * count: give the query a `limit()`), `getRecordUrl()` (the first column's link) and the empty state's
- * `emptyStateHeading()`, `emptyStateDescription()` and `emptyStateIcon()`. A column or action without a label is
- * named by its name, as Filament does (`created_at` → "Created At").
+ * `emptyStateHeading()`, `emptyStateDescription()` and `emptyStateIcon()`. A column without a label is named by its
+ * name, as Filament does (`created_at` → "Created At"); an action by `hata::actions.<name>`, else its name in a
+ * sentence (`markShipped` → "Mark shipped").
  *
- * Its columns and record actions are compiled on each request of the widget (code, no query), and read through the list
- * registries under `widgets.<key>` (`Widget::key()`) as the widget's own, so a module adds, changes or removes them
- * with `Hata::columns('widgets.<key>')` and `Hata::rowActions('widgets.<key>')`. The table is the shared one
+ * Its columns and record actions are compiled on each request of the widget (code, no query), with the list
+ * registries under `widgets.<key>` (`Widget::key()`), so a module adds, changes or removes them with
+ * `Hata::columns('widgets.<key>')` and `Hata::recordActions('widgets.<key>')`. The table is the shared one
  * (`TableView`), drawn in the card without its frame: no search, no filters bar and no bulk actions. Its sort and
- * page stay in the widget's state, out of the page's address. A record action runs through the shared checks (the
- * action is the widget's, the record is in `getEloquentQuery()`, the action allows it), with `$this` the live widget.
+ * page stay in the widget's state, out of the page's address. A record action runs through the widget's runner
+ * (`InteractsWithActions`: the action is the widget's, the record is in `getEloquentQuery()`, the action allows it),
+ * with `$this` the live widget.
  *
  * The cost is the query's page and its count (none with `perPage()` false), and one query per eager load, whatever
  * the number of rows.
  *
  * @property-read TableView $table
  */
-abstract class TableWidget extends Widget
+abstract class TableWidget extends Widget implements HasActions
 {
     use HandlesRecordTable;
     use HasListExtensions;
@@ -97,10 +99,10 @@ abstract class TableWidget extends Widget
     public array $filters = [];
 
     /**
-     * The widget's own columns and record actions, compiled from its declaration once per instance (a request), so
+     * The widget's own columns, compiled from its declaration once per instance (a request), so
      * their closures see this widget (its `$record`, its filters). Not public: never in the state.
      *
-     * @var array{columns: list<TableColumn>, actions: list<RowAction>}|null
+     * @var array{columns: list<TableColumn>}|null
      */
     private ?array $compiled = null;
 
@@ -161,9 +163,11 @@ abstract class TableWidget extends Widget
     }
 
     /**
-     * The actions on one record (Filament's `recordActions()`), as on a Hata page's table.
+     * The actions on one record (Filament's `recordActions()`), as on a Hata page's table: an override map with no
+     * built-in, built on the live widget for each request; a module's `Hata::recordActions('widgets.<key>')` applies
+     * after them.
      *
-     * @return list<Action>
+     * @return array<array-key, mixed>
      */
     public function recordActions(): array
     {
@@ -268,16 +272,15 @@ abstract class TableWidget extends Widget
     }
 
     /**
-     * The record actions the signed-in user sees: the widget's own, as the registry's calls leave them, and a module's.
+     * The widget's record actions (no bulk or toolbar ones: no checkboxes, no toolbar), labelled by its lines.
      *
-     * @return list<RowAction>
+     * @return list<Action|ActionGroup>
      */
-    #[Computed]
-    public function listRowActions(): array
+    protected function listActions(string $placement): array
     {
-        $user = Auth::user();
-
-        return $user instanceof HataUser ? app(RowActions::class)->for($user, $this->listContext(), $this->compiled()['actions']) : [];
+        return $placement === 'record'
+            ? ActionList::compile([], $this->recordActions(), 'record', [static::target()], 'the widget ['.static::class.']')->all()
+            : [];
     }
 
     /**
@@ -287,17 +290,6 @@ abstract class TableWidget extends Widget
      */
     #[Computed]
     public function listFilters(): array
-    {
-        return [];
-    }
-
-    /**
-     * No bulk actions: no checkboxes and no bulk bar.
-     *
-     * @return list<BulkAction>
-     */
-    #[Computed]
-    public function listBulkActions(): array
     {
         return [];
     }
@@ -557,10 +549,9 @@ abstract class TableWidget extends Widget
     }
 
     /**
-     * The widget's own columns and record actions, compiled from `table()` and `recordActions()` once per instance:
-     * code only, no query.
+     * The widget's own columns, compiled from `table()` once per instance: code only, no query.
      *
-     * @return array{columns: list<TableColumn>, actions: list<RowAction>}
+     * @return array{columns: list<TableColumn>}
      */
     private function compiled(): array
     {
@@ -569,18 +560,13 @@ abstract class TableWidget extends Widget
         }
 
         $columns = [];
-        $actions = [];
 
         foreach ($this->table() as $index => $column) {
             $order = ($index + 1) * 10;
             $columns[] = $column instanceof TableColumn ? $column->with(order: $order) : $column->toTableColumn($this, $order);
         }
 
-        foreach ($this->recordActions() as $index => $action) {
-            $actions[] = $action->toRowAction($this, 200 + $index * 10);
-        }
-
-        return $this->compiled = ['columns' => $columns, 'actions' => $actions];
+        return $this->compiled = ['columns' => $columns];
     }
 
     /**

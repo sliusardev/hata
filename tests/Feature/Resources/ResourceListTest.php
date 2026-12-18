@@ -1,10 +1,10 @@
 <?php
 
 use App\Models\User;
+use Hata\Actions\Action;
 use Hata\Hata;
 use Hata\Models\Media;
 use Hata\Models\MediaUsage;
-use Hata\Support\Admin\Lists\RowAction;
 use Hata\Testing\AssertsListQueries;
 use Illuminate\Support\Str;
 use Livewire\Exceptions\MethodNotFoundException;
@@ -229,12 +229,12 @@ it('asks before deleting a row, then deletes it and says so', function () {
 
     machineList()
         ->assertSeeHtml('data-test="row-action-delete-'.$machine->id.'"')
-        ->call('confirmRowAction', 'delete', $machine->id)
-        ->assertSet('showDeleteModal', true)
+        ->mountAction('delete', record: $machine->id)
+        ->assertNotSet('mountedActions', [])
         ->assertSee('“Extruder” will be deleted for good.', false)
-        ->call('deleteRecord', $machine->id)
+        ->callMountedAction()
         ->assertNotified(toastOf('success', __('hata::resources.messages.deleted', ['title' => 'Extruder'])))
-        ->assertSet('showDeleteModal', false);
+        ->assertSet('mountedActions', []);
 
     $this->assertModelMissing($machine);
     expect(MediaUsage::query()->where('usable_id', $machine->id)->exists())->toBeFalse();
@@ -248,39 +248,39 @@ it('offers no delete and no bulk bar to a user who may only view, and refuses a 
         ->assertDontSeeHtml('data-test="row-action-delete-')
         ->assertDontSeeHtml('data-test="bulk-bar"')
         ->assertDontSeeHtml('data-test="select-all"')
-        ->call('deleteRecord', $machine->id)
+        ->callAction('delete', record: $machine->id)
         ->assertForbidden();
 
-    machineList()->call('runRowAction', 'delete', $machine->id)->assertForbidden();
-    // the browser reaches a bulk delete only through runBulkAction: the method itself is not callable
+    machineList()->callAction('delete', record: $machine->id)->assertForbidden();
+    // the browser reaches a bulk delete only through the action runner: the method itself is not callable
     expect(fn () => machineList()->set('selected', [(string) $machine->id])->call('deleteSelected'))->toThrow(MethodNotFoundException::class);
 
     $this->assertModelExists($machine);
 });
 
-it('refuses deleteRecord once a site removed the delete row action', function () {
+it('refuses the delete action once a site removed the delete row action', function () {
     actingAsResourceUser(['machines.view', 'machines.delete']);
     $machine = listedMachine('Extruder');
 
-    Hata::rowActions('resources.machines')->remove('delete');
+    Hata::recordActions('resources.machines')->remove('delete');
 
     machineList()
         ->assertDontSeeHtml('data-test="row-action-delete-')
-        ->call('deleteRecord', $machine->id)
+        ->callAction('delete', record: $machine->id)
         ->assertNotFound();
 
     $this->assertModelExists($machine);
 });
 
-it('refuses deleteRecord when a site gave the delete row action a stricter permission', function () {
+it('refuses the delete action when a site gave the delete row action a stricter permission', function () {
     actingAsResourceUser(['machines.view', 'machines.delete']);
     $machine = listedMachine('Extruder');
 
-    Hata::rowActions('resources.machines')->modify('delete', fn (RowAction $action): RowAction => $action->with(permission: fn (): bool => false));
+    Hata::recordActions('resources.machines')->modify('delete', fn (Action $action) => $action->authorize(fn (): bool => false));
 
     machineList()
         ->assertDontSeeHtml('data-test="row-action-delete-'.$machine->id.'"')
-        ->call('deleteRecord', $machine->id)
+        ->callAction('delete', record: $machine->id)
         ->assertForbidden();
 
     $this->assertModelExists($machine);
@@ -295,9 +295,9 @@ it('deletes the selected records and nothing else', function () {
     machineList()
         ->assertSeeHtml('data-test="bulk-bar"')
         ->set('selected', [(string) $first->id, (string) $second->id])
-        ->call('confirmBulkAction', 'delete')
-        ->assertSet('showBulkActionModal', true)
-        ->call('runPendingBulkAction')
+        ->mountAction('delete', placement: 'bulk')
+        ->assertNotSet('mountedActions', [])
+        ->callMountedAction()
         ->assertNotified(trans_choice('hata::resources.messages.deleted_many', 2))
         ->assertSet('selected', []);
 
@@ -312,7 +312,7 @@ it('keeps a maker its machines still refer to, and says it is in use', function 
     listedMachine('Extruder', ['maker_id' => $maker->id]);
 
     Livewire::test('hata::admin.resources.index', ['resource' => 'makers'])
-        ->call('deleteRecord', $maker->id)
+        ->callAction('delete', record: $maker->id)
         ->assertNotified(toastOf('danger', __('hata::resources.messages.in_use', ['title' => 'Siemens'])));
 
     $this->assertModelExists($maker);
@@ -327,8 +327,8 @@ it('deletes the free records of a bulk delete and keeps the one in use, counting
 
     Livewire::test('hata::admin.resources.index', ['resource' => 'makers'])
         ->set('selected', [(string) $used->id, (string) $free->id, (string) $other->id])
-        ->call('confirmBulkAction', 'delete')
-        ->call('runPendingBulkAction')
+        ->mountAction('delete', placement: 'bulk')
+        ->callMountedAction()
         ->assertNotified(fn (array $toast): bool => $toast['status'] !== 'danger'
             && $toast['title'] === trans_choice('hata::resources.messages.deleted_many', 2).' '.trans_choice('hata::resources.messages.refused_many', 1));
 
@@ -346,8 +346,8 @@ it('says nothing was deleted when every selected record is in use', function () 
 
     Livewire::test('hata::admin.resources.index', ['resource' => 'makers'])
         ->set('selected', [(string) $first->id, (string) $second->id])
-        ->call('confirmBulkAction', 'delete')
-        ->call('runPendingBulkAction')
+        ->mountAction('delete', placement: 'bulk')
+        ->callMountedAction()
         ->assertNotified(toastOf('danger', trans_choice('hata::resources.messages.refused_many', 2)));
 
     $this->assertModelExists($first);
@@ -373,7 +373,7 @@ it('shows a site\'s row action registered for one resource in the row menu', fun
     actingAsResourceUser(['machines.view']);
     $machine = listedMachine('Extruder');
 
-    Hata::rowActions('resources.machines')->add(RowAction::link('datasheet', 'Datasheet', 'document', fn ($record): string => '/datasheets/'.$record->id));
+    Hata::recordActions('resources.machines')->add(Action::make('datasheet')->label('Datasheet')->icon('document')->url(fn ($record): string => '/datasheets/'.$record->id));
 
     machineList()
         ->assertSeeHtml('data-test="row-action-datasheet-'.$machine->id.'"')
@@ -390,8 +390,9 @@ it('refuses the browser the list\'s own helpers and records, as Livewire refuses
     expect(fn () => machineList()->call($method))
         ->toThrow(MethodNotFoundException::class);
 })->with([
-    'records', 'resource', 'abilities', 'counts', 'tabs', 'listColumns', 'listFilters', 'listRowActions', 'listBulkActions',
-    'pendingRowAction', 'deletingRecord', 'trashCount', 'deleteSelected', 'drawHeaderWidgets', 'getPage', 'createMembers',
+    'records', 'resource', 'abilities', 'counts', 'tabs', 'listColumns', 'listFilters', 'actionsIn', 'visibleActionsIn',
+    'listRecordActions', 'listHasActions', 'listActionContext', 'listRecordTitle', 'mountedActionModals', 'claimActionModals',
+    'findActionRecord', 'mountedActionStack', 'mountedActionRoot', 'emptyTrashAction', 'listActions', 'trashCount', 'deleteSelected', 'drawHeaderWidgets', 'getPage', 'createMembers',
     'bootInteractsWithPanel', 'updatedFilters',
 ]);
 

@@ -3,10 +3,6 @@
 namespace Hata\Resources\RelationManagers;
 
 use Hata\Resources\Resource;
-use Hata\Support\Admin\Lists\BulkAction;
-use Hata\Support\Admin\Lists\BulkActions;
-use Hata\Support\Admin\Lists\RowAction;
-use Hata\Support\Admin\Lists\RowActions;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Admin\Lists\TableFilter;
@@ -25,7 +21,8 @@ use ReflectionNamedType;
 use Throwable;
 
 /**
- * A relation manager's own columns, filters, record and bulk actions, before its target's registry entries: its
+ * A relation manager's own columns and filters, before its target's registry entries (its actions:
+ * `HasRelationActions::compiledActions()`, over the same links): its
  * `table()` and `filters()` when it declares them, else the related resource's as the resource's own targets leave them
  * (`TargetedRegistry::resolveLinks()`: its declared entries and a module's on `resources.<related key>`, never those of
  * `resources.*` or `content.*`, whose Edit, Delete and status columns the manager's own actions replace).
@@ -46,11 +43,9 @@ final class RelationEntries
      * @param  list<Column|TableColumn>  $table  the manager's `table()`
      * @param  list<Filter>  $filters  the manager's `filters()`
      * @param  Relation<Model, Model, mixed>  $relation  the manager's relation
-     * @param  list<RowAction>  $actions  the manager's own record actions (`HasRelationActions`), before the related resource's
-     * @param  list<BulkAction>  $bulk  the manager's own bulk actions, before the related resource's
-     * @return array{columns: list<TableColumn>, filters: list<TableFilter>, actions: list<RowAction>, bulk: list<BulkAction>}
+     * @return array{columns: list<TableColumn>, filters: list<TableFilter>}
      */
-    public static function compile(RelationManager $manager, ?Resource $related, Relation $relation, array $table, array $filters, bool $hidesInverse, array $actions = [], array $bulk = []): array
+    public static function compile(RelationManager $manager, ?Resource $related, Relation $relation, array $table, array $filters, bool $hidesInverse): array
     {
         $links = $related === null ? [] : self::linksOf($related);
         $columns = [];
@@ -84,8 +79,6 @@ final class RelationEntries
         return [
             'columns' => $columns,
             'filters' => $ownFilters,
-            'actions' => [...$actions, ...($links === [] ? [] : app(RowActions::class)->resolveLinks($links)->all())],
-            'bulk' => [...$bulk, ...($links === [] ? [] : app(BulkActions::class)->resolveLinks($links)->all())],
         ];
     }
 

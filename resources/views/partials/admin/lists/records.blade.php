@@ -12,12 +12,10 @@
     resource's chips), `recordClasses` (Closure(Model): string|array|null, a row's own classes: `recordClasses()`),
     `depths` (a tree's depth per record key: the first column indented, `data-depth` on it), `emptyActions` (an
     Htmlable drawn in the empty state: a group's create control), `framed` (false: no card of their own, inside one
-    already there: a table widget's; the rows and the empty state flush with it). The checkboxes, the inline row actions (`partials/admin/lists/inline-actions`, before the "⋮") and
-    the "⋮" menu read the Livewire page (`$this`), so they are drawn only in a list.
+    already there: a table widget's; the rows and the empty state flush with it). The checkboxes and the record actions (`partials/admin/lists/record-actions`: inline ones, then the "⋮" menu)
+    read the Livewire page (`$this`), so they are drawn only in a list.
 --}}
 @php
-    $inlineRowActions = $hasRowActions ? array_values(array_filter($this->listRowActions, fn ($action): bool => $action->isInline())) : [];
-    $hasMenuRowActions = $hasRowActions && count($inlineRowActions) < count($this->listRowActions);
     $framed ??= true;
     // the columns flow when the first is plain text (partials/admin/lists/column-cell, "Widths"): a column that draws
     // markup on any row of the page does not; an empty or a number does not decide it, so one list lays out the same
@@ -82,14 +80,7 @@
                         @if ($hasRowActions)
                             <flux:table.cell align="end">
                                 <div class="flex items-center justify-end gap-1">
-                                    @if ($inlineRowActions !== [])
-                                        @include('hata::partials.admin.lists.inline-actions', ['record' => $record, 'context' => $context, 'actions' => $inlineRowActions])
-                                    @endif
-                                    @if ($hasMenuRowActions)
-                                        <x-hata::admin.row-actions data-test="record-actions-{{ $record->getKey() }}">
-                                            @include('hata::partials.admin.lists.row-actions', ['record' => $record, 'context' => $context, 'hasOwn' => false, 'inlineDrawn' => true])
-                                        </x-hata::admin.row-actions>
-                                    @endif
+                                    @include('hata::partials.admin.lists.record-actions', ['record' => $record, 'actions' => $this->listRecordActions($record)])
                                 </div>
                             </flux:table.cell>
                         @endif

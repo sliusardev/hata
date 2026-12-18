@@ -4,6 +4,8 @@ namespace Hata;
 
 use Closure;
 use Composer\InstalledVersions;
+use Hata\Actions\Registry\ActionRegistries;
+use Hata\Actions\Testing\TestsActions;
 use Hata\Blocks\BlockContext;
 use Hata\Blocks\BlockPositions;
 use Hata\Blocks\Blocks;
@@ -86,9 +88,7 @@ use Hata\Support\Admin\AdminTopbar;
 use Hata\Support\Admin\DashboardWidgets;
 use Hata\Support\Admin\Forms\FormCards;
 use Hata\Support\Admin\Forms\FormExtensions;
-use Hata\Support\Admin\Lists\BulkActions;
 use Hata\Support\Admin\Lists\ListContext;
-use Hata\Support\Admin\Lists\RowActions;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Admin\Lists\TableFilters;
@@ -280,8 +280,7 @@ class HataServiceProvider extends ServiceProvider
         $this->app->singleton(TableColumns::class);
         $this->app->singleton(TableFilters::class);
         $this->app->singleton(TableTabs::class);
-        $this->app->singleton(RowActions::class);
-        $this->app->singleton(BulkActions::class);
+        $this->app->singleton(ActionRegistries::class);
         $this->app->singleton(FormCards::class);
         $this->app->singleton(FormExtensions::class);
         $this->app->singleton(PageWidgets::class);
@@ -468,6 +467,7 @@ class HataServiceProvider extends ServiceProvider
 
         if ($this->app->runningUnitTests()) {
             (new LivewireAssertions)->register();
+            (new TestsActions)->register();
         }
     }
 

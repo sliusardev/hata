@@ -54,7 +54,7 @@ it('attaches a record not yet attached, chosen by a search, with the pivot\'s fi
     manyTag('Hardware');
 
     $manager = rmManager(MachineTagsRelationManager::class, $drill)
-        ->call('runHeaderAction', 'attach')
+        ->callAction('attach', placement: 'header')
         ->assertSet('modalAction', 'attach')
         ->assertSeeHtml('data-test="field-recordId"')
         ->assertSeeHtml('data-test="field-note"');
@@ -71,7 +71,7 @@ it('attaches a record not yet attached, chosen by a search, with the pivot\'s fi
 
     // an attached one cannot be chosen again
     rmManager(MachineTagsRelationManager::class, $drill)
-        ->call('runHeaderAction', 'attach')
+        ->callAction('attach', placement: 'header')
         ->set('data.recordId', (string) $heavy->id)
         ->call('save')
         ->assertHasErrors(['data.recordId']);
@@ -84,7 +84,7 @@ it('validates the pivot\'s fields with the form\'s', function () {
     $heavy = manyTag('Heavy');
 
     rmManager(MachineTagsRelationManager::class, $drill)
-        ->call('runHeaderAction', 'attach')
+        ->callAction('attach', placement: 'header')
         ->set('pivot.note', str_repeat('x', 60))
         ->call('save')
         ->assertHasErrors(['data.recordId', 'pivot.note']);
@@ -98,7 +98,7 @@ it('creates a related record and attaches it with the pivot\'s fields', function
     $drill = rmMachine();
 
     rmManager(MachineTagsRelationManager::class, $drill)
-        ->call('runHeaderAction', 'create')
+        ->callAction('create', placement: 'header')
         ->set('data.name', 'Cordless')
         ->set('pivot.note', 'New')
         ->call('save')
@@ -122,7 +122,7 @@ it('creates and attaches in one transaction: a failing attach leaves no related 
     rmUser(rmAll());
     $drill = rmMachine();
 
-    $manager = rmManager($broken::class, $drill)->call('runHeaderAction', 'create')->set('data.name', 'Ghost')->set('pivot.no_such_column', 'x');
+    $manager = rmManager($broken::class, $drill)->callAction('create', placement: 'header')->set('data.name', 'Ghost')->set('pivot.no_such_column', 'x');
 
     expect(fn () => $manager->call('save'))->toThrow(QueryException::class)
         ->and(Tag::query()->where('name', 'Ghost')->exists())->toBeFalse();
@@ -135,7 +135,7 @@ it('edits the related record and its pivot together', function () {
     $heavy = manyTag('Heavy', $drill, 'Old');
 
     rmManager(MachineTagsRelationManager::class, $drill)
-        ->call('runRowAction', 'edit', $heavy->id)
+        ->callAction('edit', record: $heavy->id)
         ->assertSet('data.name', 'Heavy')
         ->assertSet('pivot.note', 'Old')
         ->set('data.name', 'Heavy duty')
@@ -153,7 +153,7 @@ it('edits the pivot alone for a user who may edit the parent but not the related
     $heavy = manyTag('Heavy', $drill, 'Old');
 
     $manager = rmManager(MachineTagsRelationManager::class, $drill)
-        ->call('runRowAction', 'edit', $heavy->id)
+        ->callAction('edit', record: $heavy->id)
         ->assertSet('pivot.note', 'Old')
         ->assertDontSeeHtml('data-test="field-name"')
         ->assertSeeHtml('data-test="field-note"');
@@ -173,10 +173,10 @@ it('detaches a record, which stays', function () {
     $other = manyTag('Other', rmMachine('Saw'));
 
     rmManager(MachineTagsRelationManager::class, $drill)
-        ->call('runRowAction', 'detach', $heavy->id)
+        ->callAction('detach', record: $heavy->id)
         ->assertDispatched('hata-relations-changed')
         // a tag of another machine is not in this manager
-        ->call('runRowAction', 'detach', $other->id);
+        ->callAction('detach', record: $other->id);
 
     expect($drill->tags()->count())->toBe(0)
         ->and(Tag::query()->whereKey($heavy->id)->exists())->toBeTrue()
@@ -213,12 +213,12 @@ it('edits the pivot alone in the dialog in pages mode with a pivot form, and lin
     $heavy = manyTag('Heavy', $drill, 'Old');
 
     $manager = rmManager($pages::class, $drill);
-    $edit = collect($manager->instance()->listRowActions)->firstWhere('key', 'edit');
+    $edit = $manager->instance()->actionsIn('record', $manager->instance()->listActionContext('record'))->find('edit');
 
-    expect($edit?->isLink())->toBeFalse()
+    expect($edit?->hasUrl())->toBeFalse()
         ->and(rmActions($manager, $heavy)['record'])->toContain('edit');
 
-    $manager->call('runRowAction', 'edit', $heavy->id)
+    $manager->callAction('edit', record: $heavy->id)
         ->assertSet('modalAction', 'edit')
         ->assertSeeHtml('data-test="relation-modal-pivot"')
         ->assertDontSeeHtml('data-test="field-name"')
@@ -230,9 +230,10 @@ it('edits the pivot alone in the dialog in pages mode with a pivot form, and lin
     expect(manyNote($drill, $heavy))->toBe('New')
         ->and($heavy->fresh()?->name)->toBe('Heavy');
 
-    $plainEdit = collect(rmManager($plain::class, $drill)->instance()->listRowActions)->firstWhere('key', 'edit');
+    $plainManager = rmManager($plain::class, $drill)->instance();
+    $plainEdit = $plainManager->actionsIn('record', $plainManager->listActionContext('record'))->find('edit');
 
-    expect($plainEdit?->isLink())->toBeTrue();
+    expect($plainEdit?->hasUrl())->toBeTrue();
 
     // without edit on the parent there is no pivot edit
     rmUser(array_values(array_diff(rmAll(), ['rm-machines.edit'])));
@@ -271,9 +272,9 @@ it('refuses a forged attach, detach or bulk detach without edit on the parent, a
 
     expect(rmActions(rmManager(MachineTagsRelationManager::class, $drill), $heavy))->toBe(['header' => [], 'record' => ['edit'], 'bulk' => []]);
 
-    rmManager(MachineTagsRelationManager::class, $drill)->call('runHeaderAction', 'attach')->assertNotFound();
-    rmManager(MachineTagsRelationManager::class, $drill)->call('runRowAction', 'detach', $heavy->id)->assertForbidden();
-    rmManager(MachineTagsRelationManager::class, $drill)->set('selected', [(string) $heavy->id])->call('runBulkAction', 'detach')->assertNotFound();
+    rmManager(MachineTagsRelationManager::class, $drill)->callAction('attach', placement: 'header')->assertForbidden();
+    rmManager(MachineTagsRelationManager::class, $drill)->callAction('detach', record: $heavy->id)->assertForbidden();
+    rmManager(MachineTagsRelationManager::class, $drill)->set('selected', [(string) $heavy->id])->callAction('detach', placement: 'bulk')->assertForbidden();
 
     expect($drill->tags()->pluck('name')->all())->toBe(['Heavy'])
         ->and($light->fresh())->not->toBeNull();
@@ -288,7 +289,7 @@ it('searches the records to attach without regard to case, taking % and _ litera
     manyTag('a_b');
     manyTag('axb');
 
-    $manager = rmManager(MachineTagsRelationManager::class, rmMachine())->call('runHeaderAction', 'attach')->instance();
+    $manager = rmManager(MachineTagsRelationManager::class, rmMachine())->callAction('attach', placement: 'header')->instance();
     $labels = fn (string $search): array => array_values($manager->linkableOptions($search));
 
     expect($labels('heavy duty'))->toBe(['Heavy Duty'])
@@ -304,7 +305,7 @@ it('refuses a second submit of a record attached in the meantime, leaving one pi
     $heavy = manyTag('Heavy');
 
     $dialog = rmManager(MachineTagsRelationManager::class, $drill)
-        ->call('runHeaderAction', 'attach')
+        ->callAction('attach', placement: 'header')
         ->set('data.recordId', (string) $heavy->id);
 
     // the first submit (another tab, a double click) attached it after this dialog opened
@@ -323,7 +324,7 @@ it('searches on the server once there are more records to attach than one search
         manyTag(sprintf('Tag %02d', $number));
     }
 
-    $manager = rmManager(MachineTagsRelationManager::class, rmMachine())->call('runHeaderAction', 'attach');
+    $manager = rmManager(MachineTagsRelationManager::class, rmMachine())->callAction('attach', placement: 'header');
 
     expect($manager->instance()->searchFormSelect('recordId', 'Tag 07'))->toBe([['value' => (string) Tag::query()->where('name', 'Tag 07')->value('id'), 'label' => 'Tag 07']])
         ->and($manager->html())->not->toContain('Tag 49');

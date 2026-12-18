@@ -3,45 +3,38 @@
 namespace Hata\Livewire\Admin\Concerns;
 
 use Closure;
-use Hata\Contracts\HataUser;
-use Hata\Exceptions\ProtectedActionException;
+use Hata\Actions\Action;
+use Hata\Actions\ActionGroup;
+use Hata\Actions\BulkAction;
+use Hata\Actions\Concerns\InteractsWithActions;
 use Hata\Notifications\Notification;
-use Hata\Support\Admin\Lists\BulkAction;
-use Hata\Support\Admin\Lists\BulkActions;
 use Hata\Support\Admin\Lists\ListContext;
-use Hata\Support\Admin\Lists\RowAction;
-use Hata\Support\Admin\Lists\RowActions;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Admin\Lists\TableFilter;
 use Hata\Support\Admin\Lists\TableFilters;
-use Hata\Support\Translation\VendorTranslations;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
-use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 
 /**
  * What an admin list page takes from the registries: the columns the signed-in user sees, their eager loads and
- * their sorts, and the filters. The page names its target in `listContext()`.
+ * their sorts, and the filters; and its actions, run by the one runner (`InteractsWithActions`): the record, bulk
+ * and toolbar placements of its table (`listActions()`), their records found through `recordQuery()`. The page names
+ * its target in `listContext()`.
  *
  * @property-read list<TableColumn> $listColumns
  * @property-read list<TableFilter> $listFilters
  * @property-read array<string, array<array-key, string>> $listFilterOptions
- * @property-read list<RowAction> $listRowActions
- * @property-read RowAction|null $pendingRowAction
- * @property-read list<BulkAction> $listBulkActions
- * @property-read BulkAction|null $pendingBulkAction
- * @property-read array{heading: string, description: string, confirm: string} $rowActionDialog
- * @property-read array{heading: string, description: string, confirm: string} $bulkActionDialog
  */
 trait HasListExtensions
 {
+    use InteractsWithActions;
+
     /**
      * The chosen value of each registered filter, by key (`?filter[key]=value`).
      *
@@ -49,17 +42,6 @@ trait HasListExtensions
      */
     #[Url(as: 'filter', except: [])]
     public array $filters = [];
-
-    /**
-     * The action a dialog waits for a confirmation of, and the record it was opened for.
-     */
-    #[Locked]
-    public ?string $rowActionKey = null;
-
-    #[Locked]
-    public int|string|null $rowActionId = null;
-
-    public bool $showRowActionModal = false;
 
     /**
      * The ids of the rows picked with the checkboxes (strings, as the checkboxes send them; a crafted request may send
@@ -70,20 +52,12 @@ trait HasListExtensions
      */
     public array $selected = [];
 
-    /**
-     * The bulk action a dialog waits for a confirmation of.
-     */
-    #[Locked]
-    public ?string $bulkActionKey = null;
-
-    public bool $showBulkActionModal = false;
-
     abstract protected function listContext(): ListContext;
 
     /**
      * The list's own query for one record: everything that scopes the list for the current view (the type, the
      * language filter, the tab; the users list, all users), and nothing that only narrows it (search, filters). It is
-     * the security boundary of `runRowAction()`: an id outside it runs nothing (a danger toast, `recordGone()`).
+     * the security boundary of its actions: an id outside it runs nothing (a danger toast, `actionRecordGone()`).
      *
      * @return Builder<*>
      */
@@ -250,118 +224,173 @@ trait HasListExtensions
     }
 
     /**
-     * The registered row actions this list shows in its tab, for the signed-in user (a record's own check is
-     * `RowAction::allows()`).
+     * The actions of one of the list's placements (`record`, `bulk`, `toolbar`), compiled by `ActionList::compile()`:
+     * the list's built-ins, the owner's map, then the registries of its target. Asked once per request.
      *
-     * @return list<RowAction>
+     * @return list<Action|ActionGroup>
      */
-    #[Computed]
-    public function listRowActions(): array
+    abstract protected function listActions(string $placement): array;
+
+    /**
+     * The actions of the component's other placements (a page's `header`): none by default.
+     *
+     * @param  array<string, mixed>  $context
+     * @return list<Action|ActionGroup>
+     */
+    protected function otherPlacementActions(string $placement, array $context): array
     {
-        return app(RowActions::class)->for(Auth::user(), $this->listContext());
+        return [];
     }
 
     /**
-     * The action the confirmation dialog is open for.
+     * @param  array<string, mixed>  $context
+     * @return list<Action|ActionGroup>
      */
-    #[Computed]
-    public function pendingRowAction(): ?RowAction
+    protected function placementActions(string $placement, array $context): array
     {
-        foreach ($this->listRowActions as $action) {
-            if ($action->key === $this->rowActionKey && ! $action->isLink()) {
-                return $action;
+        if (in_array($placement, ['record', 'bulk', 'toolbar'], true)) {
+            return ($context['table'] ?? 'main') === 'main' ? $this->listActions($placement) : [];
+        }
+
+        return $this->otherPlacementActions($placement, $context);
+    }
+
+    /**
+     * The context of a placement of the list: where its buttons send the runner back to.
+     *
+     * @return array<string, mixed>
+     */
+    public function listActionContext(string $placement, ?Model $record = null): array
+    {
+        return ['placement' => $placement, 'table' => 'main', ...($record !== null ? ['record' => $record->getKey()] : [])];
+    }
+
+    /**
+     * Whether the list has record actions at all (the "⋮" column: the code's list, a row's own checks come per row),
+     * and bulk actions the user may run in this view (the checkboxes and the bar: their checks need no row).
+     */
+    public function listHasActions(string $placement): bool
+    {
+        $context = $this->listActionContext($placement);
+
+        return $placement === 'bulk'
+            ? $this->visibleActionsIn('bulk', $context) !== []
+            : ! $this->actionsIn($placement, $context)->isEmpty();
+    }
+
+    /**
+     * A record's actions as its row or card draws them: the inline ones (`button()`, `link()`, `iconButton()`) and the
+     * groups, and those of its "⋮" menu; each the user may see for the record, given it.
+     *
+     * @return array{inline: list<Action|ActionGroup>, menu: list<Action>}
+     */
+    public function listRecordActions(Model $record): array
+    {
+        $parts = ['inline' => [], 'menu' => []];
+
+        foreach ($this->visibleActionsIn('record', $this->listActionContext('record', $record), $record) as $item) {
+            if ($item instanceof ActionGroup || $item->getView() !== null) {
+                $parts['inline'][] = $item;
+            } else {
+                $parts['menu'][] = $item;
             }
         }
 
-        return null;
+        return $parts;
     }
 
     /**
-     * Opens the shared dialog when the action asks for a confirmation, else runs it. The record is checked first
-     * either way, so the dialog never opens for a record outside the view (a danger toast) or one the user may not
-     * act on (403).
+     * The list's actions are told its context (the target, the tab, the trash).
+     *
+     * @param  array<string, mixed>  $context
      */
-    public function confirmRowAction(string $key, int|string $id): void
+    protected function actionListContext(array $context): ?ListContext
+    {
+        return in_array($context['placement'] ?? null, ['record', 'bulk', 'toolbar'], true) ? $this->listContext() : null;
+    }
+
+    /**
+     * A row's record, through the list's own query (`recordQuery()`): a key outside it, or of a record a group's list
+     * no longer owns, is a record that is gone.
+     *
+     * @param  array<string, mixed>  $context
+     */
+    protected function actionRecord(array $context): ?Model
+    {
+        if (! array_key_exists('record', $context)) {
+            return null;
+        }
+
+        abort_unless(($context['placement'] ?? null) === 'record', 404);
+
+        $key = $context['record'];
+        $record = is_int($key) || is_string($key) ? $this->findListRecord($key) : null;
+
+        return $record !== null && $this->ownedInList($record) ? $record : null;
+    }
+
+    /**
+     * The selected records, read again through `recordQuery()` (an id outside the view is dropped, never handed
+     * over); with `fetchSelectedRecords(false)` models holding their keys only, unread.
+     *
+     * @param  array<string, mixed>  $context
+     * @return EloquentCollection<int, Model>
+     */
+    protected function actionRecords(BulkAction $action, array $context): EloquentCollection
+    {
+        $ids = $this->selectedIds();
+        $query = $this->recordQuery();
+
+        if ($ids === []) {
+            return $query->getModel()->newCollection();
+        }
+
+        if (! $action->shouldFetchSelectedRecords()) {
+            $keys = $query->whereKey($ids)->pluck($query->getModel()->getQualifiedKeyName())->all();
+
+            return $query->getModel()->newCollection(array_map(fn (mixed $key): Model => $query->getModel()->newInstance()->setAttribute($query->getModel()->getKeyName(), $key), $keys));
+        }
+
+        return $query->whereKey($ids)->get();
+    }
+
+    /**
+     * The record an action was asked for is no longer in the list (deleted, moved out of the view by someone else):
+     * a danger toast and the list read again, never an error page.
+     *
+     * @param  array<string, mixed>  $context
+     */
+    protected function actionRecordGone(array $context): void
+    {
+        Notification::make()->title(__('hata::common.actions.record_gone'))->danger()->send();
+
+        $this->forgetList();
+    }
+
+    protected function authorizeActions(): void
     {
         $this->authorizeList();
-        $action = $this->rowActionNamed($key);
-
-        if (! $action->isConfirmationRequired()) {
-            $this->runRowAction($key, $id);
-
-            return;
-        }
-
-        if ($this->recordFor($action, $id) === null) {
-            return;
-        }
-
-        $this->rowActionKey = $key;
-        $this->rowActionId = $id;
-        $this->showRowActionModal = true;
     }
 
     /**
-     * The texts of the open row action's dialog: `modalHeading` (else the action's label) as heading,
-     * `modalSubmitActionLabel` (else the label) as button, and its question (`modalDescription`: a closure given the
-     * record, or a text with `:title`, the record's `listRecordTitle()`; else a general one). One query, only while
-     * the dialog is open.
+     * After an action ran: the list is read again; a bulk action that asks for it clears the selection.
      *
-     * @return array{heading: string, description: string, confirm: string}
+     * @param  array<string, mixed>  $context
      */
-    #[Computed]
-    public function rowActionDialog(): array
+    protected function afterActionCalled(Action $action, array $context): void
     {
-        $action = $this->pendingRowAction;
-
-        if ($action === null || $this->rowActionId === null) {
-            return ['heading' => '', 'description' => '', 'confirm' => ''];
+        if ($action instanceof BulkAction && $action->shouldDeselectRecordsAfterCompletion()) {
+            $this->selected = [];
         }
 
-        $record = $this->findListRecord($this->rowActionId);
-        $label = VendorTranslations::label($action->label);
-        $description = $action->modalDescription;
-
-        $text = $description instanceof Closure
-            ? ($record !== null ? (string) $action->bound($description, $this)($record) : '')
-            : VendorTranslations::label($description ?? 'hata::common.actions.confirm_run', ['title' => $record !== null ? $this->listRecordTitle($record) : '']);
-
-        return [
-            'heading' => $action->modalHeading !== null ? VendorTranslations::label($action->modalHeading) : $label,
-            'description' => $record !== null ? $this->rowActionDescription($action, $record, $text) : $text,
-            'confirm' => $action->modalSubmitActionLabel !== null ? VendorTranslations::label($action->modalSubmitActionLabel) : $label,
-        ];
+        $this->forgetList();
     }
 
     /**
-     * The question of a row action's dialog as the list words it: as given, unless the list adds to one of its own
-     * actions (a tree resource's Delete for good counts the records below).
+     * What a record's action names it by (`:title` in a modal's text): its `title` or `name`, else its key. A list
+     * with a title of its own (a resource's `getRecordTitle()`) says so.
      */
-    protected function rowActionDescription(RowAction $action, Model $record, string $description): string
-    {
-        return $description;
-    }
-
-    /**
-     * The texts of the open bulk action's dialog (`bulkActionTexts()`).
-     *
-     * @return array{heading: string, description: string, confirm: string}
-     */
-    #[Computed]
-    public function bulkActionDialog(): array
-    {
-        $action = $this->pendingBulkAction;
-
-        return $action === null
-            ? ['heading' => '', 'description' => '', 'confirm' => '']
-            : $this->bulkActionTexts($action, count($this->selectedIds()));
-    }
-
-    /**
-     * What a row action's question names a record by (`:title`): its `title` or `name`, else its key. A list with a
-     * title of its own (a resource's `getRecordTitle()`) says so.
-     */
-    protected function listRecordTitle(Model $record): string
+    public function listRecordTitle(Model $record): string
     {
         foreach (['title', 'name'] as $attribute) {
             $value = $record->getAttribute($attribute);
@@ -372,186 +401,6 @@ trait HasListExtensions
         }
 
         return '#'.$record->getKey();
-    }
-
-    /**
-     * A bulk action's dialog: its label as heading and button, its question (`modalDescription`, else a general one
-     * counting the selected records). A list may word one of its own actions (a resource's Delete into its trash).
-     *
-     * @return array{heading: string, description: string, confirm: string}
-     */
-    protected function bulkActionTexts(BulkAction $action, int $count): array
-    {
-        $label = (string) __($action->label);
-
-        return [
-            'heading' => $label,
-            'description' => $action->modalDescription !== null ? (string) __($action->modalDescription) : trans_choice('hata::common.bulk.confirm', $count),
-            'confirm' => $label,
-        ];
-    }
-
-    /**
-     * Runs what the dialog was opened for.
-     */
-    public function runPendingRowAction(): void
-    {
-        abort_if($this->rowActionKey === null || $this->rowActionId === null, 404);
-
-        $this->runRowAction($this->rowActionKey, $this->rowActionId);
-    }
-
-    /**
-     * Runs a handler or closure action on one record: the action must be visible in this list for this user (404),
-     * the record must be in `recordQuery()` (else a danger toast: it is gone), and the action must allow it (403),
-     * all before the handler is resolved. A closure declared on a page runs with `$this` this live page
-     * (`RowAction::bound()`).
-     */
-    public function runRowAction(string $key, int|string $id): void
-    {
-        $this->authorizeList();
-        $action = $this->rowActionNamed($key);
-        $user = $this->rowActionUser();
-        $record = $this->recordFor($action, $id);
-
-        if ($record === null) {
-            return;
-        }
-
-        $context = $this->listContext();
-        $closure = $action->action;
-
-        $this->runHandler($closure !== null
-            ? fn (): mixed => $action->bound($closure, $this)($record, $user, $context)
-            : fn (): mixed => app((string) $action->handler)($record, $user, $context));
-
-        $this->closeRowAction();
-        $this->forgetList();
-    }
-
-    /**
-     * The record an action was asked for is no longer in the list (deleted, moved out of the view by someone else):
-     * a danger toast, the dialog closed and the list read again, never an error page.
-     */
-    protected function recordGone(): void
-    {
-        Notification::make()->title(__('hata::common.actions.record_gone'))->danger()->send();
-
-        $this->closeRowAction();
-        $this->forgetList();
-    }
-
-    private function closeRowAction(): void
-    {
-        $this->showRowActionModal = false;
-        $this->rowActionKey = null;
-        $this->rowActionId = null;
-        unset($this->pendingRowAction);
-    }
-
-    /**
-     * Forgets the pending action when its dialog closes (Cancel included), so a stale key never outlives it.
-     */
-    public function updatedShowRowActionModal(bool $open): void
-    {
-        if (! $open) {
-            $this->closeRowAction();
-        }
-    }
-
-    /**
-     * The registered bulk actions this list shows in its tab, for the signed-in user. When there are none, the list
-     * draws no checkboxes and no bar of its own.
-     *
-     * @return list<BulkAction>
-     */
-    #[Computed]
-    public function listBulkActions(): array
-    {
-        return app(BulkActions::class)->for(Auth::user(), $this->listContext());
-    }
-
-    /**
-     * The bulk action the confirmation dialog is open for.
-     */
-    #[Computed]
-    public function pendingBulkAction(): ?BulkAction
-    {
-        foreach ($this->listBulkActions as $action) {
-            if ($action->key === $this->bulkActionKey) {
-                return $action;
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * Opens the shared dialog when the action asks first (`requiresConfirmation()` or `danger`), else runs it.
-     */
-    public function confirmBulkAction(string $key): void
-    {
-        $this->authorizeList();
-        $action = $this->bulkActionNamed($key);
-
-        if (! $action->isConfirmationRequired()) {
-            $this->runBulkAction($key);
-
-            return;
-        }
-
-        $this->bulkActionKey = $key;
-        $this->showBulkActionModal = true;
-    }
-
-    /**
-     * Runs what the dialog was opened for.
-     */
-    public function runPendingBulkAction(): void
-    {
-        abort_if($this->bulkActionKey === null, 404);
-
-        $this->runBulkAction($this->bulkActionKey);
-    }
-
-    /**
-     * Runs a bulk action once, on the selected records: the action must be visible in this list for this user (404),
-     * and the records are loaded through `recordQuery()`, so an id outside the view is dropped, never handed over.
-     */
-    public function runBulkAction(string $key): void
-    {
-        $this->authorizeList();
-        $action = $this->bulkActionNamed($key);
-        $user = $this->rowActionUser();
-        $ids = $this->selectedIds();
-
-        $records = $ids === [] ? $this->recordQuery()->getModel()->newCollection() : $this->recordQuery()->whereKey($ids)->get();
-
-        $this->closeBulkAction();
-        $this->selected = [];
-
-        if ($records->isEmpty()) {
-            return;
-        }
-
-        $context = $this->listContext();
-        $closure = $action->action;
-
-        $this->runHandler($closure !== null
-            ? fn (): mixed => $closure($records, $user, $context)
-            : fn (): mixed => app((string) $action->handler)($records, $user, $context));
-
-        $this->forgetList();
-    }
-
-    /**
-     * Forgets the pending bulk action when its dialog closes (Cancel included).
-     */
-    public function updatedShowBulkActionModal(bool $open): void
-    {
-        if (! $open) {
-            $this->closeBulkAction();
-        }
     }
 
     /**
@@ -581,69 +430,6 @@ trait HasListExtensions
     }
 
     /**
-     * Calls a row or bulk handler: the text it returns is a success toast, a `RedirectResponse` is followed (with
-     * `wire:navigate`); a refusal (`ProtectedActionException`) or a `ValidationException` it throws is a danger toast
-     * with its message, as Hata's own list actions show one.
-     *
-     * @param  Closure(): mixed  $handler
-     */
-    private function runHandler(Closure $handler): void
-    {
-        try {
-            $message = $handler();
-        } catch (ProtectedActionException $exception) {
-            Notification::refused($exception)->send();
-
-            return;
-        } catch (ValidationException $exception) {
-            $first = collect($exception->errors())->flatten()->first();
-
-            Notification::refused(is_string($first) ? $first : $exception)->send();
-
-            return;
-        }
-
-        if ($message instanceof RedirectResponse) {
-            $this->redirect($message->getTargetUrl(), navigate: true);
-
-            return;
-        }
-
-        if (is_string($message) && $message !== '') {
-            Notification::make()->title($message)->success()->send();
-        }
-    }
-
-    private function closeBulkAction(): void
-    {
-        $this->showBulkActionModal = false;
-        $this->bulkActionKey = null;
-        unset($this->pendingBulkAction);
-    }
-
-    private function bulkActionNamed(string $key): BulkAction
-    {
-        foreach ($this->listBulkActions as $action) {
-            if ($action->key === $key) {
-                return $action;
-            }
-        }
-
-        abort(404);
-    }
-
-    private function rowActionNamed(string $key): RowAction
-    {
-        foreach ($this->listRowActions as $action) {
-            if ($action->key === $key && ! $action->isLink()) {
-                return $action;
-            }
-        }
-
-        abort(404);
-    }
-
-    /**
      * One record of the list by its key (an int, or a string: a code, a ULID), within `recordQuery()`; null when it is
      * not there (also when the key cannot be one of the model's: `keyFits()`).
      */
@@ -666,26 +452,6 @@ trait HasListExtensions
     }
 
     /**
-     * The record an action runs on, checked: null (after `recordGone()`) when it is not in the list, 403 when the
-     * action does not allow it.
-     */
-    private function recordFor(RowAction $action, int|string $id): ?Model
-    {
-        $record = $this->findListRecord($id);
-
-        // on a group's list a record whose member left (a type switched off since the page was drawn) is gone too
-        if ($record === null || ! $this->ownedInList($record)) {
-            $this->recordGone();
-
-            return null;
-        }
-
-        abort_unless($action->allows($this->rowActionUser(), $record, $this->listContext(), $this), 403);
-
-        return $record;
-    }
-
-    /**
      * Whether a resource owns the record on this list (`Resource::recordResource()`: always on a resource's own list,
      * the record's member on a group's); a list without a resource owns its records. A method call, no query.
      */
@@ -698,14 +464,5 @@ trait HasListExtensions
         }
 
         return true;
-    }
-
-    private function rowActionUser(): HataUser
-    {
-        $user = Auth::user();
-
-        abort_unless($user instanceof HataUser, 403);
-
-        return $user;
     }
 }

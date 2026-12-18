@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Hata\Actions\Action;
 use Hata\Actions\Resources\DeleteRecord;
 use Hata\Content\Types\Blocks\TextBlock;
 use Hata\Content\Types\CategoriesType;
@@ -13,11 +14,11 @@ use Hata\Models\Entry;
 use Hata\Models\Media;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\Lists\ListContext;
-use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Settings\SiteSettings;
 use Hata\Tables\Columns\TextColumn;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Livewire\Features\SupportTesting\Testable;
@@ -293,21 +294,21 @@ it('offers what the actor may do in the row menu, View on site included', functi
     $this->actingAs(contentViewer());
     entryList()
         ->assertSee($page->url(), false)
-        ->assertDontSeeHtml("confirmRowAction('delete', {$page->id})")
+        ->assertDontSeeHtml('data-test="row-action-delete-'.$page->id.'"')
         ->assertDontSeeHtml('data-test="create-record"');
 
     $this->actingAs(contentViewer(['pages.edit', 'pages.delete', 'pages.create']));
-    entryList()->assertSeeHtml("confirmRowAction('delete', {$page->id})")->assertSeeHtml('data-test="create-record"');
+    entryList()->assertSeeHtml('data-test="row-action-delete-'.$page->id.'"')->assertSeeHtml('data-test="create-record"');
 });
 
 it('runs a row action registered on content.* on a content list', function () {
     $page = Entry::factory()->published()->create(['title' => 'Public page']);
     ArchiveHandler::$calls = [];
-    Hata::rowActions('content.*')->add(new RowAction('mark', 'Mark', 'star', handler: ArchiveHandler::class));
+    Hata::recordActions('content.*')->add(Action::make('mark')->label('Mark')->icon('star')->action(fn (Model $record): ?string => app(ArchiveHandler::class)($record, auth()->user())));
 
-    entryList()->assertSeeHtml("confirmRowAction('mark', {$page->id})")->call('runRowAction', 'mark', $page->id);
+    entryList()->assertSeeHtml('data-test="row-action-mark-'.$page->id.'"')->callAction('mark', record: $page->id);
     $post = Entry::factory()->published()->create(['type' => 'posts', 'title' => 'A post', 'slug' => 'a-post', 'path' => 'a-post']);
-    entryList([], 'posts')->assertSeeHtml("confirmRowAction('mark', {$post->id})");
+    entryList([], 'posts')->assertSeeHtml('data-test="row-action-mark-'.$post->id.'"');
 
     expect(ArchiveHandler::$calls)->toBe([[Entry::class, $page->id, false]]);
 });
@@ -318,15 +319,14 @@ it('moves a row to the trash with the pages under it, saying so first', function
     $translation = Entry::factory()->translationOf($parent, 'uk')->create(['slug' => 'parent', 'path' => 'parent']);
 
     $this->actingAs(contentViewer());
-    entryList()->call('confirmRowAction', 'delete', $parent->id)->assertForbidden();
+    entryList()->mountAction('delete', record: $parent->id)->assertForbidden();
 
     $this->actingAs(contentViewer(['pages.delete']));
     entryList()
-        ->call('confirmRowAction', 'delete', $parent->id)
-        ->assertSet('showDeleteModal', true)
-        ->assertSeeHtml('data-test="delete-descendants"')
+        ->mountAction('delete', record: $parent->id)
+        ->assertNotSet('mountedActions', [])
         ->assertSee(trans_choice('hata::resources.trash.with_descendants', 1))
-        ->call('deleteRecord', $parent->id)
+        ->callMountedAction()
         ->assertNotified(trans_choice('hata::resources.messages.trashed_with_descendants', 1, ['title' => 'Parent']));
 
     expect(Entry::withTrashed()->find($parent->id)->trashed())->toBeTrue()
@@ -343,10 +343,10 @@ it('restores a row with its trashed parents, and the pages that went with it', f
     app(DeleteRecord::class)->handle($admin, app(Resources::class)->find('pages'), $parent);
 
     $this->actingAs(contentViewer(['pages.delete']));
-    entryList(['tab' => 'trash'])->call('confirmRowAction', 'restore', $child->id)->assertForbidden();
+    entryList(['tab' => 'trash'])->mountAction('restore', record: $child->id)->assertForbidden();
 
     $this->actingAs(contentViewer(['pages.edit']));
-    entryList(['tab' => 'trash'])->call('confirmRowAction', 'restore', $child->id);
+    entryList(['tab' => 'trash'])->mountAction('restore', record: $child->id);
 
     expect($parent->fresh()->trashed())->toBeFalse()
         ->and($child->fresh()->trashed())->toBeFalse()
@@ -359,19 +359,20 @@ it('deletes a trashed row for good with the pages under it, saying how many', fu
     app(DeleteRecord::class)->handle(auth()->user(), app(Resources::class)->find('pages'), $parent);
 
     $this->actingAs(contentViewer(['pages.edit']));
-    entryList(['tab' => 'trash'])->call('confirmRowAction', 'force-delete', $parent->id)->assertForbidden();
+    entryList(['tab' => 'trash'])->mountAction('forceDelete', record: $parent->id)->assertForbidden();
 
     $this->actingAs(contentViewer(['pages.delete']));
     entryList(['tab' => 'trash'])
-        ->call('confirmRowAction', 'force-delete', $parent->id)
-        ->assertSet('showRowActionModal', true)
+        ->mountAction('forceDelete', record: $parent->id)
+        ->assertNotSet('mountedActions', [])
         ->assertSee(trans_choice('hata::resources.trash.with_descendants', 2))
-        ->call('runPendingRowAction');
+        ->callMountedAction();
 
     expect(Entry::withTrashed()->count())->toBe(0)
         ->and(DB::table('entry_groups')->count())->toBe(0);
 
-    entryList()->call('confirmRowAction', 'force-delete', Entry::factory()->create()->id)->assertNotFound();
+    // outside the trash its forceDelete is refused
+    entryList()->mountAction('forceDelete', record: Entry::factory()->create()->id)->assertForbidden();
 });
 
 it('empties the trash of the language shown, with pages.delete', function () {
@@ -382,14 +383,14 @@ it('empties the trash of the language shown, with pages.delete', function () {
     $ukrainian->delete();
 
     $this->actingAs(contentViewer(['pages.edit']));
-    entryList(['tab' => 'trash'])->assertDontSeeHtml('data-test="empty-trash"');
+    entryList(['tab' => 'trash'])->assertDontSeeHtml('data-test="toolbar-action-emptyTrash"');
 
     $this->actingAs(contentViewer(['pages.delete']));
     entryList(['tab' => 'trash', 'filter' => ['locale' => 'uk']])
-        ->assertSeeHtml('data-test="empty-trash"')
-        ->call('confirmEmptyTrash')
+        ->assertSeeHtml('data-test="toolbar-action-emptyTrash"')
+        ->mountAction('emptyTrash', placement: 'toolbar')
         ->assertSee(trans_choice('hata::resources.trash.empty_confirm', 1))
-        ->call('emptyTrash');
+        ->callMountedAction();
 
     expect(Entry::withTrashed()->pluck('id')->sort()->values()->all())->toBe([$english->id, $live->id]);
 });
@@ -405,18 +406,18 @@ it('publishes and unpublishes picked rows, never those in the trash', function (
     $this->actingAs(contentViewer(['pages.edit']));
     entryList()
         ->set('selected', [(string) $first->id, (string) $second->id, (string) $binned->id])
-        ->call('confirmBulkAction', 'publish')
+        ->mountAction('publish', placement: 'bulk')
         ->assertSet('selected', []);
 
     expect($first->fresh()->isPublic())->toBeTrue()
         ->and($second->fresh()->isPublic())->toBeTrue()
         ->and(Entry::withTrashed()->find($binned->id)->status)->toBe(EntryStatus::Draft);
 
-    entryList()->set('selected', [(string) $first->id])->call('confirmBulkAction', 'unpublish');
+    entryList()->set('selected', [(string) $first->id])->mountAction('unpublish', placement: 'bulk');
 
     expect($first->fresh()->status)->toBe(EntryStatus::Draft);
 
-    entryList()->call('confirmRowAction', 'publish', $first->id);
+    entryList()->mountAction('publish', record: $first->id);
 
     expect($first->fresh()->isPublic())->toBeTrue();
 });
@@ -505,15 +506,15 @@ it('counts a bulk restore and delete for good by what each run took', function (
 
     entryList(['tab' => 'trash'])
         ->set('selected', [(string) $child->id, (string) $parent->id])
-        ->call('confirmBulkAction', 'restore')
+        ->mountAction('restore', placement: 'bulk')
         ->assertNotified(trans_choice('hata::resources.trash.restored_many', 2));
 
     app(DeleteRecord::class)->handle(auth()->user(), $pages, $parent->fresh());
 
     entryList(['tab' => 'trash'])
         ->set('selected', [(string) $child->id, (string) $parent->id])
-        ->call('confirmBulkAction', 'force-delete')
-        ->call('runPendingBulkAction')
+        ->mountAction('forceDelete', placement: 'bulk')
+        ->callMountedAction()
         ->assertNotified(trans_choice('hata::resources.trash.deleted_many', 2));
 
     expect(Entry::withTrashed()->count())->toBe(0);

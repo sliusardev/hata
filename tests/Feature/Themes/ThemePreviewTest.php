@@ -28,7 +28,7 @@ function previewManager(): User
  */
 function startPreview(string $key): Testable
 {
-    return Livewire::test(ThemesPage::class)->call('runRowAction', 'preview', $key);
+    return Livewire::test(ThemesPage::class)->callAction('preview', record: $key);
 }
 
 /**
@@ -273,9 +273,8 @@ describe('the themes page', function () {
 
         Livewire::withQueryParams(['activate' => 'full'])
             ->test(ThemesPage::class)
-            ->assertSet('rowActionKey', 'activate')
-            ->assertSet('rowActionId', 'full')
-            ->assertSet('showRowActionModal', true);
+            ->assertActionMounted('activate')
+            ->assertSet('mountedActions.0.context.record', 'full');
     });
 
     it('says a theme from the strip\'s link is not available when it cannot be activated, never an error', function (string $key) {
@@ -285,7 +284,7 @@ describe('the themes page', function () {
         Livewire::withQueryParams(['activate' => $key])
             ->test(ThemesPage::class)
             ->assertOk()
-            ->assertSet('showRowActionModal', false)
+            ->assertSet('mountedActions', [])
             ->assertNotified(toastOf('danger'));
     })->with(['broken' => 'broken', 'the active one' => 'full', 'missing' => 'gone', 'not a key' => '../full']);
 

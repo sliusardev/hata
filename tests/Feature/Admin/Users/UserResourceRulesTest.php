@@ -67,7 +67,7 @@ test('a soft-deleting host user model gives the users resource no trash, and the
     expect(array_keys($list->instance()->tabs()))->toBe(['all'])
         ->and($list->instance()->showsTabs())->toBeFalse();
 
-    $list->assertDontSeeHtml('data-test="tab-trash"')->call('confirmEmptyTrash')->assertNotFound();
+    $list->assertDontSeeHtml('data-test="tab-trash"')->mountAction('emptyTrash', placement: 'toolbar')->assertNotFound();
 });
 
 test('a soft-deleted super admin counts for rule 3 neither in the count nor in the locked read', function () {

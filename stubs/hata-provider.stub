@@ -2,11 +2,11 @@
 
 namespace App\Providers;
 
+use Hata\Actions\Action;
+use Hata\Actions\BulkAction;
 use Hata\Hata;
 use Hata\Support\Admin\AdminMenuItem;
 use Hata\Support\Admin\Forms\FormCard;
-use Hata\Support\Admin\Lists\BulkAction;
-use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Admin\Lists\TableFilter;
 use Hata\Support\Admin\TopbarItem;
@@ -109,22 +109,17 @@ class HataProvider extends ServiceProvider
         //     apply: fn ($query, string $value) => $value === 'yes' ? $query->whereNotNull('email_verified_at') : $query->whereNull('email_verified_at'),
         // ));
 
-        // An item in the row's three-dot menu: a link built from the record, or a handler class called with the record and
-        // the actor (to refuse, it throws Hata\Exceptions\ProtectedActionException; its message is shown).
+        // A record action in the row's three-dot menu: a link built from the record, or an action run on it (return a
+        // text for the success toast; to refuse, throw Hata\Exceptions\ProtectedActionException, whose message is shown).
         //
-        // Hata::rowActions('content.posts')->add(RowAction::link('open-shop', 'Open in shop', 'arrow-top-right-on-square', fn ($record) => 'https://example.com/'.$record->path, newTab: true));
-        // Hata::rowActions('resources.users')->add(RowAction::handler('send-welcome', 'Send welcome email', 'envelope', \App\Hata\Actions\SendWelcome::class, permission: 'users.edit')->requiresConfirmation('Send the welcome email?'));
+        // Hata::recordActions('content.posts')->add(Action::make('openShop')->label('Open in shop')->icon('arrow-top-right-on-square')->url(fn ($record) => 'https://example.com/'.$record->path)->openUrlInNewTab());
+        // Hata::recordActions('resources.users')->add(Action::make('sendWelcome')->label('Send welcome email')->icon('envelope')->authorize('users.edit')->requiresConfirmation()->action(fn ($record) => app(\App\Hata\Actions\SendWelcome::class)($record)));
 
-        // A button of the bulk bar: the handler gets the selected records and the actor (on `resources.users`, it
-        // applies Hata\Support\Permissions\AccessRules itself).
+        // A button of the bulk bar: the action gets the selected records (on `resources.users`, it applies
+        // Hata\Support\Permissions\AccessRules itself).
         //
-        // Hata::bulkActions('content.posts')->add(new BulkAction(
-        //     key: 'feature',
-        //     label: 'Feature',
-        //     icon: 'star',
-        //     handler: \App\Hata\Actions\FeaturePosts::class,
-        //     permission: 'posts.edit',
-        // ));
+        // Hata::bulkActions('content.posts')->add(BulkAction::make('feature')->label('Feature')->icon('star')->authorize('posts.edit')
+        //     ->action(fn ($records) => app(\App\Hata\Actions\FeaturePosts::class)($records)));
 
         // Form cards: a card on the entry form (`content.*`, `content.posts`, ...), the user form (`resources.users`),
         // the profile page (`profile`) and registration (`register`). The extension extends

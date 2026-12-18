@@ -156,9 +156,9 @@ it('publishes from the list and dates it now', function () {
         ->assertDontSeeHtml('data-test="row-action-publish-'.$published->id.'"')
         ->assertSeeHtml('data-test="row-action-unpublish-'.$published->id.'"')
         ->assertSeeHtml('data-test="record-state-'.$draft->id.'" data-state="draft"')
-        ->call('runRowAction', 'publish', $draft->id)
+        ->callAction('publish', record: $draft->id)
         ->assertSeeHtml('data-test="record-state-'.$draft->id.'" data-state="published"')
-        ->call('runRowAction', 'publish', $scheduled->id);
+        ->callAction('publish', record: $scheduled->id);
 
     expect($draft->fresh()?->state())->toBe(EntryState::Published)
         ->and($draft->fresh()?->published_at?->toDateTimeString())->toBe('2026-12-10 10:00:00')
@@ -175,7 +175,7 @@ it('unpublishes in bulk', function () {
         ->assertSeeHtml('data-test="bulk-action-publish"')
         ->assertSeeHtml('data-test="bulk-action-unpublish"')
         ->set('selected', [(string) $one->id, (string) $two->id])
-        ->call('confirmBulkAction', 'unpublish');
+        ->mountAction('unpublish', placement: 'bulk');
 
     expect($one->fresh()?->state())->toBe(EntryState::Draft)
         ->and($one->fresh()?->published_at)->not->toBeNull()
@@ -184,7 +184,7 @@ it('unpublishes in bulk', function () {
 
     publishingList()
         ->set('selected', [(string) $one->id, (string) $two->id])
-        ->call('confirmBulkAction', 'publish');
+        ->mountAction('publish', placement: 'bulk');
 
     expect($one->fresh()?->state())->toBe(EntryState::Published);
 });
@@ -238,7 +238,7 @@ it('filters by tab', function () {
         ->assertDontSeeHtml('data-test="list-row-'.$scheduled->id.'"');
 
     // A row action reaches only the tab's records.
-    publishingList(['tab' => 'drafts'])->call('runRowAction', 'unpublish', $published->id)->assertOk()->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
+    publishingList(['tab' => 'drafts'])->callAction('unpublish', record: $published->id)->assertOk()->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
     expect($published->fresh()?->state())->toBe(EntryState::Published);
 
     // An unknown tab is All; the trash is a tab of a resource with one.
@@ -253,10 +253,10 @@ it('refuses publishing without edit', function () {
     publishingList()
         ->assertDontSeeHtml('data-test="row-action-publish-'.$draft->id.'"')
         ->assertDontSeeHtml('data-test="bulk-action-publish"')
-        ->call('runRowAction', 'publish', $draft->id)
+        ->callAction('publish', record: $draft->id)
         ->assertForbidden();
 
-    publishingList()->set('selected', [(string) $draft->id])->call('runBulkAction', 'publish')->assertNotFound();
+    publishingList()->set('selected', [(string) $draft->id])->callAction('publish', placement: 'bulk')->assertForbidden();
 
     expect(fn () => app(SetRecordStatus::class)->handle($user, new ProductResource, $draft, EntryStatus::Published))
         ->toThrow(AuthorizationException::class)

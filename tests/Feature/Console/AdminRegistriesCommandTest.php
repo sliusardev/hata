@@ -1,9 +1,9 @@
 <?php
 
+use Hata\Actions\Action;
 use Hata\Hata;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\AdminMenuItem;
-use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Widgets\DashboardWidget;
 use Illuminate\Support\Facades\Artisan;
@@ -51,7 +51,7 @@ test('it lists the columns of the users list and of a content type a site change
     Hata::columns('content.posts')->add(new TableColumn('views', 'Views', fn () => '1', order: 45));
     Hata::columns('content.posts')->remove('author');
     Hata::columns('content.posts')->modify('nope', fn ($column) => $column);
-    Hata::rowActions('resources.users')->add(RowAction::link('profile', 'Profile', 'user', fn ($user) => '/u/'.$user->id));
+    Hata::recordActions('resources.users')->add(Action::make('profile')->label('Profile')->icon('user')->url(fn ($user) => '/u/'.$user->id));
 
     $this->artisan('hata:admin')
         ->expectsOutputToContain('List columns [resources.users]')
@@ -59,7 +59,7 @@ test('it lists the columns of the users list and of a content type a site change
         ->expectsOutputToContain('List columns [content.posts]')
         ->expectsOutputToContain('views')
         ->expectsOutputToContain('Unmatched: modify [nope]')
-        ->expectsOutputToContain('Row actions [resources.users]')
+        ->expectsOutputToContain('Record actions [resources.users]')
         ->assertSuccessful();
 });
 

@@ -58,7 +58,7 @@ it('offers no View action and no address on a block\'s row', function () {
 
     Livewire::test('hata::admin.resources.index', ['resource' => 'blocks'])
         ->assertSeeHtml('href="'.route('admin.content.edit', ['resource' => 'text', 'record' => $block->id]).'"')
-        ->assertDontSeeHtml('data-test="row-action-view-'.$block->id.'"')
+        ->assertDontSeeHtml('data-test="row-action-viewOnSite-'.$block->id.'"')
         ->assertDontSeeHtml('href="/'.$block->path.'"');
 
     // a block has no public address at all

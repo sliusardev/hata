@@ -24,7 +24,7 @@ it('offers the users to attach as the select\'s options and attaches the chosen 
     $tag->forceFill(['name' => 'Heavy'])->save();
 
     $manager = Livewire::test(TagUsersRelationManager::class, ['ownerResource' => 'user-tags', 'ownerKey' => $tag->id])
-        ->call('runHeaderAction', 'attach')
+        ->callAction('attach', placement: 'header')
         ->assertSet('modalAction', 'attach');
 
     // a few choices are the select's own options, in the page: no search call needed to see them

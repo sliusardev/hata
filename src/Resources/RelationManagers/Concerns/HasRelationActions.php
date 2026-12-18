@@ -3,6 +3,11 @@
 namespace Hata\Resources\RelationManagers\Concerns;
 
 use Closure;
+use Hata\Actions\Action as HataAction;
+use Hata\Actions\ActionList;
+use Hata\Actions\ActionPlace;
+use Hata\Actions\BulkAction as HataBulkAction;
+use Hata\Actions\Registry\ActionRegistries;
 use Hata\Actions\Resources\DeleteRecord;
 use Hata\Actions\Resources\ForceDeleteRecord;
 use Hata\Actions\Resources\RestoreRecord;
@@ -10,11 +15,10 @@ use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Panels\CurrentPanel;
 use Hata\Resources\RelationManagers\AutomaticActions;
+use Hata\Resources\RelationManagers\RelationEntries;
 use Hata\Resources\RelationManagers\RelationManagerMode;
 use Hata\Resources\ResourceGroup;
-use Hata\Support\Admin\Lists\BulkAction as ListBulkAction;
 use Hata\Support\Admin\Lists\ListContext;
-use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Resources\RecordTrash;
 use Hata\Tables\Actions\Action;
 use Hata\Tables\Actions\BulkAction;
@@ -27,14 +31,14 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
-use Livewire\Attributes\Locked;
 use ReflectionFunction;
 use ReflectionNamedType;
 
 /**
  * A relation manager's actions: the automatic ones of its relation (`AutomaticActions`), changed by its `actions()`
- * map, then those it adds; the header ones drawn over its table (`runHeaderAction()`), the record and bulk ones
- * compiled under its target with the related resource's own. The work they do (delete, restore, delete for good,
+ * map, then those it adds, each turned into a `Hata\Actions` action; the header ones drawn over its table, the record
+ * and bulk ones in its rows and selection bar, all run by its runner (`InteractsWithActions`), with a module's
+ * registries on the related resource's own targets and the manager's. The work they do (delete, restore, delete for good,
  * detach, dissociate) and the permissions they check live here too.
  *
  * @internal part of `RelationManager`
@@ -42,17 +46,9 @@ use ReflectionNamedType;
 trait HasRelationActions
 {
     /**
-     * The header action asking for confirmation in the manager's dialog; null when none.
-     */
-    #[Locked]
-    public ?string $headerActionKey = null;
-
-    public bool $showHeaderActionModal = false;
-
-    /**
      * The manager's actions after its map, once per instance.
      *
-     * @var array{header: list<RowAction>, record: list<RowAction>, bulk: list<ListBulkAction>}|null
+     * @var array{header: array<string, HataAction>, record: array<string, HataAction>, bulk: array<string, HataBulkAction>}|null
      */
     private ?array $actionSet = null;
 
@@ -71,77 +67,61 @@ trait HasRelationActions
     }
 
     /**
-     * The header actions the user may run on the parent, in order.
+     * The header actions the user may run on the parent, in order: each given the parent record, the list's context
+     * and the manager. Drawn over the table and run by the manager's runner (`InteractsWithActions`, the `header`
+     * placement).
      *
-     * @return list<RowAction>
+     * @return list<HataAction>
      */
     public function headerActions(): array
     {
-        $user = $this->listUser();
         $owner = $this->ownerRecord();
         $context = $this->listContext();
 
         return array_values(array_filter(
-            $this->actionSet()['header'],
-            fn (RowAction $action): bool => ($action->visibleIn === null ? ! $context->trash : (bool) ($action->visibleIn)($context)) && $action->allows($user, $owner, $context),
+            $this->compiledActions('header'),
+            fn (HataAction $action): bool => $action->livewire($this)->listContext($context)->record($owner)->isVisibleForUser(),
         ));
     }
 
     /**
-     * Asks before a header action that requires confirmation: opens the manager's dialog for it.
+     * One placement's actions (`header`, `record`, `bulk`): the manager's own after its map, then a module's
+     * registries on the related resource's own targets and the manager's (`relations.*`, `relations.<res>.<rel>`).
+     *
+     * @return list<HataAction>
      */
-    public function confirmHeaderAction(string $key): void
+    protected function compiledActions(string $placement): array
     {
-        $this->headerActionNamed($key);
-        $this->headerActionKey = $key;
-        $this->showHeaderActionModal = true;
+        $set = $this->actionSet()[$placement] ?? [];
+        $related = $this->relatedResource();
+        $target = $this->listContext()->target;
+        $links = $placement === 'header' ? [] : ($related === null ? [] : RelationEntries::linksOf($related));
+        $registry = app(ActionRegistries::class)->for(ActionPlace::from($placement));
+
+        /** @var list<HataAction> $actions */
+        $actions = ActionList::compile($set, $this->relatedOwnActions($placement), $placement, [...$links, ...$registry->chain($target)], 'the relation manager ['.static::class.']', expanded: true)->actions();
+
+        return $actions;
     }
 
     /**
-     * Runs the confirmed header action.
+     * The record or bulk actions the related resource adds of its own (the unkeyed entries of its `recordActions()` /
+     * `bulkActions()`): a manager offers them on the related records as the resource's list does. Its keyed entries
+     * change the resource list's built-ins, which a manager does not have.
+     *
+     * @return list<mixed>
      */
-    public function runPendingHeaderAction(): void
+    private function relatedOwnActions(string $placement): array
     {
-        abort_if($this->headerActionKey === null, 404);
+        $related = $this->relatedResource();
 
-        $this->runHeaderAction($this->headerActionKey);
-    }
-
-    /**
-     * Runs a header action on the parent: it must be one the user sees here (404) and may run (403); a link is never
-     * run. Its closure gets the parent record, the user and the list's context.
-     */
-    public function runHeaderAction(string $key): void
-    {
-        $this->authorizeList();
-        $action = $this->headerActionNamed($key);
-        $owner = $this->ownerRecord();
-        $user = $this->listUser();
-        $context = $this->listContext();
-        $closure = $action->action ?? abort(404);
-
-        $this->showHeaderActionModal = false;
-        $this->headerActionKey = null;
-        $this->runHandler(fn (): mixed => $closure($owner, $user, $context));
-        $this->forgetList();
-    }
-
-    /**
-     * The header action asked for in the dialog, for its texts; null when none.
-     */
-    public function pendingHeaderAction(): ?RowAction
-    {
-        if ($this->headerActionKey === null) {
-            return null;
+        if ($related === null || $placement === 'header') {
+            return [];
         }
 
-        foreach ($this->headerActions() as $action) {
-            if ($action->key === $this->headerActionKey) {
-                return $action;
-            }
-        }
+        $declared = $placement === 'record' ? $related->recordActions() : $related->bulkActions();
 
-        return null;
+        return array_values(array_filter($declared, fn (mixed $value, int|string $key): bool => is_int($key), ARRAY_FILTER_USE_BOTH));
     }
 
     /**
@@ -420,7 +400,7 @@ trait HasRelationActions
      * The manager's actions after its `actions()` map: the automatic ones it keeps (each with its permission), changed
      * by its closures, then the ones it adds; once per instance.
      *
-     * @return array{header: list<RowAction>, record: list<RowAction>, bulk: list<ListBulkAction>}
+     * @return array{header: array<string, HataAction>, record: array<string, HataAction>, bulk: array<string, HataBulkAction>}
      *
      * @throws InvalidArgumentException when the map names an action the manager does not have, or holds something else
      */
@@ -471,17 +451,21 @@ trait HasRelationActions
             }
         }
 
-        $compile = fn (array $actions, int $from): array => array_map(
-            fn (Action|BulkAction $action, int $index): RowAction|ListBulkAction => $action instanceof BulkAction ? $action->toListBulkAction($this, $from + $index * 10) : $action->toRowAction($this, $from + $index * 10),
-            array_values($actions),
-            array_keys(array_values($actions)),
-        );
+        $compile = function (array $actions): array {
+            $compiled = [];
 
-        /** @var array{header: list<RowAction>, record: list<RowAction>, bulk: list<ListBulkAction>} $set */
+            foreach ($actions as $action) {
+                $compiled[$action->name] = $action->toAction($this);
+            }
+
+            return $compiled;
+        };
+
+        /** @var array{header: array<string, HataAction>, record: array<string, HataAction>, bulk: array<string, HataBulkAction>} $set */
         $set = [
-            'header' => [...$compile($on['header'], 10), ...$compile($added['header'], 500)],
-            'record' => [...$compile($on['record'], 10), ...$compile($added['record'], 500)],
-            'bulk' => [...$compile($on['bulk'], 10), ...$compile($added['bulk'], 500)],
+            'header' => [...$compile($on['header']), ...$compile($added['header'])],
+            'record' => [...$compile($on['record']), ...$compile($added['record'])],
+            'bulk' => [...$compile($on['bulk']), ...$compile($added['bulk'])],
         ];
 
         return $this->actionSet = $set;
@@ -516,17 +500,6 @@ trait HasRelationActions
         }
 
         return $action;
-    }
-
-    private function headerActionNamed(string $key): RowAction
-    {
-        foreach ($this->headerActions() as $action) {
-            if ($action->key === $key && ! $action->isLink()) {
-                return $action;
-            }
-        }
-
-        abort(404);
     }
 
     /**

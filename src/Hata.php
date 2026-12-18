@@ -2,6 +2,9 @@
 
 namespace Hata;
 
+use Hata\Actions\ActionPlace;
+use Hata\Actions\Registry\ActionRegistries;
+use Hata\Actions\Registry\ActionScope;
 use Hata\Contracts\HataUser;
 use Hata\Models\Concerns\IsHataUser;
 use Hata\Pages\Pages;
@@ -16,8 +19,6 @@ use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Admin\AdminTopbar;
 use Hata\Support\Admin\DashboardWidgets;
 use Hata\Support\Admin\Forms\FormCards;
-use Hata\Support\Admin\Lists\BulkActions;
-use Hata\Support\Admin\Lists\RowActions;
 use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Admin\Lists\TableFilters;
 use Hata\Support\Admin\Lists\TableTabs;
@@ -190,23 +191,59 @@ final class Hata
     }
 
     /**
-     * The "⋮" menu items of a list: `Hata::rowActions('resources.users')->add(RowAction::link(...))`; the targets are the columns' targets.
+     * The actions of a list's records (its "⋮" menu, or inline): `Hata::recordActions('resources.users')->add(
+     * Action::make('impersonate')->…)`, `->modify('delete', fn (Action $action) => $action->hidden(…))`,
+     * `->remove('view')`, by name, applied after the list's own (`recordActions()`); the targets are the columns'
+     * targets, and `widgets.<key>` for a table widget.
      *
      * @param  string|list<string>  $targets
      */
-    public static function rowActions(string|array $targets): TargetScope
+    public static function recordActions(string|array $targets): ActionScope
     {
-        return app(RowActions::class)->on($targets);
+        return app(ActionRegistries::class)->for(ActionPlace::Record)->scope($targets);
     }
 
     /**
-     * The buttons of a list's bulk bar: `Hata::bulkActions('resources.users')->add(new BulkAction(...))`; the targets are the columns' targets.
+     * The actions of a list's selection bar (`BulkAction` only): `Hata::bulkActions('content.*')->add(
+     * BulkAction::make('archive')->…)`; the targets are the columns' targets (no Hata page: its records are arrays).
      *
      * @param  string|list<string>  $targets
      */
-    public static function bulkActions(string|array $targets): TargetScope
+    public static function bulkActions(string|array $targets): ActionScope
     {
-        return app(BulkActions::class)->on($targets);
+        return app(ActionRegistries::class)->for(ActionPlace::Bulk)->scope($targets);
+    }
+
+    /**
+     * The actions over a list's table, beside its search and filters (`Empty the trash`): `Hata::toolbarActions(
+     * 'resources.*')->add(Action::make('import')->…)`; the targets are the columns' targets.
+     *
+     * @param  string|list<string>  $targets
+     */
+    public static function toolbarActions(string|array $targets): ActionScope
+    {
+        return app(ActionRegistries::class)->for(ActionPlace::Toolbar)->scope($targets);
+    }
+
+    /**
+     * The actions in a screen's header: `Hata::headerActions('pages.reports')->add(Action::make('export')->…)`, and
+     * with `page:` (`index`, `create`, `edit`, `view`) only on that page of a resource.
+     *
+     * @param  string|list<string>  $targets
+     */
+    public static function headerActions(string|array $targets, ?string $page = null): ActionScope
+    {
+        return app(ActionRegistries::class)->for(ActionPlace::Header)->scope($targets, $page);
+    }
+
+    /**
+     * The actions at the foot of a record form, beside Save: `Hata::formActions('resources.orders')->add(…)`.
+     *
+     * @param  string|list<string>  $targets
+     */
+    public static function formActions(string|array $targets): ActionScope
+    {
+        return app(ActionRegistries::class)->for(ActionPlace::Form)->scope($targets);
     }
 
     /**

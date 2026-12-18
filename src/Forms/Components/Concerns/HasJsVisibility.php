@@ -2,6 +2,7 @@
 
 namespace Hata\Forms\Components\Concerns;
 
+use Hata\Forms\Form;
 use Hata\Forms\StatePath;
 
 /**
@@ -79,9 +80,10 @@ trait HasJsVisibility
 
     /**
      * The Alpine `x-show` expression of the component, or null when it has none: both conditions joined, each run
-     * with `$get` reading the bound component's `data` (one property read per path segment, no request).
+     * with `$get` reading the form's state under `$root` (`data`, or an action's `mountedActionsData.0`; one property
+     * read per path segment, no request).
      */
-    public function xShow(): ?string
+    public function xShow(string $root = Form::STATE_PATH): ?string
     {
         $parts = [];
 
@@ -97,7 +99,7 @@ trait HasJsVisibility
             return null;
         }
 
-        return '(($get) => '.implode(' && ', $parts).')('.StatePath::jsGet($this->stateAliases).')';
+        return '(($get) => '.implode(' && ', $parts).')('.StatePath::jsGet($this->stateAliases, $root).')';
     }
 
     private static function filledCondition(?string $condition): ?string

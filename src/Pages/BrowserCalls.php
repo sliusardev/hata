@@ -59,24 +59,20 @@ final class BrowserCalls
      * The bases' methods the browser calls (from their views, their dialogs' `confirm-action` and Livewire's pagination).
      */
     public const array ACTIONS = [
+        // actions (Hata\Actions\Concerns\InteractsWithActions)
+        'mountAction',
+        'callMountedAction',
+        'unmountAction',
+        'mountedActionStep',
         // tables
         'sortBy',
         'resetSort',
         'clearFilters',
-        'confirmRowAction',
-        'runRowAction',
-        'runPendingRowAction',
-        'confirmBulkAction',
-        'runBulkAction',
-        'runPendingBulkAction',
         'gotoPage',
         'nextPage',
         'previousPage',
         'setPage',
         'resetPage',
-        'deleteRecord',
-        'confirmEmptyTrash',
-        'emptyTrash',
         // forms
         'save',
         'saveAndGo',
@@ -108,9 +104,6 @@ final class BrowserCalls
         'confirmUnlink',
         'unlink',
         // a relation manager's header actions and dialog
-        'runHeaderAction',
-        'confirmHeaderAction',
-        'runPendingHeaderAction',
         'closeActionModal',
         // the media batch page
         'start',

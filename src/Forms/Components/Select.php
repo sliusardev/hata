@@ -8,6 +8,7 @@ use Hata\Forms\Components\Concerns\HasSearchableOptions;
 use Hata\Forms\Components\Relationships\BelongsToSelect;
 use Hata\Forms\FormPlace;
 use Hata\Support\Admin\Forms\FormContext;
+use Hata\Support\Evaluator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\Rule;
 use LogicException;
@@ -164,7 +165,7 @@ class Select extends Field
             return [];
         }
 
-        $found = self::evaluate($this->searchResultsCallback, ['search' => mb_substr(trim($search), 0, 100), 'record' => $record, 'context' => $context, 'operation' => self::operation($record, $context)]);
+        $found = Evaluator::evaluate($this->searchResultsCallback, ['search' => mb_substr(trim($search), 0, 100), 'record' => $record, 'context' => $context, 'operation' => self::operation($record, $context)]);
         $results = [];
 
         foreach (is_iterable($found) ? $found : [] as $value => $label) {
@@ -196,7 +197,7 @@ class Select extends Field
             return null;
         }
 
-        $label = self::evaluate($this->optionLabelCallback, ['value' => (string) $value, 'record' => $record, 'context' => $context, 'operation' => self::operation($record, $context)]);
+        $label = Evaluator::evaluate($this->optionLabelCallback, ['value' => (string) $value, 'record' => $record, 'context' => $context, 'operation' => self::operation($record, $context)]);
 
         return is_string($label) ? $label : null;
     }
@@ -238,7 +239,7 @@ class Select extends Field
         $disabled = [];
 
         foreach ($this->options as $value => $label) {
-            if (self::evaluate($this->disableOptionWhenCallback, ['value' => (string) $value, 'label' => $label, 'record' => $record, 'context' => $context, 'operation' => $operation])) {
+            if (Evaluator::evaluate($this->disableOptionWhenCallback, ['value' => (string) $value, 'label' => $label, 'record' => $record, 'context' => $context, 'operation' => $operation])) {
                 $disabled[] = (string) $value;
             }
         }
@@ -309,6 +310,10 @@ class Select extends Field
 
         if ($this->searchResultsCallback !== null && ($place === FormPlace::ContentType || $place === FormPlace::ThemeSettings)) {
             return "uses getSearchResultsUsing(): only a resource's or a page's field may (the search is a call to the form's page). Remove getSearchResultsUsing().";
+        }
+
+        if ($place === FormPlace::Action && ($this->disableOptionWhenCallback !== null || $this->searchResultsCallback !== null)) {
+            return "uses disableOptionWhen() or getSearchResultsUsing(): both work on the page's own form (its kept values, its server search), not an action's. Use options().";
         }
 
         if ($this->searchResultsCallback !== null && $place === FormPlace::RelationPivot) {

@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Hata\Actions\Action;
 use Hata\Contracts\HataUser;
 use Hata\Hata;
 use Hata\Models\Entry;
@@ -8,11 +9,9 @@ use Hata\Resources\RelationManagers\RelationContext;
 use Hata\Resources\RelationManagers\RelationManager;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\Lists\ListContext;
-use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Admin\Lists\TableFilter;
 use Hata\Support\Content\ContentTypes;
-use Hata\Tables\Actions\Action;
 use Hata\Tables\Columns\TextColumn;
 use Hata\Tables\Tab;
 use Hata\Testing\AssertsListQueries;
@@ -154,13 +153,13 @@ it('takes a module\'s entries on the related resource and on relations.*, never 
 
     Hata::columns('resources.machines')->add(new TableColumn('power-note', 'Power note', fn (): string => 'kW'));
     Hata::columns('resources.*')->add(new TableColumn('everywhere', 'Everywhere', fn (): string => '*'));
-    Hata::rowActions('relations.*')->add(new RowAction('audit', 'Audit', 'eye', url: fn (Model $record): string => '/audit/'.$record->getKey()));
+    Hata::recordActions('relations.*')->add(Action::make('audit')->label('Audit')->icon('eye')->url(fn (Model $record): string => '/audit/'.$record->getKey()));
 
     $instance = tableManager($bosch)->assertSee('kW')->instance();
     $columns = array_map(fn (TableColumn $column): string => $column->key, $instance->listColumns);
 
     expect($columns)->toContain('name', 'power-note')->not->toContain('status', 'removal', 'everywhere')
-        ->and(array_map(fn (RowAction $action): string => $action->key, $instance->listRowActions))->toBe(['edit', 'delete', 'audit']);
+        ->and(rmActions(tableManager($bosch))['record'])->toBe(['edit', 'delete', 'audit']);
 });
 
 it('takes the related resource\'s record actions, and runs one on a record of the relation', function () {
@@ -195,11 +194,9 @@ it('takes the related resource\'s record actions, and runs one on a record of th
     $drill = tableMachine('Drill', $bosch);
 
     $manager = tableManager($bosch, $class, 'table-makers');
-    $actions = array_map(fn (RowAction $action): string => $action->key, $manager->instance()->listRowActions);
+    expect(rmActions($manager)['record'])->toBe(['edit', 'delete', 'ping']);
 
-    expect($actions)->toBe(['edit', 'delete', 'ping']);
-
-    $manager->call('runRowAction', 'ping', $drill->id)->assertNotified();
+    $manager->callAction('ping', record: $drill->id)->assertNotified();
 });
 
 it('tells a column it is drawn in a manager: the related resource, the parent and the relationship', function () {

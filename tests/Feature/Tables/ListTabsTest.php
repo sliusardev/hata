@@ -190,7 +190,7 @@ it('narrows the list in an added tab, placed before the trash', function () {
         ->assertDontSeeHtml('data-test="list-row-'.$products['saw']->id.'"');
 
     // a row action reaches only the tab's records
-    tabsList(['tab' => 'dr'])->call('runRowAction', 'unpublish', $products['saw']->id)->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
+    tabsList(['tab' => 'dr'])->callAction('unpublish', record: $products['saw']->id)->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
 });
 
 it('counts a tab with badge() in the list\'s one count query', function () {
@@ -304,8 +304,8 @@ it('follows Tab::trash() for the trash, whatever its key', function () {
         ->assertSeeHtml('data-test="list-row-'.$products['rasp']->id.'"')
         ->assertDontSeeHtml('data-test="list-row-'.$products['drill']->id.'"');
 
-    expect(tabsContext($list))->tab->toBe('bin')->isTrash()->toBeTrue()
-        ->and($list->instance()->canEmptyTrash())->toBeTrue();
+    expect(tabsContext($list))->tab->toBe('bin')->isTrash()->toBeTrue();
+    $list->assertActionVisible('emptyTrash', placement: 'toolbar');
 });
 
 it('empties only what a narrowed trash tab shows', function () {
@@ -322,7 +322,7 @@ it('empties only what a narrowed trash tab shows', function () {
     expect($list->instance()->trashCount())->toBe(1)
         ->and($list->instance()->counts()['trash'])->toBe(1);
 
-    $list->call('confirmEmptyTrash')->call('emptyTrash');
+    $list->mountAction('emptyTrash', placement: 'toolbar')->callAction('emptyTrash', placement: 'toolbar');
 
     expect(Product::withTrashed()->find($products['rasp']->id))->toBeNull()
         ->and(Product::withTrashed()->find($old->id))->not->toBeNull();

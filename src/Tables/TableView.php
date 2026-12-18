@@ -26,13 +26,12 @@ final readonly class TableView implements Htmlable
      * @param  LengthAwarePaginator<int, Model>  $records
      * @param  string  $sortBy  the active sort's column key, empty for none
      * @param  'asc'|'desc'  $direction
-     * @param  bool  $selectable  the checkbox column, select-all and the bulk bar
+     * @param  bool  $selectable  the checkbox column, select-all and the bulk bar (the list has bulk actions)
      * @param  bool  $searchable  a search field bound to the component's `search`
      * @param  (Closure(Model): ?string)|null  $rowUrl  the first column's link
      * @param  (Closure(Model): string)|null  $rowLabel  names a row's checkbox
      * @param  string|null  $rowBelow  a view drawn under the first column's value (a translatable resource's chips)
      * @param  bool  $filtered  the empty state offers to clear the search and filters
-     * @param  bool  $emptyTrash  "Empty the trash" at the end of the search row (a resource's Trash tab)
      * @param  (Closure(Model): (string|array<array-key, mixed>|null))|null  $recordClasses  a row's own classes
      * @param  ContentGrid|null  $grid  the card grid (`contentGrid()`); null draws the table
      * @param  Stack|null  $layout  the card's arrangement (`table()` with `Stack`/`Split`); null: a column per line
@@ -57,7 +56,6 @@ final readonly class TableView implements Htmlable
         public ?Closure $rowLabel = null,
         public ?string $rowBelow = null,
         public bool $filtered = false,
-        public bool $emptyTrash = false,
         public ?Closure $recordClasses = null,
         public ?ContentGrid $grid = null,
         public ?Stack $layout = null,

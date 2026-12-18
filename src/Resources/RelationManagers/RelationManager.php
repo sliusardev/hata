@@ -3,6 +3,8 @@
 namespace Hata\Resources\RelationManagers;
 
 use Closure;
+use Hata\Actions\Action;
+use Hata\Actions\Contracts\HasActions;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\ResourceRegistrationException;
 use Hata\Forms\Concerns\InteractsWithForm;
@@ -19,11 +21,7 @@ use Hata\Resources\RelationManagers\Concerns\HasRelationActions;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceGroup;
 use Hata\Resources\Resources;
-use Hata\Support\Admin\Lists\BulkAction;
-use Hata\Support\Admin\Lists\BulkActions;
 use Hata\Support\Admin\Lists\ListContext;
-use Hata\Support\Admin\Lists\RowAction;
-use Hata\Support\Admin\Lists\RowActions;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Admin\Lists\TableFilter;
@@ -81,12 +79,10 @@ use ReflectionMethod;
  *
  * @property-read list<TableColumn> $listColumns
  * @property-read list<TableFilter> $listFilters
- * @property-read list<RowAction> $listRowActions
- * @property-read list<BulkAction> $listBulkActions
  * @property-read TableView $table
  * @property-read Form $form
  */
-abstract class RelationManager extends Component
+abstract class RelationManager extends Component implements HasActions
 {
     use ChoosesRelatedRecords;
     use HandlesRecordTable;
@@ -98,7 +94,9 @@ abstract class RelationManager extends Component
         InteractsWithForm::__get as private formProperty;
         InteractsWithForm::renderingInteractsWithForm as private renderingForm;
     }
-    use HasListExtensions;
+    use HasListExtensions {
+        actionRecord as protected listRecord;
+    }
     use HasListTabs;
     use HasRelationActions;
     use InteractsWithPanel;
@@ -229,7 +227,7 @@ abstract class RelationManager extends Component
     /**
      * The manager's own columns, filters and actions, compiled once per instance. Not public: never in the state.
      *
-     * @var array{columns: list<TableColumn>, filters: list<TableFilter>, actions: list<RowAction>, bulk: list<BulkAction>}|null
+     * @var array{columns: list<TableColumn>, filters: list<TableFilter>}|null
      */
     private ?array $compiled = null;
 
@@ -662,21 +660,50 @@ abstract class RelationManager extends Component
     }
 
     /**
-     * @return list<RowAction>
+     * The manager's record and bulk actions (`compiledActions()`); no toolbar ones.
+     *
+     * @return list<Action>
      */
-    #[Computed]
-    public function listRowActions(): array
+    protected function listActions(string $placement): array
     {
-        return app(RowActions::class)->for($this->listUser(), $this->listContext(), $this->compiled()['actions']);
+        return in_array($placement, ['record', 'bulk'], true) ? $this->compiledActions($placement) : [];
     }
 
     /**
-     * @return list<BulkAction>
+     * The header actions over the table (create, attach, associate and the manager's own).
+     *
+     * @param  array<string, mixed>  $context
+     * @return list<Action>
      */
-    #[Computed]
-    public function listBulkActions(): array
+    protected function otherPlacementActions(string $placement, array $context): array
     {
-        return app(BulkActions::class)->for($this->listUser(), $this->listContext(), $this->compiled()['bulk']);
+        return $placement === 'header' ? $this->compiledActions('header') : [];
+    }
+
+    /**
+     * Every action of a manager, its header's too, is given the manager's list context (its target, tab and trash).
+     *
+     * @param  array<string, mixed>  $context
+     */
+    protected function actionListContext(array $context): ?ListContext
+    {
+        return $this->listContext();
+    }
+
+    /**
+     * A header action is the parent record's; a row's, the row's (through the manager's own query).
+     *
+     * @param  array<string, mixed>  $context
+     */
+    protected function actionRecord(array $context): ?Model
+    {
+        if (($context['placement'] ?? null) === 'header') {
+            abort_if(array_key_exists('record', $context), 404);
+
+            return $this->ownerRecord();
+        }
+
+        return $this->listRecord($context);
     }
 
     /**
@@ -803,7 +830,7 @@ abstract class RelationManager extends Component
                 default => VendorTranslations::label($this->emptyStateDescription() ?? 'hata::resources.relations.empty.description'),
             },
             emptyIcon: $filtered ? 'magnifying-glass' : ($this->emptyStateIcon() ?? $this->getIcon() ?? 'inbox'),
-            selectable: $this->listBulkActions !== [],
+            selectable: $this->listHasActions('bulk'),
             searchable: $this->searchable(),
             rowUrl: $this->rowUrl(),
             rowLabel: fn (Model $record): string => $this->listRecordTitle($record),
@@ -811,8 +838,6 @@ abstract class RelationManager extends Component
             recordClasses: $this->relatedResource()?->recordClasses(),
             toolbarActions: $headerActions === [] ? null : new HtmlString(view('hata::partials.admin.relations.header-actions', [
                 'actions' => $headerActions,
-                'owner' => $this->ownerRecord(),
-                'context' => $context,
             ])->render()),
         );
     }
@@ -839,7 +864,7 @@ abstract class RelationManager extends Component
     /**
      * A row named by `$recordTitleAttribute`, else the related resource's title, else its `title` or `name`.
      */
-    protected function listRecordTitle(Model $record): string
+    public function listRecordTitle(Model $record): string
     {
         if (static::$recordTitleAttribute !== null) {
             $value = $record->getAttribute(static::$recordTitleAttribute);
@@ -977,13 +1002,13 @@ abstract class RelationManager extends Component
     }
 
     /**
-     * The manager's own columns, filters, record and bulk actions (`RelationEntries`), once per instance.
+     * The manager's own columns and filters (`RelationEntries`), once per instance.
      *
-     * @return array{columns: list<TableColumn>, filters: list<TableFilter>, actions: list<RowAction>, bulk: list<BulkAction>}
+     * @return array{columns: list<TableColumn>, filters: list<TableFilter>}
      */
     private function compiled(): array
     {
-        return $this->compiled ??= RelationEntries::compile($this, $this->relatedResource(), $this->relation(), $this->table(), $this->filters(), static::$hidesInverseRelation, $this->actionSet()['record'], $this->actionSet()['bulk']);
+        return $this->compiled ??= RelationEntries::compile($this, $this->relatedResource(), $this->relation(), $this->table(), $this->filters(), static::$hidesInverseRelation);
     }
 
     /**

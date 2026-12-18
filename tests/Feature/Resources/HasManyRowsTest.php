@@ -409,7 +409,7 @@ it('deletes the rows with their machine from the list', function () {
     $this->actingAs(rowsEditor());
 
     Livewire::test('hata::admin.resources.index', ['resource' => 'machines'])
-        ->call('deleteRecord', $machine->id)
+        ->callAction('delete', record: $machine->id)
         ->assertHasNoErrors();
 
     expect(Machine::query()->find($machine->id))->toBeNull()

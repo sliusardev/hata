@@ -82,11 +82,14 @@ it('refuses an address that could run script or leave for another host unannounc
     "java\tscript:alert(1)",
     'data:text/html,<script>alert(1)</script>',
     'vbscript:x',
-    'mailto:a@b.c',
     '//evil.example/x',
     '/\\evil.example',
     '\\\\evil.example',
 ])->throws(InvalidArgumentException::class);
+
+it('takes a mailto: or tel: address, which opens the visitor\'s own mail or phone app', function (string $url) {
+    expect(Action::make('a')->url($url)->getUrl())->toBe($url);
+})->with(['mailto:a@b.c', 'tel:+380441234567']);
 
 it('refuses a bad address from a closure and from a stored array', function () {
     expect(fn () => Action::make('a')->url(fn () => 'javascript:alert(1)')->toArray())->toThrow(InvalidArgumentException::class)

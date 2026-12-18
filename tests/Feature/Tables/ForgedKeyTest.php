@@ -1,8 +1,8 @@
 <?php
 
 use App\Models\User;
+use Hata\Actions\Action;
 use Hata\Hata;
-use Hata\Support\Admin\Lists\RowAction;
 use Illuminate\Database\Eloquent\Model;
 use Livewire\Livewire;
 use Tests\Fixtures\Pages\ReportsPage;
@@ -18,21 +18,21 @@ beforeEach(function () {
 });
 
 it('answers a forged text key on an integer list as a gone record', function (string $key) {
-    Hata::rowActions('resources.users')->add(new RowAction(key: 'wave', label: 'Wave', icon: 'hand-raised', action: fn (Model $record): string => 'Waved'));
+    Hata::recordActions('resources.users')->add(Action::make('wave')->label('Wave')->icon('hand-raised')->action(fn (Model $record): string => 'Waved'));
     test()->actingAs(User::factory()->withPermissions(['admin.access', 'users.view'])->create());
 
     Livewire::test('hata::admin.resources.index', ['resource' => 'users'])
-        ->call('runRowAction', 'wave', $key)->assertOk()->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')))
-        ->call('confirmRowAction', 'wave', $key)->assertOk()->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
+        ->callAction('wave', record: $key)->assertOk()->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')))
+        ->mountAction('wave', record: $key)->assertOk()->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
 })->with(['abc', '1abc', '1.5', '99999999999999999999']);
 
 it('answers a forged text key on a page of a model\'s records as a gone record', function () {
-    Hata::rowActions('pages.reports')->add(new RowAction(key: 'wave', label: 'Wave', icon: 'hand-raised', action: fn (Model $record): string => 'Waved'));
+    Hata::recordActions('pages.reports')->add(Action::make('wave')->label('Wave')->icon('hand-raised')->action(fn (Model $record): string => 'Waved'));
     test()->actingAs(User::factory()->withPermissions(['admin.access', 'reports.view'])->create());
     $machine = new Machine;
     $machine->forceFill(['name' => 'Lathe', 'power' => 10])->save();
 
     Livewire::test(ReportsPage::class)
-        ->call('runRowAction', 'wave', 'abc')->assertOk()->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')))
-        ->call('runRowAction', 'wave', (string) $machine->id)->assertOk()->assertNotified('Waved');
+        ->callAction('wave', record: 'abc')->assertOk()->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')))
+        ->callAction('wave', record: (string) $machine->id)->assertOk()->assertNotified('Waved');
 });

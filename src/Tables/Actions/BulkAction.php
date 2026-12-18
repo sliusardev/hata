@@ -3,9 +3,9 @@
 namespace Hata\Tables\Actions;
 
 use Closure;
+use Hata\Actions\BulkAction as HataBulkAction;
 use Hata\Contracts\HataUser;
 use Hata\Resources\RelationManagers\RelationManager;
-use Hata\Support\Admin\Lists\BulkAction as ListBulkAction;
 use Hata\Support\Admin\Lists\ListContext;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -21,8 +21,10 @@ use InvalidArgumentException;
  * `Closure(): bool`, `authorize()` an ability checked for the user (`Gate`) or a `Closure(HataUser): bool`: there is
  * no single record.
  *
- * Compiled into the list's bulk action (`Hata\Support\Admin\Lists\BulkAction`, `toListBulkAction()`), under the
- * manager's target, so a module changes or removes it with `Hata::bulkActions('relations.<key>.<relationship>')`.
+ * Turned into a `Hata\Actions\BulkAction` (`toAction()`) for the manager's runner, under the manager's target, so a
+ * module changes or removes it with `Hata::bulkActions('relations.<key>.<relationship>')`.
+ *
+ * @internal until the relation managers declare `Hata\Actions` actions themselves
  */
 final class BulkAction
 {
@@ -181,29 +183,28 @@ final class BulkAction
     }
 
     /**
-     * The action as the bulk action registry holds it, under the manager's target, at this order.
+     * The action as the runner runs it (`Hata\Actions\BulkAction`): its closure called as it was
+     * (`action($records, $user, $context)`), `visible()`, the guard and `authorize()` in the new action's guard; a
+     * danger action asks first.
      *
-     * @throws InvalidArgumentException when it has no action
+     * @internal a relation manager's actions, until they are `Hata\Actions` themselves
      */
-    public function toListBulkAction(RelationManager $owner, int $order): ListBulkAction
+    public function toAction(RelationManager $owner): HataBulkAction
     {
-        $action = $this->action ?? throw new InvalidArgumentException('The bulk action ['.$this->name.'] of ['.$owner::class.'] needs action().');
+        $run = $this->action ?? throw new InvalidArgumentException('The bulk action ['.$this->name.'] of ['.$owner::class.'] needs action().');
         $visible = $this->visible;
         $authorize = $this->authorize;
         $guard = $this->guard;
+        $visibleIn = $this->visibleIn;
 
-        return new ListBulkAction(
-            key: $this->name,
-            label: $this->label ?? Str::headline($this->name),
-            icon: $this->icon ?? '',
-            handler: null,
-            visibleIn: $this->visibleIn,
-            permission: function (HataUser $user, ListContext $context) use ($visible, $authorize, $guard): bool {
-                if ($visible !== null && ! $visible()) {
-                    return false;
-                }
-
-                if ($guard !== null && ! $guard($user)) {
+        $action = HataBulkAction::make(Str::camel($this->name))
+            ->label($this->label ?? Str::headline($this->name))
+            ->icon($this->icon)
+            ->color($this->color)
+            ->visible(static fn (?ListContext $context): bool => ($visibleIn !== null ? (bool) $visibleIn($context) : ! ($context?->isTrash() ?? false))
+                && ($visible === null || (bool) $visible()))
+            ->guard(static function (?HataUser $user) use ($authorize, $guard): bool {
+                if ($user === null || ($guard !== null && ! $guard($user))) {
                     return false;
                 }
 
@@ -212,12 +213,13 @@ final class BulkAction
                     is_string($authorize) => Gate::forUser($user)->allows($authorize),
                     default => true,
                 };
-            },
-            order: $order,
-            danger: $this->color === 'danger',
-            requiresConfirmation: $this->requiresConfirmation,
-            modalDescription: $this->modalDescription,
-            action: $action,
-        );
+            })
+            ->action(static fn (Collection $records, HataUser $user, ListContext $context): mixed => $run($records, $user, $context));
+
+        if ($this->requiresConfirmation || $this->modalDescription !== null || $this->color === 'danger') {
+            $action->requiresConfirmation()->modalDescription($this->modalDescription ?? static fn (?Collection $records): string => trans_choice('hata::common.bulk.confirm', $records?->count() ?? 0));
+        }
+
+        return $action;
     }
 }

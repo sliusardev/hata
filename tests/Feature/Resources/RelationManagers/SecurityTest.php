@@ -1,12 +1,12 @@
 <?php
 
 use App\Models\User;
+use Hata\Actions\Action;
 use Hata\Contracts\HataUser;
 use Hata\Models\Entry;
 use Hata\Resources\RelationManagers\RelationManager;
 use Hata\Resources\Resources;
 use Hata\Support\Content\ContentTypes;
-use Hata\Tables\Actions\Action;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
@@ -215,7 +215,7 @@ it('neither lists, counts nor acts on related records outside the related resour
         ->assertSee('Drill')
         ->assertDontSee('Saw')
         // found: an action on a record outside the query runs nothing
-        ->call('runRowAction', 'ping', $saw->id)
+        ->callAction('ping', record: $saw->id)
         ->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
 
     // counted
@@ -232,7 +232,7 @@ it('refuses the browser the manager\'s own helpers, as Livewire refuses a missin
 })->with([
     'ownerRecord', 'owner', 'relatedResource', 'getRelationshipQuery', 'target', 'table', 'filters', 'form', 'pivotForm',
     'actions', 'getTabs', 'getDefaultActiveTab', 'modifyQueryUsing', 'isReadOnly', 'canViewForRecord', 'getBadge',
-    'getTitle', 'getIcon', 'relationKind', 'listColumns', 'listFilters', 'listRowActions', 'listBulkActions',
+    'getTitle', 'getIcon', 'relationKind', 'listColumns', 'listFilters', 'actionsIn', 'visibleActionsIn', 'listRecordActions', 'listHasActions', 'listActionContext', 'mountedActionModals', 'claimActionModals', 'findActionRecord', 'mountedActionStack', 'headerActions', 'compiledActions',
     'getTableRecords', 'tabs', 'tabCounts', 'placeholder', 'render', 'getPage', 'bootInteractsWithPanel', 'defaultSort',
     'perPage', 'emptyStateHeading',
 ]);

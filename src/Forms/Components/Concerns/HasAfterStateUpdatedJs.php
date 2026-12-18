@@ -2,6 +2,7 @@
 
 namespace Hata\Forms\Components\Concerns;
 
+use Hata\Forms\Form;
 use Hata\Forms\StatePath;
 use Illuminate\Support\Js;
 
@@ -37,7 +38,7 @@ trait HasAfterStateUpdatedJs
      * returns its unwatch function, and Alpine calls a function an `x-init` expression gives, which would remove the
      * watcher at once.
      */
-    public function xAfterStateUpdated(string $statePath): ?string
+    public function xAfterStateUpdated(string $statePath, string $root = Form::STATE_PATH): ?string
     {
         if ($this->afterStateUpdatedJs === null) {
             return null;
@@ -49,8 +50,8 @@ trait HasAfterStateUpdatedJs
         $setPath = $aliases === [] ? 'path' : '('.StatePath::jsKeys($aliases).')(path).join(\'.\')';
 
         return 'void $wire.$watch('.$path.', ($state, $old) => { '
-            .'const $get = '.StatePath::jsGet($aliases).'; '
-            .'const $set = (path, value) => $wire.$set(\'data.\' + '.$setPath.', value, false); '
+            .'const $get = '.StatePath::jsGet($aliases, $root).'; '
+            .'const $set = (path, value) => $wire.$set('.Js::from($root.'.')->toHtml().' + '.$setPath.', value, false); '
             .$this->afterStateUpdatedJs.' })';
     }
 }

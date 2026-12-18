@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\User;
+use Hata\Actions\Action;
+use Hata\Actions\BulkAction;
 use Hata\Content\BlocksResource;
 use Hata\Content\Types\Blocks\ContactsBlock;
 use Hata\Content\Types\Blocks\MenuBlock;
@@ -12,9 +14,7 @@ use Hata\Hata;
 use Hata\Models\BlockPlacement;
 use Hata\Models\Entry;
 use Hata\Resources\Resources;
-use Hata\Support\Admin\Lists\BulkAction;
 use Hata\Support\Admin\Lists\ListContext;
-use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Settings\SiteSettings;
@@ -22,7 +22,6 @@ use Hata\Testing\AssertsListQueries;
 use Illuminate\Support\Facades\DB;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
-use Tests\Fixtures\Lists\ArchiveBulkHandler;
 
 uses(AssertsListQueries::class);
 
@@ -111,7 +110,7 @@ it('lists the blocks of every type with their Type and Position columns, in the 
         ->toContain('data-test="cluster-tab-block-positions"')
         ->not->toContain('About us')
         ->not->toContain('href="/'.$note->path.'"')
-        ->not->toContain('data-test="row-action-view-'.$note->id.'"');
+        ->not->toContain('data-test="row-action-viewOnSite-'.$note->id.'"');
 
     expect($page->exists)->toBeTrue()
         ->and(route('admin.blocks.all.index', absolute: false))->toBe('/admin/blocks/all')
@@ -262,11 +261,11 @@ it('refuses a row action on a block whose type the user may not change, and find
         ->not->toContain('data-test="row-action-unpublish-'.$contacts->id.'"')
         ->not->toContain('data-test="row-action-delete-'.$contacts->id.'"');
 
-    blockList()->call('runRowAction', 'unpublish', $contacts->id)->assertForbidden();
-    blockList()->call('confirmRowAction', 'delete', $contacts->id)->assertForbidden();
-    blockList()->call('confirmRowAction', 'delete', $page->id)->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
+    blockList()->callAction('unpublish', record: $contacts->id)->assertForbidden();
+    blockList()->mountAction('delete', record: $contacts->id)->assertForbidden();
+    blockList()->mountAction('delete', record: $page->id)->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
 
-    blockList()->call('runRowAction', 'unpublish', $text->id);
+    blockList()->callAction('unpublish', record: $text->id);
 
     expect($text->fresh()->status)->toBe(EntryStatus::Draft)
         ->and($contacts->fresh()->status)->toBe(EntryStatus::Published)
@@ -281,12 +280,12 @@ it('refuses restoring or deleting for good a trashed block of a type the user ma
 
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'text.view', 'text.edit', 'text.delete', 'contacts.view'])->create());
 
-    blockList(['tab' => 'trash'])->call('runRowAction', 'restore', $contacts->id)->assertForbidden();
-    blockList(['tab' => 'trash'])->call('confirmRowAction', 'force-delete', $contacts->id)->assertForbidden();
+    blockList(['tab' => 'trash'])->callAction('restore', record: $contacts->id)->assertForbidden();
+    blockList(['tab' => 'trash'])->mountAction('forceDelete', record: $contacts->id)->assertForbidden();
 
     expect($contacts->fresh()->trashed())->toBeTrue();
 
-    blockList(['tab' => 'trash'])->call('runRowAction', 'restore', $text->id);
+    blockList(['tab' => 'trash'])->callAction('restore', record: $text->id);
 
     expect($text->fresh()->trashed())->toBeFalse();
 });
@@ -300,7 +299,7 @@ it('acts on a mixed selection only where the type allows, and reports the rest',
 
     blockList()
         ->set('selected', [(string) $text->id, (string) $contacts->id, (string) $page->id])
-        ->call('runBulkAction', 'unpublish')
+        ->callAction('unpublish', placement: 'bulk')
         ->assertNotified(toastOf('success'))
         ->assertNotified(fn (array $toast): bool => str_contains((string) $toast['title'], trans_choice('hata::blocks.list.refused', 1)));
 
@@ -310,7 +309,7 @@ it('acts on a mixed selection only where the type allows, and reports the rest',
 
     blockList()
         ->set('selected', [(string) $text->id, (string) $contacts->id])
-        ->call('runBulkAction', 'delete');
+        ->callAction('delete', placement: 'bulk');
 
     expect($text->fresh()->trashed())->toBeTrue()
         ->and($contacts->fresh()->trashed())->toBeFalse();
@@ -328,10 +327,10 @@ it('empties the trash of the types the user may delete, within the type and the 
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'text.view', 'text.delete', 'contacts.view'])->create());
 
     blockList(['tab' => 'trash', 'filter' => ['locale' => 'en']])
-        ->assertSeeHtml('data-test="empty-trash"')
-        ->call('confirmEmptyTrash')
+        ->assertSeeHtml('data-test="toolbar-action-emptyTrash"')
+        ->mountAction('emptyTrash', placement: 'toolbar')
         ->assertSeeHtml(trans_choice('hata::resources.trash.empty_confirm', 1))
-        ->call('emptyTrash');
+        ->callMountedAction();
 
     expect(Entry::withTrashed()->find($text->id))->toBeNull()
         ->and(Entry::withTrashed()->find($uk->id))->not->toBeNull()
@@ -346,15 +345,15 @@ it('offers no "Empty the trash" when the listed types hold nothing the user may 
 
     // narrowed to contacts, which the user may not delete: no button, no dialog, nothing emptied
     $list = blockList(['tab' => 'trash', 'filter' => ['type' => 'contacts']])
-        ->assertDontSeeHtml('data-test="empty-trash"');
-    $list->call('confirmEmptyTrash')->assertForbidden();
-    blockList(['tab' => 'trash', 'filter' => ['type' => 'contacts']])->call('emptyTrash')->assertForbidden();
+        ->assertDontSeeHtml('data-test="toolbar-action-emptyTrash"');
+    $list->mountAction('emptyTrash', placement: 'toolbar')->assertForbidden();
+    blockList(['tab' => 'trash', 'filter' => ['type' => 'contacts']])->callAction('emptyTrash', placement: 'toolbar')->assertForbidden();
 
     expect(Entry::onlyTrashed()->count())->toBe(2)
         ->and(app(Resources::class)->get(BlocksResource::KEY)->emptyTrashScope(new ListContext('content.@blocks', null, types: [app(ContentTypes::class)->get('contacts')])))->toBeNull();
 
     // every type listed: the text blocks may go
-    blockList(['tab' => 'trash'])->assertSeeHtml('data-test="empty-trash"');
+    blockList(['tab' => 'trash'])->assertSeeHtml('data-test="toolbar-action-emptyTrash"');
 });
 
 it('says in the empty-trash dialog what it covers: the trash of the types and the language, not the position', function () {
@@ -368,13 +367,12 @@ it('says in the empty-trash dialog what it covers: the trash of the types and th
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'text.view', 'text.delete', 'contacts.view'])->create());
 
     $page = blockList(['tab' => 'trash', 'filter' => ['position' => 'footer', 'locale' => 'en']])
-        ->call('confirmEmptyTrash')
+        ->mountAction('emptyTrash', placement: 'toolbar')
         // both trashed text blocks, whatever the position; contacts may not be deleted
         ->assertSeeHtml(trans_choice('hata::resources.trash.empty_confirm', 2))
-        ->assertSeeHtml('data-test="empty-trash-scope"')
         ->assertSee(__('hata::blocks.list.empty_scope', ['types' => app(ContentTypes::class)->get('text')->pluralModelLabel(), 'language' => 'English']));
 
-    $page->call('emptyTrash');
+    $page->callMountedAction();
 
     expect(Entry::withTrashed()->whereKey([$footer->id, $loose->id])->count())->toBe(0)
         ->and(Entry::withTrashed()->find($phones->id))->not->toBeNull();
@@ -384,8 +382,9 @@ it('says in the empty-trash dialog what it covers: the trash of the types and th
     $this->actingAs($this->admin);
 
     Livewire::withQueryParams(['tab' => 'trash'])->test('hata::admin.resources.index', ['resource' => 'pages'])
-        ->call('confirmEmptyTrash')
-        ->assertDontSeeHtml('data-test="empty-trash-scope"');
+        ->mountAction('emptyTrash', placement: 'toolbar')
+        ->assertActionMounted('emptyTrash')
+        ->assertDontSee('The position filter does not narrow it.');
 });
 
 it('offers to create the types the user may create', function () {
@@ -473,8 +472,8 @@ it('resolves registered list entries for content.@blocks only, with the listed t
         return 'kinds-cell';
     }));
     Hata::columns('content.text')->add(new TableColumn(key: 'texty', label: 'Texty only', value: fn (): string => 'texty-cell'));
-    Hata::rowActions('content.*')->add(RowAction::link('everywhere', 'Everywhere', 'eye', fn (): string => 'https://example.test/x'));
-    Hata::bulkActions('content.text')->add(new BulkAction('texty-bulk', 'Texty bulk', 'star', ArchiveBulkHandler::class));
+    Hata::recordActions('content.*')->add(Action::make('everywhere')->label('Everywhere')->icon('eye')->url(fn (): string => 'https://example.test/x'));
+    Hata::bulkActions('content.text')->add(BulkAction::make('textyBulk')->label('Texty bulk')->icon('star')->action(fn () => null));
 
     $html = blockList(['filter' => ['type' => 'text']])->html();
 
@@ -558,8 +557,8 @@ it('ignores a Type filter naming a type the user may not view when it empties th
 
     // a forged type the user may not view lists every type the user may: the texts, never the contacts
     blockList(['tab' => 'trash', 'filter' => ['type' => 'contacts']])
-        ->assertSeeHtml('data-test="empty-trash"')
-        ->call('emptyTrash');
+        ->assertSeeHtml('data-test="toolbar-action-emptyTrash"')
+        ->callAction('emptyTrash', placement: 'toolbar');
 
     expect(Entry::withTrashed()->find($text->id))->toBeNull()
         ->and(Entry::withTrashed()->find($phones->id))->not->toBeNull();
