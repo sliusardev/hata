@@ -42,7 +42,7 @@ name to this index, in the same commit.
 5. Registration toggle (superseded)
 6. Page titles are translation keys
 7. Vendor literals without JSON files
-8. Toast after a redirect
+8. Toast after a redirect (superseded)
 9. Language page
 10. `welcome.blade.php` is not translated (superseded)
 11. spatie/laravel-permission 8.4
@@ -155,6 +155,7 @@ name to this index, in the same commit.
 118. Relation managers: automatic related resource, mode and actions, one override map
 119. List tabs are an override map over the built-in tabs
 120. Collapsible cards: folded in the browser, kept per form
+121. Notifications: one `Notification` for toasts and the bell, Hata's own toast stack, polling, `type = hata`
 
 ## Conventions
 
