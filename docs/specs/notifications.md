@@ -156,8 +156,9 @@ are neither listed, counted nor pruned.
 is drawn once per page by the `app/sidebar` and `app/header` layouts when the chrome panel has
 `->databaseNotifications()` ([panels](panels.md)); never by `focus` or the sign-in layouts. In the sidebar layout the
 mobile header and the desktop top bar are one header (the start and end items desktop only, the user menu mobile
-only), so one bell serves both: after the spacer, before the site's `end` items; the top bar shows whenever the bell is
-on. In the `topNavigation()` layout it sits after the top bar items, before the user menu.
+only), so one bell serves both: always the last item, after the site's `end` items (owner 2026-12-18: the bell is
+always at the far end); the top bar shows whenever the bell is on. In the `topNavigation()` layout it sits after the top
+bar items, before the user menu.
 
 - A `bell` icon button with a badge of the unread count (`99+` above 99), none at zero.
 - A render runs **one** query: the unread count of the user's `hata` rows. With polling on, the root carries

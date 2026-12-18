@@ -124,3 +124,14 @@ it('keeps one header for both sizes: the toggle and the user menu below lg, the 
         ->and($classOf('./div[.//a[@target="_blank"]]'))->toContain('max-lg:hidden')
         ->and($classOf('./div[.//*[@data-test="hata-bell"]]'))->not->toContain('hidden');
 });
+
+it('puts the bell after every top bar item, the view site link included', function () {
+    Hata::topbar()->add(TopbarItem::link('docs', 'Docs-Link', 'book-open', url: 'https://example.com'));
+    $this->actingAs(User::factory()->withRole('super-admin')->create());
+
+    $html = topbarHtml($this->get(route('admin.dashboard')));
+
+    expect($html)->toContain('Docs-Link')
+        ->and(strpos($html, 'data-test="hata-bell"'))->toBeGreaterThan(strrpos($html, 'target="_blank"'))
+        ->and(strpos($html, 'data-test="hata-bell"'))->toBeGreaterThan(strpos($html, 'Docs-Link'));
+});
