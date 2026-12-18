@@ -185,7 +185,7 @@ namespace App\Hata\Widgets;
 
 use App\Models\QuoteRequest;
 use Hata\Hata;
-use Hata\Tables\Actions\Action;
+use Hata\Actions\Action;
 use Hata\Tables\Columns\TextColumn;
 use Hata\Widgets\TableWidget;
 use Illuminate\Database\Eloquent\Builder;

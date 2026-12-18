@@ -861,11 +861,11 @@ strip's "Activate" and the settings page's link back are left out.
   (`Themes::use()`, the guard) and refuses with its reason when that fails (`Themes::failure()`; the reason shows on
   the card), then stores `theme` with `SiteSettings::put()` (null for the built-in), sends the success toast
   (`Notification::send()`, spec notifications) and redirects to the page (`navigate`), so no admin view renders in the request
-  that ran the candidate's `boot()` and composers. The confirmation's button is primary (the shared dialog confirms a
-  `primary` record action with a primary button; `<x-hata::confirm-modal>`'s `variant` defaults to `danger`). It refuses too if another theme's code was
+  that ran the candidate's `boot()` and composers. The confirmation's button is primary (the action modal submits a
+  `primary` action with a primary button and a `danger` one with a danger button). It refuses too if another theme's code was
   already put in use in the request (a safeguard: the admin loads none).
-- **The strip's "Activate"** opens `admin.pages.themes?activate=<key>`: `mount()` calls `confirmRowAction('activate',
-  <key>)` with it, so the usual confirmation opens (or a "not available" danger toast for a key whose card has no
+- **The strip's "Activate"** opens `admin.pages.themes?activate=<key>`: `mount()` mounts the record action `activate` for
+  that card (`mountAction('activate', [], <the card's context>)`), so the usual confirmation opens (or a "not available" danger toast for a key whose card has no
   Activate or is not there).
 - **Asset links** card: whether `public/themes/<key>` links the active theme's `assets/` (or that it has none, or that
   no theme is active), and "Link assets", which runs `hata:themes-link` through `ArtisanRunner`. When the command fails
@@ -877,7 +877,7 @@ strip's "Activate" and the settings page's link back are left out.
 A user with `themes.manage` opens the site drawn by an inactive theme, for them only (`Hata\Themes\ThemePreview`,
 stateless; the state is the session value `hata.theme_preview`, `ThemePreview::SESSION_KEY`).
 
-- **Start**: the Preview record action of a theme's card (`runRowAction('preview', <key>)` on the Themes page, behind
+- **Start**: the Preview record action of a theme's card (`mountAction('preview', …)` with the card's key on the Themes page, behind
   its guard; a card that draws no Preview is a 403, a key that is not a card the shared danger toast).
   `ThemePreview::start($user, $key)` refuses a user without `themes.manage`, the stored theme's key,
   anything that is not a listed, unbroken theme (`Not-A-Key`, `../full`, a missing folder, a broken manifest), and a

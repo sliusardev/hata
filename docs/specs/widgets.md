@@ -299,7 +299,7 @@ and runs on the shared table code (`HandlesRecordTable`, `HasListExtensions`, `I
 | `getEloquentQuery(): Builder` | the base query (the model's): add scopes, eager loads and, with `perPage()` false, a `limit()`. Narrowed by the current panel (`Panel::scopeRecordQuery()`, the widget as owner) |
 | `records(): array\|Collection\|null` | rows by key, each its attributes, instead of a query (null: the query) |
 | `defaultSort(): ?array` | `[key, 'desc']` by default; null with `records()` (the array's order) |
-| `recordActions(): array` | actions on one record (`Hata\Tables\Actions\Action`), as on a page's table |
+| `recordActions(): array` | actions on one record (`Hata\Actions\Action`), as on a page's table |
 | `perPage(): int\|false` | 5; `false` shows every record of the query in one query, with no count and no pagination bar |
 | `getRecordUrl(Model $record): ?string` | the first column's link; called per row, so no query |
 | `emptyStateHeading()`, `emptyStateDescription()`, `emptyStateIcon()` | the empty state; null for Hata's "Nothing to show" and an inbox |
@@ -318,17 +318,18 @@ and runs on the shared table code (`HandlesRecordTable`, `HasListExtensions`, `I
   record's attribute of the column's name, else the value the column shows (enums by value or name, dates by time,
   markup by its text, `''` as null), numbers numerically, strings by `Collator` in the app's locale (without ext-intl:
   case-insensitively, with Ukrainian and Russian letters in alphabet order), nulls last, ties by key.
-- **Row actions** run through the shared checks (`HasListExtensions::runRowAction()`): the widget's `canView()` is
-  asked again (403), the action must be one this user sees on the widget (its own or a module's under
-  `widgets.<key>`; else 404), the record must be in the panel-scoped `getEloquentQuery()` (a forged key outside it is
+- **Record actions** run on the action runner ([admin-extensions](admin-extensions.md), "Actions"): the widget's
+  `canView()` is asked again (403), the action must be one of the widget's own or a module's under `widgets.<key>`
+  (else 404) and shown to the user (else 403), the record must be in the panel-scoped `getEloquentQuery()` (a forged key outside it is
   the "record is gone" toast and nothing runs), and the action must allow it (403); a closure runs with `$this` the
   live widget.
-- **Extending**: its columns and record actions are compiled from `table()` and `recordActions()` once per instance
-  (each request of the widget; code, no query, so their closures see the live widget's `$record` and filters) and read
-  through the list registries as the widget's own entries, so a module adds, changes or removes them with
-  `Hata::columns('widgets.<key>')` and `Hata::rowActions('widgets.<key>')` (a same-key `add()` replaces). Only these
-  two registries read `widgets.<key>`; every other registry refuses it ("… a table widget reads only its columns and
-  row actions."). `hata:admin` lists only what was registered for a `widgets.<key>` target, not the widget's own
+- **Extending**: its columns are compiled from `table()` once per instance and read through the list registries as
+  the widget's own entries; its record actions are compiled from `recordActions()` per request by
+  `ActionList::compile()` (code, no query, so their closures see the live widget's `$record` and filters). A module
+  adds, changes or removes them with `Hata::columns('widgets.<key>')`, `Hata::recordActions('widgets.<key>')` and
+  `Hata::toolbarActions('widgets.<key>')` (a same-name `add()` replaces). Only these registries read
+  `widgets.<key>`; every other registry refuses it ("… a table widget reads only its columns, record actions and
+  toolbar actions."). `hata:admin` lists only what was registered for a `widgets.<key>` target, not the widget's own
   columns.
 - **Cost**: the query's page and its count (no count with `perPage()` false), plus one query per eager load, whatever
   the number of rows (asserted equal for 1 and 20 rows).
@@ -475,8 +476,8 @@ requests are guarded too. Their Livewire names, `hata::admin.widgets.content` an
   action).
 - **The browser calls only a widget's actions.** Every public method of the widget bases (`Widget`, `TableWidget`,
   `ChartWidget`, `StatsOverviewWidget`, `NoticeWidget`) and their traits is refused to a Livewire call
-  (`MethodNotFoundException`) unless it is one the views call (a table's `sortBy`, pagination, `confirmRowAction`,
-  `runRowAction`, `runPendingRowAction`), even where a widget overrides it: `$wire.records()` or
+  (`MethodNotFoundException`) unless it is one the views call (a table's `sortBy`, pagination, the action runner's `mountAction`,
+  `callMountedAction`, `unmountAction`, `mountedActionStep`), even where a widget overrides it: `$wire.records()` or
   `$wire.getTableRecords()` cannot hand the browser attributes no column shows. The same rule as a page's
   (`Hata\Pages\BrowserCalls`, [hata-pages](hata-pages.md), "Browser calls"); a widget's own public methods are
   Livewire's to allow, so keep a helper that returns data `protected`. A chart's `$filter` is a property, set as usual.

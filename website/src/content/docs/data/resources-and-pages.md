@@ -297,14 +297,39 @@ A resource's list and form take the same extensions as the rest of the admin, ai
 `app/Providers/HataProvider.php`:
 
 ```php
-Hata::rowActions('resources.equipment')->add(RowAction::link(
-    'open', 'Open on site', 'arrow-top-right-on-square',
-    fn ($record) => url('/equipment/'.$record->id),
-    newTab: true,
-));
+use Hata\Actions\Action;
+
+Hata::recordActions('resources.equipment')->add(
+    Action::make('openOnSite')->label('Open on site')->icon('arrow-top-right-on-square')
+        ->url(fn ($record) => url('/equipment/'.$record->id))->openUrlInNewTab(),
+);
+Hata::recordActions('resources.equipment')->modify('delete', fn (Action $action) => $action->modalHeading('Scrap it?'));
 
 Hata::formCards('resources.equipment')->add(FormCard::info('stock', 'admin.cards.stock', area: 'side'));
 ```
+
+The same `Action` runs everywhere in the admin, as Filament's: on a row (`recordActions()` of the resource or of a
+page, or `Hata::recordActions()`), in the selection bar (`bulkActions()` with `BulkAction`), beside the search
+(`toolbarActions()`) and in a page's title row (`getHeaderActions()`). It links (`url()`) or runs (`action()`), asks
+first with `requiresConfirmation()`, and opens a form in its modal with `schema([...])` (or `steps([...])`); the
+closure gets the record, the selected records or the form's `$data`. In a resource's own `recordActions()` a key
+names one of Hata's built-ins (`edit`, `view`, `viewOnSite`, `publish`, `unpublish`, `delete`, `restore`,
+`forceDelete`) to drop it (`false`) or change it (a closure):
+
+```php
+public function recordActions(): array
+{
+    return [
+        Action::make('duplicate')->icon('document-duplicate')
+            ->schema([TextInput::make('name')->required()])
+            ->action(fn (Equipment $record, array $data) => $record->replicate()->fill($data)->save()),
+        'viewOnSite' => false,
+    ];
+}
+```
+
+Test them with `->callAction('duplicate', record: $item, data: ['name' => 'Copy'])` and
+`->assertActionHidden('delete', record: $item)`.
 
 An information card draws a view of your own beside the form's fields, given the record (`$record`, null on a new
 one). Inside the form itself, `Placeholder::make('hint')->content('...')` shows a note among the fields.

@@ -108,8 +108,8 @@ the page declares them. The page's table reads them from there (the trait `HasLi
 so a module adds a column between them, changes or removes one, with `Hata::columns('pages.reports')` and
 `Hata::filters('pages.reports')`, or for every page's table with `pages.*` ([admin-extensions](admin-extensions.md),
 "Targets"). A page drawn without being registered (a test's `Livewire::test()` of a class not in the registry) has no
-columns. Row actions registered on `pages.<key>` run on the page (`runRowAction()`, `confirmRowAction()`, the record
-found in `getEloquentQuery()`, a 404 outside it, the page's guard checked again), with an int or a string record key.
+columns. Record and toolbar actions on `pages.<key>` run on the page through the action runner (the record found in
+`getEloquentQuery()`, the page's guard checked again, "Actions" below), with an int or a string record key.
 
 `allows(HataUser $user)` answers whether the user may open the page: `admin.access` (unless its cluster does not
 require it, see "Clusters with their own path") and the page's permission as registered (a `modify()` of its entry
@@ -200,8 +200,8 @@ admin.
   `#[Layout('hata::layouts.app')]`, which a subclass inherits.
 - **Browser calls:** the base's public methods are the page's API for its code and views (`records()`,
   `getTableRecords()`, `getEloquentQuery()`, `table()`, `title()`, `permission()`, `cluster()`, `slug()`…), never the browser's: a Livewire
-  call may reach only the base's actions (`sortBy`, `clearFilters`, the record actions' `confirmRowAction`,
-  `runRowAction`, `runPendingRowAction`, the bulk trio (which answer 404 on a page), Livewire's pagination, the form's
+  call may reach only the base's actions (`sortBy`, `clearFilters`, the action runner's `mountAction`,
+  `callMountedAction`, `unmountAction` and `mountedActionStep`, Livewire's pagination, the form's
   `saveAndGo` and the row actions `addRow`, `removeRow`, `moveRow`, `cloneRow`, `toggleRow`), listed in
   `Hata\Pages\BrowserCalls::ACTIONS`. Every other public method the base or
   its traits declare is refused as Livewire refuses a missing one (`MethodNotFoundException`), even where a page
@@ -827,19 +827,32 @@ final class PluginsPage extends Page
   from its own state: `$this->sort`, `$this->dir`, `$this->filters`, `$this->getPage()`, `$this->perPage()`.
 - **Row actions** find the record by key in the whole `records()` array (not only the filtered page), or in the
   current page of a returned paginator; a key outside it runs nothing and answers with the danger toast
-  `hata::common.actions.record_gone` ("Record actions").
+  `hata::common.actions.record_gone` ("Actions").
 - **Refused** when the page registers: a `$model` that is not a `Record`, a relation filter, a `counts()` column, a
   related column ("Registering"). A page with `table()` columns and neither `$model` nor `records()` is refused too;
   `Record` is the records' class only on a page that declares `records()`.
 - **Cost.** No query from Hata; `records()` is called once per request for the table (and once more for a row
   action's lookup), and only the shown page's rows are wrapped.
 
-## Record actions
+## Actions (v0.30.0)
 
-A page's table (and a resource's list, [resources.md](resources.md)) takes actions on one record, declared in
-`recordActions()` with Filament's names (`Hata\Tables\Actions\Action`):
+A page runs actions on Hata's one runner ([admin-extensions](admin-extensions.md), "Actions"): header actions
+(`getHeaderActions()`, in the title row), and on its table record actions (`recordActions()`) and toolbar actions
+(`toolbarActions()`, in the search and filters row). Each is a `Hata\Actions\Action` with Filament's names:
 
 ```php
+use Hata\Actions\Action;
+use Hata\Actions\ActionGroup;
+
+public function getHeaderActions(): array
+{
+    return [
+        Action::make('import')->icon('arrow-up-tray')
+            ->schema([TextInput::make('url')->required()->url()])
+            ->action(fn (array $data): string => $this->import($data['url'])),
+    ];
+}
+
 public function recordActions(): array
 {
     return [
@@ -852,47 +865,42 @@ public function recordActions(): array
             ->modalDescription(fn (Model $record): string => __('hata::themes.activate.confirm', ['name' => $record->name]))
             ->action(fn (Model $record): string => $this->activate($record->getKey()))
             ->hidden(fn (Model $record): bool => $record->active),
+        ActionGroup::make([Action::make('copy')->action(fn () => …), Action::make('archive')->action(fn () => …)]),
     ];
 }
 ```
 
-- **The builder.** `make($name)` (lowercase letters and digits joined by `-` or `_`: it travels in `wire:click`),
-  `label()` (default: the site's `hata_pages.<key>.actions.<name>`; Hata's own pages give their `hata::` lines),
-  `icon()`, `color()` (`primary`, `danger`; anything else throws `InvalidArgumentException`), `url(Closure)` with
-  `openUrlInNewTab()`, `action(Closure)`, `requiresConfirmation()`, `modalHeading()`, `modalDescription()` (a
-  translation key or text with `:title`, or a `Closure(Model): string`), `modalSubmitActionLabel()`,
-  `visible(Closure)`/`hidden(Closure)` (`Closure(Model): bool`), `authorize()` (an ability checked with
-  `Gate::allows($ability, $record)`, or a `Closure(Model, HataUser): bool`), and the display `button()`, `link()`,
-  `iconButton()` (needs `icon()`). An action either links or runs: both or neither, or an icon button without an
-  icon, refuses the page when it registers.
-- **Where it is drawn (decision 35).** Without `button()`/`link()`/`iconButton()` an action goes into the row's "⋮"
-  menu (a `danger` one in red). With them it is drawn inline in the row's last cell, before the "⋮"
-  (`partials/admin/lists/inline-actions`): `button` a small button (primary or danger by its color), `link` a quiet
-  ghost button, `icon` the icon alone with its label as `aria-label`. A url action is a link (`wire:navigate`, unless it
-  opens a new tab). The "⋮" is drawn only while some action is in the menu.
-- **Compiled into the row action registry.** `Pages::add()` compiles `recordActions()` once, from the instance the
-  registry keeps, into `Hata::rowActions('pages.<key>')` (a `RowAction` with an in-process closure, orders 200, 210,
-  … in declaration order), so a module adds, reorders (`modify()`), or removes (`remove('preview')`) a page's actions
-  as it does a list's, and adds its own `RowAction` beside them.
-- **`$this` is the live page.** The registry's instance is never the one serving the request: when an action runs,
-  and when its `visible()`, `hidden()`, `url()` or closure `modalDescription()` is evaluated for drawing, the
-  closure is rebound (`Closure::bind`) to the live Livewire page, when it is not `static` and that page is an
-  instance of the class that declared it (`RowAction::$ownerClass`, `RowAction::bound()`). So an action reads and sets
-  the page's state, calls its methods and `redirectRoute()`s from it. The closure never enters Livewire's state.
-- **Running one.** The client sends the action's name and the record's key only. The server checks the page's guard
-  (`GuardsPage`), finds the action among those the list shows (a forged name, a link's name: 404), finds the record
-  (`findListRecord()`: the page's `getEloquentQuery()` by key, or the `records()` array), checks `authorize()`,
-  `visible()` and `hidden()` again (403), then opens the shared confirmation dialog (`requiresConfirmation()` or a
-  description; its confirm button is primary for an action `color('primary')`, else danger) or runs it. The closure gets the record, the user and the list's context. It may return a text (a
-  success toast) or a `RedirectResponse` (followed with `wire:navigate`), or throw
-  `ProtectedActionException`/`ValidationException` (a danger toast). The table is read again after it
-  (`forgetList()`; an array table calls `records()` again).
+- **Names and labels.** `make($name)` takes a camelCase name (`^[a-z][a-zA-Z0-9]*$`, it travels in `wire:click`).
+  Without `label()` the label is the site's `hata_pages.<key>.actions.<name>`, else Hata's `hata::actions.<name>`,
+  else the name in sentence case (`archiveAll` → "Archive all").
+- **Where it is drawn (decision 35).** A record action without `button()`/`link()`/`iconButton()` goes into the
+  row's "⋮" menu (a `danger` one in red); with them it is drawn inline before the "⋮"
+  (`partials/admin/lists/record-actions`), a group as a dropdown. A url action is a link (`wire:navigate`, unless it
+  opens a new tab: `openUrlInNewTab()`, or `url($url, true)`). Header and toolbar actions are buttons by default.
+- **Compiled per request.** The page's maps go through `ActionList::compile()` with the target `pages.<key>` (lines
+  `hata_pages.<key>.actions`), so a module adds, changes or removes a page's actions with `Hata::recordActions()`,
+  `Hata::toolbarActions()` and `Hata::headerActions('pages.<key>')`. A mistake (a `BulkAction` among record actions,
+  an action that neither links nor runs, a name of another shape) refuses the page when it registers
+  (`Pages::add()` compiles each placement once). A page's table selects no rows: it has no bulk actions.
+- **`$this` is the live page.** Actions are built by the live page on each request, so their closures read and set
+  its state, call its methods and `redirectRoute()` from it.
+- **Running one.** The browser sends `mountAction($name, $arguments, $context)` with the placement, the table and the
+  record key only. The server checks the page's guard (`GuardsPage`), finds the action again in the page's own list
+  (a forged name, a link's name: 404), finds the record (`findListRecord()`: the page's `getEloquentQuery()` by key,
+  or the `records()` array), checks `authorize()`, `visible()`, `hidden()` and `disabled()` (403), then opens the
+  modal (a confirmation, a form, steps) or runs it. The closure gets the record, the form's data, the user and the
+  list's context by name or type. It may return a text (a success toast) or a `RedirectResponse` (followed with
+  `wire:navigate`), or throw `ProtectedActionException`/`ValidationException` (a danger toast, or the form's field
+  errors). The table is read again after it (`forgetList()`).
+- **A page with a form and an action with a form** live side by side: the action's form binds to
+  `mountedActionsData.<i>` and is validated on its own; cancelling it leaves the page form's state, errors and
+  unsaved edits as they were.
 - **A record that is gone** (a row deleted, a theme folder removed, by someone else since the table was drawn) runs
-  nothing: a danger toast "This record no longer exists." (`hata::common.actions.record_gone`), the dialog closed and
-  the table read again, never an error page. This holds for every list (users, content, resources, pages).
-- **Cost.** Compiling is code only, once per registry build. Drawing evaluates each action's closures once per row
-  (keep them free of queries; use the row's own data); rebinding is one reflection per closure call. Running one: the
-  record lookup (one query, or one `records()` call) and what the closure does.
+  nothing: a danger toast "This record no longer exists." (`hata::common.actions.record_gone`) and the table read
+  again, never an error page. This holds for every list (users, content, resources, pages).
+- **Cost.** Compiling is code only, once per request and placement. Drawing evaluates each action's closures once
+  per row (keep them free of queries; use the row's own data). Running one: the record lookup (one query, or one
+  `records()` call) and what the closure does.
 
 ## The generator: `hata:page`
 

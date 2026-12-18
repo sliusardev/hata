@@ -1078,8 +1078,8 @@ type's key) and `record` (the id); every link is `ContentType::getUrl()` / `Entr
 - **Form cards**: `Hata::formCards('content.<type>')` (and `content.*`, `@blocks`, `@taxonomies`, `@records`), saved in
   `SaveRecord`'s transaction ([admin-extensions](admin-extensions.md)).
 - **Read-only**: a viewer with `view` only, or a trashed record (Restore and Delete for good, the resources'
-  `restore` and `force-delete` row actions); Delete moves a record and its subpages to the trash (`DeleteRecord`),
-  after a dialog naming how many subpages go with it.
+  `restore` and `forceDelete` record actions); Delete moves a record and its subpages to the trash (`DeleteRecord`),
+  after a modal naming how many subpages go with it.
 - **Header**: "View on site" or "Preview" (`<x-hata::admin.view-on-site>`), never for a block.
 - **Cost**: opening the edit form of a page is at most 12 queries (`ContentFormQueriesTest`; 10 now), whatever the
   number of translations or of pages offered as parent.
