@@ -3,7 +3,6 @@
 namespace Hata\Livewire\Admin;
 
 use Closure;
-use Flux\Flux;
 use Hata\Actions\Resources\DeleteRecord;
 use Hata\Actions\Resources\EmptyRecordTrash;
 use Hata\Actions\Resources\ForceDeleteRecord;
@@ -14,6 +13,7 @@ use Hata\Livewire\Admin\Concerns\HasListExtensions;
 use Hata\Livewire\Admin\Concerns\HasListTabs;
 use Hata\Livewire\Admin\Concerns\ShowsResourceCluster;
 use Hata\Models\Concerns\HasSearchIndex;
+use Hata\Notifications\Notification;
 use Hata\Panels\Concerns\InteractsWithPanel;
 use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\Resource;
@@ -683,7 +683,7 @@ abstract class ResourceListPage extends Component implements HasPageWidgets
         $this->selected = [];
         $this->forgetList();
 
-        Flux::toast(variant: 'success', text: trans_choice('hata::resources.trash.deleted_many', $removed));
+        Notification::make()->title(trans_choice('hata::resources.trash.deleted_many', $removed))->success()->send();
     }
 
     /**

@@ -112,6 +112,8 @@ it('sends both toasts when the same id is sent twice, each with its own token', 
 });
 
 it('stamps a peeked list and drops what was peeked over a minute ago', function () {
+    $this->freezeSecond();
+
     $this->withSession([Notification::SESSION_KEY => [queuedToast(Notification::make('p1')->title('Kept'))]])
         ->withHeaders(['X-Livewire-Navigate' => '1'])
         ->get('/_toast-flash')
@@ -129,7 +131,7 @@ it('stamps a peeked list and drops what was peeked over a minute ago', function 
     expect(session()->has(Notification::SESSION_KEY))->toBeFalse();
 });
 
-it('keeps the first peek time, and a fresh entry beside a stale one', function () {
+it('drops an entry peeked over a minute ago and shows a fresh one beside it', function () {
     $this->withSession([Notification::SESSION_KEY => [
         queuedToast(Notification::make('old')->title('Old one'), now()->getTimestamp() - 120),
         queuedToast(Notification::make('new')->title('New one')),

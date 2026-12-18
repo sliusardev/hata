@@ -3,9 +3,9 @@
 use App\Models\User;
 use Hata\Livewire\Admin\Settings\LanguagesSettingsPage;
 use Hata\Models\Setting;
+use Hata\Notifications\Notification;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Settings\SiteSettings;
-use Hata\Support\Toast;
 use Livewire\Livewire;
 
 beforeEach(fn () => seedRolesAndPermissions());
@@ -20,8 +20,9 @@ it('saves only the interface default and redirects back to its tab with a messag
         ->assertHasNoErrors()
         ->assertRedirect(route('admin.pages.languages-settings'));
 
-    expect(Setting::query()->pluck('value', 'key')->sortKeys()->all())->toBe(['default_locale' => 'uk'])
-        ->and(session(Toast::SESSION_KEY)['text'])->toBe(__('hata::site_settings.messages.saved'));
+    expect(Setting::query()->pluck('value', 'key')->sortKeys()->all())->toBe(['default_locale' => 'uk']);
+
+    Notification::assertNotified(__('hata::site_settings.messages.saved'));
 });
 
 it('validates the interface default language', function () {
@@ -76,8 +77,9 @@ describe('address prefixes', function () {
 
         $page->call('setPrefixDefault')->assertRedirect(route('admin.pages.languages-settings'));
 
-        expect(Setting::query()->where('key', 'content_prefix_default')->value('value'))->toBeTrue()
-            ->and(session(Toast::SESSION_KEY)['text'])->toBe(__('hata::site_settings.languages.messages.prefix_default_on', ['language' => 'Ukrainian', 'prefix' => 'uk']));
+        expect(Setting::query()->where('key', 'content_prefix_default')->value('value'))->toBeTrue();
+
+        Notification::assertNotified(__('hata::site_settings.languages.messages.prefix_default_on', ['language' => 'Ukrainian', 'prefix' => 'uk']));
     });
 
     it('turns the switch off after the confirmation', function () {
@@ -121,8 +123,9 @@ describe('address prefixes', function () {
             ->call('savePrefix')
             ->assertRedirect(route('admin.pages.languages-settings'));
 
-        expect(app(ContentLocales::class)->prefix('uk'))->toBe('ua')
-            ->and(session(Toast::SESSION_KEY)['text'])->toBe(__('hata::site_settings.languages.messages.prefix_changed', ['language' => 'Ukrainian', 'prefix' => 'ua']));
+        expect(app(ContentLocales::class)->prefix('uk'))->toBe('ua');
+
+        Notification::assertNotified(__('hata::site_settings.languages.messages.prefix_changed', ['language' => 'Ukrainian', 'prefix' => 'ua']));
 
         Livewire::test(LanguagesSettingsPage::class)
             ->assertSeeInOrder(['data-test="site-language-uk"', '/ua/…'], false);
@@ -165,10 +168,11 @@ describe('address prefixes', function () {
             ->call('savePrefix')
             ->assertSet('showPrefixModal', false)
             ->assertNoRedirect()
-            ->assertNotDispatched('toast-show');
+            ->assertNotNotified();
 
-        expect(Setting::query()->orderBy('key')->get(['key', 'value', 'updated_at'])->toArray())->toBe($stored)
-            ->and(session(Toast::SESSION_KEY))->toBeNull();
+        expect(Setting::query()->orderBy('key')->get(['key', 'value', 'updated_at'])->toArray())->toBe($stored);
+
+        Notification::assertNotNotified();
     });
 
     it('refuses a prefix that is not a variant with a danger toast and stores nothing', function () {
@@ -177,7 +181,7 @@ describe('address prefixes', function () {
             ->set('prefixChoice', 'zz')
             ->call('savePrefix')
             ->assertNoRedirect()
-            ->assertDispatched('toast-show', fn (string $name, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger');
+            ->assertNotified(toastOf('danger'));
 
         expect(app(ContentLocales::class)->prefix('uk'))->toBe('uk');
     });

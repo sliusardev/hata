@@ -2,7 +2,6 @@
 
 namespace Hata\Livewire\Account;
 
-use Flux\Flux;
 use Hata\Actions\Resources\SaveRecord;
 use Hata\Concerns\ProfileValidationRules;
 use Hata\Contracts\HataUser;
@@ -10,6 +9,7 @@ use Hata\Exceptions\FormCardFailed;
 use Hata\Forms\Components\Section;
 use Hata\Forms\Components\TextInput;
 use Hata\Forms\Form;
+use Hata\Notifications\Notification;
 use Hata\Pages\AccountPage;
 use Hata\Resources\ResourceForm;
 use Hata\Support\Admin\Forms\FormContext;
@@ -149,7 +149,7 @@ class ProfilePage extends AccountPage
         // getState() was not called (SaveRecord validates), so the browser is told here that the form is saved.
         $this->dispatch('record-saved', title: null);
 
-        Flux::toast(variant: 'success', text: __('hata::settings.profile.saved'));
+        Notification::make()->title(__('hata::settings.profile.saved'))->success()->send();
     }
 
     public function render(): View

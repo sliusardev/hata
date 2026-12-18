@@ -711,9 +711,9 @@ come with no aliases (decisions 96–98).
 
 **Fixes.**
 
-- **"Save and go" shows the save's toast, its heading included**, for a resource and for a page whose `save()` calls
-  `Flux::toast()`: the server stores the form and sends the browser event `form-leave` with the checked address, the
-  toast shows on the form's page, and `adminForm` navigates (the toast group stays through it). In 0.10, a
+- **"Save and go" shows the save's toast, its heading included**, for a resource and for a page whose `save()` sends
+  a toast: the server stores the form and sends the browser event `form-leave` with the checked address, the
+  toast shows on the form's page, and `adminForm` navigates (the toast stays through it). In 0.10, a
   resource's "Save and go" redirected from the server, and its toast was lost on the page Livewire had prefetched
   when the sidebar link was pressed.
 - **A theme's settings show a field's error once**: the card's own `values` error no longer repeats the fields'.
@@ -1292,7 +1292,7 @@ register through it.
   `Hata::assets()->add('build', ['resources/css/admin.css'])` by the provider `hata:install` writes
   (`docs/specs/widgets.md`, "Your own classes in the admin").
 - **Blade components and layouts:** `<x-hata::admin.page-header>`, `<x-hata::admin.table>`, `<x-hata::confirm-modal>`, `<x-hata::admin.row-actions>`,
-  `<x-hata::admin.empty-state>`, `<x-hata::admin.rich-text>`, `<x-hata::flash-toast>`, `<x-hata::site-logo>`,
+  `<x-hata::admin.empty-state>`, `<x-hata::admin.rich-text>`, `<x-hata::site-logo>`,
   `<x-hata::app-logo>`, …; layouts `<x-hata::layouts.app>`, `…app.sidebar`,
   `…app.header`, `…auth` (`.simple`, `.card`, `.split`), `…focus`; views `hata::layouts.app`, `hata::layouts.focus`,
   `hata::layouts.site`.

@@ -134,7 +134,7 @@ it('moves picked rows to the trash parents first, counting a child that went wit
         ->set('selected', [(string) $first->getKey(), (string) $parent->getKey()])
         ->call('confirmBulkAction', 'delete')
         ->call('runPendingBulkAction')
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === trans_choice('hata::resources.messages.trashed_many', 2));
+        ->assertNotified(trans_choice('hata::resources.messages.trashed_many', 2));
 
     expect($second->fresh()->trashed())->toBeTrue()->and($beside->fresh()->trashed())->toBeFalse();
 })->with('trees');
@@ -180,7 +180,7 @@ it('restores picked rows parents first, bringing back what went with each, whate
     treeTrashList($resource, ['tab' => 'trash'])
         ->set('selected', [(string) $first->getKey(), (string) $parent->getKey()])
         ->call('confirmBulkAction', 'restore')
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === trans_choice('hata::resources.trash.restored_many', 2));
+        ->assertNotified(trans_choice('hata::resources.trash.restored_many', 2));
 
     expect($parent->fresh()->trashed())->toBeFalse()
         ->and($first->fresh()->trashed())->toBeFalse()

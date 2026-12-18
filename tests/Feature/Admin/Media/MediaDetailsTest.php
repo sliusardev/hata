@@ -73,7 +73,7 @@ it('saves alt text per language and the title', function () {
         ->set('details.folder_id', (string) $folder->id)
         ->call('saveDetails')
         ->assertHasNoErrors()
-        ->assertDispatched('toast-show');
+        ->assertNotified();
 
     $media->refresh();
 
@@ -145,7 +145,7 @@ it('refuses to save details without media.edit', function () {
         ->assertDontSeeHtml('data-test="media-details-save"')
         ->set('details.title', 'Changed')
         ->call('saveDetails')
-        ->assertDispatched('toast-show');
+        ->assertNotified();
 
     expect($media->refresh()->title)->toBeNull();
 });
@@ -185,7 +185,7 @@ it('asks before deleting and deletes after confirming', function () {
     $component->call('deleteConfirmed')
         ->assertSet('showDeleteModal', false)
         ->assertSet('selectedId', null)
-        ->assertDispatched('toast-show');
+        ->assertNotified();
 
     $this->assertModelMissing($media);
     Storage::disk('local')->assertMissing($media->path);
@@ -199,7 +199,7 @@ it('hides delete without media.delete', function () {
         ->call('select', $media->id)
         ->assertDontSeeHtml('data-test="media-details-delete"')
         ->call('confirmDelete', $media->id)
-        ->assertDispatched('toast-show', fn (string $name, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger')
+        ->assertNotified(toastOf('danger'))
         ->assertSet('showDeleteModal', false);
 
     $this->assertModelExists($media);

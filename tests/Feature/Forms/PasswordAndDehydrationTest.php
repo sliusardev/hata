@@ -263,7 +263,7 @@ it('shows a refusal of a save hook under the field it names, else as a toast, an
         ->set('data.name', 'toast')
         ->call('save')
         ->assertHasNoErrors()
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === 'Not now.' && $params['dataset']['variant'] === 'danger')
+        ->assertNotified(toastOf('danger', 'Not now.'))
         ->assertNoRedirect();
 
     $machine = Machine::query()->forceCreate(['name' => 'Press']);

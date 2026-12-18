@@ -2,13 +2,13 @@
 
 namespace Hata\Livewire\Admin\Settings;
 
-use Flux\Flux;
 use Hata\Actions\Settings\UpdateSiteSettings;
 use Hata\Contracts\HataUser;
 use Hata\Forms\Components\Placeholder;
 use Hata\Forms\Components\Section;
 use Hata\Forms\Components\Select;
 use Hata\Forms\Components\TextInput;
+use Hata\Notifications\Notification;
 use Hata\Pages\SettingsPage;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -157,12 +157,12 @@ final class MailSettingsPage extends SettingsPage
                 fn (Message $message): Message => $message->to($email)->subject((string) __('hata::site_settings.mail.test_subject', ['site' => $site])),
             );
         } catch (TransportExceptionInterface $exception) {
-            Flux::toast(variant: 'danger', text: __('hata::site_settings.mail.test_failed', ['error' => $exception->getMessage()]));
+            Notification::make()->title(__('hata::site_settings.mail.test_failed', ['error' => $exception->getMessage()]))->danger()->send();
 
             return;
         }
 
-        Flux::toast(variant: 'success', text: __('hata::site_settings.mail.test_sent', ['email' => $email]));
+        Notification::make()->title(__('hata::site_settings.mail.test_sent', ['email' => $email]))->success()->send();
     }
 
     /**

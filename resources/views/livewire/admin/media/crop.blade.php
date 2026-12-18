@@ -1,15 +1,14 @@
 <?php
 
 use Hata\Actions\Media\CropMedia;
+use Hata\Contracts\HataUser;
 use Hata\Exceptions\MediaChangedException;
 use Hata\Exceptions\MediaWriteException;
 use Hata\Models\Media;
-use Hata\Contracts\HataUser;
+use Hata\Notifications\Notification;
 use Hata\Support\Media\ImageEdits;
 use Hata\Support\Media\MediaSource;
 use Hata\Support\Media\MemoryGuard;
-use Hata\Support\Toast;
-use Flux\Flux;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
@@ -19,7 +18,8 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
-new #[Layout('hata::layouts.focus')] #[Title('hata::media.crop.title')] class extends Component {
+new #[Layout('hata::layouts.focus')] #[Title('hata::media.crop.title')] class extends Component
+{
     /**
      * Aspect ratios of the crop box (null = free). "Social" is a 1200 × 630 cover and also sets that output size.
      */
@@ -193,7 +193,7 @@ new #[Layout('hata::layouts.focus')] #[Title('hata::media.crop.title')] class ex
             return;
         }
 
-        Toast::success(__('hata::media.crop.messages.applied'));
+        Notification::make()->title(__('hata::media.crop.messages.applied'))->success()->send();
         $this->redirectToLibrary($media);
     }
 
@@ -205,7 +205,7 @@ new #[Layout('hata::layouts.focus')] #[Title('hata::media.crop.title')] class ex
             return;
         }
 
-        Toast::success(__('hata::media.crop.messages.copied', ['name' => $copy->name]));
+        Notification::make()->title(__('hata::media.crop.messages.copied', ['name' => $copy->name]))->success()->send();
         $this->redirectToLibrary($copy);
     }
 
@@ -238,7 +238,7 @@ new #[Layout('hata::layouts.focus')] #[Title('hata::media.crop.title')] class ex
             report($exception);
             $this->addError('crop', __('hata::media.errors.storage_failed'));
         } catch (AuthorizationException) {
-            Flux::toast(variant: 'danger', text: __('hata::media.errors.forbidden'));
+            Notification::make()->title(__('hata::media.errors.forbidden'))->danger()->send();
         }
 
         return null;

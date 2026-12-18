@@ -488,8 +488,8 @@ form draws and behaves as a resource's.
 namespace App\Hata\Pages;
 
 use App\Models\CompanyProfile;
-use Flux\Flux;
 use Hata\Forms\Components\{DatePicker, MediaFile, RichEditor, Section, Select, TextInput, Toggle};
+use Hata\Notifications\Notification;
 use Hata\Pages\Page;
 
 class CompanyProfilePage extends Page
@@ -523,7 +523,7 @@ class CompanyProfilePage extends Page
         $profile->forceFill($state)->save();
         $this->form->recordMediaUsages($profile, $state); // optional: the media library names the page
 
-        Flux::toast(variant: 'success', text: __('hata::forms.saved'));
+        Notification::make()->title(__('hata::forms.saved'))->success()->send();
     }
 }
 ```
@@ -548,9 +548,9 @@ class CompanyProfilePage extends Page
   skips it, and its files are then not recorded as used.
 - **`save()` is required**: a page whose `form()` holds a field and that has no public `save()` is refused when its form
   is built (`LogicException`: "The page [company-profile] declares a form but no public save() method."). The toast is
-  the page's own: `Flux::toast()` in `save()`, also when "Save and go" called it (the toast shows on the form's page,
-  and the browser then navigates, the toast group staying through it); a `save()` that redirects on its own uses
-  `Toast::success()` (decision 8). A `Placeholder` counts as a field here: a form made only of
+  the page's own: `Notification::make()->…->send()` in `save()`, also when "Save and go" called it (the toast shows on
+  the form's page, and the browser then navigates, the persisted toast stack keeping it); a `save()` that redirects
+  on its own sends it the same way (spec notifications). A `Placeholder` counts as a field here: a form made only of
   `Placeholder`s still needs a `save()` (an empty one will do) and is drawn with Save, the sticky bar, Ctrl/Cmd+S and
   the leave dialog, though it holds no values; for information alone, a view of its own (or an info card) fits better.
 - **Labels**: a field's label is the site's `hata_pages.<key>.fields.<name>` unless it sets one with `label()` (a
@@ -588,7 +588,7 @@ class CompanyProfilePage extends Page
   starts with the site's root, or with one `/` and holds no control character (a browser drops a tab or a line break,
   so `/\t/evil.test` would be `//evil.test`) and no backslash (`localUrl()`, shared with the resource form).
   `adminForm` then navigates there itself (`Livewire.navigate()`), as the entry form does: the toast of the page's
-  `save()` shows on the form's page and stays through the navigation in the persisted toast group. The server does
+  `save()` shows on the form's page and stays through the navigation in the persisted toast stack. The server does
   not redirect: a sidebar link is `wire:navigate`, whose target Livewire prefetches on mousedown, before the save, and
   a redirect lands on that prefetched page, which never draws a toast left in the session.
 - **Form cards** (`Hata::formCards()`, [admin extensions](admin-extensions.md)): `formCardTarget(): ?string`, null by

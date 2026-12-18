@@ -8,7 +8,7 @@ This file is a map. The detail lives in the specs and decisions below: read the 
 
 PHP `^8.4` (local 8.4; CI 8.5), Laravel `^13.48`, Livewire `^4.4.13` (SFC, no Volt), Flux `~2.22.0` **free only** (pinned to the minor: its CSS is compiled into `dist/`), Blaze 1.0, spatie/laravel-permission 8.6, Fortify 1.45, Testbench 11.4, Pest 5.4, Larastan 3.16 level 7, Pint 1.33, intervention/image 4.4, flysystem-aws-s3-v3 3.35, symfony/html-sanitizer 8.2.2, Tailwind 4 built by vite-plus, Tiptap 3.35 and CodeMirror 6 (npm, lazy-loaded chunks). Exact versions: `composer.json`, `package.json`.
 
-**Flux free:** `table` (sortable, paginate), `pagination`, `toast`, `modal`, native `select`, `checkbox`, `badge`, `callout`, `dropdown`. Never a Pro component (`select variant="listbox"`, date pickers, `autocomplete`).
+**Flux free:** `table` (sortable, paginate), `pagination`, `modal`, native `select`, `checkbox`, `badge`, `callout`, `dropdown`. Never a Pro component (`select variant="listbox"`, date pickers, `autocomplete`).
 
 ## Where things are
 

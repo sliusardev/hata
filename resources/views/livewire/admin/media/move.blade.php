@@ -1,16 +1,17 @@
 <?php
 
 use Hata\Actions\Media\MoveMediaToDisk;
+use Hata\Contracts\HataUser;
 use Hata\Jobs\MoveMediaBatch;
 use Hata\Livewire\Admin\MediaBatchPage;
 use Hata\Models\Media;
-use Hata\Contracts\HataUser;
-use Flux\Flux;
+use Hata\Notifications\Notification;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 
-new #[Layout('hata::layouts.app')] #[Title('hata::media.move.title')] class extends MediaBatchPage {
+new #[Layout('hata::layouts.app')] #[Title('hata::media.move.title')] class extends MediaBatchPage
+{
     /**
      * The storage the candidates are counted against: the target of a move that is going on, else (no move, or a
      * finished one) the configured storage, which is also where a new move goes. For "this server" (`public`) a row is
@@ -56,7 +57,7 @@ new #[Layout('hata::layouts.app')] #[Title('hata::media.move.title')] class exte
         try {
             $this->engine()->start($actor, $this->target);
         } catch (InvalidArgumentException) {
-            Flux::toast(variant: 'danger', text: __('hata::media.move.not_configured'));
+            Notification::make()->title(__('hata::media.move.not_configured'))->danger()->send();
 
             return false;
         }

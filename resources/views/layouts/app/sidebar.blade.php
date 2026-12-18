@@ -58,16 +58,9 @@
 
         {{ $slot }}
 
-        @persist('toast')
-            <flux:toast.group>
-                <flux:toast />
-            </flux:toast.group>
-        @endpersist
-
         <x-hata::notifications.toasts />
         <x-hata::notifications.flash />
 
-        <x-hata::flash-toast />
         @include('hata::partials.media-direct-probe')
 
         @include('hata::partials.collapsed-cards-script')

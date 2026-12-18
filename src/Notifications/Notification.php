@@ -297,14 +297,19 @@ class Notification implements Arrayable
 
     /**
      * Some notification was sent in this test: with a string, one with that title; with a notification, one with the
-     * same array but its id.
+     * same array but its id; with a closure, one whose array it answers true for.
+     *
+     * @param  Notification|(Closure(array<string, mixed>): bool)|string|null  $notification
      */
-    public static function assertNotified(Notification|string|null $notification = null): void
+    public static function assertNotified(Notification|Closure|string|null $notification = null): void
     {
         app(SentNotifications::class)->assertSent($notification);
     }
 
-    public static function assertNotNotified(Notification|string|null $notification = null): void
+    /**
+     * @param  Notification|(Closure(array<string, mixed>): bool)|string|null  $notification
+     */
+    public static function assertNotNotified(Notification|Closure|string|null $notification = null): void
     {
         app(SentNotifications::class)->assertNotSent($notification);
     }

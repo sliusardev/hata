@@ -24,14 +24,6 @@ beforeEach(function () {
 });
 
 /**
- * Whether the toast the component dispatched has this variant and text.
- */
-function recordActionToast(string $variant, string $text): Closure
-{
-    return fn (string $event, array $params): bool => ($params['dataset']['variant'] ?? null) === $variant && $params['slots']['text'] === $text;
-}
-
-/**
  * The part of the page's HTML inside the "⋮" menu of one row.
  */
 function recordActionMenu(string $html, string $key): string
@@ -113,7 +105,7 @@ it('evaluates visible() for the live page, so it reads the page\'s state', funct
 
     expect($component->html())->toContain('data-test="row-action-reveal-aurora"');
 
-    $component->call('runRowAction', 'reveal', 'aurora')->assertDispatched('toast-show', recordActionToast('success', 'Revealed'));
+    $component->call('runRowAction', 'reveal', 'aurora')->assertNotified(toastOf('success', 'Revealed'));
 });
 
 it('checks authorize() per record', function () {
@@ -123,7 +115,7 @@ it('checks authorize() per record', function () {
     test()->actingAs(User::factory()->withPermissions(['admin.access', 'roles.edit'])->create());
 
     Livewire::test(ActionsPage::class)->call('runRowAction', 'guarded', 'aurora')
-        ->assertDispatched('toast-show', recordActionToast('success', 'Guarded ran'));
+        ->assertNotified(toastOf('success', 'Guarded ran'));
 });
 
 it('opens the dialog with the action\'s heading, the record\'s question and its button, and runs it on confirmation', function () {
@@ -143,7 +135,7 @@ it('opens the dialog with the action\'s heading, the record\'s question and its 
     $component->call('runPendingRowAction')
         ->assertSet('ran', 'aurora')
         ->assertSet('showRowActionModal', false)
-        ->assertDispatched('toast-show', recordActionToast('success', 'Activated Aurora'));
+        ->assertNotified(toastOf('success', 'Activated Aurora'));
 });
 
 it('runs a page\'s closure on the live page and follows a redirect it returns', function () {
@@ -160,7 +152,7 @@ it('shows a refusal the action throws as a danger toast', function () {
     Livewire::test(ActionsPage::class)
         ->call('runRowAction', 'refuse', 'aurora')
         ->assertOk()
-        ->assertDispatched('toast-show', recordActionToast('danger', 'Not this one'));
+        ->assertNotified(toastOf('danger', 'Not this one'));
 });
 
 it('answers a record that is gone with a danger toast and a forged action name with 404', function () {
@@ -170,13 +162,13 @@ it('answers a record that is gone with a danger toast and a forged action name w
     $component->call('runRowAction', 'preview', 'aurora')
         ->assertOk()
         ->assertSet('ran', null)
-        ->assertDispatched('toast-show', recordGoneToast())
+        ->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')))
         ->assertDontSeeHtml('data-test="list-row-aurora"');
 
     Livewire::test(ActionsPage::class)->call('confirmRowAction', 'activate', 'aurora')
         ->assertOk()
         ->assertSet('showRowActionModal', false)
-        ->assertDispatched('toast-show', recordGoneToast());
+        ->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
 
     Livewire::test(ActionsPage::class)->call('runRowAction', 'forged', 'birch')->assertNotFound();
     Livewire::test(ActionsPage::class)->call('runRowAction', 'settings', 'birch')->assertNotFound();
@@ -205,7 +197,7 @@ describe('on a resource', function () {
             ->and($menu)->toContain('Pin');
 
         $component->call('runRowAction', 'pin', $note->id)
-            ->assertDispatched('toast-show', recordActionToast('success', 'Pinned in notes'));
+            ->assertNotified(toastOf('success', 'Pinned in notes'));
 
         expect(NoteResource::$pinned)->toBe([$note->id]);
     });
@@ -217,7 +209,7 @@ describe('on a resource', function () {
 
         $component->call('runRowAction', 'pin', $note->id)
             ->assertOk()
-            ->assertDispatched('toast-show', recordGoneToast());
+            ->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
         $component->call('confirmRowAction', 'delete', $note->id)
             ->assertOk()
             ->assertSet('showDeleteModal', false);
@@ -287,7 +279,7 @@ it('draws an inline action as a menu item on a list that draws its own rows, and
     $component = Livewire::test('hata::admin.resources.index', ['resource' => 'users']);
 
     expect($component->html())->toContain("confirmRowAction('wave', {$other->id})");
-    $component->call('runRowAction', 'wave', $other->id)->assertDispatched('toast-show', recordActionToast('success', 'Waved'));
+    $component->call('runRowAction', 'wave', $other->id)->assertNotified(toastOf('success', 'Waved'));
 });
 
 it('runs a closure declared on an abstract base page in the base\'s scope, so it reaches the base\'s private helpers', function () {
@@ -295,6 +287,6 @@ it('runs a closure declared on an abstract base page in the base\'s scope, so it
 
     Livewire::test(ToolPage::class)
         ->call('runRowAction', 'stamp', 'anvil')
-        ->assertDispatched('toast-show', recordActionToast('success', 'Stamped'))
+        ->assertNotified(toastOf('success', 'Stamped'))
         ->assertSet('stamped', 'anvil');
 });

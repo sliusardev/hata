@@ -3,7 +3,6 @@
 namespace Hata\Content\Pages;
 
 use Closure;
-use Flux\Flux;
 use Hata\Actions\Blocks\ReorderBlockPlacements;
 use Hata\Blocks\BlockPositions;
 use Hata\Content\BlockListFilters;
@@ -14,6 +13,7 @@ use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\BlockPlacement;
 use Hata\Models\Entry;
+use Hata\Notifications\Notification;
 use Hata\Pages\Page;
 use Hata\Resources\Resources;
 use Hata\Support\Content\ContentTypes;
@@ -306,9 +306,9 @@ final class BlockPositionsPage extends Page
 
         try {
             app(ReorderBlockPlacements::class)->undo($this->actor(), $move['position'], $move['group'], $move['from'], $move['order']);
-            Flux::toast(variant: 'success', text: __('hata::blocks.positions.undone'));
+            Notification::make()->title(__('hata::blocks.positions.undone'))->success()->send();
         } catch (ProtectedActionException $exception) {
-            Flux::toast(variant: 'danger', text: $exception->getMessage());
+            Notification::make()->title($exception->getMessage())->danger()->send();
         }
 
         unset($this->overview);
@@ -329,7 +329,7 @@ final class BlockPositionsPage extends Page
                 $this->lastMove = ['position' => $position, 'group' => $group, 'from' => $moved['from'], 'order' => $moved['order']];
             }
         } catch (ProtectedActionException $exception) {
-            Flux::toast(variant: 'danger', text: $exception->getMessage());
+            Notification::make()->title($exception->getMessage())->danger()->send();
         }
 
         unset($this->overview);

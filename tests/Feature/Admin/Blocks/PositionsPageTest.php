@@ -256,7 +256,7 @@ it('offers to undo the last move and puts the block back through the same action
     $page->call('undoMove')
         ->assertSet('lastMove', null)
         ->assertDontSeeHtml('data-test="positions-undo"')
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => ($params['slots']['text'] ?? null) === 'The move is undone.');
+        ->assertNotified('The move is undone.');
 
     expect(storedGroups('footer'))->toBe([$a->entry_group_id, $b->entry_group_id, $c->entry_group_id]);
 
@@ -281,21 +281,13 @@ it('refuses to undo once the position changed since the move, and keeps the brow
     $changed = storedGroups('footer');
 
     $page->call('undoMove')
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => ($params['slots']['text'] ?? null) === 'The position has changed since this move, so it was not undone.');
+        ->assertNotified('The position has changed since this move, so it was not undone.');
 
     expect(storedGroups('footer'))->toBe($changed);
 
     expect(fn () => Livewire::test(BlockPositionsPage::class)->set('lastMove', ['position' => 'footer', 'group' => $a->entry_group_id, 'from' => 0, 'order' => []]))
         ->toThrow(CannotUpdateLockedPropertyException::class);
 });
-
-/**
- * The danger toast with `$text`, for `assertDispatched()`.
- */
-function dangerToast(string $text): Closure
-{
-    return fn (string $event, array $params): bool => ($params['slots']['text'] ?? null) === $text && ($params['dataset']['variant'] ?? null) === 'danger';
-}
 
 it('refuses an undo to an actor who lost the right to edit, and leaves the order', function () {
     $a = positionedBlock('A', 'footer', 10);
@@ -307,7 +299,7 @@ it('refuses an undo to an actor who lost the right to edit, and leaves the order
     $editor->revokePermissionTo('text.edit');
     app(PermissionRegistrar::class)->forgetCachedPermissions();
 
-    $page->call('undoMove')->assertDispatched('toast-show', dangerToast(__('hata::blocks.positions.reorder_denied')));
+    $page->call('undoMove')->assertNotified(toastOf('danger', __('hata::blocks.positions.reorder_denied')));
 
     expect(storedGroups('footer'))->toBe([$b->entry_group_id, $a->entry_group_id]);
 });
@@ -326,7 +318,7 @@ it('refuses an undo once a block of the position is trashed or a new one is plac
     };
     $before = storedGroups('footer');
 
-    $page->call('undoMove')->assertDispatched('toast-show', dangerToast(__('hata::blocks.positions.undo_stale')));
+    $page->call('undoMove')->assertNotified(toastOf('danger', __('hata::blocks.positions.undo_stale')));
 
     expect(storedGroups('footer'))->toBe($before);
 })->with(['trashed', 'placed']);
@@ -342,7 +334,7 @@ it('refuses an undo once the theme no longer declares the position', function ()
     app()->forgetInstance(ThemeRepository::class);
     app()->forgetScopedInstances();
 
-    $page->call('undoMove')->assertDispatched('toast-show', dangerToast(__('hata::blocks.positions.not_in_theme')));
+    $page->call('undoMove')->assertNotified(toastOf('danger', __('hata::blocks.positions.not_in_theme')));
 
     expect(storedGroups('footer'))->toBe([$b->entry_group_id, $a->entry_group_id]);
 });
@@ -357,7 +349,7 @@ it('puts a dropped block at the place it was dropped, under the rules of the but
     $this->actingAs($this->admin);
 
     // a drag lands D second: the blocks between shift by one, the position is renumbered
-    Livewire::test(BlockPositionsPage::class)->call('moveTo', 'footer', $d->entry_group_id, 1)->assertNotDispatched('toast-show');
+    Livewire::test(BlockPositionsPage::class)->call('moveTo', 'footer', $d->entry_group_id, 1)->assertNotNotified();
 
     expect($order())->toBe([$a->entry_group_id, $d->entry_group_id, $b->entry_group_id, $c->entry_group_id])
         ->and(storedOrders('footer'))->toBe([10, 20, 30, 40]);
@@ -384,7 +376,7 @@ it('puts a dropped block at the place it was dropped, under the rules of the but
 
     Livewire::test(BlockPositionsPage::class)
         ->call('moveTo', 'footer', $a->entry_group_id, 0)
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === __('hata::blocks.positions.reorder_denied'));
+        ->assertNotified(__('hata::blocks.positions.reorder_denied'));
 
     expect($order())->toBe([$d->entry_group_id, $b->entry_group_id, $c->entry_group_id, $a->entry_group_id]);
 });
@@ -427,7 +419,7 @@ it('refuses an id that is not in the position, and a position the theme lacks', 
 
     Livewire::test(BlockPositionsPage::class)
         ->call('moveDown', 'footer', $header->entry_group_id)
-        ->assertDispatched('toast-show');
+        ->assertNotified();
 
     expect(BlockPlacement::query()->where('entry_group_id', $footer->entry_group_id)->value('order'))->toBe(0);
 });

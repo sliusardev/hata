@@ -4,7 +4,10 @@
 > notification object, its actions and toasts; the bell (database notifications) is added with its release task.
 
 One object, `Hata\Notifications\Notification`, with Filament's names, is shown as a toast now (`send()`). Hata draws
-its own toast stack: icon, title, body, action buttons and a close button.
+its own toast stack: icon, title, body, action buttons and a close button. Every toast in Hata goes through it
+(PHP: `Notification::make()->title(…)->success()->send()`; JS: `window.Hata.notify()`); Flux's toast,
+`Hata\Support\Toast` and `<x-hata::flash-toast>` are gone (v0.29.0, no alias). A toast of Hata's own has a title
+only (what Flux's `text` was).
 
 ## The `Notification` object
 
@@ -82,7 +85,7 @@ reads them on start; a JS notification with another icon shows its status's icon
 
 ## The toast stack
 
-`<x-hata::notifications.toasts />` in the layouts that had Flux's toast group (`app/sidebar`, `app/header`, `focus`,
+`<x-hata::notifications.toasts />` in the admin, account and sign-in layouts (`app/sidebar`, `app/header`, `focus`,
 `auth/{card,simple,split}`), wrapped in `@persist('hata-notifications')`; Alpine component `hataToasts` in
 `resources/js/notifications.js`. Each notification is drawn by `<x-hata::notifications.item />`, an Alpine template
 over `notification` that the bell reuses, with the helpers of `notificationView` and the host's `dismiss()`.
@@ -102,8 +105,9 @@ Translations: `hata::notifications.region`, `hata::notifications.close`.
 
 ## Testing helpers
 
-- `Notification::assertNotified(Notification|string|null $notification = null)`: some notification was sent in this
-  test; with a string, one with that title; with a `Notification`, one with the same array except the id.
+- `Notification::assertNotified(Notification|Closure|string|null $notification = null)`: some notification was sent in
+  this test; with a string, one with that title; with a `Notification`, one with the same array except the id; with a
+  closure, one whose array it answers true for (Hata's suite: `toastOf('danger', $title)` in `tests/Pest.php`).
   `Notification::assertNotNotified(...)` is the opposite. `send()` records into
   `Hata\Notifications\Testing\SentNotifications` only when the application runs unit tests.
 - Livewire's `Testable` gets `assertNotified(...)` / `assertNotNotified(...)` (registered only when running unit

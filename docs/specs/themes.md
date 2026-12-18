@@ -859,8 +859,8 @@ strip's "Activate" and the settings page's link back are left out.
   a card that draws no Activate (a broken manifest, the stored theme while it works) is a 403, as any forged hidden
   record action; the setting stays unchanged. It puts the theme in use first
   (`Themes::use()`, the guard) and refuses with its reason when that fails (`Themes::failure()`; the reason shows on
-  the card), then stores `theme` with `SiteSettings::put()` (null for the built-in), flashes the success toast
-  (`Hata\Support\Toast`, decision 8) and redirects to the page (`navigate`), so no admin view renders in the request
+  the card), then stores `theme` with `SiteSettings::put()` (null for the built-in), sends the success toast
+  (`Notification::send()`, spec notifications) and redirects to the page (`navigate`), so no admin view renders in the request
   that ran the candidate's `boot()` and composers. The confirmation's button is primary (the shared dialog confirms a
   `primary` record action with a primary button; `<x-hata::confirm-modal>`'s `variant` defaults to `danger`). It refuses too if another theme's code was
   already put in use in the request (a safeguard: the admin loads none).

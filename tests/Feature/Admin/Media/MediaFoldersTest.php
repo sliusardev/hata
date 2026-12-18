@@ -53,7 +53,7 @@ it('hides folder management without media.edit', function () {
         ->assertDontSeeHtml('data-test="media-new-folder"')
         ->assertDontSeeHtml('data-test="media-folder-actions"')
         ->call('createFolder', 'Nope')
-        ->assertDispatched('toast-show');
+        ->assertNotified();
 
     expect(MediaFolder::query()->count())->toBe(1);
 });
@@ -97,7 +97,7 @@ it('deletes a folder with everything inside after confirmation', function () {
         ->assertHasNoErrors()
         ->assertSet('showFolderDeleteModal', false)
         ->assertSet('folder', null)
-        ->assertDispatched('toast-show');
+        ->assertNotified();
 
     $this->assertModelMissing($folder);
     $this->assertModelMissing($child);
@@ -112,7 +112,7 @@ it('refuses to delete a folder without media.delete', function () {
 
     Livewire::test('hata::admin.media.index')
         ->call('confirmFolderDelete', $folder->id)
-        ->assertDispatched('toast-show', fn (string $name, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger')
+        ->assertNotified(toastOf('danger'))
         ->assertSet('showFolderDeleteModal', false);
 
     $this->assertModelExists($folder);
@@ -127,7 +127,7 @@ it('shows a forbidden toast instead of a 403 when a dialog may not open', functi
     Livewire::test('hata::admin.media.index')
         ->call($method, ...array_filter([$argument]))
         ->assertOk()
-        ->assertDispatched('toast-show', fn (string $name, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger')
+        ->assertNotified(toastOf('danger'))
         ->assertSet($modal, false);
 })->with([
     ['confirmDelete', 'showDeleteModal'],
@@ -144,7 +144,7 @@ it('moves files by drop', function () {
 
     Livewire::test('hata::admin.media.index')
         ->call('moveTo', [$first->id, $second->id], $folder->id)
-        ->assertDispatched('toast-show');
+        ->assertNotified();
 
     expect($first->refresh()->folder_id)->toBe($folder->id)
         ->and($second->refresh()->folder_id)->toBe($folder->id)
@@ -162,7 +162,7 @@ it('refuses to move files without media.edit', function () {
 
     Livewire::test('hata::admin.media.index')
         ->call('moveTo', [$media->id], $folder->id)
-        ->assertDispatched('toast-show');
+        ->assertNotified();
 
     expect($media->refresh()->folder_id)->toBeNull();
 });
@@ -203,8 +203,7 @@ it('shows a danger toast when a folder is moved into its descendant', function (
 
     Livewire::test('hata::admin.media.index')
         ->call('moveFolder', $a->id, $b->id)
-        ->assertDispatched('toast-show', fn (string $name, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger'
-            && ($params['slots']['text'] ?? null) === __('hata::media.errors.folder_into_itself'));
+        ->assertNotified(toastOf('danger', __('hata::media.errors.folder_into_itself')));
 
     expect($a->refresh()->parent_id)->toBeNull();
 });
@@ -217,8 +216,7 @@ it('shows a danger toast when the target already has a folder with that name', f
 
     Livewire::test('hata::admin.media.index')
         ->call('moveFolder', $moving->id, $target->id)
-        ->assertDispatched('toast-show', fn (string $name, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger'
-            && ($params['slots']['text'] ?? null) === __('hata::media.errors.folder_exists'));
+        ->assertNotified(toastOf('danger', __('hata::media.errors.folder_exists')));
 
     expect($moving->refresh()->parent_id)->toBeNull();
 });
@@ -230,7 +228,7 @@ it('does not show a success toast when a folder is moved to its current parent',
 
     Livewire::test('hata::admin.media.index')
         ->call('moveFolder', $child->id, $parent->id)
-        ->assertNotDispatched('toast-show');
+        ->assertNotNotified();
 
     expect($child->refresh()->parent_id)->toBe($parent->id);
 });
@@ -262,7 +260,7 @@ it('ignores a missing folder or target when moving a folder', function () {
         ->call('moveFolder', $a->id, 9999)
         ->call('moveFolder', 9999, null)
         ->assertHasNoErrors()
-        ->assertNotDispatched('toast-show');
+        ->assertNotNotified();
 
     expect($a->refresh()->parent_id)->toBe($parent->id);
 });
@@ -274,7 +272,7 @@ it('refuses a crafted folder move without media.edit', function () {
 
     Livewire::test('hata::admin.media.index')
         ->call('moveFolder', $a->id, $b->id)
-        ->assertDispatched('toast-show', fn (string $name, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger');
+        ->assertNotified(toastOf('danger'));
 
     expect($a->refresh()->parent_id)->toBeNull();
 });

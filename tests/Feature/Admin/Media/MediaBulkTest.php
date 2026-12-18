@@ -38,7 +38,7 @@ it('bulk deletes after confirmation', function () {
 
     $component->call('deleteConfirmed')
         ->assertSet('selected', [])
-        ->assertDispatched('toast-show');
+        ->assertNotified();
 
     $this->assertModelMissing($first);
     $this->assertModelMissing($second);
@@ -58,7 +58,7 @@ it('refuses a bulk delete without media.delete', function () {
         ->assertOk()
         ->assertSet('showDeleteModal', false)
         ->assertSet('deletingIds', [])
-        ->assertDispatched('toast-show');
+        ->assertNotified();
 
     $this->assertModelExists($media);
 });
@@ -119,7 +119,7 @@ it('refuses a zip with more files than the cap', function () {
         ->set('selected', $ids)
         ->call('downloadZip')
         ->assertNoRedirect()
-        ->assertDispatched('toast-show');
+        ->assertNotified();
 })->skip(! class_exists(ZipArchive::class), 'ZipArchive is not installed.');
 
 it('moves the selected files with "Move to…" and clears the selection', function () {
@@ -134,7 +134,7 @@ it('moves the selected files with "Move to…" and clears the selection', functi
         ->assertSee('Products')
         ->call('moveSelected', $folder->id)
         ->assertSet('selected', [])
-        ->assertDispatched('toast-show');
+        ->assertNotified();
 
     expect($first->refresh()->folder_id)->toBe($folder->id)
         ->and($second->refresh()->folder_id)->toBe($folder->id)
@@ -289,8 +289,7 @@ it('moves nothing from the bulk bar without media.edit', function () {
     Livewire::test('hata::admin.media.index')
         ->set('selected', [$media->id])
         ->call('moveSelected', $folder->id)
-        ->assertDispatched('toast-show', fn (string $name, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger'
-            && ($params['slots']['text'] ?? null) === __('hata::media.errors.forbidden'))
+        ->assertNotified(toastOf('danger', __('hata::media.errors.forbidden')))
         ->assertSet('selected', [$media->id]);
 
     expect($media->refresh()->folder_id)->toBeNull();

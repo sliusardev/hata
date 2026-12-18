@@ -58,7 +58,7 @@ it('replaces the open file after confirmation', function () {
         ->assertSet('showReplaceModal', false)
         ->assertSet('replacingId', null)
         ->assertSet('replacement', null)
-        ->assertDispatched('toast-show');
+        ->assertNotified();
 
     $media->refresh();
 
@@ -80,7 +80,7 @@ it('refuses a replacement of another kind with a toast and keeps the file', func
         ->set('replacement', replacementFile('doc.pdf', "%PDF-1.4\n%%EOF"))
         ->call('confirmReplace')
         ->call('replaceConfirmed')
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger')
+        ->assertNotified(toastOf('danger'))
         ->assertSet('replacement', null)
         ->assertSet('replacingId', null);
 
@@ -103,7 +103,7 @@ it('restores the original after confirmation', function () {
         ->call('restoreConfirmed')
         ->assertSet('showRestoreModal', false)
         ->assertSet('restoringId', null)
-        ->assertDispatched('toast-show');
+        ->assertNotified();
 
     expect($media->refresh()->version)->toBe(2);
 });
@@ -116,7 +116,7 @@ it('shows a danger toast when the original file is gone', function () {
         ->call('select', $media->id)
         ->call('confirmRestore')
         ->call('restoreConfirmed')
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger');
+        ->assertNotified(toastOf('danger'));
 
     expect($media->refresh()->version)->toBe(1);
 });
@@ -130,7 +130,7 @@ it('reports and shows a danger toast when restoring fails unexpectedly', functio
         ->call('select', $media->id)
         ->call('confirmRestore')
         ->call('restoreConfirmed')
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger');
+        ->assertNotified(toastOf('danger'));
 
     Exceptions::assertReported(fn (RuntimeException $e): bool => $e->getMessage() === 'disk error');
 });
@@ -198,8 +198,7 @@ it('says the file was changed meanwhile when a replace or restore loses the race
     $media = replaceTarget(makeImage('jpg', 900, 600));
     $this->mock(ReplaceMediaFile::class)->shouldReceive('handle')->andThrow(MediaChangedException::changed());
     $this->mock(RestoreOriginal::class)->shouldReceive('handle')->andThrow(MediaChangedException::changed());
-    $danger = fn (string $event, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger'
-        && ($params['slots']['text'] ?? null) === __('hata::media.errors.changed_meanwhile');
+    $danger = toastOf('danger', __('hata::media.errors.changed_meanwhile'));
 
     Livewire::test('hata::admin.media.index')
         ->call('select', $media->id)
@@ -207,11 +206,11 @@ it('says the file was changed meanwhile when a replace or restore loses the race
         ->call('confirmReplace')
         ->call('replaceConfirmed')
         ->assertReturned(['ok' => false, 'error' => __('hata::media.errors.changed_meanwhile')])
-        ->assertDispatched('toast-show', $danger);
+        ->assertNotified($danger);
 
     Livewire::test('hata::admin.media.index')
         ->call('select', $media->id)
         ->call('confirmRestore')
         ->call('restoreConfirmed')
-        ->assertDispatched('toast-show', $danger);
+        ->assertNotified($danger);
 });

@@ -2,17 +2,18 @@
 
 use Hata\Actions\Media\OptimizeExistingMedia;
 use Hata\Actions\Media\OptimizeImage;
+use Hata\Contracts\HataUser;
 use Hata\Exceptions\OptimizationDisabledException;
 use Hata\Jobs\OptimizeExistingMediaBatch;
 use Hata\Livewire\Admin\MediaBatchPage;
 use Hata\Models\Media;
-use Hata\Contracts\HataUser;
-use Flux\Flux;
+use Hata\Notifications\Notification;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 
-new #[Layout('hata::layouts.app')] #[Title('hata::media.optimize.title')] class extends MediaBatchPage {
+new #[Layout('hata::layouts.app')] #[Title('hata::media.optimize.title')] class extends MediaBatchPage
+{
     #[Computed]
     public function candidateCount(): int
     {
@@ -45,7 +46,7 @@ new #[Layout('hata::layouts.app')] #[Title('hata::media.optimize.title')] class 
         try {
             $this->engine()->start($actor);
         } catch (OptimizationDisabledException) {
-            Flux::toast(variant: 'danger', text: __('hata::media.optimize.disabled'));
+            Notification::make()->title(__('hata::media.optimize.disabled'))->danger()->send();
 
             return false;
         }

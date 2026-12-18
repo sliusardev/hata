@@ -522,7 +522,7 @@ describe('direct serving status', function () {
         DirectServing::fake(state: 'link_missing');
         $this->mock(CreateStorageLink::class)->shouldReceive('handle')->once();
 
-        mediaStoragePage()->call('createStorageLink')->assertHasNoErrors()->assertDispatched('toast-show')->assertJs('window.checkMediaDirect?.(true)');
+        mediaStoragePage()->call('createStorageLink')->assertHasNoErrors()->assertNotified()->assertJs('window.checkMediaDirect?.(true)');
     });
 
     it('refreshes the status line when a probe result is recorded and forces the check again', function () {
@@ -546,7 +546,7 @@ describe('direct serving status', function () {
         DirectServing::fake(state: 'link_missing');
         $this->mock(CreateStorageLink::class)->shouldReceive('handle')->once()->andThrow(new StorageLinkException('No link for you.'));
 
-        mediaStoragePage()->call('createStorageLink')->assertDispatched('toast-show', fn ($event, $params) => str_contains(json_encode($params), 'No link for you.'));
+        mediaStoragePage()->call('createStorageLink')->assertNotified(fn (array $toast): bool => str_contains((string) $toast['title'], 'No link for you.'));
     });
 
     it('renders the probe config on the Media tab even when no check is due, and not on another tab', function () {

@@ -121,7 +121,7 @@ test('it deletes an unused custom role from the list', function () {
         ->assertSee(__('hata::resources.actions.delete_confirm', ['title' => 'Moderator']))
         ->assertSeeHtml('wire:click="deleteRecord(')
         ->call('deleteRecord', $custom->id)
-        ->assertDispatched('toast-show');
+        ->assertNotified();
 
     $this->assertModelMissing($custom);
 });
@@ -137,7 +137,7 @@ test('the delete dialog of a role in use says how many users have it, offers no 
         ->assertSee($reason)
         ->assertDontSeeHtml('wire:click="deleteRecord(')
         ->call('deleteRecord', $custom->id)
-        ->assertDispatched('toast-show');
+        ->assertNotified();
 
     $this->assertModelExists($custom);
 });

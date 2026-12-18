@@ -3,6 +3,7 @@
 use App\Models\User;
 use Hata\Livewire\Admin\ThemesPage;
 use Hata\Models\Entry;
+use Hata\Notifications\Notification;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Settings\SiteSettings;
 use Hata\Themes\ThemePreview;
@@ -52,8 +53,9 @@ describe('starting', function () {
         startPreview('full')->assertRedirect(app(ContentLocales::class)->route('home'));
 
         expect(session(ThemePreview::SESSION_KEY))->toBe('full')
-            ->and(session('toast.text'))->toBe(__('hata::themes.preview.started', ['name' => 'Full']))
             ->and(app(SiteSettings::class)->value('theme'))->toBeNull();
+
+        Notification::assertNotified(__('hata::themes.preview.started', ['name' => 'Full']));
 
         $home = $this->get('/')->assertOk()->assertSee('THEME full: home')->assertSee('Full');
 
@@ -88,7 +90,7 @@ describe('starting', function () {
             // a broken theme's card draws no Preview: a forged action
             'broken' => $action->assertForbidden(),
             // not a card of the page at all
-            default => $action->assertNoRedirect()->assertDispatched('toast-show', fn (string $name, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger'),
+            default => $action->assertNoRedirect()->assertNotified(toastOf('danger')),
         };
 
         expect(session()->has(ThemePreview::SESSION_KEY))->toBeFalse();
@@ -104,7 +106,7 @@ describe('starting', function () {
         expect(session()->has(ThemePreview::SESSION_KEY))->toBeFalse();
 
         startPreview('boot-fails')->assertRedirect(route('admin.pages.themes'));
-        expect(session('toast.text'))->toBe(__('hata::themes.preview.failed', ['name' => 'Boot fails']));
+        Notification::assertNotified(__('hata::themes.preview.failed', ['name' => 'Boot fails']));
     });
 
     it('drops an old failure once a fixed theme previews, so the themes page keeps the preview and the card its new state', function () {
@@ -283,7 +285,7 @@ describe('the themes page', function () {
             ->test(ThemesPage::class)
             ->assertOk()
             ->assertSet('showRowActionModal', false)
-            ->assertDispatched('toast-show', fn (string $name, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger');
+            ->assertNotified(toastOf('danger'));
     })->with(['broken' => 'broken', 'the active one' => 'full', 'missing' => 'gone', 'not a key' => '../full']);
 
     it('links the strip\'s Stop and Activate to the themes page', function () {

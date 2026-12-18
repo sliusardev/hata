@@ -96,7 +96,7 @@ see what the command printed and who ran what.
 `POST /admin/maintenance/run` (`admin.pages.maintenance-actions.run`, `Admin\MaintenanceRunController`, admin group plus
 `can:maintenance.run`) validates `action` against the enum, calls the action and redirects to the page. A
 refusal (`MaintenanceException`) becomes a danger toast; a finished run becomes a success or danger toast
-(`Hata\Support\Toast`) and its id is flashed (`LAST_RUN_KEY`), which the page's `mount()` reads for "Last
+(`Notification::send()`, spec notifications) and its id is flashed (`LAST_RUN_KEY`), which the page's `mount()` reads for "Last
 result".
 
 Why not a Livewire action (both were hit in the browser while building this):

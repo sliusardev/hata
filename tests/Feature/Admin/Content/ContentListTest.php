@@ -326,7 +326,7 @@ it('moves a row to the trash with the pages under it, saying so first', function
         ->assertSeeHtml('data-test="delete-descendants"')
         ->assertSee(trans_choice('hata::resources.trash.with_descendants', 1))
         ->call('deleteRecord', $parent->id)
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === trans_choice('hata::resources.messages.trashed_with_descendants', 1, ['title' => 'Parent']));
+        ->assertNotified(trans_choice('hata::resources.messages.trashed_with_descendants', 1, ['title' => 'Parent']));
 
     expect(Entry::withTrashed()->find($parent->id)->trashed())->toBeTrue()
         ->and(Entry::withTrashed()->find($child->id)->trashed())->toBeTrue()
@@ -505,7 +505,7 @@ it('counts a bulk restore and delete for good by what each run took', function (
     entryList(['tab' => 'trash'])
         ->set('selected', [(string) $child->id, (string) $parent->id])
         ->call('confirmBulkAction', 'restore')
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === trans_choice('hata::resources.trash.restored_many', 2));
+        ->assertNotified(trans_choice('hata::resources.trash.restored_many', 2));
 
     app(DeleteRecord::class)->handle(auth()->user(), $pages, $parent->fresh());
 
@@ -513,7 +513,7 @@ it('counts a bulk restore and delete for good by what each run took', function (
         ->set('selected', [(string) $child->id, (string) $parent->id])
         ->call('confirmBulkAction', 'force-delete')
         ->call('runPendingBulkAction')
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === trans_choice('hata::resources.trash.deleted_many', 2));
+        ->assertNotified(trans_choice('hata::resources.trash.deleted_many', 2));
 
     expect(Entry::withTrashed()->count())->toBe(0);
 });

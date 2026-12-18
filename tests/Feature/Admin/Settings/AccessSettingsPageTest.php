@@ -4,8 +4,8 @@ use App\Models\User;
 use Hata\Livewire\Admin\Settings\AccessSettingsPage;
 use Hata\Models\Role;
 use Hata\Models\Setting;
+use Hata\Notifications\Notification;
 use Hata\Support\Settings\SiteSettings;
-use Hata\Support\Toast;
 use Livewire\Livewire;
 
 beforeEach(fn () => seedRolesAndPermissions());
@@ -29,8 +29,9 @@ it('saves only the access settings and reloads the page with a message', functio
         ->assertRedirect(route('admin.pages.access-settings'));
 
     expect(Setting::query()->pluck('value', 'key')->sortKeys()->all())->toBe(['default_role' => 'author', 'registration_enabled' => true])
-        ->and(session(Toast::SESSION_KEY)['text'])->toBe(__('hata::site_settings.messages.saved'))
         ->and(config('hata.panel.registration_enabled'))->toBeTrue();
+
+    Notification::assertNotified(__('hata::site_settings.messages.saved'));
 });
 
 it('super-admin cannot be the role of new users', function () {

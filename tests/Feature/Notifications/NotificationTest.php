@@ -146,6 +146,13 @@ it('asserts what was sent in the test, by any, by title or by the whole notifica
     Notification::assertNotNotified(Notification::make()->title('Saved')->body('Other')->success());
 });
 
+it('asserts by a closure over the notification\'s array', function () {
+    Notification::make()->title('Saved')->warning()->send();
+
+    Notification::assertNotified(fn (array $toast): bool => $toast['status'] === 'warning');
+    Notification::assertNotNotified(fn (array $toast): bool => $toast['status'] === 'danger');
+});
+
 it('fails the assertion when nothing matches', function () {
     Notification::make()->title('Saved')->send();
 

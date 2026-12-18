@@ -2,10 +2,10 @@
 
 namespace Hata\Livewire\Admin;
 
-use Flux\Flux;
 use Hata\Contracts\HataUser;
 use Hata\Forms\Concerns\InteractsWithForm;
 use Hata\Forms\Form;
+use Hata\Notifications\Notification;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Admin\PageWidgets;
 use Hata\Themes\ThemeManifest;
@@ -60,7 +60,7 @@ abstract class ThemeSettingsPage extends Component implements HasPageWidgets
     {
         app(ThemeSettings::class)->put($this->theme, $this->form->getState());
 
-        Flux::toast(variant: 'success', text: __('hata::themes.settings_page.saved'));
+        Notification::make()->title(__('hata::themes.settings_page.saved'))->success()->send();
     }
 
     /**

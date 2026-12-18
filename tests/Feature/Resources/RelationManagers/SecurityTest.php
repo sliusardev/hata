@@ -216,7 +216,7 @@ it('neither lists, counts nor acts on related records outside the related resour
         ->assertDontSee('Saw')
         // found: an action on a record outside the query runs nothing
         ->call('runRowAction', 'ping', $saw->id)
-        ->assertDispatched('toast-show', recordGoneToast());
+        ->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
 
     // counted
     Livewire::test('hata::admin.resources.edit', ['resource' => 'narrow-owners', 'record' => $bosch->id])

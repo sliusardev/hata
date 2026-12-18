@@ -22,8 +22,8 @@ it('answers a forged text key on an integer list as a gone record', function (st
     test()->actingAs(User::factory()->withPermissions(['admin.access', 'users.view'])->create());
 
     Livewire::test('hata::admin.resources.index', ['resource' => 'users'])
-        ->call('runRowAction', 'wave', $key)->assertOk()->assertDispatched('toast-show', recordGoneToast())
-        ->call('confirmRowAction', 'wave', $key)->assertOk()->assertDispatched('toast-show', recordGoneToast());
+        ->call('runRowAction', 'wave', $key)->assertOk()->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')))
+        ->call('confirmRowAction', 'wave', $key)->assertOk()->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
 })->with(['abc', '1abc', '1.5', '99999999999999999999']);
 
 it('answers a forged text key on a page of a model\'s records as a gone record', function () {
@@ -33,6 +33,6 @@ it('answers a forged text key on a page of a model\'s records as a gone record',
     $machine->forceFill(['name' => 'Lathe', 'power' => 10])->save();
 
     Livewire::test(ReportsPage::class)
-        ->call('runRowAction', 'wave', 'abc')->assertOk()->assertDispatched('toast-show', recordGoneToast())
-        ->call('runRowAction', 'wave', (string) $machine->id)->assertOk()->assertDispatched('toast-show', fn (string $event, array $params): bool => $params['slots']['text'] === 'Waved');
+        ->call('runRowAction', 'wave', 'abc')->assertOk()->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')))
+        ->call('runRowAction', 'wave', (string) $machine->id)->assertOk()->assertNotified('Waved');
 });

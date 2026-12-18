@@ -3,8 +3,8 @@
 namespace Hata\Livewire\Account;
 
 use Hata\Forms\Components\Select;
+use Hata\Notifications\Notification;
 use Hata\Pages\AccountPage;
-use Hata\Support\Toast;
 use Illuminate\Support\Facades\Auth;
 
 /**
@@ -64,7 +64,7 @@ final class LanguagePage extends AccountPage
 
         $this->finished = true;
 
-        Toast::success(__('hata::settings.language.saved'));
+        Notification::make()->title(__('hata::settings.language.saved'))->success()->send();
 
         // A full reload, so the interface and <html lang> are drawn in the new language.
         $this->redirect($this->formUrl());

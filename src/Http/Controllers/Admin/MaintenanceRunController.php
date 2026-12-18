@@ -8,7 +8,7 @@ use Hata\Enums\MaintenanceAction;
 use Hata\Enums\MaintenanceStatus;
 use Hata\Exceptions\MaintenanceException;
 use Hata\Http\Controllers\Controller;
-use Hata\Support\Toast;
+use Hata\Notifications\Notification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -44,7 +44,7 @@ class MaintenanceRunController extends Controller
         try {
             $run = $runMaintenanceAction->handle($actor, $action, $action === MaintenanceAction::Seed ? ($data['seeder'] ?? '') : null);
         } catch (MaintenanceException $exception) {
-            Toast::danger($exception->getMessage());
+            Notification::make()->title($exception->getMessage())->danger()->send();
 
             return $this->toPage();
         }
@@ -52,7 +52,7 @@ class MaintenanceRunController extends Controller
         $succeeded = $run->status === MaintenanceStatus::Succeeded;
         $text = __($succeeded ? 'hata::maintenance.messages.succeeded' : 'hata::maintenance.messages.failed', ['action' => $run->title()]);
 
-        $succeeded ? Toast::success($text) : Toast::danger($text);
+        Notification::make()->title($text)->status($succeeded ? 'success' : 'danger')->send();
 
         return $this->toPage()->with(self::LAST_RUN_KEY, $run->id);
     }

@@ -37,5 +37,5 @@ it('lets a module add a record action to every manager', function () {
     expect(rmActions($manager)['record'])->toBe(['edit', 'delete', 'inspect']);
 
     $manager->call('runRowAction', 'inspect', $bolt->id)
-        ->assertDispatched('toast-show', fn (string $name, array $params): bool => str_contains((string) json_encode($params), 'Inspected Bolt'));
+        ->assertNotified(fn (array $toast): bool => str_contains((string) $toast['title'], 'Inspected Bolt'));
 });

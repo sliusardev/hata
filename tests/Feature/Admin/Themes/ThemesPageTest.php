@@ -3,6 +3,7 @@
 use App\Models\User;
 use Hata\Livewire\Admin\ThemesPage;
 use Hata\Models\Role;
+use Hata\Notifications\Notification;
 use Hata\Support\Maintenance\ArtisanRunner;
 use Hata\Support\Settings\SiteSettings;
 use Hata\Themes\Themes;
@@ -270,8 +271,9 @@ describe('activating', function () {
             ->assertHasNoErrors()
             ->assertRedirect(route('admin.pages.themes'));
 
-        expect(storedTheme())->toBe('full')
-            ->and(session('toast'))->not->toBeNull();
+        expect(storedTheme())->toBe('full');
+
+        Notification::assertNotified();
 
         $this->get('/')->assertOk()->assertSee('THEME full: home');
     });
@@ -282,7 +284,7 @@ describe('activating', function () {
 
         Livewire::test(ThemesPage::class)
             ->call('runRowAction', 'activate', 'boot-fails')
-            ->assertDispatched('toast-show', fn (string $name, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger')
+            ->assertNotified(toastOf('danger'))
             ->assertSee('The theme fails to boot on purpose.');
 
         expect(storedTheme())->toBe('partial');
@@ -294,7 +296,7 @@ describe('activating', function () {
 
         Livewire::test(ThemesPage::class)
             ->call('runRowAction', 'activate', $key)
-            ->assertDispatched('toast-show', fn (string $name, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger');
+            ->assertNotified(toastOf('danger'));
 
         expect(storedTheme())->toBe('partial');
     })->with(['not a key' => 'Not-A-Key', 'a missing folder' => 'missing', 'a path' => '../full']);
@@ -444,7 +446,7 @@ describe('asset links', function () {
 
         Livewire::test(ThemesPage::class)
             ->call('linkAssets')
-            ->assertNotDispatched('toast-show', fn (string $name, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger')
+            ->assertNotNotified(toastOf('danger'))
             ->assertSee(__('hata::themes.links.served_by_app'));
     });
 });

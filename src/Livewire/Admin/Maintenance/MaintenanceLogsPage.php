@@ -2,10 +2,10 @@
 
 namespace Hata\Livewire\Admin\Maintenance;
 
-use Flux\Flux;
 use Hata\Actions\Maintenance\DeleteLogFile;
 use Hata\Exceptions\MaintenanceException;
 use Hata\Livewire\Admin\Maintenance\Concerns\MaintenancePageBasics;
+use Hata\Notifications\Notification;
 use Hata\Pages\Page;
 use Hata\Support\Maintenance\LogFiles;
 use Illuminate\Contracts\View\View;
@@ -96,7 +96,7 @@ final class MaintenanceLogsPage extends Page
 
         if ($this->openedLog === null) {
             $this->file = '';
-            Flux::toast(variant: 'danger', text: __('hata::maintenance.logs.errors.missing'));
+            Notification::make()->title(__('hata::maintenance.logs.errors.missing'))->danger()->send();
         }
     }
 
@@ -155,9 +155,9 @@ final class MaintenanceLogsPage extends Page
 
         try {
             app(DeleteLogFile::class)->handle(auth()->user(), $name);
-            Flux::toast(variant: 'success', text: __('hata::maintenance.logs.messages.deleted', ['name' => $name]));
+            Notification::make()->title(__('hata::maintenance.logs.messages.deleted', ['name' => $name]))->success()->send();
         } catch (MaintenanceException $exception) {
-            Flux::toast(variant: 'danger', text: $exception->getMessage());
+            Notification::make()->title($exception->getMessage())->danger()->send();
         }
 
         $this->closeMissingLog();
@@ -165,7 +165,7 @@ final class MaintenanceLogsPage extends Page
 
     private function logFileGone(): void
     {
-        Flux::toast(variant: 'danger', text: __('hata::maintenance.logs.errors.missing'));
+        Notification::make()->title(__('hata::maintenance.logs.errors.missing'))->danger()->send();
 
         $this->closeMissingLog();
     }

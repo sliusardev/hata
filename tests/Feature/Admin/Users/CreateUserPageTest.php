@@ -2,7 +2,7 @@
 
 use App\Models\User;
 use Hata\Models\Role;
-use Hata\Support\Toast;
+use Hata\Notifications\Notification;
 use Illuminate\Support\Facades\Hash;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -46,8 +46,9 @@ test('it creates a user and opens it with a message', function () {
     expect($user->locale)->toBe('uk')
         ->and($user->email_verified_at)->not->toBeNull()
         ->and(Hash::check('secret-password', $user->password))->toBeTrue()
-        ->and($user->roles->pluck('name')->all())->toBe(['editor'])
-        ->and(session(Toast::SESSION_KEY)['text'])->toBe(__('hata::resources.form.created', ['title' => 'Олена']));
+        ->and($user->roles->pluck('name')->all())->toBe(['editor']);
+
+    Notification::assertNotified(__('hata::resources.form.created', ['title' => 'Олена']));
 });
 
 test('the email stays unverified unless the toggle is on', function () {

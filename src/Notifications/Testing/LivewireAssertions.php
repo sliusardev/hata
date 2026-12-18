@@ -2,6 +2,7 @@
 
 namespace Hata\Notifications\Testing;
 
+use Closure;
 use Hata\Notifications\Notification;
 use Livewire\Component;
 use Livewire\Features\SupportTesting\Testable;
@@ -19,11 +20,11 @@ class LivewireAssertions
     {
         $assertions = $this;
 
-        Testable::macro('assertNotified', function (Notification|string|null $notification = null) use ($assertions): object {
+        Testable::macro('assertNotified', function (Notification|Closure|string|null $notification = null) use ($assertions): object {
             return $assertions->assert($this, $notification, true);
         });
 
-        Testable::macro('assertNotNotified', function (Notification|string|null $notification = null) use ($assertions): object {
+        Testable::macro('assertNotNotified', function (Notification|Closure|string|null $notification = null) use ($assertions): object {
             return $assertions->assert($this, $notification, false);
         });
     }
@@ -31,7 +32,7 @@ class LivewireAssertions
     /**
      * @param  object  $testable  the `Testable` the macro is bound to
      */
-    public function assert(object $testable, Notification|string|null $notification, bool $sent): object
+    public function assert(object $testable, Notification|Closure|string|null $notification, bool $sent): object
     {
         if (! $testable instanceof Testable) {
             throw new LogicException('The notification assertions run on a Livewire Testable.');

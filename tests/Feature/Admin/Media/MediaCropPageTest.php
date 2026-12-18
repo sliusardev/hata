@@ -6,6 +6,7 @@ use Hata\Exceptions\MediaChangedException;
 use Hata\Models\Media;
 use Hata\Models\MediaFolder;
 use Hata\Models\MediaUsage;
+use Hata\Notifications\Notification;
 use Hata\Support\Media\MemoryGuard;
 use Illuminate\Support\Facades\Image;
 use Illuminate\Support\Facades\Storage;
@@ -123,8 +124,9 @@ it('applies the crop after confirmation and redirects to the library', function 
 
     expect($media->version)->toBe(2)
         ->and($media->edits['crop'])->toEqual(['x' => 0, 'y' => 0, 'w' => 1500, 'h' => 1000])
-        ->and([$image->width(), $image->height()])->toBe([1500, 1000])
-        ->and(session('toast.text'))->toBe(__('hata::media.crop.messages.applied'));
+        ->and([$image->width(), $image->height()])->toBe([1500, 1000]);
+
+    Notification::assertNotified(__('hata::media.crop.messages.applied'));
 });
 
 it('shows an invalid crop as an error and stays on the page', function () {
@@ -153,8 +155,9 @@ it('saves a copy and leaves the source unchanged', function () {
 
     expect($media->fresh()->version)->toBe(1)
         ->and(Storage::disk('local')->get($media->path))->toBe($before)
-        ->and([$copy->width, $copy->height])->toBe([400, 300])
-        ->and(session('toast.text'))->toBe(__('hata::media.crop.messages.copied', ['name' => $copy->name]));
+        ->and([$copy->width, $copy->height])->toBe([400, 300]);
+
+    Notification::assertNotified(__('hata::media.crop.messages.copied', ['name' => $copy->name]));
 });
 
 it('hides save as copy without media.upload', function () {
@@ -165,7 +168,7 @@ it('hides save as copy without media.upload', function () {
         ->assertDontSee(__('hata::media.crop.save_copy'))
         ->set('edits.crop', ['x' => 0, 'y' => 0, 'w' => 0.5, 'h' => 0.5])
         ->call('saveCopy')
-        ->assertDispatched('toast-show', fn (string $name, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger')
+        ->assertNotified(toastOf('danger'))
         ->assertNoRedirect();
 
     expect(Media::query()->count())->toBe(1);

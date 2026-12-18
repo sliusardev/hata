@@ -3,13 +3,12 @@
 namespace Hata\Livewire\Admin;
 
 use Closure;
-use Flux\Flux;
 use Hata\Contracts\HataUser;
+use Hata\Notifications\Notification;
 use Hata\Pages\Page;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Maintenance\ArtisanRunner;
 use Hata\Support\Settings\SiteSettings;
-use Hata\Support\Toast;
 use Hata\Tables\Actions\Action;
 use Hata\Tables\Columns\ImageColumn;
 use Hata\Tables\Columns\Layout\Split;
@@ -248,7 +247,7 @@ final class ThemesPage extends Page
         $this->servedByApp = $exitCode !== 0 || ($links !== null && $links['hasAssets'] && ! $links['linked']);
 
         if (! $this->servedByApp) {
-            Flux::toast(variant: 'success', text: __('hata::themes.links.done'));
+            Notification::make()->title(__('hata::themes.links.done'))->success()->send();
         }
     }
 
@@ -333,7 +332,7 @@ final class ThemesPage extends Page
     {
         if ($key === '') {
             app(SiteSettings::class)->put([Themes::SETTING => null]);
-            Toast::success(__('hata::themes.activated_builtin'));
+            Notification::make()->title(__('hata::themes.activated_builtin'))->success()->send();
             $this->redirectRoute('admin.pages.themes', navigate: true);
 
             return;
@@ -353,7 +352,7 @@ final class ThemesPage extends Page
         if (! $themes->use($theme)) {
             $this->failures[$key] = $themes->failure($key) ?? '';
             $this->cards = null;
-            Flux::toast(variant: 'danger', text: __('hata::themes.activate_failed', ['name' => $this->text($theme, $theme->name)]));
+            Notification::make()->title(__('hata::themes.activate_failed', ['name' => $this->text($theme, $theme->name)]))->danger()->send();
 
             return;
         }
@@ -361,7 +360,7 @@ final class ThemesPage extends Page
         unset($this->failures[$key]);
         $themes->forgetFailure($key);
         app(SiteSettings::class)->put([Themes::SETTING => $key]);
-        Toast::success(__('hata::themes.activated', ['name' => $this->text($theme, $theme->name)]));
+        Notification::make()->title(__('hata::themes.activated', ['name' => $this->text($theme, $theme->name)]))->success()->send();
 
         // a fresh request draws the page: nothing of the admin renders after the theme's boot() and composers ran here
         $this->redirectRoute('admin.pages.themes', navigate: true);
@@ -380,15 +379,15 @@ final class ThemesPage extends Page
         $name = $theme === null ? null : ThemePreview::name($theme);
 
         if ($theme === null || ! $user instanceof HataUser || ! app(ThemePreview::class)->start($user, $theme->key)) {
-            Toast::danger($theme !== null && app(Themes::class)->failedNow($theme->key) !== null
+            Notification::make()->title($theme !== null && app(Themes::class)->failedNow($theme->key) !== null
                 ? __('hata::themes.preview.failed', ['name' => $name])
-                : __('hata::themes.not_available'));
+                : __('hata::themes.not_available'))->danger()->send();
             $this->redirectRoute('admin.pages.themes', navigate: true);
 
             return;
         }
 
-        Toast::success(__('hata::themes.preview.started', ['name' => $name]));
+        Notification::make()->title(__('hata::themes.preview.started', ['name' => $name]))->success()->send();
 
         // the public site has no Livewire: a full page load
         $this->redirect(app(ContentLocales::class)->route('home'));
@@ -465,7 +464,7 @@ final class ThemesPage extends Page
 
     private function refuse(): void
     {
-        Flux::toast(variant: 'danger', text: __('hata::themes.not_available'));
+        Notification::make()->title(__('hata::themes.not_available'))->danger()->send();
     }
 
     /**

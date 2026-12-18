@@ -2,6 +2,7 @@
 
 namespace Hata\Notifications\Testing;
 
+use Closure;
 use Hata\Notifications\Notification;
 use PHPUnit\Framework\Assert;
 
@@ -22,23 +23,23 @@ class SentNotifications
         $this->sent[] = $notification;
     }
 
-    public function assertSent(Notification|string|null $expected = null): void
+    public function assertSent(Notification|Closure|string|null $expected = null): void
     {
         Assert::assertTrue(self::anyMatches($this->sent, $expected), self::describe($expected, 'was not sent'));
     }
 
-    public function assertNotSent(Notification|string|null $expected = null): void
+    public function assertNotSent(Notification|Closure|string|null $expected = null): void
     {
         Assert::assertFalse(self::anyMatches($this->sent, $expected), self::describe($expected, 'was sent'));
     }
 
     /**
      * Whether one of the notification arrays matches: any one for null, by title for a string, by the whole array but
-     * its id for a notification.
+     * its id for a notification, or by a closure that takes the array and answers true.
      *
      * @param  iterable<mixed>  $sent
      */
-    public static function anyMatches(iterable $sent, Notification|string|null $expected): bool
+    public static function anyMatches(iterable $sent, Notification|Closure|string|null $expected): bool
     {
         $wanted = $expected instanceof Notification ? array_diff_key($expected->toArray(), ['id' => true]) : null;
 
@@ -48,6 +49,7 @@ class SentNotifications
             }
 
             if ($expected === null
+                || ($expected instanceof Closure && $expected($notification) === true)
                 || (is_string($expected) && ($notification['title'] ?? null) === $expected)
                 || ($wanted !== null && array_diff_key($notification, ['id' => true]) == $wanted)) {
                 return true;
@@ -57,11 +59,12 @@ class SentNotifications
         return false;
     }
 
-    public static function describe(Notification|string|null $expected, string $what): string
+    public static function describe(Notification|Closure|string|null $expected, string $what): string
     {
         return match (true) {
             $expected === null => "A notification {$what}.",
             is_string($expected) => "A notification titled [{$expected}] {$what}.",
+            $expected instanceof Closure => "A notification matching the closure {$what}.",
             default => 'The notification '.json_encode(array_diff_key($expected->toArray(), ['id' => true]))." {$what}.",
         };
     }

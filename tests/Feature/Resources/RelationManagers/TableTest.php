@@ -199,7 +199,7 @@ it('takes the related resource\'s record actions, and runs one on a record of th
 
     expect($actions)->toBe(['edit', 'delete', 'ping']);
 
-    $manager->call('runRowAction', 'ping', $drill->id)->assertDispatched('toast-show');
+    $manager->call('runRowAction', 'ping', $drill->id)->assertNotified();
 });
 
 it('tells a column it is drawn in a manager: the related resource, the parent and the relationship', function () {

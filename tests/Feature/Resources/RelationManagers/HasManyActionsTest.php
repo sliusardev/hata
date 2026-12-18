@@ -58,7 +58,7 @@ it('creates a record in the dialog through SaveRecord and its hooks, tied to the
         ->assertSet('showActionModal', false)
         ->assertSet('modalAction', '')
         ->assertDispatched('hata-relations-changed')
-        ->assertDispatched('toast-show');
+        ->assertNotified();
 
     $part = Part::query()->where('name', 'Bolt')->sole();
 
@@ -114,7 +114,7 @@ it('edits a record of the relation in the dialog, its key locked, and never one 
     rmManager(PartsRelationManager::class, $drill)
         ->call('runRowAction', 'edit', $blade->id)
         ->assertSet('modalAction', '')
-        ->assertDispatched('toast-show');
+        ->assertNotified();
 });
 
 it('deletes a record of the relation through DeleteRecord (to the trash) and not one outside it', function () {
@@ -213,7 +213,7 @@ it('drops an action with false, changes one with a closure, and runs the actions
 
     $testable->assertSee('Add a part')
         ->call('runHeaderAction', 'import')
-        ->assertDispatched('toast-show', fn (string $name, array $params): bool => str_contains((string) json_encode($params), 'Imported for Drill'))
+        ->assertNotified(fn (array $toast): bool => str_contains((string) $toast['title'], 'Imported for Drill'))
         ->call('runRowAction', 'stamp', $bolt->id)
         ->set('selected', [(string) $nut->id])
         ->call('runBulkAction', 'archive');
@@ -358,7 +358,7 @@ it('says a record whose key cannot be null cannot be dissociated, and leaves it'
 
     rmManager($manager::class, $drill)
         ->call('runRowAction', 'dissociate', $manual->id)
-        ->assertDispatched('toast-show', fn (string $name, array $params): bool => str_contains((string) json_encode($params, JSON_UNESCAPED_UNICODE), 'cannot be left without a parent'));
+        ->assertNotified(fn (array $toast): bool => str_contains((string) $toast['title'], 'cannot be left without a parent'));
 
     expect($manual->fresh()?->documentable_id)->toBe($drill->id);
 });

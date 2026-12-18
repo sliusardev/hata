@@ -5,11 +5,11 @@ use Hata\Forms\Components\Section;
 use Hata\Forms\Components\TextInput;
 use Hata\Forms\Components\Toggle;
 use Hata\Hata;
+use Hata\Notifications\Notification;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\Forms\FormCard;
 use Hata\Support\Admin\Lists\RowAction;
-use Hata\Support\Toast;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\View;
 use Livewire\Features\SupportTesting\Testable;
@@ -172,8 +172,9 @@ it('saves a new machine and goes to its edit page with a toast', function () {
 
     expect($machine->name)->toBe('Press')
         ->and($machine->power)->toBe(75)
-        ->and($machine->featured)->toBeTrue()
-        ->and(session(Toast::SESSION_KEY)['text'])->toBe(__('hata::resources.form.created', ['title' => 'Press']));
+        ->and($machine->featured)->toBeTrue();
+
+    Notification::assertNotified(__('hata::resources.form.created', ['title' => 'Press']));
 });
 
 it('saves an existing machine and stays on the page', function () {
@@ -188,8 +189,7 @@ it('saves an existing machine and stays on the page', function () {
         ->assertHasNoErrors()
         ->assertNoRedirect()
         ->assertDispatched('record-saved')
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => ($params['dataset']['variant'] ?? null) === 'success'
-            && $params['slots']['text'] === __('hata::forms.saved'))
+        ->assertNotified(toastOf('success', __('hata::forms.saved')))
         ->assertSee('Big press');
 
     expect($machine->fresh())->name->toBe('Big press')->power->toBe(12);
@@ -208,12 +208,12 @@ it('saves and tells the browser to go to a page of the site, never to another si
         ->assertNotDispatched('record-saved')
         ->assertNoRedirect();
 
-    $toasts = collect($component->effects['dispatches'] ?? [])->where('name', 'toast-show');
+    $toasts = collect($component->effects['dispatches'] ?? [])->where('name', Notification::EVENT);
 
     expect($machine->fresh()->name)->toBe('Big press')
         ->and($toasts)->toHaveCount(1)
-        ->and(data_get($toasts->first(), 'params.slots.text'))->toBe(__('hata::forms.saved'))
-        ->and(session(Toast::SESSION_KEY))->toBeNull();
+        ->and(data_get($toasts->first(), 'params.notifications.0.title'))->toBe(__('hata::forms.saved'))
+        ->and(session()->has(Notification::SESSION_KEY))->toBeFalse();
 
     machineEditForm($machine)
         ->call('saveAndGo', 'https://elsewhere.test/steal')
@@ -238,7 +238,7 @@ it('stays on the form when save and go fails', function () {
         ->assertHasErrors(['data.name'])
         ->assertSet('finished', false)
         ->assertNotDispatched('form-leave')
-        ->assertNotDispatched('toast-show')
+        ->assertNotNotified()
         ->assertNoRedirect();
 });
 
@@ -398,7 +398,7 @@ it('asks before deleting on the edit page, deletes and goes back to the list', f
         ->assertRedirect(route('admin.resources.index', ['resource' => 'machines']));
 
     $this->assertModelMissing($machine);
-    expect(session(Toast::SESSION_KEY)['text'])->toBe(__('hata::resources.messages.deleted', ['title' => 'Extruder']));
+    Notification::assertNotified(__('hata::resources.messages.deleted', ['title' => 'Extruder']));
 });
 
 it('keeps a record that others refer to and says it is in use', function () {
@@ -410,8 +410,7 @@ it('keeps a record that others refer to and says it is in use', function () {
     Livewire::test('hata::admin.resources.edit', ['resource' => 'makers', 'record' => $maker->id])
         ->call('delete')
         ->assertNoRedirect()
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => ($params['dataset']['variant'] ?? null) === 'danger'
-            && $params['slots']['text'] === __('hata::resources.messages.in_use', ['title' => 'Siemens']));
+        ->assertNotified(toastOf('danger', __('hata::resources.messages.in_use', ['title' => 'Siemens'])));
 
     $this->assertModelExists($maker);
 });

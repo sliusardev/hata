@@ -322,7 +322,7 @@ it('finds a row action record by key in the whole array, wrapped, and answers a 
         ->and(ArrayRecordsTestRememberAction::$record->getKey())->toBe('birch')
         ->and(ArrayRecordsTestRememberAction::$record->stars)->toBe(1);
 
-    Livewire::test(ArrayReportPage::class)->call('runRowAction', 'remember', 'nope')->assertOk()->assertDispatched('toast-show', recordGoneToast());
+    Livewire::test(ArrayReportPage::class)->call('runRowAction', 'remember', 'nope')->assertOk()->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
 });
 
 it('refuses every query of a record, so nothing reaches a table named after its class', function () {

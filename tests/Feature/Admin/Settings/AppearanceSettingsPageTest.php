@@ -6,8 +6,8 @@ use Hata\Livewire\Admin\Settings\AppearanceSettingsPage;
 use Hata\Models\Media;
 use Hata\Models\MediaUsage;
 use Hata\Models\Setting;
+use Hata\Notifications\Notification;
 use Hata\Support\Settings\SiteLogo;
-use Hata\Support\Toast;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
@@ -59,8 +59,9 @@ it('stores a logo picked in the slot only on Save, records its usage and reloads
     $setting = Setting::query()->where('key', 'logo_light')->firstOrFail();
     expect($setting->value)->toBe($media->id)
         ->and(config('hata.panel.logo.light'))->toBe($media->id)
-        ->and(MediaUsage::query()->where('media_id', $media->id)->where('field', 'logo_light')->where('usable_id', $setting->id)->count())->toBe(1)
-        ->and(session(Toast::SESSION_KEY)['text'])->toBe(__('hata::site_settings.messages.saved'));
+        ->and(MediaUsage::query()->where('media_id', $media->id)->where('field', 'logo_light')->where('usable_id', $setting->id)->count())->toBe(1);
+
+    Notification::assertNotified(__('hata::site_settings.messages.saved'));
 });
 
 it('opens with the stored logo, previews it, and removes it when the slot is cleared', function () {
@@ -167,8 +168,9 @@ it('shows a note with Remove in the slot of a logo whose file is gone, and Remov
     $page->call('removeLogo', 'dark')->assertRedirect(route('admin.pages.appearance-settings'));
 
     expect(Setting::query()->where('key', 'logo_dark')->exists())->toBeFalse()
-        ->and(MediaUsage::count())->toBe(0)
-        ->and(session(Toast::SESSION_KEY)['text'])->toBe(__('hata::site_settings.logo.removed'));
+        ->and(MediaUsage::count())->toBe(0);
+
+    Notification::assertNotified(__('hata::site_settings.logo.removed'));
     Storage::disk('local')->assertMissing($media->path);
 });
 

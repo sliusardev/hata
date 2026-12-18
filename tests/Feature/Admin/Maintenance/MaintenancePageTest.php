@@ -9,12 +9,12 @@ use Hata\Livewire\Admin\Maintenance\MaintenanceActionsPage;
 use Hata\Livewire\Admin\Maintenance\MaintenanceJournalPage;
 use Hata\Models\MaintenanceRun;
 use Hata\Models\Role;
+use Hata\Notifications\Notification;
 use Hata\Resources\Resources;
 use Hata\Support\Maintenance\ArtisanRunner;
 use Hata\Support\Maintenance\PendingMigrations;
 use Hata\Support\Maintenance\SeederCatalog;
 use Hata\Support\Settings\SiteSettings;
-use Hata\Support\Toast;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
@@ -179,8 +179,8 @@ describe('migrations', function () {
             ->assertSeeHtml('name="action" value="migrate"');
 
         runMaintenance('migrate')
-            ->assertRedirect(route('admin.pages.maintenance-actions'))
-            ->assertSessionHas(Toast::SESSION_KEY, fn (array $toast): bool => $toast['variant'] === 'success');
+            ->assertRedirect(route('admin.pages.maintenance-actions'));
+        Notification::assertNotified(toastOf('success'));
 
         $run = MaintenanceRun::query()->sole();
 
@@ -222,8 +222,8 @@ describe('migrations', function () {
         Livewire::actingAs($actor)->test(MaintenanceJournalPage::class)->assertOk();
 
         runMaintenance('clear_caches', as: $actor)
-            ->assertRedirect(route('admin.pages.maintenance-actions'))
-            ->assertSessionHas(Toast::SESSION_KEY, fn (array $toast): bool => $toast['text'] === __('hata::maintenance.errors.migrate_first'));
+            ->assertRedirect(route('admin.pages.maintenance-actions'));
+        Notification::assertNotified(__('hata::maintenance.errors.migrate_first'));
 
         $run = app(RunMaintenanceAction::class)->handle($actor, MaintenanceAction::Migrate);
 
@@ -272,8 +272,8 @@ describe('seeders', function () {
             ->assertSet('showConfirmModal', false);
 
         runMaintenance('seed', $tampered, $actor)
-            ->assertRedirect(route('admin.pages.maintenance-actions'))
-            ->assertSessionHas(Toast::SESSION_KEY, fn (array $toast): bool => $toast['text'] === __('hata::maintenance.errors.unknown_seeder'));
+            ->assertRedirect(route('admin.pages.maintenance-actions'));
+        Notification::assertNotified(__('hata::maintenance.errors.unknown_seeder'));
 
         expect($fake->calls)->toBe([])->and(MaintenanceRun::count())->toBe(0);
     })->with(['App\Models\User', 'Database\Seeders\DemoSeeder', '../DemoSeeder', '', 'DemoSeeder --database=other']);
@@ -334,8 +334,8 @@ describe('caches', function () {
 
         runMaintenance('clear_caches')
             ->assertRedirect(route('admin.pages.maintenance-actions'))
-            ->assertSessionHas(Toast::SESSION_KEY, fn (array $toast): bool => $toast['text'] === __('hata::maintenance.errors.media_batch_running'))
             ->assertSessionMissing('maintenance.last_run');
+        Notification::assertNotified(__('hata::maintenance.errors.media_batch_running'));
 
         $lock->release();
 
@@ -401,8 +401,8 @@ describe('caches', function () {
             $resolver = Model::getConnectionResolver();
 
             runMaintenance('rebuild_caches')
-                ->assertRedirect(route('admin.pages.maintenance-actions'))
-                ->assertSessionHas(Toast::SESSION_KEY, fn (array $toast): bool => $toast['variant'] === 'success');
+                ->assertRedirect(route('admin.pages.maintenance-actions'));
+            Notification::assertNotified(toastOf('success'));
 
             $run = MaintenanceRun::query()->sole();
 
@@ -453,8 +453,8 @@ describe('running and the journal', function () {
         fakeArtisan(['exit_code' => 1, 'output' => 'SQLSTATE[42S01]: table already exists']);
 
         runMaintenance('clear_caches')
-            ->assertRedirect(route('admin.pages.maintenance-actions'))
-            ->assertSessionHas(Toast::SESSION_KEY, fn (array $toast): bool => $toast['variant'] === 'danger');
+            ->assertRedirect(route('admin.pages.maintenance-actions'));
+        Notification::assertNotified(toastOf('danger'));
 
         expect(MaintenanceRun::query()->sole())
             ->status->toBe(MaintenanceStatus::Failed)
@@ -491,8 +491,8 @@ describe('running and the journal', function () {
         $actor = maintainer();
         $stuck = MaintenanceRun::factory()->running()->create();
 
-        runMaintenance('clear_caches', as: $actor)
-            ->assertSessionHas(Toast::SESSION_KEY, fn (array $toast): bool => $toast['text'] === __('hata::maintenance.errors.busy'));
+        runMaintenance('clear_caches', as: $actor);
+        Notification::assertNotified(__('hata::maintenance.errors.busy'));
         expect($fake->calls)->toBe([])->and(MaintenanceRun::count())->toBe(1);
 
         $this->travel(MaintenanceRun::STALE_MINUTES + 1)->minutes();

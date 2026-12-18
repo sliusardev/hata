@@ -450,7 +450,7 @@ Hata::assets()->add('vendor/shop', ['resources/css/admin.css']);
 A full-page Livewire component uses `#[Layout('hata::layouts.app')]`; a Blade page wraps itself in
 `<x-hata::layouts.app :title="__('reports.title')">`. Hata's components are yours to use:
 `<x-hata::admin.page-header>`, `<x-hata::admin.table>`, `<x-hata::confirm-modal>`, `<x-hata::admin.row-actions>`, `<x-hata::admin.empty-state>`, `<x-hata::admin.rich-text>`,
-`<x-hata::flash-toast>`, `<x-hata::site-logo>`, the layouts `<x-hata::layouts.app>`, `<x-hata::layouts.auth>` and
+`<x-hata::site-logo>`, the layouts `<x-hata::layouts.app>`, `<x-hata::layouts.auth>` and
 `<x-hata::layouts.focus>`, and the Livewire media picker `hata::media-picker`. Menu details:
 `docs/specs/admin-menu.md`.
 

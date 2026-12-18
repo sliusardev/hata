@@ -93,12 +93,6 @@ function allBlocksUrl(array $query = []): string
     return route('admin.blocks.all.index', $query);
 }
 
-function blockListToast(string $variant, ?string $text = null): Closure
-{
-    return fn (string $event, array $params): bool => ($params['dataset']['variant'] ?? null) === $variant
-        && ($text === null || $params['slots']['text'] === $text);
-}
-
 it('lists the blocks of every type with their Type and Position columns, in the Blocks cluster', function () {
     $note = blockOf('text', 'Footer note', 'footer');
     $phones = blockOf('contacts', 'Phones', null);
@@ -270,7 +264,7 @@ it('refuses a row action on a block whose type the user may not change, and find
 
     blockList()->call('runRowAction', 'unpublish', $contacts->id)->assertForbidden();
     blockList()->call('confirmRowAction', 'delete', $contacts->id)->assertForbidden();
-    blockList()->call('confirmRowAction', 'delete', $page->id)->assertDispatched('toast-show', blockListToast('danger', __('hata::common.actions.record_gone')));
+    blockList()->call('confirmRowAction', 'delete', $page->id)->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
 
     blockList()->call('runRowAction', 'unpublish', $text->id);
 
@@ -307,8 +301,8 @@ it('acts on a mixed selection only where the type allows, and reports the rest',
     blockList()
         ->set('selected', [(string) $text->id, (string) $contacts->id, (string) $page->id])
         ->call('runBulkAction', 'unpublish')
-        ->assertDispatched('toast-show', blockListToast('success'))
-        ->assertDispatched('toast-show', fn (string $event, array $params): bool => str_contains($params['slots']['text'], trans_choice('hata::blocks.list.refused', 1)));
+        ->assertNotified(toastOf('success'))
+        ->assertNotified(fn (array $toast): bool => str_contains((string) $toast['title'], trans_choice('hata::blocks.list.refused', 1)));
 
     expect($text->fresh()->status)->toBe(EntryStatus::Draft)
         ->and($contacts->fresh()->status)->toBe(EntryStatus::Published)
