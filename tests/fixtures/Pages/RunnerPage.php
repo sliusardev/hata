@@ -104,6 +104,12 @@ class RunnerPage extends Page
                     static::$log[] = 'action';
                     $this->ran = 'renamed '.$data['name'];
                 }),
+            Action::make('wipe')->color('danger')->action(function (): void {
+                $this->ran = 'wiped';
+            }),
+            Action::make('wipeNow')->color('danger')->requiresConfirmation(false)->action(function (): void {
+                $this->ran = 'wiped now';
+            }),
             Action::make('halting')->requiresConfirmation()->action(function (Action $action): void {
                 $this->ran = 'halted';
                 $action->halt();

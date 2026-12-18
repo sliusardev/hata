@@ -881,9 +881,11 @@ public function toolbarActions(): array { return []; }
 ```
 
 An unkeyed `Action` is added after the built-ins (labelled by the site's `hata_resources.<key>.actions.<name>` unless
-it sets one); a string key must name a built-in, with `false`, `true` or a closure; anything else refuses the list
-when it is first drawn. Built-ins show outside the trash or in it as the table says; a resource's or a module's own
-action shows in both unless its `visible()`/`hidden()` reads `ListContext::isTrash()`. A module uses
+it sets one); a string key must name a built-in, with `false`, `true` or a closure; anything else refuses the
+resource when it registers, naming it (any built-in a resource's list may have is accepted: `'restore' => false` on a
+resource without a trash is skipped). Built-ins show outside the trash or in it as the table says; a resource's or a
+module's own action never shows on a trash tab (only Hata's restore, delete for good and "Empty the trash" do). A
+`danger` action asks first even without `requiresConfirmation()`. A module uses
 `Hata::recordActions('resources.<key>')`, `bulkActions()` and `toolbarActions()`. A record deleted or moved out of
 the tab since the list was drawn answers any record action with a danger toast, "This record no longer exists.",
 never an error page.
@@ -1746,7 +1748,7 @@ parents first, so a picked parent brings back (or takes) the records that went w
   <date>" (trashed + `trash_days`, in the display timezone), read from the row. In the "⋮" menu `restore` (needs
   `edit`) and `forceDelete` (needs `delete`, asks first); in the bulk bar `restore` and `forceDelete` (asks first).
   None of Hata's other built-ins are shown there (Edit, Delete, Publish, Unpublish); a site's or module's own action
-  shows unless its `visible()`/`hidden()` reads `ListContext::isTrash()`. A record or bulk action of the tab loads its
+  never shows there, whatever its `visible()` says (a forged call is a 403). A record or bulk action of the tab loads its
   records through the tab's query, so a live record answers "no longer exists" there (and the trash's actions are
   refused, 403, in the other tabs). The first
   column links to the record's read-only form. "Empty the trash" (the toolbar action `emptyTrash`, for a user with `delete`, while the

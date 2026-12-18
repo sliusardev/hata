@@ -159,20 +159,29 @@ test('a site action alone still gets the menu', function () {
     expect(pagesList()->html())->toContain('data-test="row-action-archive-'.$entry->id.'"')->toContain('record-actions-'.$entry->id);
 });
 
-test('a module\'s action shows in the trash too unless it hides there, and runs on a trashed row', function () {
+test('a module\'s action never shows in the trash, even when it says it is visible there, and cannot run there', function () {
     Hata::recordActions('content.pages')
         ->add(archiveAction())
-        ->add(archiveAction('archiveLive')->hidden(fn (ListContext $context): bool => $context->isTrash()));
+        ->add(archiveAction('archiveTrash')->visible(fn (ListContext $context): bool => $context->isTrash()));
+    $live = pageEntry('Live');
     $trashed = tap(pageEntry('Gone'))->delete();
 
     $component = pagesList()->set('activeTab', 'trash');
 
-    expect($component->html())->toContain('data-test="row-action-archive-'.$trashed->id.'"')->not->toContain('data-test="row-action-archiveLive-'.$trashed->id.'"');
+    expect($component->html())
+        ->toContain('data-test="row-action-restore-'.$trashed->id.'"')
+        ->not->toContain('data-test="row-action-archive-'.$trashed->id.'"')
+        ->not->toContain('data-test="row-action-archiveTrash-'.$trashed->id.'"');
 
-    pagesList()->set('activeTab', 'trash')->callAction('archiveLive', record: $trashed->id)->assertForbidden();
-    $component->callAction('archive', record: $trashed->id);
+    $component->callAction('archive', record: $trashed->id)->assertForbidden();
+    pagesList()->set('activeTab', 'trash')->callAction('archiveTrash', record: $trashed->id)->assertForbidden();
+    expect(ArchiveHandler::$calls)->toBe([]);
 
-    expect(ArchiveHandler::$calls)->toBe([[Entry::class, $trashed->id, true]]);
+    // outside the trash it shows and runs as ever
+    expect(pagesList()->html())->toContain('data-test="row-action-archive-'.$live->id.'"');
+    pagesList()->callAction('archive', record: $live->id);
+
+    expect(ArchiveHandler::$calls)->toBe([[Entry::class, $live->id, false]]);
 });
 
 test('an unknown action name is a 404, a link is never run, and one the user may not take is a 403', function () {

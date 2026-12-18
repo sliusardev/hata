@@ -478,7 +478,7 @@ abstract class ResourceListPage extends Component implements HasActions, HasPage
             default => [[], []],
         };
 
-        return ActionList::compile($base, $map, $placement, [$this->listContext()->target], "the resource [{$resource->key()}]", "hata_resources.{$resource->key()}.actions")->all();
+        return ActionList::compile($base, $map, $placement, [$this->listContext()->target], "the resource [{$resource->key()}]", "hata_resources.{$resource->key()}.actions", known: ResourceListActions::NAMES[$placement] ?? [])->all();
     }
 
     /**
@@ -493,6 +493,7 @@ abstract class ResourceListPage extends Component implements HasActions, HasPage
             ->icon('trash')
             ->color('danger')
             ->button()
+            ->belongsToTrash()
             ->visible(fn (): bool => $this->inTrashTab() && trim($this->search) === '' && ($this->counts[$this->openTabKey()] ?? $this->trashCount()) > 0)
             ->guard(fn (): bool => $this->resource->allows('delete', $this->listUser()) && $this->emptiesSomething())
             ->requiresConfirmation()

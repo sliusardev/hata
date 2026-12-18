@@ -114,6 +114,8 @@ class Action implements Arrayable
 
     protected bool $shouldClose = false;
 
+    protected bool $belongsToTrash = false;
+
     protected ?string $event = null;
 
     /**
@@ -136,7 +138,7 @@ class Action implements Arrayable
 
     protected ?Closure $actionCallback = null;
 
-    protected bool|Closure $isConfirmationRequired = false;
+    protected bool|Closure|null $isConfirmationRequired = null;
 
     protected string|Closure|null $modalHeading = null;
 
@@ -423,12 +425,28 @@ class Action implements Arrayable
     }
 
     /**
-     * Takes the guard of the action it replaces (an override map's closure that returned another action).
+     * Marks one of Hata's trash built-ins (restore, delete for good, empty the trash): only such an action is drawn
+     * or run on a trash tab, so a site's or a module's action never shows there.
+     *
+     * @internal Hata's built-in actions
+     */
+    public function belongsToTrash(bool $condition = true): static
+    {
+        $this->belongsToTrash = $condition;
+
+        return $this;
+    }
+
+    /**
+     * Takes the guard and the trash mark of the action it replaces (an override map's closure that returned another
+     * action).
      *
      * @internal the override maps
      */
     public function guardLike(Action $action): static
     {
+        $this->belongsToTrash = $this->belongsToTrash || $action->belongsToTrash;
+
         if ($action !== $this && $action->guard !== null) {
             $own = $this->guard;
             $theirs = $action->guard;
@@ -969,10 +987,14 @@ class Action implements Arrayable
     }
 
     /**
-     * Whether it is shown: `visible()` and not `hidden()`.
+     * Whether it is shown: `visible()` and not `hidden()`; on a trash tab only Hata's trash built-ins are.
      */
     public function isHidden(): bool
     {
+        if (! $this->belongsToTrash && ($this->context?->isTrash() ?? false)) {
+            return true;
+        }
+
         return ! $this->evaluate($this->isVisible) || (bool) $this->evaluate($this->isHidden);
     }
 
@@ -1026,8 +1048,16 @@ class Action implements Arrayable
             || $this->modalHeading !== null || $this->modalDescription !== null;
     }
 
+    /**
+     * Whether it asks first: `requiresConfirmation()`, else a `danger` one that runs on the server (`action()`, not a
+     * link) asks unless `requiresConfirmation(false)` says otherwise.
+     */
     public function isConfirmationRequired(): bool
     {
+        if ($this->isConfirmationRequired === null) {
+            return $this->url === null && $this->actionCallback !== null && $this->getColor() === 'danger';
+        }
+
         return (bool) $this->evaluate($this->isConfirmationRequired);
     }
 

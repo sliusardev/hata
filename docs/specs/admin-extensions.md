@@ -403,7 +403,13 @@ Every action of the admin is a `Hata\Actions\Action` (Filament's API: `make()`, 
 bulk bar; `Hata\Actions\ActionGroup::make([...])` for a dropdown). Names are camelCase (`^[a-z][a-zA-Z0-9]*$`, they
 travel in `wire:click`): `forceDelete`, `viewOnSite`. Whether an action fits a place is `problemIn(ActionPlace)`: a
 `BulkAction` only in `Bulk`, a notification's action only links or closes, and so on; a misfit is a registration
-mistake (thrown in `local`/`testing`, logged elsewhere) when the list is first compiled.
+mistake (thrown in `local`/`testing`, logged elsewhere) when the list is first compiled. A `danger` action that runs
+(`action()`, not a link) asks first even without `requiresConfirmation()`, as Hata's row and bulk actions always did;
+`requiresConfirmation(false)` runs it at once. **Only Hata's trash actions show on a trash tab** (restore, delete for
+good and "Empty the trash" of a resource's list and of a relation manager, marked internally): a site's or a
+module's action is never drawn or run there, whatever its `visible()` says (a forged call is a 403). The old row
+actions' own `view()` (a custom row-item view) is gone: an action is drawn by Hata's `button`/`link`/`iconButton`
+views.
 
 One registry per placement, aimed at the usual targets (`resources.*`, `resources.<key>`, `content.*`,
 `content.<type>`, `pages.<key>`, `relations.*`, `relations.<resource>.<relationship>`, `widgets.<key>` for record
@@ -427,7 +433,10 @@ skipped quietly. A list is compiled by `Hata\Actions\ActionList::compile($base, 
 the owner's base list (Hata's built-ins), then the owner's override map (`recordActions()`, `bulkActions()`,
 `toolbarActions()`, `getHeaderActions()`: an unkeyed `Action` is added; a string key names a built-in, with `false`
 to drop it, `true` to turn an optional one on, or a closure to change it; any other key or value is refused), then
-the registries of the targets, in order; the result is cloned per request.
+the registries of the targets, in order; the result is cloned per request. A Hata page's and a resource's maps are
+checked when it registers (`Pages::register()`, `Resources::register()` through `ResourceListActions::check()`), so
+a mistake refuses it then, naming it; a resource's map may name any built-in a resource's list may have
+(`ResourceListActions::NAMES`), one it does not have (`restore` without a trash) being skipped.
 
 **The runner.** Every Livewire component that draws actions uses `Hata\Actions\Concerns\InteractsWithActions`:
 the browser calls only `mountAction($name, $arguments, $context)`, `callMountedAction()`, `unmountAction()` and

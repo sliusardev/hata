@@ -4,7 +4,6 @@ use App\Models\User;
 use Hata\Actions\Action;
 use Hata\Actions\ActionList;
 use Hata\Actions\ActionPlace;
-use Hata\Actions\BuiltInActions\ResourceListActions;
 use Hata\Hata;
 use Hata\Resources\Resources;
 use Illuminate\Database\Eloquent\Model;
@@ -215,9 +214,12 @@ describe('on a resource', function () {
         expect(NoteResource::$pinned)->toBe([]);
     });
 
-    it('refuses a keyed record action whose key names none of the built-in ones', function () {
-        app(Resources::class)->register(new class extends NoteResource
+    it('refuses a resource whose action map is wrong when it registers, naming it', function (string $method, array $map, string $message) {
+        $resource = new class extends NoteResource
         {
+            /** @var array<string, array<array-key, mixed>> */
+            public static array $maps = [];
+
             public function key(): string
             {
                 return 'keyed-notes';
@@ -225,14 +227,55 @@ describe('on a resource', function () {
 
             public function recordActions(): array
             {
-                return ['pin' => Action::make('pin')->action(fn () => null)];
+                return self::$maps['recordActions'] ?? [];
             }
-        });
 
-        $resource = app(Resources::class)->get('keyed-notes');
+            public function bulkActions(): array
+            {
+                return self::$maps['bulkActions'] ?? [];
+            }
 
-        expect(fn () => ActionList::compile(ResourceListActions::record($resource), $resource->recordActions(), 'record', ['resources.keyed-notes'], 'keyed-notes'))
-            ->toThrow(InvalidArgumentException::class, 'none of the built-in ones');
+            public function toolbarActions(): array
+            {
+                return self::$maps['toolbarActions'] ?? [];
+            }
+        };
+        $resource::$maps = [$method => $map];
+
+        expect(fn () => app(Resources::class)->register($resource))
+            ->toThrow(InvalidArgumentException::class, $message)
+            ->and(app(Resources::class)->find('keyed-notes'))->toBeNull();
+    })->with([
+        'a key naming no built-in' => ['recordActions', ['pin' => Action::make('pin')->action(fn () => null)], "The resource [keyed-notes]'s record actions name the action [pin]"],
+        'a record action in the bulk bar' => ['bulkActions', [Action::make('pin')->action(fn () => null)], 'is not a BulkAction'],
+        'something else' => ['toolbarActions', ['nope'], "The resource [keyed-notes]'s toolbar actions hold string"],
+    ]);
+
+    it('takes at registration any built-in a resource may have, without running the map\'s closures', function () {
+        $ran = false;
+        $resource = new class extends NoteResource
+        {
+            public static ?Closure $spy = null;
+
+            public function key(): string
+            {
+                return 'mapped-notes';
+            }
+
+            public function recordActions(): array
+            {
+                return ['restore' => false, 'delete' => self::$spy];
+            }
+        };
+        $resource::$spy = function (Action $action) use (&$ran): Action {
+            $ran = true;
+
+            return $action;
+        };
+
+        app(Resources::class)->register($resource);
+
+        expect($ran)->toBeFalse()->and(app(Resources::class)->find('mapped-notes'))->not->toBeNull();
     });
 });
 

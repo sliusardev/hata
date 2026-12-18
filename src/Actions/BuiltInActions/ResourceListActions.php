@@ -4,6 +4,7 @@ namespace Hata\Actions\BuiltInActions;
 
 use Closure;
 use Hata\Actions\Action;
+use Hata\Actions\ActionList;
 use Hata\Actions\BulkAction;
 use Hata\Actions\Resources\DeleteRecord;
 use Hata\Actions\Resources\ForceDeleteRecord;
@@ -37,6 +38,36 @@ use Illuminate\Database\Eloquent\Model;
  */
 final class ResourceListActions
 {
+    /**
+     * Every built-in a resource's list may have, per placement: which of them a resource has depends on it (its pages,
+     * publishing, trash, public pages), so its maps may name any of these.
+     */
+    public const array NAMES = [
+        'record' => ['edit', 'view', 'viewOnSite', 'publish', 'unpublish', 'delete', 'restore', 'forceDelete'],
+        'bulk' => ['delete', 'publish', 'unpublish', 'restore', 'forceDelete'],
+        'toolbar' => ['emptyTrash'],
+    ];
+
+    /**
+     * Checks a resource's override maps when it registers, as a Hata page's are (`Pages::register()`): a map naming
+     * no built-in, holding something else or an action that does not fit its placement refuses the resource now,
+     * not when its list is first drawn. Its closures are not run here (they change the built-ins per request).
+     *
+     * @throws \InvalidArgumentException naming the resource
+     */
+    public static function check(Resource $resource): void
+    {
+        foreach (['record' => $resource->recordActions(), 'bulk' => $resource->bulkActions(), 'toolbar' => $resource->toolbarActions()] as $placement => $map) {
+            $base = [];
+
+            foreach (self::NAMES[$placement] as $name) {
+                $base[$name] = ($placement === 'bulk' ? BulkAction::make($name) : Action::make($name))->action(static fn (): null => null);
+            }
+
+            ActionList::compile($base, array_map(static fn (mixed $value): mixed => $value instanceof Closure ? true : $value, $map), $placement, [], "the resource [{$resource->key()}]");
+        }
+    }
+
     /**
      * @return array<string, Action>
      */
@@ -153,6 +184,7 @@ final class ResourceListActions
             $actions['restore'] = Action::make('restore')
                 ->icon('arrow-uturn-left')
                 ->visible($inTrash)
+                ->belongsToTrash()
                 ->guard(self::allows('edit'))
                 ->action(static fn (Model $record, HataUser $user, ListContext $context): string => app(RestoreRecord::class)($record, $user, $context));
 
@@ -160,6 +192,7 @@ final class ResourceListActions
                 ->icon('trash')
                 ->color('danger')
                 ->visible($inTrash)
+                ->belongsToTrash()
                 ->guard(self::allows('delete'))
                 ->requiresConfirmation()
                 ->modalHeading('hata::resources.trash.delete_heading')
@@ -217,6 +250,7 @@ final class ResourceListActions
             $actions['restore'] = BulkAction::make('restore')
                 ->icon('arrow-uturn-left')
                 ->visible($inTrash)
+                ->belongsToTrash()
                 ->guard($may('edit'))
                 ->action(static fn (Collection $records, HataUser $user, ListContext $context): string => app(RestoreRecord::class)($records, $user, $context));
 
@@ -224,6 +258,7 @@ final class ResourceListActions
                 ->icon('trash')
                 ->color('danger')
                 ->visible($inTrash)
+                ->belongsToTrash()
                 ->guard($may('delete'))
                 ->requiresConfirmation()
                 ->modalHeading('hata::resources.trash.delete_heading')

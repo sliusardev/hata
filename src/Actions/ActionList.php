@@ -44,11 +44,13 @@ final class ActionList
      * @param  string|null  $page  a header placement's page (`index`, `create`, `edit`)
      * @param  bool  $expanded  `$targets` are the exact targets to read, widest first, not each widened by its chain (a
      *                          relation manager's: the related resource's own and its own, never `resources.*`)
+     * @param  list<string>  $known  built-ins the owner may have that this base does not hold (a resource without a
+     *                               trash has no `restore`): the map may name them, and they are skipped
      *
      * @throws InvalidArgumentException when the map names an action the owner has not, holds something else, or an
      *                                  action does not fit the placement (`Action::problemIn()`)
      */
-    public static function compile(array $base, array $map, string $placement, array $targets, string $owner, ?string $lines = null, array $optional = [], ?string $page = null, bool $expanded = false): self
+    public static function compile(array $base, array $map, string $placement, array $targets, string $owner, ?string $lines = null, array $optional = [], ?string $page = null, bool $expanded = false, array $known = []): self
     {
         $place = ActionPlace::tryFrom($placement) ?? throw new InvalidArgumentException("There is no action placement [{$placement}].");
         $where = ucfirst($owner).'\'s '.$placement.' actions';
@@ -62,6 +64,10 @@ final class ActionList
                     default => throw new InvalidArgumentException("{$where} hold ".get_debug_type($value)." at [{$key}]: add an Action (or an ActionGroup), or key a built-in action by its name (true, false or a closure)."),
                 };
 
+                continue;
+            }
+
+            if (! isset($base[$key]) && in_array($key, $known, true)) {
                 continue;
             }
 

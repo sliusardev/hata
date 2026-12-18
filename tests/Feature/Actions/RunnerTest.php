@@ -2,6 +2,8 @@
 
 use App\Models\User;
 use Hata\Actions\Action;
+use Hata\Actions\ActionPlace;
+use Hata\Actions\BulkAction;
 use Hata\Hata;
 use Livewire\Livewire;
 use Tests\Fixtures\Pages\RunnerPage;
@@ -32,6 +34,24 @@ it('opens a confirmation, runs nothing until it is submitted, then runs once', f
     $component->callMountedAction()
         ->assertSet('ran', 'confirmed')
         ->assertActionNotMounted();
+});
+
+it('asks first for a danger action without requiresConfirmation(), unless it says requiresConfirmation(false)', function () {
+    $component = Livewire::test(RunnerPage::class)
+        ->mountAction('wipe')
+        ->assertActionMounted('wipe')
+        ->assertSet('ran', null)
+        ->assertSeeHtml('data-test="action-modal-wipe"');
+
+    $component->callMountedAction()->assertSet('ran', 'wiped')->assertActionNotMounted();
+
+    Livewire::test(RunnerPage::class)->mountAction('wipeNow')->assertSet('ran', 'wiped now')->assertSet('mountedActions', []);
+});
+
+it('asks first for a danger bulk action and a danger link asks nothing', function () {
+    expect(BulkAction::make('purge')->color('danger')->action(fn () => null)->isConfirmationRequired())->toBeTrue()
+        ->and(Action::make('peek')->color('danger')->url('/x')->isConfirmationRequired())->toBeFalse()
+        ->and(Action::make('peek')->color('danger')->url('/x')->problemIn(ActionPlace::Header))->toBeNull();
 });
 
 it('fills a form, validates it, calls the hooks in order and sends the success notification', function () {

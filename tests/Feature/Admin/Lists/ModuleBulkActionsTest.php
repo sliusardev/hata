@@ -90,7 +90,8 @@ test('an action hides where its visible() says, and an authorize() the user fail
 
     $html = Livewire::test('hata::admin.resources.index', ['resource' => 'pages'])->set('activeTab', 'trash')->html();
 
-    expect($html)->toContain('bulk-action-trashy')->not->toContain('bulk-action-archive')->not->toContain('bulk-action-locked');
+    // only Hata's trash actions are in the trash: a module's never, whatever its visible() says
+    expect($html)->toContain('bulk-action-restore')->not->toContain('bulk-action-trashy')->not->toContain('bulk-action-archive')->not->toContain('bulk-action-locked');
 
     $live = Livewire::test('hata::admin.resources.index', ['resource' => 'pages'])->html();
     expect($live)->toContain('bulk-action-archive')->not->toContain('bulk-action-locked')->not->toContain('bulk-action-trashy');

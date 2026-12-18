@@ -1462,7 +1462,7 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
     {
         $resource = $this->resource;
 
-        return ActionList::compile(ResourceListActions::record($resource), $resource->recordActions(), 'record', [$context->target], "the resource [{$resource->key()}]", "hata_resources.{$resource->key()}.actions")
+        return ActionList::compile(ResourceListActions::record($resource), $resource->recordActions(), 'record', [$context->target], "the resource [{$resource->key()}]", "hata_resources.{$resource->key()}.actions", known: ResourceListActions::NAMES['record'])
             ->find($name)
             ?->livewire($this)
             ->listContext($context)

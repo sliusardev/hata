@@ -204,6 +204,7 @@ final class AutomaticActions
             ->icon('arrow-uturn-left')
             ->label('hata::resources.actions.restore')
             ->visibleIn(fn (ListContext $context): bool => $context->trash)
+            ->belongsToTrash()
             ->guard(fn (Model $record, HataUser $user): bool => $manager->mayOnRelated('edit', $user, $record))
             ->action(fn (Model $record, HataUser $user, ListContext $context): string => $manager->restoreRecords($record, $user, $context));
     }
@@ -217,6 +218,7 @@ final class AutomaticActions
             ->requiresConfirmation()
             ->modalDescription(fn (Model $record): string => (string) __('hata::resources.actions.delete_confirm', ['title' => $manager->recordTitle($record)]))
             ->visibleIn(fn (ListContext $context): bool => $context->trash)
+            ->belongsToTrash()
             ->guard(fn (Model $record, HataUser $user): bool => $manager->mayOnRelated('delete', $user, $record))
             ->action(fn (Model $record, HataUser $user, ListContext $context): string => $manager->forceDeleteRecords($record, $user, $context));
     }
@@ -257,6 +259,7 @@ final class AutomaticActions
             ->icon('arrow-uturn-left')
             ->label('hata::resources.actions.restore')
             ->visibleIn(fn (ListContext $context): bool => $context->trash)
+            ->belongsToTrash()
             ->guard(fn (HataUser $user): bool => $manager->mayOnRelated('edit', $user))
             ->action(fn (Collection $records, HataUser $user, ListContext $context): string => $manager->restoreRecords($records, $user, $context));
     }
@@ -268,6 +271,7 @@ final class AutomaticActions
             ->color('danger')
             ->label('hata::resources.actions.force_delete')
             ->visibleIn(fn (ListContext $context): bool => $context->trash)
+            ->belongsToTrash()
             ->guard(fn (HataUser $user): bool => $manager->mayOnRelated('delete', $user))
             ->action(fn (Collection $records, HataUser $user, ListContext $context): string => $manager->forceDeleteRecords($records, $user, $context));
     }

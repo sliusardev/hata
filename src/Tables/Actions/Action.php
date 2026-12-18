@@ -67,6 +67,8 @@ final class Action
 
     private ?Closure $visibleIn = null;
 
+    private bool $belongsToTrash = false;
+
     private function __construct(public readonly string $name) {}
 
     public static function make(string $name): self
@@ -214,12 +216,26 @@ final class Action
     }
 
     /**
-     * Takes the guard of the automatic action it replaces.
+     * Marks one of Hata's automatic trash actions: only such an action shows on a trash tab (`HataAction::belongsToTrash()`).
+     *
+     * @internal `AutomaticActions`
+     */
+    public function belongsToTrash(): self
+    {
+        $this->belongsToTrash = true;
+
+        return $this;
+    }
+
+    /**
+     * Takes the guard and the trash mark of the automatic action it replaces.
      *
      * @internal a relation manager's map closures
      */
     public function guardLike(self $action): self
     {
+        $this->belongsToTrash = $this->belongsToTrash || $action->belongsToTrash;
+
         if ($action !== $this && $action->guard !== null) {
             $own = $this->guard;
             $theirs = $action->guard;
@@ -318,6 +334,7 @@ final class Action
         $visibleIn = $this->visibleIn;
         $permission = $this->permission();
         $action = HataAction::make(Str::camel($this->name))
+            ->belongsToTrash($this->belongsToTrash)
             ->label($this->label ?? Str::headline($this->name))
             ->icon($this->icon)
             ->color($this->color)

@@ -3,6 +3,7 @@
 namespace Hata\Resources;
 
 use Closure;
+use Hata\Actions\BuiltInActions\ResourceListActions;
 use Hata\Content\BlocksResource;
 use Hata\Content\Types\HomeType;
 use Hata\Exceptions\ResourceRegistrationException;
@@ -261,6 +262,9 @@ class Resources
         if ($kind !== ResourceKind::Content) {
             $this->checkForm($resource, ResourceForm::for($resource)->declared(), $instance, $searchable, $searchHint);
         }
+
+        // its action maps as each list compiles them: a mistake refuses the resource now (as a Hata page's)
+        ResourceListActions::check($resource);
 
         /** @var array<mixed> $pages what a site's `getPages()` may hold, whatever its declared type */
         $pages = $resource->getPages();
