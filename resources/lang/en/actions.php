@@ -12,6 +12,9 @@ return [
     'restore' => 'Restore',
     'forceDelete' => 'Delete for good',
     'emptyTrash' => 'Empty the trash',
+    'create' => 'Create',
+    'save' => 'Save',
+    'cancel' => 'Cancel',
 
     'modal' => [
         'confirm' => 'Are you sure you want to do this?',

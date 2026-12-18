@@ -268,8 +268,15 @@ trait HasModal
     }
 
     /**
+     * The footer misfits already logged in this process.
+     *
+     * @var array<string, true>
+     */
+    private static array $loggedFooterProblems = [];
+
+    /**
      * The extra footer actions that fit (each checked as a header one: it links, runs or opens a modal, and is never a
-     * `BulkAction`). A misfit is a registration mistake: thrown in `local`/`testing`, logged once and left out
+     * `BulkAction`). A misfit is a registration mistake: thrown in `local`/`testing`, logged once per process and left out
      * elsewhere, so a production modal still opens. A list checks a footer given as an array when it is compiled
      * (`footerProblem()`).
      *
@@ -288,7 +295,13 @@ trait HasModal
                     throw new InvalidArgumentException("The action [{$this->name}]'s footer action {$problem}");
                 }
 
-                Log::warning("The action [{$this->name}]'s footer action {$problem}");
+                $message = "The action [{$this->name}]'s footer action {$problem}";
+
+                // once per process: the modal asks its footer on every draw
+                if (! isset(self::$loggedFooterProblems[$message])) {
+                    self::$loggedFooterProblems[$message] = true;
+                    Log::warning($message);
+                }
 
                 continue;
             }

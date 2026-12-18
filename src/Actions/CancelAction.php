@@ -16,8 +16,7 @@ class CancelAction extends Action
 
     protected function setUp(): void
     {
-        $this->label('hata::common.actions.cancel')
-            ->button()
+        $this->button()
             ->extraAttributes(['data-test' => 'cancel-record']);
     }
 }

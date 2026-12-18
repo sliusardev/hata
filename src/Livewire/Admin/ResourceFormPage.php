@@ -137,7 +137,9 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
     use DrawsPageWidgets;
     use HasFormExtensions;
     use HasMenuItemsTree;
-    use InteractsWithActions;
+    use InteractsWithActions {
+        visibleActionsIn as private allVisibleActionsIn;
+    }
     use InteractsWithForm {
         fieldReadOnly as formFieldReadOnly;
     }
@@ -1351,6 +1353,11 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
         $resource = $this->resource;
 
         if ($placement === 'form') {
+            // a read-only form (a viewer's, a trashed record's) has no bar, and nothing of it runs
+            if ($this->readOnly()) {
+                return [];
+            }
+
             $base = [
                 'save' => SaveAction::make(),
                 'cancel' => CancelAction::make()->url(fn (): string => $this->returnAddress()?->url() ?? $resource->getUrl()),
@@ -1365,7 +1372,7 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
 
         $page = $this->recordId === null ? 'create' : 'edit';
 
-        return ActionList::compile($page === 'edit' ? $this->editHeaderActions() : [], $resource->getHeaderActions($page), 'header', [$resource->target()], "the resource [{$resource->key()}]", "hata_resources.{$resource->key()}.actions", page: $page, known: ResourceListActions::NAMES['header'])->all();
+        return ActionList::compile($page === 'edit' ? $this->editHeaderActions() : [], $resource->getHeaderActions($page), 'header', [$resource->target()], "the resource [{$resource->key()}]", "hata_resources.{$resource->key()}.actions", page: $page, known: ResourceListActions::HEADER_NAMES[$page])->all();
     }
 
     /**
@@ -1395,16 +1402,17 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
             ->successRedirectUrl(fn (): string => $this->leaving($this->returnAddress()?->url() ?? $resource->getUrl()));
 
         if ($resource->trashes()) {
+            // as the list's rows: Delete for good, then Restore
+            $actions['forceDelete'] = ForceDeleteAction::make()->resource($resource)
+                ->button()
+                ->extraAttributes(['data-test' => 'force-delete-record'])
+                ->successRedirectUrl(fn (): string => $this->leaving($resource->getUrl('index', ['tab' => 'trash'])));
+
             $actions['restore'] = RestoreAction::make()->resource($resource)
                 ->button()
                 ->color('primary')
                 ->extraAttributes(['data-test' => 'restore-record'])
                 ->successRedirectUrl(fn (): string => $resource->getUrl('edit', ['record' => $this->recordId]));
-
-            $actions['forceDelete'] = ForceDeleteAction::make()->resource($resource)
-                ->button()
-                ->extraAttributes(['data-test' => 'force-delete-record'])
-                ->successRedirectUrl(fn (): string => $this->leaving($resource->getUrl('index', ['tab' => 'trash'])));
         }
 
         return $actions;
@@ -1418,6 +1426,38 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
         $this->finished = true;
 
         return $url;
+    }
+
+    /**
+     * The page's own header and form actions as drawn, once per request (the view asks the header's twice: for the
+     * title row and for the trash callout's hint); read again after an action ran.
+     *
+     * @var array<string, list<Action|ActionGroup>>
+     */
+    private array $shownActions = [];
+
+    /**
+     * @param  array<string, mixed>  $context
+     * @return list<Action|ActionGroup>
+     */
+    public function visibleActionsIn(string $placement, array $context = [], ?Model $record = null): array
+    {
+        if ($record !== null || $context !== ['placement' => $placement]) {
+            return $this->allVisibleActionsIn($placement, $context, $record);
+        }
+
+        return $this->shownActions[$placement] ??= $this->allVisibleActionsIn($placement, $context);
+    }
+
+    /**
+     * Each action call checks again what opening the page checked: a user who lost `view` (or `create`) since runs
+     * nothing.
+     */
+    protected function authorizeActions(): void
+    {
+        $saved = $this->record;
+
+        abort_unless($this->resource->allows($saved === null ? 'create' : 'view', $this->user(), $saved), 403);
     }
 
     /**
@@ -1450,6 +1490,7 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
     protected function afterActionCalled(Action $action, array $context): void
     {
         unset($this->record);
+        $this->shownActions = [];
     }
 
     /**

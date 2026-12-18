@@ -497,7 +497,7 @@ abstract class ResourceListPage extends Component implements HasActions, HasPage
 
         $resource = $this->resource;
 
-        return ActionList::compile(ResourceListActions::indexHeader($resource), $resource->getHeaderActions('index'), 'header', [$this->listContext()->target], "the resource [{$resource->key()}]", "hata_resources.{$resource->key()}.actions", page: 'index', known: ResourceListActions::NAMES['header'])->all();
+        return ActionList::compile(ResourceListActions::indexHeader($resource), $resource->getHeaderActions('index'), 'header', [$this->listContext()->target], "the resource [{$resource->key()}]", "hata_resources.{$resource->key()}.actions", page: 'index', known: ResourceListActions::HEADER_NAMES['index'])->all();
     }
 
     /**

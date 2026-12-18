@@ -16,7 +16,8 @@
     is deleted for good. The header's actions are the page's (`ResourceFormPage::placementActions('header')`, drawn by
     the page header with the actions' modal): View on site, Delete, and in the trash Restore and Delete for good, each
     a ready action where it allows the record ("View on site" for a public record in a switched-on language, else
-    "Preview" for a user who may edit, the language-off note as its tooltip).
+    "Preview" for a user who may edit; for a record in a switched-off language the language-off note is drawn as text
+    beside them).
 
     On a resource whose records have an address (a content type with pages, a resource with `publicAddress()`): the
     address (partials/admin/resources/address-field, its slug in `address.slug`) where `Resource::addressPlacement()`
@@ -68,6 +69,9 @@
     $recordState = $record !== null && $publishes && ! $trashed ? $record->state() : null;
     // the callout's hint: whether the header offers Restore (the ready action, where it allows the record)
     $canRestore = $trashed && collect($this->visibleActionsIn('header', ['placement' => 'header']))->contains(fn ($headerAction): bool => $headerAction instanceof \Hata\Actions\Action && $headerAction->getName() === 'restore');
+    // the bar's actions (none on a read-only form); its Save is the header's Save too
+    $formActions = $this->visibleActionsIn('form', ['placement' => 'form']);
+    $saveAction = collect($formActions)->first(fn ($formAction): bool => $formAction instanceof \Hata\Actions\SaveAction);
     $addressCard = $this->addressCard;
     $addressAside = $addressCard !== null && $resource->addressPlacement() === 'aside';
     $addressTitle = $addressCard !== null && ! $addressAside ? $resource->recordTitleAttribute() : null;
@@ -147,20 +151,20 @@
                     </div>
                 </x-slot:below>
             @endif
-            @if (! $readOnly || $languageOffNote)
+            @if ($saveAction !== null || $languageOffNote)
                 <x-slot:actions>
                     @if ($languageOffNote)
                         <flux:text class="max-w-64 text-xs" data-test="language-off-note">{{ __('hata::content.form.language_off') }}</flux:text>
                     @endif
-                    @unless ($readOnly)
-                        <flux:button type="submit" form="record-form" variant="primary" wire:loading.attr="disabled" wire:target="save" data-test="save-record" :x-show="$combined ? '$wire.relation === \'\'' : null" :style="$formOpen ? null : 'display: none'">
+                    @if ($saveAction !== null)
+                        <flux:button type="submit" form="record-form" :variant="$saveAction->getColor() === 'primary' ? 'primary' : 'outline'" :icon="$saveAction->getIcon()" :disabled="$saveAction->isDisabled()" wire:loading.attr="disabled" wire:target="save" data-test="save-record" :x-show="$combined ? '$wire.relation === \'\'' : null" :style="$formOpen ? null : 'display: none'">
                             @if ($publishes)
-                                <span x-text="saveLabel()">{{ __('hata::forms.save') }}</span>
+                                <span x-text="saveLabel()">{{ $saveAction->getLabel() }}</span>
                             @else
-                                {{ __('hata::forms.save') }}
+                                {{ $saveAction->getLabel() }}
                             @endif
                         </flux:button>
-                    @endunless
+                    @endif
                 </x-slot:actions>
             @endif
         </x-hata::admin.page-header>
@@ -247,7 +251,7 @@
         </div>
 
         @unless ($readOnly)
-            @include('hata::partials.admin.forms.save-bar', ['formActions' => $this->visibleActionsIn('form', ['placement' => 'form'])])
+            @include('hata::partials.admin.forms.save-bar', ['formActions' => $formActions])
         @endunless
     </form>
 

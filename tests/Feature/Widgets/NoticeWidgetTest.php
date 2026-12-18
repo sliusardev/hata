@@ -71,7 +71,19 @@ it('refuses an action that runs something instead of linking', function () {
     ServiceNoticeWidget::$links = [Action::make('runIt')->url('/x')->requiresConfirmation()];
 
     Livewire::test(ServiceNoticeWidget::class);
-})->throws(Exception::class, 'has the link [runIt] without an address');
+})->throws(Exception::class, 'has the action [runIt] that runs something');
+
+it('leaves out a link the site hides', function () {
+    ServiceNoticeWidget::$links = [
+        Action::make('shown')->label('Shown-Link')->url('/a'),
+        Action::make('hiddenOne')->label('Hidden-Link')->url('/b')->hidden(),
+        Action::make('notVisible')->label('Invisible-Link')->url('/c')->visible(fn (): bool => false),
+    ];
+
+    expect(Livewire::test(ServiceNoticeWidget::class)->html())->toContain('Shown-Link')
+        ->not->toContain('Hidden-Link')
+        ->not->toContain('Invisible-Link');
+});
 
 it('draws nothing for an empty message, and its cell is not drawn in a grid', function () {
     ServiceNoticeWidget::$text = '';

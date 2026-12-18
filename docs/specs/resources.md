@@ -871,7 +871,10 @@ through its member; a site may use one in its own map (`DeleteAction::make()` re
 The title row of each of the resource's pages is `getHeaderActions(string $page)` (`index`, `create`, `edit`), an
 override map as the others; a module's `Hata::headerActions('resources.<key>', page: 'index')`. The bar under the
 record form is `getFormActions()`, an override map over `save` and `cancel` (an added action runs on the page's
-record); a module's `Hata::formActions('resources.<key>')`.
+record, null on the create page); a module's `Hata::formActions('resources.<key>')`. A read-only form (a viewer's, a
+trashed record's) has none, and none of them runs there. Save is drawn twice, in the title row and in the bar, from
+the same `save` action, so dropping or changing it changes both. Labels read the resource's line
+`hata_resources.<key>.actions.<name>` first, then Hata's `hata::actions.<name>` (Create: the resource's line, else `createLabel()`).
 
 A record that other rows still point at is kept, and the toast says it is in use. The resource's own actions and
 changes go in its override maps, Filament's names:
@@ -1018,7 +1021,9 @@ are `hata::forms.*`.
   for a trashed record). Then the resource's `getHeaderActions('edit')` map (`'create'` on the create page), then a
   module's `Hata::headerActions('resources.<key>', page: 'edit')`; the list's record actions are another placement
   and do not change these. A header action runs on the runner (`mountAction('delete')`) with the page's record; a
-  refusal reads the record again and stays.
+  refusal reads the record again and stays. On a trashed record's page only Hata's trash actions show: a resource's
+  own header action without `belongsToTrash()` is hidden there, as on the Trash tab. Each call checks again what
+  opening the page checked (`view`, or `create` on the create page), and a context naming another record is a 404.
   **Folding.** The side cards fold under their headings (`<x-hata::admin.collapsible-card>`, Alpine, no request), each
   kept folded or open in the browser under `hata.collapsed.<target>.publication|language|address` (per form, shared by
   every record: a preference) and opening when an error of it appears (`publication.*`, `locale`, `address.*`): the Publication card and the Address card start open,

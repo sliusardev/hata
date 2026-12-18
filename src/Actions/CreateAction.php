@@ -25,7 +25,7 @@ class CreateAction extends Action
         $this->icon('plus')
             ->button()
             ->color('primary')
-            ->label(fn (?ListContext $context): ?string => $this->getResource($context)?->createLabel())
+            ->label(fn (?ListContext $context): ?string => $this->ownLabelLine() ?? $this->getResource($context)?->createLabel())
             ->url(fn (?ListContext $context): string => (string) $this->getResource($context)?->getUrl('create'))
             ->guard(function (HataUser $user, ?ListContext $context): bool {
                 $resource = $this->getResource($context);

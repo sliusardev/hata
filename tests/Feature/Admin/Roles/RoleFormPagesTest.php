@@ -237,7 +237,8 @@ describe('edit', function () {
             ->mountAction('delete')
             ->assertSee(__('hata::roles.delete.in_use', ['name' => 'Moderator', 'users' => trans_choice('hata::users.count', 1)]))
             ->assertDontSeeHtml('data-test="action-modal-submit"')
-            ->callAction('delete');
+            ->callMountedAction()
+            ->assertForbidden();
 
         $this->assertModelExists($role);
     });

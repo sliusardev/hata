@@ -354,8 +354,9 @@ never in a card.
 Each link is a `Hata\Actions\Action` with `url()` (v0.30.0; `NoticeAction` is gone):
 `Action::make('guide')->label('Read more')->url('/docs', shouldOpenInNewTab: true)->icon('book-open')`, drawn with its
 label, icon and address. A same-tab link uses `wire:navigate`; a new-tab one gets `target="_blank" rel="noopener"`. An
-action without an address, or one that runs something or opens a modal, is refused when the notice renders ("… has the
-link [name] without an address: a notice's action is a link, give it url() and nothing to run.").
+action without an address ("… has the link [name] without an address: give it url().") or one that runs something
+or opens a modal ("… has the action [name] that runs something …") is refused when the notice renders; a link the
+site hides (`visible()`, `hidden()`, `authorize()`) is left out.
 
 - **Nothing to say**: an empty message draws an empty root with `data-hata-hidden`: no callout, and in a grid no cell
   (the grid's CSS above).

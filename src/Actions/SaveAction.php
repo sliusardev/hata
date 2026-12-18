@@ -20,8 +20,7 @@ class SaveAction extends Action
 
     protected function setUp(): void
     {
-        $this->label('hata::forms.save')
-            ->color('primary')
+        $this->color('primary')
             ->button()
             ->action(function (Component $livewire): void {
                 if (method_exists($livewire, 'save')) {

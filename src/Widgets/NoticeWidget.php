@@ -132,13 +132,23 @@ abstract class NoticeWidget extends Widget
 
         $heading = $this->getHeading();
         $dismissible = $this->isDismissible();
-        $actions = $this->getActions();
+        $actions = [];
 
-        foreach ($actions as $action) {
-            $problem = $action->problemIn(ActionPlace::Widget);
+        foreach ($this->getActions() as $action) {
+            $name = $action->getName();
+            $problem = match (true) {
+                $action->hasAction() || $action->hasModal() => "has the action [{$name}] that runs something: a notice's action is a link (url()), with nothing to run.",
+                ! $action->hasUrl() || blank($action->getUrl()) => "has the link [{$name}] without an address: give it url().",
+                default => ($inWidget = $action->problemIn(ActionPlace::Widget)) !== null ? "has the action [{$name}] that {$inWidget}" : null,
+            };
 
-            if ($problem !== null || ! $action->hasUrl() || $action->hasAction() || $action->hasModal() || blank($action->getUrl())) {
-                throw new InvalidArgumentException('The notice ['.static::class."] has the link [{$action->getName()}] without an address: a notice's action is a link, give it url() and nothing to run.");
+            if ($problem !== null) {
+                throw new InvalidArgumentException('The notice ['.static::class."] {$problem}");
+            }
+
+            // a link the site hides (`visible()`, `hidden()`, `authorize()`) is left out
+            if (! $action->isHidden() && $action->isAuthorized()) {
+                $actions[] = $action;
             }
         }
 

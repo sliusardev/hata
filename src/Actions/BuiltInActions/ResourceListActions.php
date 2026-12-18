@@ -48,8 +48,17 @@ final class ResourceListActions
         'record' => ['edit', 'view', 'viewOnSite', 'publish', 'unpublish', 'delete', 'restore', 'forceDelete'],
         'bulk' => ['delete', 'publish', 'unpublish', 'restore', 'forceDelete'],
         'toolbar' => ['emptyTrash'],
-        'header' => ['create', 'viewOnSite', 'delete', 'restore', 'forceDelete'],
         'form' => ['save', 'cancel'],
+    ];
+
+    /**
+     * The built-ins of each of the resource's pages' title rows (`getHeaderActions($page)`): a page's map may name
+     * only its own.
+     */
+    public const array HEADER_NAMES = [
+        'index' => ['create'],
+        'create' => [],
+        'edit' => ['viewOnSite', 'delete', 'restore', 'forceDelete'],
     ];
 
     /**
@@ -61,27 +70,28 @@ final class ResourceListActions
      */
     public static function check(Resource $resource): void
     {
-        $maps = ['record' => [$resource->recordActions()], 'bulk' => [$resource->bulkActions()], 'toolbar' => [$resource->toolbarActions()], 'header' => array_map($resource->getHeaderActions(...), ['index', 'create', 'edit']), 'form' => [$resource->getFormActions()]];
+        foreach (['record' => $resource->recordActions(), 'bulk' => $resource->bulkActions(), 'toolbar' => $resource->toolbarActions(), 'form' => $resource->getFormActions()] as $placement => $map) {
+            self::checkMap($resource, $placement, self::NAMES[$placement], $map);
+        }
 
-        foreach ($maps as $placement => $pageMaps) {
-            foreach ($pageMaps as $map) {
-                self::checkMap($resource, $placement, $map);
-            }
+        foreach (self::HEADER_NAMES as $page => $names) {
+            self::checkMap($resource, 'header', $names, $resource->getHeaderActions($page), $page);
         }
     }
 
     /**
+     * @param  list<string>  $names
      * @param  array<array-key, mixed>  $map
      */
-    private static function checkMap(Resource $resource, string $placement, array $map): void
+    private static function checkMap(Resource $resource, string $placement, array $names, array $map, ?string $page = null): void
     {
         $base = [];
 
-        foreach (self::NAMES[$placement] as $name) {
+        foreach ($names as $name) {
             $base[$name] = ($placement === 'bulk' ? BulkAction::make($name) : Action::make($name))->action(static fn (): null => null);
         }
 
-        ActionList::compile($base, array_map(static fn (mixed $value): mixed => $value instanceof Closure ? true : $value, $map), $placement, [], "the resource [{$resource->key()}]");
+        ActionList::compile($base, array_map(static fn (mixed $value): mixed => $value instanceof Closure ? true : $value, $map), $placement, [], "the resource [{$resource->key()}]", page: $page);
     }
 
     /**

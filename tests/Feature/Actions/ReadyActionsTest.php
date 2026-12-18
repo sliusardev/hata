@@ -17,11 +17,14 @@ use Hata\Actions\UnpublishAction;
 use Hata\Actions\UnpublishBulkAction;
 use Hata\Actions\ViewAction;
 use Hata\Actions\ViewOnSiteAction;
+use Hata\Contracts\HataUser;
 use Hata\Hata;
 use Hata\Resources\Resources;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
+use Spatie\Permission\PermissionRegistrar;
 use Tests\Fixtures\Resources\Note;
 use Tests\Fixtures\Resources\NoteResource;
 
@@ -104,17 +107,45 @@ it('refuses a resource whose header map names no built-in, at registration', fun
         ->toThrow(InvalidArgumentException::class, "The resource [bad-notes]'s header actions name the action [archive]");
 });
 
-it('asks before deleting a row and says why the resource refuses it, with no Submit', function () {
+it('asks before deleting a row, and deletes on Submit', function () {
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'notes.view', 'notes.edit', 'notes.delete'])->create());
     $note = Note::query()->create(['title' => 'Keep me']);
 
     $component = notesList()->mountAction('delete', record: $note->id)->assertActionMounted('delete');
 
-    expect($component->html())->toContain('data-test="action-modal-delete"');
+    expect($component->html())->toContain('data-test="action-modal-delete"')
+        ->toContain('data-test="action-modal-submit"');
 
     $component->callMountedAction();
 
     expect(Note::query()->find($note->id))->toBeNull();
+});
+
+it('says why the resource refuses a delete, with no Submit, and refuses a forged one', function () {
+    $resource = new class extends NoteResource
+    {
+        public function key(): string
+        {
+            return 'kept-notes';
+        }
+
+        public function deletionDenial(Model $record, HataUser $user): ?string
+        {
+            return 'Pinned notes stay';
+        }
+    };
+    app(Resources::class)->register($resource);
+    $this->actingAs(User::factory()->withRole('super-admin')->create());
+    $note = Note::query()->create(['title' => 'Keep me']);
+
+    $component = Livewire::test('hata::admin.resources.index', ['resource' => 'kept-notes'])
+        ->mountAction('delete', record: $note->id)
+        ->assertSee('Pinned notes stay')
+        ->assertDontSeeHtml('data-test="action-modal-submit"');
+
+    $component->callMountedAction()->assertForbidden();
+
+    expect(Note::query()->find($note->id))->not->toBeNull();
 });
 
 it('draws the record page\'s header actions from its map: Hata\'s, then the resource\'s own, which run on the page\'s record', function () {
@@ -207,4 +238,99 @@ it('refuses a resource whose form map names no built-in, at registration', funct
 
     expect(fn () => app(Resources::class)->register($resource))
         ->toThrow(InvalidArgumentException::class, 'saveAndClose');
+});
+
+it('refuses forged header calls on the record page: delete on a trashed record, restore and delete for good on a live one', function () {
+    $this->actingAs(User::factory()->withRole('super-admin')->create());
+    $live = Note::query()->create(['title' => 'Live']);
+    $trashed = Note::query()->create(['title' => 'Gone']);
+    $trashed->delete();
+
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'notes', 'record' => $trashed->id])->call('mountAction', 'delete', [], ['placement' => 'header'])->assertForbidden();
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'notes', 'record' => $live->id])->call('mountAction', 'restore', [], ['placement' => 'header'])->assertForbidden();
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'notes', 'record' => $live->id])->call('mountAction', 'forceDelete', [], ['placement' => 'header'])->assertForbidden();
+
+    expect(Note::withTrashed()->find($live->id)?->trashed())->toBeFalse()
+        ->and(Note::withTrashed()->find($trashed->id)?->trashed())->toBeTrue();
+});
+
+it('runs no header or form action for a view-only user or one who lost view since the page opened', function () {
+    $resource = new class extends NoteResource
+    {
+        public function key(): string
+        {
+            return 'stamped-notes';
+        }
+
+        public function getHeaderActions(string $page): array
+        {
+            return [Action::make('mark')->action(fn () => 'Marked')];
+        }
+
+        public function getFormActions(): array
+        {
+            return [Action::make('stamp')->action(fn () => 'Stamped')];
+        }
+    };
+    app(Resources::class)->register($resource);
+    seedRolesAndPermissions();
+    $note = Note::query()->create(['title' => 'First']);
+
+    // a view-only user: the form is read-only, so the bar has no actions and none of them runs
+    $viewer = User::factory()->withPermissions(['admin.access', 'stamped-notes.view'])->create();
+    $this->actingAs($viewer);
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'stamped-notes', 'record' => $note->id])
+        ->assertDontSeeHtml('data-test="form-action-stamp"')
+        ->call('mountAction', 'stamp', [], ['placement' => 'form'])
+        ->assertNotFound();
+
+    // the page opened, then the user lost `view`: the header action is refused
+    $editor = User::factory()->withPermissions(['admin.access', 'stamped-notes.view', 'stamped-notes.edit'])->create();
+    $this->actingAs($editor);
+    $page = Livewire::test('hata::admin.resources.edit', ['resource' => 'stamped-notes', 'record' => $note->id])
+        ->assertSeeHtml('data-test="header-action-mark"');
+
+    $editor->revokePermissionTo('stamped-notes.view');
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
+    $page->call('mountAction', 'mark', [], ['placement' => 'header'])->assertForbidden();
+});
+
+it('refuses a header map that names another page\'s built-in, at registration', function () {
+    $resource = new class extends NoteResource
+    {
+        public function key(): string
+        {
+            return 'misplaced-notes';
+        }
+
+        public function getHeaderActions(string $page): array
+        {
+            return $page === 'index' ? ['delete' => false] : [];
+        }
+    };
+
+    expect(fn () => app(Resources::class)->register($resource))
+        ->toThrow(InvalidArgumentException::class, 'delete');
+});
+
+it('gives each copy of a ready action its own state: a clone reads its own resource', function () {
+    $notes = app(Resources::class)->get('notes');
+    $other = new class extends NoteResource
+    {
+        public function key(): string
+        {
+            return 'other-notes';
+        }
+
+        public function createLabel(): string
+        {
+            return 'Other create';
+        }
+    };
+
+    $original = CreateAction::make()->resource($notes);
+    $copy = (clone $original)->resource($other);
+
+    expect($copy->getLabel())->toBe('Other create')
+        ->and($original->getLabel())->toBe($notes->createLabel());
 });

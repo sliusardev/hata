@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use InvalidArgumentException;
 use Livewire\Component;
+use ReflectionFunction;
 
 /**
  * An action: a button or a link with Filament's names, the one action of every placement (a page's header, a table's
@@ -364,6 +365,29 @@ class Action implements Arrayable
     public function __clone()
     {
         $this->forms = [];
+
+        // A ready action's own closures (`setUp()`'s, bound to the action they were made on) would read that action's
+        // state (its resource, its memo) from the copy: each is bound to the copy instead. A site's closures, bound
+        // to its own classes, are left as they are.
+        foreach (get_object_vars($this) as $property => $value) {
+            if ($value instanceof Closure) {
+                $this->{$property} = $this->rebound($value);
+            } elseif (is_array($value)) {
+                $this->{$property} = array_map(fn (mixed $item): mixed => $item instanceof Closure ? $this->rebound($item) : $item, $value);
+            }
+        }
+    }
+
+    private function rebound(Closure $closure): Closure
+    {
+        $function = new ReflectionFunction($closure);
+        $bound = $function->getClosureThis();
+
+        if (! $bound instanceof self || $bound === $this) {
+            return $closure;
+        }
+
+        return Closure::bind($closure, $this, $function->getClosureScopeClass()->name ?? static::class) ?? $closure;
     }
 
     /**

@@ -379,7 +379,7 @@ abstract class Page extends Component implements HasActions, HasPageWidgets
     {
         return match ($placement) {
             'header' => $this->compileActions('header', $this->getHeaderActions()),
-            'form' => $this->hasForm() ? $this->compileActions('form', $this->getFormActions(), ['save' => SaveAction::make()->extraAttributes(['data-test' => 'save-bar-button'])], ['save']) : [],
+            'form' => $this->hasForm() ? $this->compileActions('form', $this->getFormActions(), ['save' => SaveAction::make()], ['save']) : [],
             default => [],
         };
     }
