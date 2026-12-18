@@ -1,9 +1,9 @@
 <?php
 
+use Hata\Notifications\Notification;
 use Hata\Actions\Resources\LinkTranslation;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
-use Hata\Notifications\Notification;
 use Hata\Panels\Concerns\InteractsWithPanel;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
@@ -31,8 +31,7 @@ use Livewire\Component;
  * would change its shared values, the dialog says so before a second click; after linking it tells the page with
  * `translations-changed`. Closed, it runs no query.
  */
-new class extends Component
-{
+new class extends Component {
     use InteractsWithPanel;
 
     /**

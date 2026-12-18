@@ -273,7 +273,7 @@ describe('activating', function () {
 
         expect(storedTheme())->toBe('full');
 
-        Notification::assertNotified();
+        Notification::assertNotified(toastOf('success', __('hata::themes.activated', ['name' => 'Full'])));
 
         $this->get('/')->assertOk()->assertSee('THEME full: home');
     });

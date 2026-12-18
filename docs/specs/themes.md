@@ -885,8 +885,8 @@ stateless; the state is the session value `hata.theme_preview`, `ThemePreview::S
   (`Themes::use()`), so a theme that fails to boot is refused with its reason (recorded by `Themes::failure()`, shown
   on its card). Only then is the key stored in the session, and a failure recorded earlier is removed
   (`Themes::forgetFailure()`), so a fixed theme previews at once: the themes page keeps the preview and the card loses
-  the old reason. A started preview flashes a success toast and redirects to
-  the site's home (a full page load); a refusal flashes a danger toast and redirects to the themes page, drawn afresh. The request that loaded the
+  the old reason. A started preview sends no toast (the public site draws
+  none; its strip says the preview is on) and redirects to the site's home (a full page load); a refusal sends a danger toast and redirects to the themes page, drawn afresh. The request that loaded the
   candidate's code only redirects.
 - **Stop**: `DELETE admin/themes/preview` (`admin.pages.themes.preview.stop`, `ThemePreviewController`) forgets the
   session value, flashes a toast and redirects to the themes page (the site's home when a site removed that page).

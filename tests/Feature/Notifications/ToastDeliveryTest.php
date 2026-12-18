@@ -131,6 +131,33 @@ it('stamps a peeked list and drops what was peeked over a minute ago', function 
     expect(session()->has(Notification::SESSION_KEY))->toBeFalse();
 });
 
+it('drops a toast sent over two minutes ago, wherever it waited, and keeps a newer one', function () {
+    $this->freezeSecond();
+
+    Notification::make('old')->title('Sent before the public site')->send();
+
+    expect(session(Notification::SESSION_KEY)[0]['sentAt'])->toBe(now()->getTimestamp());
+
+    $this->travel(ToastDelivery::MAX_AGE_SECONDS + 1)->seconds();
+    Notification::make('new')->title('Sent just now')->send();
+
+    $this->get('/_toast-flash')
+        ->assertOk()
+        ->assertDontSee('Sent before the public site')
+        ->assertSee('Sent just now');
+
+    expect(session()->has(Notification::SESSION_KEY))->toBeFalse();
+});
+
+it('shows a toast that waited under two minutes', function () {
+    $this->freezeSecond();
+
+    Notification::make()->title('Still fresh')->send();
+    $this->travel(ToastDelivery::MAX_AGE_SECONDS - 1)->seconds();
+
+    $this->get('/_toast-flash')->assertOk()->assertSee('Still fresh');
+});
+
 it('drops an entry peeked over a minute ago and shows a fresh one beside it', function () {
     $this->withSession([Notification::SESSION_KEY => [
         queuedToast(Notification::make('old')->title('Old one'), now()->getTimestamp() - 120),

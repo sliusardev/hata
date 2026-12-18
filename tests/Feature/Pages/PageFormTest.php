@@ -233,6 +233,7 @@ it('shows the toast of the page\'s save on the page, once, and puts nothing in t
     $toasts = collect($component->effects['dispatches'] ?? [])->where('name', Notification::EVENT);
 
     expect($toasts)->toHaveCount(1)
+        ->and(data_get($toasts->first(), 'params.notifications'))->toHaveCount(1)
         ->and(data_get($toasts->first(), 'params.notifications.0.title'))->toBe('Company saved')
         ->and(data_get($toasts->first(), 'params.notifications.0.body'))->toBe(__('hata::forms.saved'))
         ->and(session()->has(Notification::SESSION_KEY))->toBeFalse();

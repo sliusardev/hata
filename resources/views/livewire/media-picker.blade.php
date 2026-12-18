@@ -1,18 +1,18 @@
 <?php
 
 use Hata\Actions\Media\UpdateMedia;
-use Hata\Contracts\HataUser;
 use Hata\Models\Media;
 use Hata\Models\MediaFolder;
-use Hata\Notifications\Notification;
 use Hata\Panels\CurrentPanel;
 use Hata\Panels\Panels;
+use Hata\Contracts\HataUser;
 use Hata\Support\Media\MediaAcceptance;
 use Hata\Support\Media\MediaFilters;
 use Hata\Support\Media\MediaIds;
 use Hata\Support\Media\MediaLookup;
 use Hata\Support\Media\StoreUploadedMedia;
 use Hata\Support\Media\UploaderConfig;
+use Hata\Notifications\Notification;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -35,8 +35,7 @@ use Livewire\WithFileUploads;
  * text editor: the browser event `media-picker:open` with `{target, locale}` opens it, and a choice dispatches
  * `media-picker:picked` with `{target, id, url, alt, width, height}` instead of setting the value.
  */
-new class extends Component
-{
+new class extends Component {
     use WithFileUploads {
         _startUpload as startTemporaryUpload;
     }

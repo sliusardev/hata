@@ -2,18 +2,17 @@
 
 use Hata\Actions\Media\OptimizeExistingMedia;
 use Hata\Actions\Media\OptimizeImage;
-use Hata\Contracts\HataUser;
 use Hata\Exceptions\OptimizationDisabledException;
 use Hata\Jobs\OptimizeExistingMediaBatch;
 use Hata\Livewire\Admin\MediaBatchPage;
 use Hata\Models\Media;
+use Hata\Contracts\HataUser;
 use Hata\Notifications\Notification;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 
-new #[Layout('hata::layouts.app')] #[Title('hata::media.optimize.title')] class extends MediaBatchPage
-{
+new #[Layout('hata::layouts.app')] #[Title('hata::media.optimize.title')] class extends MediaBatchPage {
     #[Computed]
     public function candidateCount(): int
     {

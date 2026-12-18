@@ -387,9 +387,7 @@ final class ThemesPage extends Page
             return;
         }
 
-        Notification::make()->title(__('hata::themes.preview.started', ['name' => $name]))->success()->send();
-
-        // the public site has no Livewire: a full page load
+        // the public site has no Livewire and no toasts (its strip says the preview is on): a full page load
         $this->redirect(app(ContentLocales::class)->route('home'));
     }
 

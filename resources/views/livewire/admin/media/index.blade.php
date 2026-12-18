@@ -11,17 +11,17 @@ use Hata\Actions\Media\ReplaceMediaFile;
 use Hata\Actions\Media\RestoreOriginal;
 use Hata\Actions\Media\UpdateMedia;
 use Hata\Actions\Media\ZipMedia;
-use Hata\Contracts\HataUser;
 use Hata\Exceptions\MediaChangedException;
 use Hata\Exceptions\MediaUploadException;
 use Hata\Livewire\Forms\MediaDetailsForm;
 use Hata\Models\Media;
 use Hata\Models\MediaFolder;
-use Hata\Notifications\Notification;
+use Hata\Contracts\HataUser;
 use Hata\Support\Media\MediaFilters;
 use Hata\Support\Media\MediaIds;
 use Hata\Support\Media\StoreUploadedMedia;
 use Hata\Support\Media\UploaderConfig;
+use Hata\Notifications\Notification;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -41,8 +41,7 @@ use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
 
-new #[Layout('hata::layouts.app')] #[Title('hata::media.index.title')] class extends Component
-{
+new #[Layout('hata::layouts.app')] #[Title('hata::media.index.title')] class extends Component {
     use WithFileUploads {
         _startUpload as startTemporaryUpload;
         _finishUpload as finishTemporaryUpload;

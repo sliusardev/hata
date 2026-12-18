@@ -55,7 +55,8 @@ describe('starting', function () {
         expect(session(ThemePreview::SESSION_KEY))->toBe('full')
             ->and(app(SiteSettings::class)->value('theme'))->toBeNull();
 
-        Notification::assertNotified(__('hata::themes.preview.started', ['name' => 'Full']));
+        // the public site draws no toasts: the strip says it, and nothing waits for the next admin page
+        Notification::assertNotNotified();
 
         $home = $this->get('/')->assertOk()->assertSee('THEME full: home')->assertSee('Full');
 

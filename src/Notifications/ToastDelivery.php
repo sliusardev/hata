@@ -8,7 +8,7 @@ use Livewire\Features\SupportEvents\Event;
 use Throwable;
 
 /**
- * Takes the toasts waiting in the session (`Notification::SESSION_KEY`, entries `{token, notification, peekedAt?}`)
+ * Takes the toasts waiting in the session (`Notification::SESSION_KEY`, entries `{token, notification, sentAt, peekedAt?}`)
  * to the browser, as one `hata-notify` event:
  *
  * - at the end of a Livewire update request (`intoLivewireResponse()`, Livewire's `response` hook): once per HTTP
@@ -29,13 +29,19 @@ class ToastDelivery
     /** Seconds a peeked entry stays in the session: long enough for the navigation it was peeked for. */
     public const int PEEK_SECONDS = 60;
 
+    /**
+     * Seconds any entry waits in the session: a toast sent before a redirect to a page that draws none (the public
+     * site) is not shown minutes later on some admin page.
+     */
+    public const int MAX_AGE_SECONDS = 120;
+
     /** @var array<string, ?string> */
     private array $icons = [];
 
     /**
      * The list in the session, taken out of it.
      *
-     * @return list<array{token: string, notification: array<string, mixed>, peekedAt?: int}>
+     * @return list<array{token: string, notification: array<string, mixed>, sentAt?: int, peekedAt?: int}>
      */
     public function pull(): array
     {
@@ -49,7 +55,7 @@ class ToastDelivery
     /**
      * The list in the session, left there with each entry stamped as peeked (the first time only).
      *
-     * @return list<array{token: string, notification: array<string, mixed>, peekedAt?: int}>
+     * @return list<array{token: string, notification: array<string, mixed>, sentAt?: int, peekedAt?: int}>
      */
     public function peek(): array
     {
@@ -120,7 +126,7 @@ class ToastDelivery
     }
 
     /**
-     * @param  list<array{token: string, notification: array<string, mixed>, peekedAt?: int}>  $entries
+     * @param  list<array{token: string, notification: array<string, mixed>, sentAt?: int, peekedAt?: int}>  $entries
      * @return array{notifications: list<array<string, mixed>>, tokens: list<string>, icons: array<string, string>}
      */
     public function detail(array $entries): array
@@ -148,14 +154,15 @@ class ToastDelivery
 
     /**
      * The entries in the session that are still to be shown, each notification checked again: one that no longer
-     * passes is dropped and reported, and one peeked over `PEEK_SECONDS` ago is dropped.
+     * passes is dropped and reported; one peeked over `PEEK_SECONDS` ago, or sent over `MAX_AGE_SECONDS` ago, is
+     * dropped.
      *
-     * @return list<array{token: string, notification: array<string, mixed>, peekedAt?: int}>
+     * @return list<array{token: string, notification: array<string, mixed>, sentAt?: int, peekedAt?: int}>
      */
     private function entries(): array
     {
         $list = session()->get(Notification::SESSION_KEY, []);
-        $oldest = now()->getTimestamp() - self::PEEK_SECONDS;
+        $now = now()->getTimestamp();
         $entries = [];
 
         foreach (is_array($list) ? $list : [] as $entry) {
@@ -163,7 +170,8 @@ class ToastDelivery
                 continue;
             }
 
-            if (isset($entry['peekedAt']) && (int) $entry['peekedAt'] < $oldest) {
+            if ((isset($entry['peekedAt']) && (int) $entry['peekedAt'] < $now - self::PEEK_SECONDS)
+                || (isset($entry['sentAt']) && (int) $entry['sentAt'] < $now - self::MAX_AGE_SECONDS)) {
                 continue;
             }
 
@@ -171,6 +179,7 @@ class ToastDelivery
                 $entries[] = [
                     'token' => $entry['token'],
                     'notification' => Notification::fromArray($entry['notification'])->toArray(),
+                    ...(isset($entry['sentAt']) ? ['sentAt' => (int) $entry['sentAt']] : []),
                     ...(isset($entry['peekedAt']) ? ['peekedAt' => (int) $entry['peekedAt']] : []),
                 ];
             } catch (Throwable $e) {

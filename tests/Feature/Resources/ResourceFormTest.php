@@ -212,6 +212,7 @@ it('saves and tells the browser to go to a page of the site, never to another si
 
     expect($machine->fresh()->name)->toBe('Big press')
         ->and($toasts)->toHaveCount(1)
+        ->and(data_get($toasts->first(), 'params.notifications'))->toHaveCount(1)
         ->and(data_get($toasts->first(), 'params.notifications.0.title'))->toBe(__('hata::forms.saved'))
         ->and(session()->has(Notification::SESSION_KEY))->toBeFalse();
 

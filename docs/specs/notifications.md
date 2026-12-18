@@ -55,9 +55,11 @@ the panel.
 
 ## Sending a toast
 
-`send()` pushes an entry `{token, notification}` onto the session list `hata.notifications`
+`send()` pushes an entry `{token, notification, sentAt}` onto the session list `hata.notifications`
 (`Notification::SESSION_KEY`); the token (a ULID) is new for every send, so the same notification (or the same id)
-sent twice is two toasts. `Hata\Notifications\ToastDelivery` takes the list to the browser as one `hata-notify`
+sent twice is two toasts. An entry sent more than 120 s ago (`ToastDelivery::MAX_AGE_SECONDS`) is dropped on the next
+read, so a toast sent before a redirect to a page that draws none (the public site) does not turn up minutes later on
+some admin page. `Hata\Notifications\ToastDelivery` takes the list to the browser as one `hata-notify`
 event (`Notification::EVENT`) whose `detail` is `{notifications: [...], tokens: [...], icons: {'variant:name':
 '<svg…>'}}`, `tokens` parallel to `notifications`:
 

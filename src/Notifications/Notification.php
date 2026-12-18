@@ -19,7 +19,7 @@ use LogicException;
  */
 class Notification implements Arrayable
 {
-    /** The session list a toast waits in until a response delivers it: `{token, notification, peekedAt?}` entries. */
+    /** The session list a toast waits in until a response delivers it: `{token, notification, sentAt, peekedAt?}` entries. */
     public const string SESSION_KEY = 'hata.notifications';
 
     /**
@@ -176,7 +176,7 @@ class Notification implements Arrayable
         }
 
         // every send has its own delivery token: the browser skips a token it has shown, never a repeated id
-        session()->push(self::SESSION_KEY, ['token' => (string) Str::ulid(), 'notification' => $array]);
+        session()->push(self::SESSION_KEY, ['token' => (string) Str::ulid(), 'notification' => $array, 'sentAt' => now()->getTimestamp()]);
 
         if (app()->runningUnitTests()) {
             app(SentNotifications::class)->record($array);

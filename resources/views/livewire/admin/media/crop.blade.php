@@ -1,14 +1,14 @@
 <?php
 
 use Hata\Actions\Media\CropMedia;
-use Hata\Contracts\HataUser;
 use Hata\Exceptions\MediaChangedException;
 use Hata\Exceptions\MediaWriteException;
 use Hata\Models\Media;
-use Hata\Notifications\Notification;
+use Hata\Contracts\HataUser;
 use Hata\Support\Media\ImageEdits;
 use Hata\Support\Media\MediaSource;
 use Hata\Support\Media\MemoryGuard;
+use Hata\Notifications\Notification;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
@@ -18,8 +18,7 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
-new #[Layout('hata::layouts.focus')] #[Title('hata::media.crop.title')] class extends Component
-{
+new #[Layout('hata::layouts.focus')] #[Title('hata::media.crop.title')] class extends Component {
     /**
      * Aspect ratios of the crop box (null = free). "Social" is a 1200 × 630 cover and also sets that output size.
      */

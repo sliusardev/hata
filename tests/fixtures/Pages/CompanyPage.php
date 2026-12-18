@@ -18,8 +18,8 @@ use Hata\Pages\Page;
  * A site's page with a form for the page form's tests (listed in the suite's `hata.pages`): a field of each kind a
  * page form takes, a side column, a repeater and a placeholder. `mount()` fills it from the session when the test
  * put values there; `save()` keeps what `getState()` returned in `$stored`, and with `$failAfterState` adds an error
- * after it, as a page whose own check fails would; its toast is titled `$toastHeading` (the saved text its body) when one is set, and with
- * `$redirectAfterSave` it leaves for the dashboard on its own.
+ * after it, as a page whose own check fails would; its toast is titled `$toastHeading` (the saved text its body) when
+ * one is set, and with `$redirectAfterSave` it leaves for the dashboard on its own.
  */
 class CompanyPage extends Page
 {

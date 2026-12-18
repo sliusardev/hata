@@ -91,7 +91,6 @@ return [
     ],
 
     'preview' => [
-        'started' => 'You are previewing ":name". Only you see the site this way.',
         'stopped' => 'The preview has ended.',
         'failed' => 'The theme ":name" could not be loaded, so it cannot be previewed.',
         'strip' => 'You are previewing the theme ":name"',
