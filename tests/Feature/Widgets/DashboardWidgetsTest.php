@@ -209,7 +209,8 @@ it('never polls from the placeholder', function () {
 
     $html = $this->get(route('admin.dashboard'))->assertOk()->getContent();
 
-    expect($html)->toContain('Polling-Title')->not->toContain('wire:poll');
+    // the widget's own interval; the page's other poll is the bell's (30 s)
+    expect($html)->toContain('Polling-Title')->not->toContain('wire:poll.10s');
 });
 
 it('keeps the card when a widget description or polling interval throws in production', function () {
