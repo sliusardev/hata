@@ -303,7 +303,7 @@ it('ties a new record to the parent on the create page, hides its field and igno
 it('searches the records to associate through the search index, without regard to case in Cyrillic', function () {
     $manager = new class extends MachinesRelationManager
     {
-        public function actions(): array
+        public function getHeaderActions(): array
         {
             return ['associate' => true];
         }
@@ -318,7 +318,7 @@ it('searches the records to associate through the search index, without regard t
     }
 
     $found = Livewire::test($manager::class, ['ownerResource' => 'search-makers', 'ownerKey' => $bosch->id])
-        ->callAction('associate', placement: 'header')
+        ->mountAction('associate', placement: 'header')
         ->instance();
 
     expect(array_values($found->linkableOptions('бош')))->toBe(['Дриль Бош'])

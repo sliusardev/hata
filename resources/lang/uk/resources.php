@@ -186,13 +186,6 @@ return [
         'tabs_label' => 'Вкладки: :title',
         'adding_to' => 'Додається до: :label «:title». Це встановлено за вас.',
         'back_to' => ':label: :title',
-        'actions' => [
-            'create' => 'Створити',
-            'attach' => 'Прикріпити',
-            'associate' => 'Пов’язати',
-            'detach' => 'Відкріпити',
-            'dissociate' => 'Відв’язати',
-        ],
         'modal' => [
             'create' => 'Новий запис: :label',
             'edit' => 'Редагування «:title»',

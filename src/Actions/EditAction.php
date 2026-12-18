@@ -3,6 +3,7 @@
 namespace Hata\Actions;
 
 use Hata\Actions\Concerns\ActsOnResourceRecords;
+use Hata\Actions\Concerns\OpensRelationDialog;
 use Hata\Contracts\HataUser;
 use Hata\Resources\Resource;
 use Hata\Support\Admin\Lists\ListContext;
@@ -10,11 +11,13 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * Edit (Filament's `EditAction`, `edit`): a link to the record's edit page, for a user who may view and edit it; on a
- * read-only resource it reads "View" and needs `view` alone. Not in a trash.
+ * read-only resource it reads "View" and needs `view` alone. Not in a trash. A relation manager's opens the record in a
+ * slide-over (`relationDialog()`), or links to the related resource's edit page in its pages mode.
  */
 class EditAction extends Action
 {
     use ActsOnResourceRecords;
+    use OpensRelationDialog;
 
     public static function getDefaultName(): ?string
     {

@@ -20,8 +20,6 @@ use Hata\Resources\RelationManagers\RelationManagerMode;
 use Hata\Resources\ResourceGroup;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Resources\RecordTrash;
-use Hata\Tables\Actions\Action;
-use Hata\Tables\Actions\BulkAction;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -31,26 +29,24 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
-use ReflectionFunction;
-use ReflectionNamedType;
 
 /**
- * A relation manager's actions: the automatic ones of its relation (`AutomaticActions`), changed by its `actions()`
- * map, then those it adds, each turned into a `Hata\Actions` action; the header ones drawn over its table, the record
- * and bulk ones in its rows and selection bar, all run by its runner (`InteractsWithActions`), with a module's
- * registries on the related resource's own targets and the manager's. The work they do (delete, restore, delete for good,
- * detach, dissociate) and the permissions they check live here too.
+ * A relation manager's actions: the built-ins of its relation (`AutomaticActions`), changed by its override maps
+ * (`getHeaderActions()`, `recordActions()`, `bulkActions()`), then a module's registries on the related resource's own
+ * targets and the manager's (`ActionList::compile()`); the header ones drawn over its table, the record and bulk ones
+ * in its rows and selection bar, all run by its runner (`InteractsWithActions`). The work they do (delete, restore,
+ * delete for good, detach, dissociate) and the permissions they check live here too.
  *
  * @internal part of `RelationManager`
  */
 trait HasRelationActions
 {
     /**
-     * The manager's actions after its map, once per instance.
+     * The manager's built-ins (`AutomaticActions::for()`), once per instance.
      *
-     * @var array{header: array<string, HataAction>, record: array<string, HataAction>, bulk: array<string, HataBulkAction>}|null
+     * @var array{header: array<string, HataAction>, record: array<string, HataAction>, bulk: array<string, HataBulkAction>, optional: array{header: list<string>, record: list<string>, bulk: list<string>}}|null
      */
-    private ?array $actionSet = null;
+    private ?array $automatic = null;
 
     private ?RelationManagerMode $modeInstance = null;
 
@@ -86,21 +82,37 @@ trait HasRelationActions
     }
 
     /**
-     * One placement's actions (`header`, `record`, `bulk`): the manager's own after its map, then a module's
-     * registries on the related resource's own targets and the manager's (`relations.*`, `relations.<res>.<rel>`).
+     * One placement's actions (`header`, `record`, `bulk`): the built-ins, the manager's map for it with the related
+     * resource's own additions after it, then a module's registries on the related resource's own targets and the
+     * manager's (`relations.*`, `relations.<res>.<rel>`).
      *
      * @return list<HataAction>
+     *
+     * @throws InvalidArgumentException when a map names an action the manager does not have, or holds something else
      */
     protected function compiledActions(string $placement): array
     {
-        $set = $this->actionSet()[$placement] ?? [];
+        $this->automatic ??= static::$automaticActions ? AutomaticActions::for($this) : AutomaticActions::NONE;
+        [$base, $map, $optional] = match ($placement) {
+            'header' => [$this->automatic['header'], $this->getHeaderActions(), $this->automatic['optional']['header']],
+            'record' => [$this->automatic['record'], $this->recordActions(), $this->automatic['optional']['record']],
+            default => [$this->automatic['bulk'], $this->bulkActions(), $this->automatic['optional']['bulk']],
+        };
         $related = $this->relatedResource();
         $target = $this->listContext()->target;
         $links = $placement === 'header' ? [] : ($related === null ? [] : RelationEntries::linksOf($related));
         $registry = app(ActionRegistries::class)->for(ActionPlace::from($placement));
 
         /** @var list<HataAction> $actions */
-        $actions = ActionList::compile($set, $this->relatedOwnActions($placement), $placement, [...$links, ...$registry->chain($target)], 'the relation manager ['.static::class.']', expanded: true)->actions();
+        $actions = ActionList::compile(
+            $base,
+            [...$map, ...$this->relatedOwnActions($placement)],
+            $placement,
+            [...$links, ...$registry->chain($target)],
+            'the relation manager ['.static::class.']',
+            optional: $optional,
+            expanded: true,
+        )->actions();
 
         return $actions;
     }
@@ -395,112 +407,6 @@ trait HasRelationActions
         return $this->changed($records instanceof Model
             ? (string) __('hata::resources.relations.messages.dissociated', ['title' => $this->recordTitle($records)])
             : trans_choice('hata::resources.relations.messages.dissociated_many', count($list), ['count' => count($list)]));
-    }
-
-    /**
-     * The manager's actions after its `actions()` map: the automatic ones it keeps (each with its permission), changed
-     * by its closures, then the ones it adds; once per instance.
-     *
-     * @return array{header: array<string, HataAction>, record: array<string, HataAction>, bulk: array<string, HataBulkAction>}
-     *
-     * @throws InvalidArgumentException when the map names an action the manager does not have, or holds something else
-     */
-    protected function actionSet(): array
-    {
-        if ($this->actionSet !== null) {
-            return $this->actionSet;
-        }
-
-        $all = static::$automaticActions ? AutomaticActions::all($this) : ['header' => [], 'record' => [], 'bulk' => [], 'optional' => []];
-        $off = array_flip($all['optional']);
-        $on = ['header' => array_diff_key($all['header'], $off), 'record' => array_diff_key($all['record'], $off), 'bulk' => array_diff_key($all['bulk'], $off)];
-        $added = ['header' => [], 'record' => [], 'bulk' => []];
-        $where = 'The actions() of the relation manager ['.static::class.']';
-
-        foreach ($this->actions() as $name => $value) {
-            if (is_int($name)) {
-                match (true) {
-                    $value instanceof Action => $added[$value->isHeader() ? 'header' : 'record'][] = $value,
-                    $value instanceof BulkAction => $added['bulk'][] = $value,
-                    default => throw new InvalidArgumentException("{$where} holds ".get_debug_type($value)." at [{$name}]: add an Action or a BulkAction, or key an automatic action by its name (true, false or a closure)."),
-                };
-
-                continue;
-            }
-
-            $lists = array_keys(array_filter(['header' => isset($all['header'][$name]), 'record' => isset($all['record'][$name]), 'bulk' => isset($all['bulk'][$name])]));
-
-            if ($lists === []) {
-                $known = array_unique([...array_keys($all['header']), ...array_keys($all['record']), ...array_keys($all['bulk'])]);
-
-                throw new InvalidArgumentException("{$where} names the action [{$name}], which the manager does not have: its automatic actions are [".implode(', ', $known).'].');
-            }
-
-            foreach ($lists as $list) {
-                if ($value === false) {
-                    unset($on[$list][$name]);
-                } elseif ($value === true) {
-                    $on[$list][$name] = $all[$list][$name];
-                } elseif ($value instanceof Closure) {
-                    // a closure turns an optional action on in every list it is in (its record and its bulk twin),
-                    // and changes the ones its parameter's type names
-                    $current = $on[$list][$name] ?? $all[$list][$name];
-                    $on[$list][$name] = $this->changeAction($value, $current) ?? $current;
-                } else {
-                    throw new InvalidArgumentException("{$where} gives the action [{$name}] ".get_debug_type($value).': give true (turn it on), false (drop it) or a closure that changes it.');
-                }
-            }
-        }
-
-        $compile = function (array $actions): array {
-            $compiled = [];
-
-            foreach ($actions as $action) {
-                $compiled[$action->name] = $action->toAction($this);
-            }
-
-            return $compiled;
-        };
-
-        /** @var array{header: array<string, HataAction>, record: array<string, HataAction>, bulk: array<string, HataBulkAction>} $set */
-        $set = [
-            'header' => [...$compile($on['header']), ...$compile($added['header'])],
-            'record' => [...$compile($on['record']), ...$compile($added['record'])],
-            'bulk' => [...$compile($on['bulk']), ...$compile($added['bulk'])],
-        ];
-
-        return $this->actionSet = $set;
-    }
-
-    /**
-     * A map's closure applied to the automatic action whose type its parameter names (any when untyped): it changes
-     * the action in place, or returns the one to use instead, which keeps the automatic action's permission (its
-     * guard); null when the action is of another type.
-     */
-    private function changeAction(Closure $change, Action|BulkAction $action): Action|BulkAction|null
-    {
-        $type = (new ReflectionFunction($change))->getParameters()[0] ?? null;
-        $type = $type?->getType();
-
-        if ($type instanceof ReflectionNamedType && ! $type->isBuiltin() && ! $action instanceof ($type->getName())) {
-            return null;
-        }
-
-        $result = $change($action);
-
-        if ($result instanceof Action && $action instanceof Action) {
-            return $result->guardLike($action);
-        }
-
-        if ($result instanceof BulkAction && $action instanceof BulkAction) {
-            return $result->guardLike($action);
-        }
-
-        if ($result instanceof Action || $result instanceof BulkAction) {
-            throw new InvalidArgumentException('The actions() of the relation manager ['.static::class.'] changes the '.($action instanceof Action ? 'record or header' : 'bulk').' action ['.$action->name.'] into a '.class_basename($result).': return the same kind of action, or change it in place.');
-        }
-
-        return $action;
     }
 
     /**

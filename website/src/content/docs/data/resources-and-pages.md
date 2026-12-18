@@ -158,20 +158,27 @@ public function getRelations(): array
 
 Its columns and filters are the equipment resource's, and it comes with its actions: Create at the end of the table's
 search row, Edit and
-Delete on each row (Attach and Detach on a many-to-many). A plain equipment resource opens them in a side dialog, saved
-through the resource's own hooks and validation, the category already set; a translatable or published one, or one
-whose form has tabs, opens its own create and edit pages, which come back to the category's tab after Save. Change the
-actions as Filament does, by name (a closure changes how an action looks or runs; its `authorize()` can narrow who may
-run it, never widen it past the action's own permission):
+Delete on each row (Attach and Detach on a many-to-many). A plain equipment resource opens them in a slide-over,
+saved through the resource's own hooks and validation, the category already set; a translatable or published one, or
+one whose form has tabs, opens its own create and edit pages, which come back to the category's tab after Save. Change
+the actions as on a resource, by name, one map per place: `getHeaderActions()` for the buttons over the table,
+`recordActions()` for a row, `bulkActions()` for the selection bar (a closure changes how an action looks or runs; its
+`authorize()` can narrow who may run it, never widen it past the action's own permission):
 
 ```php
-public function actions(): array
+public function getHeaderActions(): array
 {
     return [
-        'delete' => false,                                                  // no Delete here
+        'create' => fn (CreateAction $action) => $action->label('Add equipment'),
+        Action::make('import')->action(fn (Category $category) => ...),   // gets the category
+    ];
+}
+
+public function recordActions(): array
+{
+    return [
+        'delete' => false,                                                  // no Delete on a row
         'dissociate' => true,                                               // turn an optional one on
-        'create' => fn (Action $action) => $action->label('Add equipment'),
-        Action::make('import')->header()->action(fn (Category $category) => ...),
     ];
 }
 ```

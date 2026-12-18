@@ -186,13 +186,6 @@ return [
         'tabs_label' => 'Tabs of :title',
         'adding_to' => 'Adding to :label “:title”: it is set for you.',
         'back_to' => ':label: :title',
-        'actions' => [
-            'create' => 'Create',
-            'attach' => 'Attach',
-            'associate' => 'Associate',
-            'detach' => 'Detach',
-            'dissociate' => 'Dissociate',
-        ],
         'modal' => [
             'create' => 'New :label',
             'edit' => 'Edit “:title”',

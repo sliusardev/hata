@@ -1,9 +1,11 @@
 <?php
 
+use Hata\Actions\Action;
+use Hata\Actions\BulkAction;
+use Hata\Actions\CreateAction;
+use Hata\Actions\DissociateAction;
 use Hata\Resources\RelationManagers\RelationManager;
 use Hata\Resources\Resources;
-use Hata\Tables\Actions\Action;
-use Hata\Tables\Actions\BulkAction;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
@@ -37,26 +39,26 @@ it('gives a hasMany manager create, edit and delete, and keeps associate and dis
     ]);
 });
 
-it('creates a record in the dialog through SaveRecord and its hooks, tied to the parent', function () {
+it('creates a record in the slide-over through SaveRecord and its hooks, tied to the parent', function () {
     rmMachines([PartsRelationManager::class]);
     rmUser(rmAll());
     $drill = rmMachine('Drill');
     $saw = rmMachine('Saw');
 
     $manager = rmManager(PartsRelationManager::class, $drill)
-        ->callAction('create', placement: 'header')
-        ->assertSet('modalAction', 'create')
-        ->assertSet('showActionModal', true)
-        ->assertSeeHtml('data-test="relation-modal"')
+        ->mountAction('create', placement: 'header')
+        ->assertActionMounted('create')
+        ->assertSeeHtml('data-test="action-modal-create"')
+        ->assertSeeHtml('data-test="relation-dialog"')
         ->assertSeeHtml('data-test="field-name"')
         ->assertDontSeeHtml('data-test="field-machine_id"')
         ->set('data.name', 'Bolt')
         // a forged tie: the field is left out, and the parent's key is set after the hooks
         ->set('data.machine_id', (string) $saw->id)
-        ->call('save')
+        ->callMountedAction()
         ->assertHasNoErrors()
-        ->assertSet('showActionModal', false)
-        ->assertSet('modalAction', '')
+        ->assertActionNotMounted()
+        ->assertSet('data', [])
         ->assertDispatched('hata-relations-changed')
         ->assertNotified();
 
@@ -67,24 +69,30 @@ it('creates a record in the dialog through SaveRecord and its hooks, tied to the
         ->and($manager->html())->toContain('Bolt');
 });
 
-it('validates the dialog with the related resource\'s rules, unique() included', function () {
+it('validates the slide-over with the related resource\'s rules, unique() included, and keeps it open', function () {
     rmMachines([PartsRelationManager::class]);
     rmUser(rmAll());
     $drill = rmMachine();
     rmPart('Bolt', $drill, ['sku' => 'B-1']);
 
     rmManager(PartsRelationManager::class, $drill)
-        ->callAction('create', placement: 'header')
+        ->mountAction('create', placement: 'header')
         ->set('data.name', '')
         ->set('data.sku', 'B-1')
-        ->call('save')
+        ->callMountedAction()
         ->assertHasErrors(['data.name', 'data.sku'])
-        ->assertSet('showActionModal', true);
+        ->assertActionMounted('create')
+        ->assertSeeHtml('data-test="relation-dialog"')
+        // Cancel closes it: the form's state and errors go
+        ->call('unmountAction')
+        ->assertActionNotMounted()
+        ->assertSet('data', [])
+        ->assertHasNoErrors();
 
     expect(Part::query()->count())->toBe(1);
 });
 
-it('edits a record of the relation in the dialog, its key locked, and never one outside it', function () {
+it('edits a record of the relation in the slide-over, its key locked, and never one outside it', function () {
     rmMachines([PartsRelationManager::class]);
     rmUser(rmAll());
     $drill = rmMachine('Drill');
@@ -93,18 +101,17 @@ it('edits a record of the relation in the dialog, its key locked, and never one 
     $blade = rmPart('Blade', $saw);
 
     $manager = rmManager(PartsRelationManager::class, $drill)
-        ->callAction('edit', record: $bolt->id)
-        ->assertSet('modalAction', 'edit')
-        ->assertSet('modalRecordKey', $bolt->id)
+        ->mountAction('edit', record: $bolt->id)
+        ->assertActionMounted('edit')
         ->assertSet('data.name', 'Bolt');
 
-    expect(fn () => $manager->set('modalRecordKey', $blade->id))->toThrow(CannotUpdateLockedPropertyException::class);
+    expect(fn () => $manager->set('mountedActions.0.context.record', $blade->id))->toThrow(CannotUpdateLockedPropertyException::class);
 
     $manager->set('data.name', 'Hex bolt')
         ->set('data.machine_id', (string) $saw->id)
-        ->call('save')
+        ->callMountedAction()
         ->assertHasNoErrors()
-        ->assertSet('showActionModal', false);
+        ->assertActionNotMounted();
 
     expect($bolt->fresh()?->name)->toBe('Hex bolt')
         ->and($bolt->fresh()?->machine_id)->toBe($drill->id)
@@ -112,8 +119,9 @@ it('edits a record of the relation in the dialog, its key locked, and never one 
 
     // a record of another machine is not in the manager: nothing opens
     rmManager(PartsRelationManager::class, $drill)
-        ->callAction('edit', record: $blade->id)
-        ->assertSet('modalAction', '')
+        ->mountAction('edit', record: $blade->id)
+        ->assertActionNotMounted()
+        ->assertSet('data', [])
         ->assertNotified();
 });
 
@@ -138,9 +146,19 @@ it('deletes a record of the relation through DeleteRecord (to the trash) and not
 it('turns associate and dissociate on with true, and runs them', function () {
     $manager = new class extends PartsRelationManager
     {
-        public function actions(): array
+        public function getHeaderActions(): array
         {
-            return ['associate' => true, 'dissociate' => true];
+            return ['associate' => true];
+        }
+
+        public function recordActions(): array
+        {
+            return ['dissociate' => true];
+        }
+
+        public function bulkActions(): array
+        {
+            return ['dissociate' => true];
         }
     };
     rmMachines([$manager::class]);
@@ -158,12 +176,12 @@ it('turns associate and dissociate on with true, and runs them', function () {
         'bulk' => ['delete', 'dissociate'],
     ]);
 
-    $found = $testable->callAction('associate', placement: 'header')->assertSet('modalAction', 'associate')->instance()->linkableOptions('');
+    $found = $testable->mountAction('associate', placement: 'header')->assertActionMounted('associate')->instance()->linkableOptions('');
 
     // the parts not on this machine: loose and on another machine, never its own
     expect(array_values($found))->toBe(['Blade', 'Loose nut']);
 
-    $testable->set('data.recordId', (string) $loose->id)->call('save')->assertHasNoErrors();
+    $testable->set('data.recordId', (string) $loose->id)->callMountedAction()->assertHasNoErrors()->assertActionNotMounted();
     $testable->callAction('dissociate', record: $bolt->id);
 
     expect($loose->fresh()?->machine_id)->toBe($drill->id)
@@ -171,21 +189,34 @@ it('turns associate and dissociate on with true, and runs them', function () {
         ->and($blade->fresh()?->machine_id)->not->toBe($drill->id);
 
     // a part already on the machine cannot be associated again
-    $testable->callAction('associate', placement: 'header')->set('data.recordId', (string) $loose->id)->call('save')->assertHasErrors(['data.recordId']);
+    $testable->mountAction('associate', placement: 'header')->set('data.recordId', (string) $loose->id)->callMountedAction()->assertHasErrors(['data.recordId'])->assertActionMounted('associate');
 });
 
 it('drops an action with false, changes one with a closure, and runs the actions it adds', function () {
     $manager = new class extends PartsRelationManager
     {
-        public function actions(): array
+        public function getHeaderActions(): array
+        {
+            return [
+                'create' => fn (CreateAction $action) => $action->label('Add a part'),
+                Action::make('import')->button()->action(fn (Model $owner): string => 'Imported for '.$owner->getAttribute('name')),
+            ];
+        }
+
+        public function recordActions(): array
         {
             return [
                 'delete' => false,
-                'create' => fn (Action $action) => $action->label('Add a part'),
-                Action::make('import')->header()->button()->action(fn (Model $owner): string => 'Imported for '.$owner->getAttribute('name')),
                 Action::make('stamp')->action(function (Model $record): void {
                     $record->forceFill(['sku' => 'S-1'])->save();
                 }),
+            ];
+        }
+
+        public function bulkActions(): array
+        {
+            return [
+                'delete' => false,
                 BulkAction::make('archive')->action(function (Collection $records): string {
                     $records->each(fn (Model $record) => $record->forceFill(['sku' => 'ARCH'])->save());
 
@@ -207,7 +238,6 @@ it('drops an action with false, changes one with a closure, and runs the actions
     expect(rmActions($testable))->toBe([
         'header' => ['create', 'import'],
         'record' => ['edit', 'stamp'],
-        // `'delete' => false` drops the record and the bulk Delete
         'bulk' => ['archive'],
     ])->and($instance->headerActions()[0]->getLabel())->toBe('Add a part');
 
@@ -222,26 +252,38 @@ it('drops an action with false, changes one with a closure, and runs the actions
         ->and($nut->fresh()?->sku)->toBe('ARCH');
 });
 
-it('refuses a map entry for an action the manager does not have, or one that is no action', function (array $map, string $message) {
+it('refuses a map entry for an action the manager does not have, one that is no action, or one of the wrong kind, naming the manager', function (string $placement, array $map, string $message) {
     $manager = new class extends PartsRelationManager
     {
-        /** @var array<int|string, mixed> */
-        public static array $map = [];
+        /** @var array<string, array<int|string, mixed>> */
+        public static array $maps = [];
 
-        public function actions(): array
+        public function getHeaderActions(): array
         {
-            return self::$map;
+            return self::$maps['header'] ?? [];
+        }
+
+        public function recordActions(): array
+        {
+            return self::$maps['record'] ?? [];
+        }
+
+        public function bulkActions(): array
+        {
+            return self::$maps['bulk'] ?? [];
         }
     };
-    $manager::$map = $map;
+    $manager::$maps = [$placement => $map];
     rmMachines([$manager::class]);
     rmUser(rmAll());
 
-    expect(fn () => rmManager($manager::class, rmMachine()))->toThrow($message);
+    expect(fn () => rmManager($manager::class, rmMachine()))->toThrow('The relation manager ['.$manager::class."]'s {$placement} actions{$message}");
 })->with([
-    'unknown name' => [['attach' => true], 'names the action [attach], which the manager does not have'],
-    'not an action' => [['oops'], 'holds string at [0]'],
-    'a wrong value' => [['delete' => 'yes'], 'gives the action [delete] string'],
+    'unknown name' => ['header', ['attach' => true], ' name the action [attach], which is none of the built-in ones'],
+    'a record action in the header' => ['header', ['dissociate' => true], ' name the action [dissociate], which is none of the built-in ones'],
+    'not an action' => ['record', ['oops'], ' hold string at [0]'],
+    'a wrong value' => ['record', ['delete' => 'yes'], ' give the action [delete] string'],
+    'a record action in the bulk bar' => ['bulk', [Action::make('stamp')->action(fn (): null => null)], ': the action [stamp] is not a BulkAction'],
 ]);
 
 it('drops every automatic action with $automaticActions = false', function () {
@@ -275,27 +317,60 @@ it('refuses a forged action the user may not run, and changes nothing', function
     $drill = rmMachine();
     $bolt = rmPart('Bolt', $drill);
 
-    rmManager(PartsRelationManager::class, $drill)->callAction('create', placement: 'header')->assertForbidden();
+    rmManager(PartsRelationManager::class, $drill)->mountAction('create', placement: 'header')->assertForbidden();
     rmManager(PartsRelationManager::class, $drill)->callAction('delete', record: $bolt->id)->assertForbidden();
-    rmManager(PartsRelationManager::class, $drill)->call('save')->assertNotFound();
+    rmManager(PartsRelationManager::class, $drill)->call('callMountedAction')->assertNotFound();
 
     expect(Part::query()->count())->toBe(1);
+});
+
+it('refuses a forged call to the slide-over: an unknown name, a record on a header action, a record outside the manager, a lost permission', function () {
+    rmMachines([PartsRelationManager::class]);
+    rmUser(rmAll());
+    $drill = rmMachine('Drill');
+    $bolt = rmPart('Bolt', $drill);
+    $blade = rmPart('Blade', rmMachine('Saw'));
+
+    rmManager(PartsRelationManager::class, $drill)->call('mountAction', 'publish', [], ['placement' => 'header'])->assertNotFound();
+    rmManager(PartsRelationManager::class, $drill)->call('mountAction', 'create', [], ['placement' => 'header', 'record' => $bolt->id])->assertNotFound();
+    rmManager(PartsRelationManager::class, $drill)->call('mountAction', 'edit', [], ['placement' => 'record', 'record' => $blade->id])
+        ->assertActionNotMounted()
+        ->assertSet('data', []);
+
+    // the permission goes while the slide-over is open: its Submit is refused, nothing is saved
+    $manager = rmManager(PartsRelationManager::class, $drill)->mountAction('edit', record: $bolt->id)->set('data.name', 'Forged');
+    rmUser(array_values(array_diff(rmAll(), ['parts.edit'])));
+    $manager->callMountedAction()->assertForbidden();
+
+    expect($bolt->fresh()?->name)->toBe('Bolt')
+        ->and($blade->fresh()?->name)->toBe('Blade');
 });
 
 it('keeps an automatic action\'s permission when a map closure calls authorize(), or returns another action', function () {
     $manager = new class extends PartsRelationManager
     {
-        public function actions(): array
+        public function getHeaderActions(): array
+        {
+            return ['create' => fn (Action $action) => $action->authorize(fn (): bool => true)];
+        }
+
+        public function recordActions(): array
         {
             return [
-                'create' => fn (Action $action) => $action->authorize(fn (): bool => true),
                 'edit' => fn (Action $action) => $action->authorize(fn (): bool => true),
-                // untyped: the record Delete and its bulk twin
                 'delete' => fn ($action) => $action->authorize(fn (): bool => true),
-                // a closure turns an optional action on in both lists; this one replaces the record Dissociate
-                'dissociate' => fn (Action $action) => Action::make('dissociate')->authorize(fn (): bool => true)->action(function (Model $record): void {
+                // a closure turns an optional action on; this one replaces Dissociate with another of its class
+                'dissociate' => fn (DissociateAction $action) => DissociateAction::make()->authorize(fn (): bool => true)->action(function (Model $record): void {
                     $record->forceFill(['machine_id' => null])->save();
                 }),
+            ];
+        }
+
+        public function bulkActions(): array
+        {
+            return [
+                'delete' => fn ($action) => $action->authorize(fn (): bool => true),
+                'dissociate' => fn ($action) => $action->authorize(fn (): bool => true),
             ];
         }
     };
@@ -306,8 +381,8 @@ it('keeps an automatic action\'s permission when a map closure calls authorize()
 
     expect(rmActions(rmManager($manager::class, $drill), $bolt))->toBe(['header' => [], 'record' => [], 'bulk' => []]);
 
-    rmManager($manager::class, $drill)->callAction('create', placement: 'header')->assertForbidden();
-    rmManager($manager::class, $drill)->callAction('edit', record: $bolt->id)->assertForbidden();
+    rmManager($manager::class, $drill)->mountAction('create', placement: 'header')->assertForbidden();
+    rmManager($manager::class, $drill)->mountAction('edit', record: $bolt->id)->assertForbidden();
     rmManager($manager::class, $drill)->callAction('delete', record: $bolt->id)->assertForbidden();
     rmManager($manager::class, $drill)->callAction('dissociate', record: $bolt->id)->assertForbidden();
     rmManager($manager::class, $drill)->set('selected', [(string) $bolt->id])->callAction('delete', placement: 'bulk')->assertForbidden();
@@ -331,9 +406,9 @@ it('creates a morphMany record with its own form, setting both morph columns', f
     $drill = rmMachine();
 
     rmManager(DocumentsRelationManager::class, $drill)
-        ->callAction('create', placement: 'header')
+        ->mountAction('create', placement: 'header')
         ->set('data.title', 'Manual')
-        ->call('save')
+        ->callMountedAction()
         ->assertHasNoErrors();
 
     $document = Document::query()->sole();
@@ -345,7 +420,7 @@ it('creates a morphMany record with its own form, setting both morph columns', f
 it('says a record whose key cannot be null cannot be dissociated, and leaves it', function () {
     $manager = new class extends DocumentsRelationManager
     {
-        public function actions(): array
+        public function recordActions(): array
         {
             return ['dissociate' => true];
         }

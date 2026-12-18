@@ -3,17 +3,19 @@
 namespace Hata\Actions;
 
 use Hata\Actions\Concerns\ActsOnResourceRecords;
+use Hata\Actions\Concerns\OpensRelationDialog;
 use Hata\Contracts\HataUser;
 use Hata\Support\Admin\Lists\ListContext;
 
 /**
  * Create (Filament's `CreateAction`, `create`): on a resource's list, a primary button to its create page, for a user
  * who may create (the list's language and tab carried along as the page asks). A relation manager's opens its form in
- * a slide-over instead (`RelationManager`).
+ * a slide-over instead (`relationDialog()`), or links to the related resource's create page in its pages mode.
  */
 class CreateAction extends Action
 {
     use ActsOnResourceRecords;
+    use OpensRelationDialog;
 
     public static function getDefaultName(): ?string
     {

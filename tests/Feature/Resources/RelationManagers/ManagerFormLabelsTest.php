@@ -21,14 +21,14 @@ it('labels an own form without a related resource by the headline of the name, o
     rmUser(rmAll());
 
     rmManager(DocumentsRelationManager::class, rmMachine())
-        ->callAction('create', placement: 'header')
+        ->mountAction('create', placement: 'header')
         ->assertSee('Title')
         ->assertDontSee('content.fields.title');
 
     app('translator')->addLines(['hata_resources.rm-machines.relations.documents.fields.title' => 'Document title'], 'en');
 
     rmManager(DocumentsRelationManager::class, rmMachine('Saw'))
-        ->callAction('create', placement: 'header')
+        ->mountAction('create', placement: 'header')
         ->assertSee('Document title');
 });
 
@@ -46,7 +46,7 @@ it('labels an own form over a related resource by the related resource\'s lines,
     app('translator')->addLines(['hata_resources.parts.fields.name' => 'Part name'], 'en');
 
     rmManager($manager::class, rmMachine())
-        ->callAction('create', placement: 'header')
+        ->mountAction('create', placement: 'header')
         ->assertSee('Part name')
         ->assertSee('Serial Number')
         ->assertDontSee('content.fields');
@@ -54,7 +54,7 @@ it('labels an own form over a related resource by the related resource\'s lines,
     app('translator')->addLines(['hata_resources.rm-machines.relations.parts.fields.name' => 'Spare part'], 'en');
 
     rmManager($manager::class, rmMachine('Saw'))
-        ->callAction('create', placement: 'header')
+        ->mountAction('create', placement: 'header')
         ->assertSee('Spare part')
         ->assertDontSee('Part name');
 });
@@ -65,13 +65,13 @@ it('labels the pivot form and the attach select without a raw key', function () 
     rmUser(rmAll());
 
     rmManager(MachineTagsRelationManager::class, rmMachine())
-        ->callAction('attach', placement: 'header')
+        ->mountAction('attach', placement: 'header')
         ->assertSee('Note')
         ->assertDontSee('content.fields');
 
     app('translator')->addLines(['hata_resources.rm-machines.relations.tags.fields.note' => 'Why tagged'], 'en');
 
     rmManager(MachineTagsRelationManager::class, rmMachine('Saw'))
-        ->callAction('attach', placement: 'header')
+        ->mountAction('attach', placement: 'header')
         ->assertSee('Why tagged');
 });

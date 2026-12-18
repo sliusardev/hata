@@ -16,8 +16,8 @@ use Hata\Livewire\Admin\Concerns\HasListTabs;
 use Hata\Models\Concerns\HasSearchIndex;
 use Hata\Panels\Concerns\InteractsWithPanel;
 use Hata\Resources\Concerns\Searchable;
-use Hata\Resources\RelationManagers\Concerns\HasActionModal;
 use Hata\Resources\RelationManagers\Concerns\HasRelationActions;
+use Hata\Resources\RelationManagers\Concerns\HasRelationDialog;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceGroup;
 use Hata\Resources\Resources;
@@ -86,19 +86,19 @@ abstract class RelationManager extends Component implements HasActions
 {
     use ChoosesRelatedRecords;
     use HandlesRecordTable;
-    use HasActionModal, InteractsWithForm {
-        HasActionModal::formRecord insteadof InteractsWithForm;
-        HasActionModal::mountInteractsWithForm insteadof InteractsWithForm;
-        HasActionModal::renderingInteractsWithForm insteadof InteractsWithForm;
-        HasActionModal::saveAndGo insteadof InteractsWithForm;
-        InteractsWithForm::__get as private formProperty;
-        InteractsWithForm::renderingInteractsWithForm as private renderingForm;
-    }
     use HasListExtensions {
         actionRecord as protected listRecord;
     }
     use HasListTabs;
     use HasRelationActions;
+    use HasRelationDialog, InteractsWithForm {
+        HasRelationDialog::formRecord insteadof InteractsWithForm;
+        HasRelationDialog::mountInteractsWithForm insteadof InteractsWithForm;
+        HasRelationDialog::renderingInteractsWithForm insteadof InteractsWithForm;
+        HasRelationDialog::saveAndGo insteadof InteractsWithForm;
+        InteractsWithForm::__get as private formProperty;
+        InteractsWithForm::renderingInteractsWithForm as private renderingForm;
+    }
     use InteractsWithPanel;
     use InteractsWithTable;
     use WithoutUrlPagination;
@@ -162,7 +162,7 @@ abstract class RelationManager extends Component implements HasActions
     protected static ?string $mode = null;
 
     /**
-     * False drops every automatic action (create, edit, delete, attach, …): only the ones `actions()` adds remain.
+     * False drops every built-in action (create, edit, delete, attach, …): only the ones the maps add remain.
      */
     protected static bool $automaticActions = true;
 
@@ -276,7 +276,7 @@ abstract class RelationManager extends Component implements HasActions
         $mode = RelationManagerMode::tryFrom(static::$mode);
 
         if ($mode === null || $mode === RelationManagerMode::None) {
-            throw new ResourceRegistrationException('The relation manager ['.static::class."] sets \$mode = '".static::$mode."': give 'modal' (its dialog) or 'pages' (the related resource's pages), or leave it null for the rules to decide. To have no create and no edit, drop them in actions() ('create' => false, 'edit' => false).");
+            throw new ResourceRegistrationException('The relation manager ['.static::class."] sets \$mode = '".static::$mode."': give 'modal' (its dialog) or 'pages' (the related resource's pages), or leave it null for the rules to decide. To have no create and no edit, drop them in getHeaderActions() ('create' => false) and recordActions() ('edit' => false).");
         }
 
         return $mode;
@@ -345,7 +345,7 @@ abstract class RelationManager extends Component implements HasActions
     }
 
     /**
-     * The form of a related record in the manager's dialog; empty (the default) takes the related resource's. Refused
+     * The form of a related record in the manager's slide-over; empty (the default) takes the related resource's. Refused
      * over translatable records, which their resource's pages create and edit.
      *
      * @return list<mixed>
@@ -366,18 +366,42 @@ abstract class RelationManager extends Component implements HasActions
     }
 
     /**
-     * The override map of the manager's actions (`AutomaticActions`), keyed by action name: `true` turns an optional one
-     * on (`'dissociate' => true`), `false` drops one (`'delete' => false`), a closure changes one (`'create' => fn
-     * (Action $action) => $action->label('Add')`; it turns an optional one on too). Listed without a key, an
-     * `Action::make('import')->header()` adds a header action, a plain `Action::make(...)` a record action and a
-     * `BulkAction::make('archive')` a bulk action. An automatic action keeps its permission under a closure: the closure's
-     * `authorize()` is checked besides it (it narrows, never widens), and so is an action the closure returns instead;
-     * a closure on an optional action turns on its record and its bulk twin alike. A header action's closures get
-     * the parent record.
+     * The buttons over the manager's table (Filament's `getHeaderActions()`), an override map over its built-ins
+     * (`AutomaticActions`: `create`, `attach`, and the optional `associate`): `true` turns an optional one on
+     * (`'associate' => true`), `false` drops one (`'create' => false`), a closure changes one (`'create' => fn
+     * (CreateAction $action) => $action->label('Add')`; it turns an optional one on too), an unkeyed
+     * `Action::make('import')` adds one. A built-in keeps its permission under a closure: the closure's `authorize()`
+     * narrows it, never widens it, and so does an action the closure returns instead. Their closures get the parent
+     * record. A module's `Hata::headerActions('relations.<key>.<relationship>')` applies after them.
      *
-     * @return array<int|string, mixed>
+     * @return array<array-key, mixed>
      */
-    public function actions(): array
+    public function getHeaderActions(): array
+    {
+        return [];
+    }
+
+    /**
+     * The actions on one related record (Filament's `recordActions()`), an override map over its built-ins (`edit`,
+     * `delete`, `detach`, the optional `dissociate` or a many-to-many's `delete`, and in the trash tab `restore` and
+     * `forceDelete`), as `getHeaderActions()`; added after them, the related resource's own unkeyed
+     * `recordActions()`. A module's `Hata::recordActions(…)` on the related resource or the manager.
+     *
+     * @return array<array-key, mixed>
+     */
+    public function recordActions(): array
+    {
+        return [];
+    }
+
+    /**
+     * The actions of the selection bar (`BulkAction` only), an override map over its built-ins (`delete`, `detach`,
+     * the optional `dissociate` or a many-to-many's `delete`, and in the trash `restore` and `forceDelete`), as
+     * `recordActions()`. A module's `Hata::bulkActions(…)`.
+     *
+     * @return array<array-key, mixed>
+     */
+    public function bulkActions(): array
     {
         return [];
     }
@@ -688,6 +712,14 @@ abstract class RelationManager extends Component implements HasActions
     protected function actionListContext(array $context): ?ListContext
     {
         return $this->listContext();
+    }
+
+    /**
+     * A dialog's action left the runner's stack: its form's state goes.
+     */
+    protected function actionUnmounted(int $index): void
+    {
+        $this->closeDialog();
     }
 
     /**

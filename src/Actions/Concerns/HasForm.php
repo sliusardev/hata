@@ -32,6 +32,8 @@ trait HasForm
      */
     protected array|Closure|null $fillForm = null;
 
+    protected ?Closure $mountUsing = null;
+
     /**
      * The form of `schema()`/`steps()` built for one root, once per call.
      *
@@ -61,6 +63,34 @@ trait HasForm
         $this->fillForm = $data;
 
         return $this;
+    }
+
+    /**
+     * What mounting the action does in place of filling its form from `fillForm()` (Filament's `mountUsing()`): given
+     * `$form` (null without one) and what the action is given; with `modalContent()` it prepares what the content
+     * draws.
+     */
+    public function mountUsing(?Closure $callback): static
+    {
+        $this->mountUsing = $callback;
+
+        return $this;
+    }
+
+    /**
+     * Fills the form at the mount: `mountUsing()`, else `fillForm()`'s values.
+     *
+     * @internal the runner
+     */
+    public function mount(?Form $form): void
+    {
+        if ($this->mountUsing !== null) {
+            $this->evaluate($this->mountUsing, ['form' => $form], [Form::class => $form]);
+
+            return;
+        }
+
+        $form?->fill($this->getFillData());
     }
 
     /**

@@ -54,8 +54,8 @@ it('attaches a record not yet attached, chosen by a search, with the pivot\'s fi
     manyTag('Hardware');
 
     $manager = rmManager(MachineTagsRelationManager::class, $drill)
-        ->callAction('attach', placement: 'header')
-        ->assertSet('modalAction', 'attach')
+        ->mountAction('attach', placement: 'header')
+        ->assertActionMounted('attach')
         ->assertSeeHtml('data-test="field-recordId"')
         ->assertSeeHtml('data-test="field-note"');
 
@@ -63,17 +63,17 @@ it('attaches a record not yet attached, chosen by a search, with the pivot\'s fi
 
     $manager->set('data.recordId', (string) $heavy->id)
         ->set('pivot.note', 'Lifts')
-        ->call('save')
+        ->callMountedAction()
         ->assertHasNoErrors()
-        ->assertSet('showActionModal', false);
+        ->assertActionNotMounted();
 
     expect(manyNote($drill, $heavy))->toBe('Lifts');
 
     // an attached one cannot be chosen again
     rmManager(MachineTagsRelationManager::class, $drill)
-        ->callAction('attach', placement: 'header')
+        ->mountAction('attach', placement: 'header')
         ->set('data.recordId', (string) $heavy->id)
-        ->call('save')
+        ->callMountedAction()
         ->assertHasErrors(['data.recordId']);
 });
 
@@ -84,9 +84,9 @@ it('validates the pivot\'s fields with the form\'s', function () {
     $heavy = manyTag('Heavy');
 
     rmManager(MachineTagsRelationManager::class, $drill)
-        ->callAction('attach', placement: 'header')
+        ->mountAction('attach', placement: 'header')
         ->set('pivot.note', str_repeat('x', 60))
-        ->call('save')
+        ->callMountedAction()
         ->assertHasErrors(['data.recordId', 'pivot.note']);
 
     expect($drill->tags()->count())->toBe(0)->and($heavy->exists)->toBeTrue();
@@ -98,10 +98,10 @@ it('creates a related record and attaches it with the pivot\'s fields', function
     $drill = rmMachine();
 
     rmManager(MachineTagsRelationManager::class, $drill)
-        ->callAction('create', placement: 'header')
+        ->mountAction('create', placement: 'header')
         ->set('data.name', 'Cordless')
         ->set('pivot.note', 'New')
-        ->call('save')
+        ->callMountedAction()
         ->assertHasNoErrors();
 
     $cordless = Tag::query()->where('name', 'Cordless')->sole();
@@ -122,9 +122,9 @@ it('creates and attaches in one transaction: a failing attach leaves no related 
     rmUser(rmAll());
     $drill = rmMachine();
 
-    $manager = rmManager($broken::class, $drill)->callAction('create', placement: 'header')->set('data.name', 'Ghost')->set('pivot.no_such_column', 'x');
+    $manager = rmManager($broken::class, $drill)->mountAction('create', placement: 'header')->set('data.name', 'Ghost')->set('pivot.no_such_column', 'x');
 
-    expect(fn () => $manager->call('save'))->toThrow(QueryException::class)
+    expect(fn () => $manager->callMountedAction())->toThrow(QueryException::class)
         ->and(Tag::query()->where('name', 'Ghost')->exists())->toBeFalse();
 });
 
@@ -135,12 +135,12 @@ it('edits the related record and its pivot together', function () {
     $heavy = manyTag('Heavy', $drill, 'Old');
 
     rmManager(MachineTagsRelationManager::class, $drill)
-        ->callAction('edit', record: $heavy->id)
+        ->mountAction('edit', record: $heavy->id)
         ->assertSet('data.name', 'Heavy')
         ->assertSet('pivot.note', 'Old')
         ->set('data.name', 'Heavy duty')
         ->set('pivot.note', 'New')
-        ->call('save')
+        ->callMountedAction()
         ->assertHasNoErrors();
 
     expect($heavy->fresh()?->name)->toBe('Heavy duty')->and(manyNote($drill, $heavy))->toBe('New');
@@ -153,14 +153,14 @@ it('edits the pivot alone for a user who may edit the parent but not the related
     $heavy = manyTag('Heavy', $drill, 'Old');
 
     $manager = rmManager(MachineTagsRelationManager::class, $drill)
-        ->callAction('edit', record: $heavy->id)
+        ->mountAction('edit', record: $heavy->id)
         ->assertSet('pivot.note', 'Old')
         ->assertDontSeeHtml('data-test="field-name"')
         ->assertSeeHtml('data-test="field-note"');
 
-    expect($manager->instance()->modalHasForm())->toBeFalse();
+    expect($manager->instance()->dialogHasForm())->toBeFalse();
 
-    $manager->set('data.name', 'Forged')->set('pivot.note', 'New')->call('save')->assertHasNoErrors();
+    $manager->set('data.name', 'Forged')->set('pivot.note', 'New')->callMountedAction()->assertHasNoErrors();
 
     expect($heavy->fresh()?->name)->toBe('Heavy')->and(manyNote($drill, $heavy))->toBe('New');
 });
@@ -218,13 +218,13 @@ it('edits the pivot alone in the dialog in pages mode with a pivot form, and lin
     expect($edit?->hasUrl())->toBeFalse()
         ->and(rmActions($manager, $heavy)['record'])->toContain('edit');
 
-    $manager->callAction('edit', record: $heavy->id)
-        ->assertSet('modalAction', 'edit')
-        ->assertSeeHtml('data-test="relation-modal-pivot"')
+    $manager->mountAction('edit', record: $heavy->id)
+        ->assertActionMounted('edit')
+        ->assertSeeHtml('data-test="relation-dialog-pivot"')
         ->assertDontSeeHtml('data-test="field-name"')
         ->set('pivot.note', 'New')
         ->set('data.name', 'Renamed')
-        ->call('save')
+        ->callMountedAction()
         ->assertHasNoErrors();
 
     expect(manyNote($drill, $heavy))->toBe('New')
@@ -272,7 +272,7 @@ it('refuses a forged attach, detach or bulk detach without edit on the parent, a
 
     expect(rmActions(rmManager(MachineTagsRelationManager::class, $drill), $heavy))->toBe(['header' => [], 'record' => ['edit'], 'bulk' => []]);
 
-    rmManager(MachineTagsRelationManager::class, $drill)->callAction('attach', placement: 'header')->assertForbidden();
+    rmManager(MachineTagsRelationManager::class, $drill)->mountAction('attach', placement: 'header')->assertForbidden();
     rmManager(MachineTagsRelationManager::class, $drill)->callAction('detach', record: $heavy->id)->assertForbidden();
     rmManager(MachineTagsRelationManager::class, $drill)->set('selected', [(string) $heavy->id])->callAction('detach', placement: 'bulk')->assertForbidden();
 
@@ -289,7 +289,7 @@ it('searches the records to attach without regard to case, taking % and _ litera
     manyTag('a_b');
     manyTag('axb');
 
-    $manager = rmManager(MachineTagsRelationManager::class, rmMachine())->callAction('attach', placement: 'header')->instance();
+    $manager = rmManager(MachineTagsRelationManager::class, rmMachine())->mountAction('attach', placement: 'header')->instance();
     $labels = fn (string $search): array => array_values($manager->linkableOptions($search));
 
     expect($labels('heavy duty'))->toBe(['Heavy Duty'])
@@ -305,13 +305,13 @@ it('refuses a second submit of a record attached in the meantime, leaving one pi
     $heavy = manyTag('Heavy');
 
     $dialog = rmManager(MachineTagsRelationManager::class, $drill)
-        ->callAction('attach', placement: 'header')
+        ->mountAction('attach', placement: 'header')
         ->set('data.recordId', (string) $heavy->id);
 
     // the first submit (another tab, a double click) attached it after this dialog opened
     $drill->tags()->attach($heavy->id, ['note' => 'First']);
 
-    $dialog->call('save')->assertHasErrors(['data.recordId']);
+    $dialog->callMountedAction()->assertHasErrors(['data.recordId']);
 
     expect($drill->tags()->whereKey($heavy->id)->count())->toBe(1)
         ->and(manyNote($drill, $heavy))->toBe('First');
@@ -324,7 +324,7 @@ it('searches on the server once there are more records to attach than one search
         manyTag(sprintf('Tag %02d', $number));
     }
 
-    $manager = rmManager(MachineTagsRelationManager::class, rmMachine())->callAction('attach', placement: 'header');
+    $manager = rmManager(MachineTagsRelationManager::class, rmMachine())->mountAction('attach', placement: 'header');
 
     expect($manager->instance()->searchFormSelect('recordId', 'Tag 07'))->toBe([['value' => (string) Tag::query()->where('name', 'Tag 07')->value('id'), 'label' => 'Tag 07']])
         ->and($manager->html())->not->toContain('Tag 49');

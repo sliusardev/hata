@@ -98,8 +98,6 @@ final class BrowserCalls
         // a record's dialogs
         'confirmUnlink',
         'unlink',
-        // a relation manager's header actions and dialog
-        'closeActionModal',
         // the media batch page
         'start',
         'pause',

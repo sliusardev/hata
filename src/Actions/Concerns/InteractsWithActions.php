@@ -186,7 +186,7 @@ trait InteractsWithActions
         }
 
         $action->callHooks('beforeFormFilled');
-        $action->getForm($this, $this->mountedActionRoot($index))?->fill($action->getFillData());
+        $action->mount($action->getForm($this, $this->mountedActionRoot($index)));
         $action->callHooks('afterFormFilled');
     }
 
@@ -247,6 +247,7 @@ trait InteractsWithActions
         array_pop($this->mountedActions);
         unset($this->mountedActionsData[$index], $this->resolvedMountedActions[$index]);
         $this->forgetActionErrors($index);
+        $this->actionUnmounted($index);
     }
 
     /**
@@ -555,6 +556,12 @@ trait InteractsWithActions
      * @param  array<string, mixed>  $context
      */
     protected function afterActionCalled(Action $action, array $context): void {}
+
+    /**
+     * After the mounted action at this index left the stack (closed, cancelled, or run): what the component kept for
+     * it goes (a relation manager's dialog form).
+     */
+    protected function actionUnmounted(int $index): void {}
 
     /**
      * The placements the component has; a context naming another is a 404.

@@ -39,8 +39,8 @@ notification with neither title nor body (`LogicException`).
 
 ## Notification actions: `Hata\Actions\Action`
 
-The seed of the actions release's single action class; this release has only what a notification needs.
-`Hata\Tables\Actions\Action` is untouched.
+The one action class of every placement (v0.30.0, [admin-extensions](admin-extensions.md)); a notification's action
+runs in the browser, so it takes only what is listed here (`problemIn(ActionPlace::Notification)`).
 
 `Action::make(string $name)`, `label()` (default: the name in words), `icon()`, `color()` (the palette above),
 `button()` / `link()` (default link), `size('xs'|'sm'|'md')` (default `sm`), `url(string|Closure, bool

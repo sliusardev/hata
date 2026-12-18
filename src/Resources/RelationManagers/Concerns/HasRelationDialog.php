@@ -4,7 +4,6 @@ namespace Hata\Resources\RelationManagers\Concerns;
 
 use Closure;
 use Hata\Actions\Action;
-use Hata\Actions\ActionList;
 use Hata\Actions\Resources\SaveRecord;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\FormCardFailed;
@@ -35,38 +34,25 @@ use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
-use Livewire\Attributes\Locked;
 use LogicException;
 
 /**
- * A relation manager's dialog (a Flux flyout): the automatic `create`, `edit`, `attach` and `associate` of its modal
- * mode, on the form core (`InteractsWithForm`, its fields in `data`) with a many-to-many's `pivotForm()` beside it in
- * `pivot`. The form is the manager's own `form()` (`FormPlace::RelationManager`) or the related resource's, saved
- * through `SaveRecord` (its hooks, validation, `unique()`) with the tie to the parent (foreign key, or morph type and
- * id) fixed after the hooks and its field left out; an own form saves through the relation. Attach and associate offer
- * the records not yet related, searched over `$recordTitleAttribute` (50 a page).
+ * A relation manager's dialog: the form its create, edit, attach and associate draw in their slide-over (the runner's
+ * modal, `OpensRelationDialog`), on the form core (`InteractsWithForm`, its fields in `data`) with a many-to-many's
+ * `pivotForm()` under it in `pivot`. The form is the manager's own `form()` (`FormPlace::RelationManager`) or the related
+ * resource's, saved through `SaveRecord` (its hooks, validation, `unique()`) with the tie to the parent (foreign key,
+ * or morph type and id) fixed after the hooks and its field left out; an own form saves through the relation. Attach
+ * and associate offer the records not yet related, searched over `$recordTitleAttribute` (50 a page).
  *
- * The action and the record being edited are locked: a save checks again that the action is one the user may run
- * here and the record is in the manager's query, then saves. Nothing is read or bound while the dialog is closed.
+ * Which dialog is open, and the record it edits, is the runner's locked stack (`$mountedActions`: the manager's own
+ * `create`, `attach`, `associate` in its header or `edit` on a row, at the bottom); the runner finds and checks the
+ * action again on every call, and the edited record through the manager's query. Nothing is read or bound while no
+ * dialog is open, and the form's state goes when it closes (`actionUnmounted()`).
  *
  * @internal part of `RelationManager`
  */
-trait HasActionModal
+trait HasRelationDialog
 {
-    /**
-     * The open dialog's action (`create`, `edit`, `attach`, `associate`); empty while closed.
-     */
-    #[Locked]
-    public string $modalAction = '';
-
-    /**
-     * The key of the record the dialog edits; null otherwise.
-     */
-    #[Locked]
-    public int|string|null $modalRecordKey = null;
-
-    public bool $showActionModal = false;
-
     /**
      * The pivot's fields of a many-to-many (`pivotForm()`): field name → form value.
      *
@@ -76,20 +62,46 @@ trait HasActionModal
 
     private ?Form $boundPivotForm = null;
 
-    private ?Model $modalRecordModel = null;
+    private ?Model $dialogRecordModel = null;
 
     /**
-     * Opens the dialog for an automatic action the user was allowed to run: the form filled for a new record, the
-     * record (and its pivot), or the record to attach or associate.
+     * The open dialog (the action at the bottom of the runner's stack, when it is the manager's create, attach or
+     * associate in its header, or edit on a row) and the key of the record it edits; null while none is.
      *
-     * @internal
+     * @return array{action: string, record: int|string|null}|null
      */
-    public function openActionModal(string $action, ?Model $record = null): void
+    private function dialog(): ?array
+    {
+        $mounted = $this->mountedActions[0] ?? null;
+        $placement = $mounted['context']['placement'] ?? null;
+        $record = $mounted['context']['record'] ?? null;
+
+        return match (true) {
+            $mounted === null => null,
+            $placement === 'header' && in_array($mounted['name'], ['create', 'attach', 'associate'], true) => ['action' => $mounted['name'], 'record' => null],
+            $placement === 'record' && $mounted['name'] === 'edit' && (is_int($record) || is_string($record)) => ['action' => 'edit', 'record' => $record],
+            default => null,
+        };
+    }
+
+    /**
+     * The open dialog's action (`create`, `edit`, `attach`, `associate`); empty while none is.
+     */
+    private function dialogAction(): string
+    {
+        return $this->dialog()['action'] ?? '';
+    }
+
+    /**
+     * Fills the open dialog as its action mounts (`mountUsing()`): the form for a new record, the record (and its
+     * pivot), or the record to attach or associate.
+     *
+     * @internal `OpensRelationDialog`
+     */
+    public function openDialog(): void
     {
         $this->resetErrorBag();
-        $this->modalAction = $action;
-        $this->modalRecordKey = $record?->getKey();
-        $this->modalRecordModel = null;
+        $this->dialogRecordModel = null;
         $this->boundForm = null;
         $this->boundPivotForm = null;
         $this->relatedSearch = [];
@@ -97,8 +109,8 @@ trait HasActionModal
         $this->pivot = [];
         $this->finished = false;
 
-        $related = $this->modalResource();
-        $saved = $action === 'edit' ? $this->modalRecord() : null;
+        $related = $this->dialogResource();
+        $saved = $this->dialogAction() === 'edit' ? $this->dialogRecord() : null;
 
         if ($related !== null) {
             $related->beforeFill($saved);
@@ -113,92 +125,73 @@ trait HasActionModal
             $pivot = $saved?->getRelation('pivot');
             $this->pivotFormInstance()->fill($pivot instanceof Model ? $pivot->getAttributes() : null);
         }
-
-        $this->showActionModal = true;
     }
 
     /**
-     * Closes the dialog and forgets its state.
+     * When no dialog is open any more (its action saved, cancelled or closed): its form's state and errors go.
      */
-    public function closeActionModal(): void
+    private function closeDialog(): void
     {
-        $this->showActionModal = false;
-        $this->modalAction = '';
-        $this->modalRecordKey = null;
-        $this->modalRecordModel = null;
+        if ($this->dialog() !== null || ($this->data === [] && $this->pivot === [])) {
+            return;
+        }
+
         $this->data = [];
         $this->pivot = [];
-        $this->resetErrorBag();
-    }
+        $this->dialogRecordModel = null;
+        $this->boundForm = null;
+        $this->boundPivotForm = null;
+        $keys = array_values(array_filter($this->getErrorBag()->keys(), fn (string $key): bool => str_starts_with($key, Form::STATE_PATH.'.') || str_starts_with($key, 'pivot.')));
 
-    /**
-     * Closed by the user (Escape, the close button): the state goes with it.
-     */
-    public function updatedShowActionModal(bool $open): void
-    {
-        if (! $open) {
-            $this->closeActionModal();
+        if ($keys !== []) {
+            $this->resetErrorBag($keys);
         }
     }
 
     /**
-     * Saves the open dialog: the action must still be one the user may run here (404/403) and an edited record in the
-     * manager's query (else it is gone), then the form and the pivot are validated together and saved in one
-     * transaction.
+     * Saves the open dialog on its Submit (the runner has found and checked its action again): an edited record must
+     * still be in the manager's query (else it is gone and the dialog closes); the form and the pivot are validated
+     * together and saved in one transaction. A validation error, or a refusal that names a field, keeps the dialog
+     * open on its fields (`halt()`); another refusal keeps it open with a toast.
+     *
+     * @internal `OpensRelationDialog`
      */
-    public function save(): void
+    public function saveDialog(Action $action): string
     {
-        $this->authorizeList();
-
-        abort_if($this->modalAction === '', 404);
-
         $user = $this->listUser();
         $record = null;
 
-        if ($this->modalAction === 'edit') {
-            $record = $this->modalRecord();
+        if ($this->dialogAction() === 'edit') {
+            $record = $this->dialogRecord();
 
             if ($record === null) {
-                $this->closeActionModal();
                 $this->actionRecordGone([]);
-
-                return;
+                $action->cancel();
             }
-
-            $edit = ActionList::of($this->compiledActions('record'))->find('edit') ?? abort(404);
-            abort_unless($edit->livewire($this)->listContext($this->listContext())->record($record)->isVisibleForUser(), 403);
-        } else {
-            abort_unless(in_array($this->modalAction, array_map(fn (Action $action): string => $action->getName(), $this->headerActions()), true), 404);
         }
 
-        $this->resetErrorBag();
-
         try {
-            $message = match ($this->modalAction) {
+            $message = match ($this->dialogAction()) {
                 'create', 'edit' => $this->saveRecord($user, $record),
                 'attach', 'associate' => $this->saveLink(),
                 default => abort(404),
             };
         } catch (ValidationException $exception) {
-            $this->showModalErrors($exception->errors());
-
-            return;
+            $this->dialogErrors($exception->errors());
+            $action->halt();
         } catch (ProtectedActionException $exception) {
             if ($exception->field !== null) {
-                $this->showModalErrors([Form::STATE_PATH.'.'.$exception->field => [$exception->getMessage()]]);
+                $this->dialogErrors([Form::STATE_PATH.'.'.$exception->field => [$exception->getMessage()]]);
             } else {
                 Notification::refused($exception)->send();
             }
 
-            return;
+            $action->halt();
         } catch (FormCardFailed $failure) {
             throw $failure->original();
         }
 
-        $this->closeActionModal();
-        $this->changed($message);
-        Notification::make()->title($message)->success()->send();
-        $this->forgetList();
+        return $this->changed($message);
     }
 
     /**
@@ -211,13 +204,15 @@ trait HasActionModal
 
     /**
      * The dialog's heading.
+     *
+     * @internal `OpensRelationDialog`
      */
-    public function modalHeading(): string
+    public function dialogHeading(): string
     {
         $label = $this->relatedResource()?->modelLabel() ?? $this->getTitle();
 
-        return match ($this->modalAction) {
-            'edit' => (string) __('hata::resources.relations.modal.edit', ['title' => ($record = $this->modalRecord()) !== null ? $this->recordTitle($record) : $label]),
+        return match ($this->dialogAction()) {
+            'edit' => (string) __('hata::resources.relations.modal.edit', ['title' => ($record = $this->dialogRecord()) !== null ? $this->recordTitle($record) : $label]),
             'attach' => (string) __('hata::resources.relations.modal.attach', ['label' => $label]),
             'associate' => (string) __('hata::resources.relations.modal.associate', ['label' => $label]),
             default => (string) __('hata::resources.relations.modal.create', ['label' => $label]),
@@ -225,9 +220,31 @@ trait HasActionModal
     }
 
     /**
+     * The line under the heading of a create or an edit: the parent record it is of.
+     *
+     * @internal `OpensRelationDialog`
+     */
+    public function dialogDescription(): ?string
+    {
+        return in_array($this->dialogAction(), ['create', 'edit'], true)
+            ? (string) __('hata::resources.relations.modal.of', ['title' => $this->owner()->getRecordTitle($this->ownerRecord())])
+            : null;
+    }
+
+    /**
+     * Submit's label: Attach or Associate, else Save.
+     *
+     * @internal `OpensRelationDialog`
+     */
+    public function dialogSubmitLabel(): string
+    {
+        return in_array($this->dialogAction(), ['attach', 'associate'], true) ? 'hata::actions.'.$this->dialogAction() : 'hata::forms.save';
+    }
+
+    /**
      * Whether the dialog draws its main form (not on a many-to-many's pivot-only edit).
      */
-    public function modalHasForm(): bool
+    public function dialogHasForm(): bool
     {
         return $this->form->declaredFields() !== [];
     }
@@ -237,7 +254,7 @@ trait HasActionModal
      */
     public function pivotFormInstance(): ?Form
     {
-        if (! in_array($this->modalAction, ['attach', 'edit', 'create'], true) || ! $this->relationKind()->isManyToMany() || $this->pivotForm() === []) {
+        if (! in_array($this->dialogAction(), ['attach', 'edit', 'create'], true) || ! $this->relationKind()->isManyToMany() || $this->pivotForm() === []) {
             return null;
         }
 
@@ -310,8 +327,8 @@ trait HasActionModal
         $where = 'the relation manager ['.static::class.']';
 
         return match (true) {
-            $this->modalAction === 'attach', $this->modalAction === 'associate' => $this->labelled(Form::make([$this->linkSelect()], FormPlace::RelationManager, $where)),
-            $this->modalAction === '', $this->modalPivotOnly() => Form::make([], FormPlace::RelationManager, $where),
+            $this->dialogAction() === 'attach', $this->dialogAction() === 'associate' => $this->labelled(Form::make([$this->linkSelect()], FormPlace::RelationManager, $where)),
+            $this->dialogAction() === '', $this->dialogPivotOnly() => Form::make([], FormPlace::RelationManager, $where),
             static::declaresForm() => $this->labelled(Form::make($this->form(), FormPlace::RelationManager, $where)),
             $this->relatedResource() !== null => ResourceForm::for($this->relatedResource()),
             default => Form::make([], FormPlace::RelationManager, $where),
@@ -370,24 +387,24 @@ trait HasActionModal
 
     protected function formContext(): FormContext
     {
-        $related = $this->modalResource();
+        $related = $this->dialogResource();
 
         return new FormContext(
             $related?->target() ?? $this->target(),
             $related?->contentType(),
             $this->listUser(),
-            $this->modalAction === 'create',
+            $this->dialogAction() === 'create',
             $related,
             null,
-            $this->modalAction === 'edit' ? $this->modalRecord() : null,
+            $this->dialogAction() === 'edit' ? $this->dialogRecord() : null,
             null,
-            in_array($this->modalAction, ['create', 'edit'], true) ? array_keys($this->tieAttributes()) : [],
+            in_array($this->dialogAction(), ['create', 'edit'], true) ? array_keys($this->tieAttributes()) : [],
         );
     }
 
     protected function formRecord(): ?Model
     {
-        return $this->modalAction === 'edit' ? $this->modalRecord() : null;
+        return $this->dialogAction() === 'edit' ? $this->dialogRecord() : null;
     }
 
     /**
@@ -400,7 +417,7 @@ trait HasActionModal
      */
     public function renderingInteractsWithForm(): void
     {
-        if ($this->modalAction !== '') {
+        if ($this->dialog() !== null) {
             $this->renderingForm();
         }
     }
@@ -422,7 +439,7 @@ trait HasActionModal
 
     protected function choosingReadOnly(): bool
     {
-        return $this->modalAction === '';
+        return $this->dialogAction() === '';
     }
 
     protected function choosingLanguage(): Language
@@ -464,7 +481,7 @@ trait HasActionModal
         $relation = $this->ownerRelation();
         $isNew = $record === null;
 
-        if ($this->modalPivotOnly()) {
+        if ($this->dialogPivotOnly()) {
             assert($relation instanceof BelongsToMany && $record !== null);
             $relation->updateExistingPivot($record->getKey(), $pivot);
 
@@ -479,7 +496,7 @@ trait HasActionModal
             $isNew ? $relation->attach($saved->getKey(), $pivot) : ($pivot !== [] ? $relation->updateExistingPivot($saved->getKey(), $pivot) : null);
         };
 
-        $related = $this->modalResource();
+        $related = $this->dialogResource();
 
         if ($related !== null) {
             $saved = app(SaveRecord::class)->handle($user, $related, $record, $this->data, $relation instanceof BelongsToMany ? $attachOrUpdatePivot : null, fixed: $this->tieAttributes());
@@ -590,9 +607,11 @@ trait HasActionModal
     }
 
     /**
+     * Puts the errors on the dialog's fields (`data.<name>`, `pivot.<name>`).
+     *
      * @param  array<string, array<int, string>>  $errors
      */
-    private function showModalErrors(array $errors): void
+    private function dialogErrors(array $errors): void
     {
         foreach ($errors as $key => $messages) {
             foreach ($messages as $message) {
@@ -606,19 +625,21 @@ trait HasActionModal
     /**
      * The record the dialog edits, read through the manager's query with its pivot; null when it is gone.
      */
-    private function modalRecord(): ?Model
+    private function dialogRecord(): ?Model
     {
-        if ($this->modalRecordKey === null) {
+        $key = $this->dialog()['record'] ?? null;
+
+        if ($key === null) {
             return null;
         }
 
-        if ($this->modalRecordModel !== null) {
-            return $this->modalRecordModel;
+        if ($this->dialogRecordModel !== null && (string) $this->dialogRecordModel->getKey() === (string) $key) {
+            return $this->dialogRecordModel;
         }
 
         $query = $this->recordQuery();
 
-        if (! static::keyFits($query->getModel(), $this->modalRecordKey)) {
+        if (! static::keyFits($query->getModel(), $key)) {
             return null;
         }
 
@@ -626,23 +647,23 @@ trait HasActionModal
 
         if ($relation instanceof BelongsToMany) {
             // within the manager's query, then read with its pivot's columns
-            if (! $query->whereKey($this->modalRecordKey)->exists()) {
+            if (! $query->whereKey($key)->exists()) {
                 return null;
             }
 
-            return $this->modalRecordModel = $relation->whereKey($this->modalRecordKey)->first();
+            return $this->dialogRecordModel = $relation->whereKey($key)->first();
         }
 
-        return $this->modalRecordModel = $query->whereKey($this->modalRecordKey)->first();
+        return $this->dialogRecordModel = $query->whereKey($key)->first();
     }
 
     /**
      * The related resource whose form the dialog draws and saves with; null with the manager's own form, on a pivot-only
      * edit, and on attach or associate.
      */
-    private function modalResource(): ?Resource
+    private function dialogResource(): ?Resource
     {
-        if (! in_array($this->modalAction, ['create', 'edit'], true) || static::declaresForm() || $this->modalPivotOnly()) {
+        if (! in_array($this->dialogAction(), ['create', 'edit'], true) || static::declaresForm() || $this->dialogPivotOnly()) {
             return null;
         }
 
@@ -652,13 +673,13 @@ trait HasActionModal
     /**
      * Whether the dialog edits a many-to-many's pivot alone.
      */
-    private function modalPivotOnly(): bool
+    private function dialogPivotOnly(): bool
     {
-        if ($this->modalAction !== 'edit') {
+        if ($this->dialogAction() !== 'edit') {
             return false;
         }
 
-        $record = $this->modalRecord();
+        $record = $this->dialogRecord();
 
         return $record !== null && $this->editsPivotOnly($record, $this->listUser());
     }

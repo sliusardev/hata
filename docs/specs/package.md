@@ -526,7 +526,7 @@ permission `maintenance.run` locked (decision 54). Decision 101.
 **New.** A page's table takes records from an array (`records()`, each shown record wrapped in the unsaved model
 `Hata\Tables\Record`), any page or resource table is drawn by `{{ $this->table }}`, switches to a card grid with
 `contentGrid()` (`Stack`/`Split` arrange a card) and declares record actions with `recordActions()`
-(`Hata\Tables\Actions\Action`) and row classes with `recordClasses()`; see [hata-pages](hata-pages.md) and
+(the record actions of that release; `Hata\Actions\Action` since 0.30.0) and row classes with `recordClasses()`; see [hata-pages](hata-pages.md) and
 [resources](resources.md). The config gets `panel.card_width` (default `'22rem'`), the card width of a fixed-width grid
 (`contentGrid('cards')`); a site's older `config/hata.php` gets it from the defaults, nothing to change.
 

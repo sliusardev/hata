@@ -15,6 +15,10 @@ return [
     'create' => 'Create',
     'save' => 'Save',
     'cancel' => 'Cancel',
+    'attach' => 'Attach',
+    'associate' => 'Associate',
+    'detach' => 'Detach',
+    'dissociate' => 'Dissociate',
 
     'modal' => [
         'confirm' => 'Are you sure you want to do this?',
