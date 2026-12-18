@@ -236,6 +236,11 @@ trait InteractsWithActions
             return;
         }
 
+        // finding it again may have emptied the stack (its parent's record is gone): nothing left to close
+        if (array_key_last($this->mountedActions) !== $index) {
+            return;
+        }
+
         array_pop($this->mountedActions);
         unset($this->mountedActionsData[$index], $this->resolvedMountedActions[$index]);
         $this->forgetActionErrors($index);

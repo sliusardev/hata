@@ -221,7 +221,7 @@ final class ActionList
     private static function checked(Action $action, ActionPlace $place, string $where, array &$names): Action
     {
         $name = $action->getName();
-        $problem = $action->problemIn($place);
+        $problem = $action->problemIn($place) ?? $action->footerProblem();
 
         if ($problem !== null) {
             throw new InvalidArgumentException("{$where}: the action [{$name}] {$problem}");

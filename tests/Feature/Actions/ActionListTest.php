@@ -6,6 +6,7 @@ use Hata\Actions\ActionList;
 use Hata\Actions\ActionPlace;
 use Hata\Actions\BulkAction;
 use Hata\Hata;
+use Illuminate\Support\Facades\Log;
 
 /**
  * @return array<string, Action>
@@ -160,3 +161,20 @@ it('checks an action\'s footer actions as header ones', function (mixed $footer,
     'one that does nothing' => [fn () => Action::make('idle'), 'footer action [idle] neither links'],
     'something else' => ['nope', 'footer action [0] is string, not an Action.'],
 ]);
+
+it('refuses a footer action that does not fit when the list is compiled', function () {
+    expect(fn () => ActionList::compile([], [Action::make('outer')->action(fn () => null)->extraModalFooterActions([Action::make('idle')])], 'header', [], 'the page [reports]'))
+        ->toThrow(InvalidArgumentException::class, 'has the footer action [idle] neither links');
+});
+
+it('logs and leaves out a misfit footer action outside local and testing, so the modal still opens', function () {
+    app()->detectEnvironment(fn (): string => 'production');
+    Log::spy();
+
+    $footer = Action::make('outer')->action(fn () => null)
+        ->extraModalFooterActions(fn (): array => [Action::make('idle'), Action::make('fine')->action(fn () => null)])
+        ->getExtraModalFooterActions();
+
+    expect(array_map(fn (Action $action): string => $action->getName(), $footer))->toBe(['fine']);
+    Log::shouldHaveReceived('warning')->once();
+});

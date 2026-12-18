@@ -8,7 +8,8 @@ namespace Hata\Actions;
  * default the selection is cleared after it runs (`deselectRecordsAfterCompletion(false)` keeps it), the records are
  * read in one query (`fetchSelectedRecords(false)` hands over the keys alone, as `$records` of unsaved models holding
  * only their key); with `chunkSelectedRecords($size)` the action's closure is called once per chunk of that size, its
- * `$records` the chunk (the hooks run once, around all of them), as Filament's.
+ * `$records` the chunk (the hooks run once, around all of them), as Filament's. The chunks are cut from the records
+ * already read (in memory, never a query per chunk): a selection is one page of the list.
  */
 class BulkAction extends Action
 {
@@ -38,7 +39,8 @@ class BulkAction extends Action
 
     /**
      * Calls the action once per chunk of `$size` selected records, each call's `$records` the chunk; the last
-     * call's result is the action's.
+     * call's result is the action's. The chunks are cut in memory from the selection read in one query (a page of
+     * the list at most), not read chunk by chunk.
      */
     public function chunkSelectedRecords(int $size): static
     {

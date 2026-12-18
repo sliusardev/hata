@@ -419,7 +419,8 @@ step. `cancelParentActions()` on a footer action closes the actions below it whe
 checked as header ones (`problemIn(ActionPlace::Header)`: never a `BulkAction`, each links, runs or opens a modal). A
 mounted action that became hidden, refused or gone (its record left the view) leaves the stack at the next render.
 `BulkAction::chunkSelectedRecords($size)` calls the closure once per chunk of the selection (`$records` the chunk;
-`before`/`after` once; the last result is the toast).
+`before`/`after` once; the last result is the toast); the chunks are cut in memory from the selection, which is
+read in one query and is at most one page of the list.
 
 One registry per placement, aimed at the usual targets (`resources.*`, `resources.<key>`, `content.*`,
 `content.<type>`, `pages.<key>`, `relations.*`, `relations.<resource>.<relationship>`, `widgets.<key>` for record
