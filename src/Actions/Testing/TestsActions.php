@@ -106,8 +106,8 @@ class TestsActions
 
         Testable::macro('assertActionHalted', function (string $name) use ($helpers): object {
             /** @var Testable<Component> $this */
-            $mounted = $helpers->component($this)->mountedActionStack();
-            Assert::assertSame($name, $mounted === [] ? null : $mounted[array_key_last($mounted)]['name'], "The action [{$name}] did not halt: it is not mounted.");
+            // halt() was called in the last request (a modal stays open; cancel() is not a halt)
+            Assert::assertSame($name, $helpers->component($this)->haltedActionName(), "The action [{$name}] did not halt in the last call.");
 
             return $this;
         });

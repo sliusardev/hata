@@ -9,7 +9,9 @@ use Hata\Actions\BulkAction;
 use Hata\Actions\Exceptions\ActionNotFoundException;
 use Hata\Actions\Exceptions\Halt;
 use Hata\Exceptions\ProtectedActionException;
+use Hata\Forms\Components\Field;
 use Hata\Forms\Form;
+use Hata\Forms\Get;
 use Hata\Notifications\Notification;
 use Hata\Support\Admin\Lists\ListContext;
 use Illuminate\Database\Eloquent\Collection;
@@ -17,6 +19,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
  * The one runner of a component's actions (Filament's `InteractsWithActions`): every button calls
@@ -72,6 +75,26 @@ trait InteractsWithActions
      * @var array<int, Action>
      */
     private array $resolvedMountedActions = [];
+
+    /**
+     * The action that halted (`halt()`) in this request, for the tests' `assertActionHalted()`; never dehydrated.
+     */
+    private ?string $haltedActionName = null;
+
+    /**
+     * The state of an action form's hooked field before this request's updates (`afterStateUpdated()`'s `$old`), by
+     * `<index>|<field>`.
+     *
+     * @var array<string, mixed>
+     */
+    private array $actionOldStates = [];
+
+    /**
+     * The action form fields whose `afterStateUpdated()` ran in this request, by `<index>|<field>`.
+     *
+     * @var array<string, true>
+     */
+    private array $actionHooksRan = [];
 
     /**
      * Whether this render drew the modals already (`<x-hata::actions.modal />` is in the page header and the table:
@@ -206,6 +229,13 @@ trait InteractsWithActions
             return;
         }
 
+        // closed by the user, an action that `cancelParentActions()` closes the ones below it too
+        if ($cancel && $index > 0 && ($this->resolvedMountedActions[$index] ?? $this->mountedActionOrNull($index))?->shouldCancelParentActions()) {
+            $this->forgetMountedFrom(0);
+
+            return;
+        }
+
         array_pop($this->mountedActions);
         unset($this->mountedActionsData[$index], $this->resolvedMountedActions[$index]);
         $this->forgetActionErrors($index);
@@ -233,8 +263,15 @@ trait InteractsWithActions
         $step = max(0, min($step, $steps - 1));
 
         if ($step > $mounted['step']) {
-            for ($current = $mounted['step']; $current < $step; $current++) {
-                $action->getStepForm($current, $this, $this->mountedActionRoot($index))?->getState();
+            try {
+                for ($current = $mounted['step']; $current < $step; $current++) {
+                    $action->getStepForm($current, $this, $this->mountedActionRoot($index))?->getState($action->getRecord());
+                }
+            } catch (ValidationException $exception) {
+                // on the step's fields only: the page's own form keeps its errors
+                $this->putActionErrors($index, $exception);
+
+                return;
             }
         }
 
@@ -256,12 +293,15 @@ trait InteractsWithActions
             if ($action === null) {
                 try {
                     $action = $this->findCallableAction($mounted['name'], $mounted['context'], $index, quiet: true);
-                } catch (\Throwable) {
+                } catch (HttpException) {
                     $action = null;
                 }
 
+                // gone, hidden or refused since it was mounted: it and the ones above it leave the stack
                 if ($action === null) {
-                    continue;
+                    $this->forgetMountedFrom($index);
+
+                    break;
                 }
 
                 $this->resolvedMountedActions[$index] = $action->arguments($mounted['arguments']);
@@ -273,6 +313,116 @@ trait InteractsWithActions
         }
 
         return $modals;
+    }
+
+    /**
+     * Before Livewire updates a path of a mounted action's form (`mountedActionsData.<n>.…`, trait hook): keeps the
+     * state of each field with `afterStateUpdated()` the path is in or covers, its `$old`, as the page form does.
+     */
+    public function updatingInteractsWithActions(string $path, mixed $value): void
+    {
+        $hooked = $this->hookedActionFields($path);
+
+        if ($hooked === null) {
+            return;
+        }
+
+        [$index, , , $fields] = $hooked;
+        $get = new Get($this->mountedActionsData[$index]);
+
+        foreach ($fields as $field) {
+            $this->actionOldStates[$index.'|'.$field->name] ??= ['value' => $get($field->name)];
+        }
+    }
+
+    /**
+     * After Livewire updated a path of a mounted action's form: runs the `afterStateUpdated()` of the field it belongs
+     * to (or of each field it covers whose state changed), once per request, with the action's record, `$get`/`$set`
+     * over that action's state; live or deferred, as the page form's (`InteractsWithForm`). Not for a hidden or
+     * disabled field. Costs nothing for a path outside `mountedActionsData`.
+     */
+    public function updatedInteractsWithActions(string $path, mixed $value): void
+    {
+        $hooked = $this->hookedActionFields($path);
+
+        if ($hooked === null) {
+            return;
+        }
+
+        [$index, $action, $form, $fields] = $hooked;
+        $record = $action->getRecord();
+        $snapshot = $this->mountedActionsData[$index];
+        $updated = new Get($snapshot);
+        $own = $this->mountedActionRoot($index).'.';
+
+        foreach ($fields as $field) {
+            $key = $index.'|'.$field->name;
+
+            if (isset($this->actionHooksRan[$key])) {
+                continue;
+            }
+
+            $old = $this->actionOldStates[$key]['value'] ?? null;
+            $within = $path === $own.$field->name || str_starts_with($path, $own.$field->name.'.');
+
+            if ((! $within && $updated($field->name) === $old) || $form->isFieldHidden($field, $record) || $form->isFieldDisabled($field, $record)) {
+                continue;
+            }
+
+            $this->actionHooksRan[$key] = true;
+            $field->callAfterStateUpdated($this->mountedActionsData[$index], $old, $record);
+        }
+    }
+
+    /**
+     * The mounted action, its form and the fields with `afterStateUpdated()` an updated path of `mountedActionsData.<n>`
+     * is in or covers; null for any other path, an action no longer callable, or no such field.
+     *
+     * @return array{0: int, 1: Action, 2: Form, 3: list<Field>}|null
+     */
+    private function hookedActionFields(string $path): ?array
+    {
+        if (! str_starts_with($path, 'mountedActionsData.') || preg_match('/\AmountedActionsData\.(0|[1-9][0-9]{0,2})(?:\.(.+))?\z/', $path, $match) !== 1) {
+            return null;
+        }
+
+        $index = (int) $match[1];
+
+        if (! isset($this->mountedActions[$index]) || ! is_array($this->mountedActionsData[$index] ?? null)) {
+            return null;
+        }
+
+        $action = $this->resolvedMountedActions[$index] ??= $this->mountedActionOrNull($index)?->arguments($this->mountedActions[$index]['arguments']);
+        $form = $action?->getForm($this, $this->mountedActionRoot($index));
+
+        if ($action === null || $form === null) {
+            return null;
+        }
+
+        $relative = $match[2] ?? '';
+        $fields = null;
+
+        if ($relative !== '') {
+            $name = '';
+
+            foreach (explode('.', $relative) as $segment) {
+                $name = $name === '' ? $segment : $name.'.'.$segment;
+                $field = $form->field($name);
+
+                if ($field !== null) {
+                    $fields = $field->afterStateUpdatedCallback === null ? [] : [$field];
+
+                    break;
+                }
+            }
+        }
+
+        $fields ??= array_values(array_filter(
+            $form->valueFields(),
+            fn (Field $field): bool => $field->afterStateUpdatedCallback !== null && ($relative === '' || str_starts_with($field->name, $relative.'.')),
+        ));
+
+        return $fields === [] ? null : [$index, $action, $form, $fields];
     }
 
     /**
@@ -293,6 +443,16 @@ trait InteractsWithActions
     public function renderingInteractsWithActions(): void
     {
         $this->actionModalsDrawn = false;
+    }
+
+    /**
+     * The action that called `halt()` in this request, or null.
+     *
+     * @internal `assertActionHalted()`
+     */
+    public function haltedActionName(): ?string
+    {
+        return $this->haltedActionName;
     }
 
     /**
@@ -454,9 +614,12 @@ trait InteractsWithActions
     {
         if ($context['placement'] === 'modalFooter') {
             $parent = $index > 0 ? ($this->resolvedMountedActions[$index - 1] ?? $this->findMountedParent($index - 1)) : null;
-            $action = $parent?->findExtraModalFooterAction($name) ?? throw ActionNotFoundException::named($name, 'modalFooter');
+            // a copy of its own, given what its parent is given
+            $action = clone ($parent?->findExtraModalFooterAction($name) ?? throw ActionNotFoundException::named($name, 'modalFooter'));
         } else {
-            $action = $this->actionsIn($context['placement'], $context)->find($name) ?? throw ActionNotFoundException::named($name, $context['placement']);
+            // a copy of its own: the list's instance is re-pointed at every row as the table draws, and the modal is
+            // drawn after the rows, so a mounted action must keep its own record
+            $action = clone ($this->actionsIn($context['placement'], $context)->find($name) ?? throw ActionNotFoundException::named($name, $context['placement']));
             $record = $this->actionRecord($context);
 
             if ($record === null && array_key_exists('record', $context)) {
@@ -508,6 +671,20 @@ trait InteractsWithActions
         return $this->resolvedMountedActions[$index] = $action?->arguments($mounted['arguments']);
     }
 
+    /**
+     * The mounted action at this index found again, or null when it is gone or refused now.
+     */
+    private function mountedActionOrNull(int $index): ?Action
+    {
+        $mounted = $this->mountedActions[$index];
+
+        try {
+            return $this->findCallableAction($mounted['name'], $mounted['context'], $index, quiet: true);
+        } catch (HttpException) {
+            return null;
+        }
+    }
+
     private function prepareAction(Action $action, ?ListContext $context, ?Model $record): Action
     {
         return $action->livewire($this)->listContext($context)->record($record);
@@ -526,12 +703,14 @@ trait InteractsWithActions
 
             if ($form !== null) {
                 $action->callHooks('beforeFormValidated');
-                $action->formData($form->getState());
+                $action->formData($form->getState($action->getRecord()));
                 $action->callHooks('afterFormValidated');
             }
 
             $result = $action->call();
         } catch (Halt $halt) {
+            $this->haltedActionName = $halt->closesModal ? null : $action->getName();
+
             // halted, an action with a modal keeps it open; one without has nothing to keep
             if ($halt->closesModal || ! $action->hasModal()) {
                 $this->forgetMountedFrom($index);

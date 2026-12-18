@@ -1232,12 +1232,13 @@ class Form implements Htmlable
      * failure the browser is told to scroll to the first error (`record-form-invalid`) and the `ValidationException`
      * (keyed `data.<name>`) is thrown on, which Livewire puts on the fields and which stops the page's `save()`.
      *
+     * @param  Model|null  $record  the record its rules' closures are given (an action's record)
      * @return array<string, mixed>
      *
      * @throws LogicException when the form is not bound to a component
      * @throws ValidationException
      */
-    public function getState(): array
+    public function getState(?Model $record = null): array
     {
         $component = $this->getLivewire();
         $state = data_get($component, $this->statePath);
@@ -1262,7 +1263,7 @@ class Form implements Htmlable
         }
 
         try {
-            $stored = $this->validateState(is_array($state) ? $state : []);
+            $stored = $this->validateState(is_array($state) ? $state : [], $record);
         } catch (ValidationException $exception) {
             // the page form's: the browser scrolls to the first error (an action's errors show in its modal)
             if ($own) {

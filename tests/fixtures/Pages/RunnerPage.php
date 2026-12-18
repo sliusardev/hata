@@ -6,6 +6,7 @@ use Hata\Actions\Action;
 use Hata\Actions\ActionGroup;
 use Hata\Forms\Components\Step;
 use Hata\Forms\Components\TextInput;
+use Hata\Forms\Set;
 use Hata\Pages\Page;
 use Hata\Tables\Columns\TextColumn;
 use Illuminate\Database\Eloquent\Model;
@@ -110,6 +111,24 @@ class RunnerPage extends Page
             Action::make('wipeNow')->color('danger')->requiresConfirmation(false)->action(function (): void {
                 $this->ran = 'wiped now';
             }),
+            Action::make('liveForm')
+                ->schema([
+                    TextInput::make('name')->live()->afterStateUpdated(function (?string $state, ?string $old, Set $set): void {
+                        static::$log[] = 'updated '.$old.' > '.$state;
+                        $set('slug', strtolower((string) $state));
+                    }),
+                    TextInput::make('slug'),
+                ])
+                ->action(function (array $data): void {
+                    $this->ran = 'live '.$data['slug'];
+                }),
+            Action::make('flow')
+                ->requiresConfirmation()
+                ->extraModalFooterActions([
+                    Action::make('abandon')->cancelParentActions()->requiresConfirmation()->action(fn () => null),
+                    Action::make('aside')->requiresConfirmation()->action(fn () => null),
+                ])
+                ->action(fn () => null),
             Action::make('halting')->requiresConfirmation()->action(function (Action $action): void {
                 $this->ran = 'halted';
                 $action->halt();
@@ -168,6 +187,17 @@ class RunnerPage extends Page
 
                 return 'Stamped';
             }),
+            Action::make('describe')
+                ->requiresConfirmation()
+                ->modalDescription(fn (Model $record): string => 'About '.$record->getAttribute('name'))
+                ->action(function (Model $record): void {
+                    $this->ran = 'described '.$record->getKey();
+                }),
+            Action::make('annotate')
+                ->schema([TextInput::make('note')->required(fn (?Model $record): bool => $record !== null)])
+                ->action(function (Model $record, array $data): void {
+                    $this->ran = 'annotated '.$record->getKey().' '.$data['note'];
+                }),
             Action::make('notBirch')
                 ->hidden(fn (Model $record): bool => $record->getKey() === 'birch')
                 ->action(function (Model $record): void {

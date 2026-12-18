@@ -18,9 +18,12 @@ use InvalidArgumentException;
 final class ActionMap
 {
     /**
-     * The action the closure leaves; with `$quiet`, null (instead of an exception) when the closure does not fit.
+     * The action the closure leaves; with `$quiet`, null (instead of an exception) when the closure is typed for
+     * another kind of action (a module's `modify()` on a target whose actions of that name differ). A closure that
+     * returns something else is always refused.
      *
-     * @throws InvalidArgumentException when the closure does not fit and `$quiet` is false
+     * @throws InvalidArgumentException when the closure returns something else, or is typed for another kind and
+     *                                  `$quiet` is false
      */
     public static function apply(Closure $change, Action $action, string $owner, bool $quiet = false): ?Action
     {
@@ -41,6 +44,6 @@ final class ActionMap
             return $result->guardLike($action);
         }
 
-        return $quiet ? null : throw new InvalidArgumentException("{$owner} changes the action [{$name}] into ".($result instanceof Action ? 'the ['.$result::class.'] ['.$result->getName().']' : get_debug_type($result)).': return the same kind of action with the same name, or change it in place.');
+        throw new InvalidArgumentException("{$owner} changes the action [{$name}] into ".($result instanceof Action ? 'the ['.$result::class.'] ['.$result->getName().']' : get_debug_type($result)).': return the same kind of action with the same name, or change it in place.');
     }
 }

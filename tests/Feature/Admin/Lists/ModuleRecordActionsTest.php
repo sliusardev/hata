@@ -4,6 +4,8 @@ use App\Models\User;
 use Hata\Actions\Action;
 use Hata\Actions\BulkAction;
 use Hata\Exceptions\ProtectedActionException;
+use Hata\Forms\Components\TextInput;
+use Hata\Forms\Set;
 use Hata\Hata;
 use Hata\Models\Entry;
 use Hata\Pages\Page;
@@ -273,7 +275,7 @@ test('a cancelled dialog does not break a later tab switch', function () {
     expect($component->html())->not->toContain('Really archive this?');
 });
 
-test('a mounted action whose record left the view on a tab switch draws nothing and runs nothing', function () {
+test('a mounted action whose record left the view on a tab switch draws nothing, leaves the stack and runs nothing', function () {
     Hata::recordActions('content.pages')->add(archiveAction()->requiresConfirmation()->modalDescription('Really archive this?'));
     $entry = pageEntry();
 
@@ -281,9 +283,11 @@ test('a mounted action whose record left the view on a tab switch draws nothing 
         ->mountAction('archive', record: $entry->id)
         ->set('activeTab', 'trash')
         ->assertOk()
-        ->assertDontSee('Really archive this?');
+        ->assertDontSee('Really archive this?')
+        ->assertActionNotMounted();
 
-    $component->callMountedAction()->assertOk();
+    // nothing is mounted any more: a submit finds nothing
+    $component->callMountedAction()->assertNotFound();
 
     expect(ArchiveHandler::$calls)->toBe([]);
 });
@@ -415,4 +419,27 @@ test('runs a record action on a record with a string key', function () {
 
     Livewire::test(RowActionsTestCodesPage::class)->callAction('touch', record: 'nope')->assertOk()->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
     Livewire::test(RowActionsTestCodesPage::class)->callAction('forged', record: 'abc')->assertNotFound();
+});
+
+test('a record action\'s form runs a live field\'s hook and validates with the row\'s record', function () {
+    $seen = [];
+    Hata::recordActions('content.pages')->add(Action::make('retitle')
+        ->schema([
+            TextInput::make('title')->live()->afterStateUpdated(function (?string $state, Set $set, ?Model $record) use (&$seen): void {
+                $seen[] = $record?->getKey();
+                $set('slug', strtolower((string) $state));
+            }),
+            TextInput::make('slug')->required(fn (?Model $record): bool => $record !== null),
+        ])
+        ->action(fn () => null));
+    $entry = pageEntry('First');
+    pageEntry('Second');
+
+    pagesList()->mountAction('retitle', record: $entry->id)
+        ->callMountedAction()
+        ->assertHasActionErrors(['slug'])
+        ->set('mountedActionsData.0.title', 'NEW')
+        ->assertSet('mountedActionsData.0.slug', 'new');
+
+    expect($seen)->toBe([$entry->id]);
 });

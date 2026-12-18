@@ -27,8 +27,8 @@ final readonly class ActionEntry implements Entry
 
     /**
      * The entry with its action changed by a closure that receives a copy (the registry's own is never changed): the
-     * same entry when the closure changed it in place or gave another action of the same class and name, null when it
-     * gave something else.
+     * same entry when the closure changed it in place or gave another action of the same class and name, null when the
+     * closure is typed for another kind of action; a closure that gives something else is refused (naming the key).
      *
      * @param  Closure(never): mixed  $change
      */

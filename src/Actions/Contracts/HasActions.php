@@ -21,6 +21,11 @@ interface HasActions
     public function mountedActionStack(): array;
 
     /**
+     * The action that called `halt()` in this request, or null (`assertActionHalted()`).
+     */
+    public function haltedActionName(): ?string;
+
+    /**
      * @param  array<string, mixed>  $context
      */
     public function actionsIn(string $placement, array $context = []): ActionList;

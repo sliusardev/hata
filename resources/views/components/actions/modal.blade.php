@@ -44,6 +44,8 @@
             $isTop = $modalIndex === $topIndex;
             $danger = $modalAction->getColor() === 'danger';
             $fieldsRecord = $modalAction->getRecord();
+            // Enter goes where the primary button goes: Next on a step before the last, Submit on the last, nowhere without Submit
+            $submitCall = ! $lastStep ? 'mountedActionStep('.($modalStep + 1).')' : ($modalAction->hasModalSubmitAction() ? 'callMountedAction' : null);
         @endphp
         <flux:modal
             wire:key="hata-action-modal-{{ $modalIndex }}"
@@ -53,7 +55,7 @@
             x-on:close="$wire.mountedActions.length > {{ $modalIndex }} && $wire.unmountAction()"
             data-test="action-modal-{{ $modalAction->getName() }}"
         >
-            <form wire:submit="callMountedAction" novalidate @class(['flex flex-col gap-6', 'min-h-full' => $flyout]) data-test="action-modal-form">
+            <form @if ($submitCall !== null) wire:submit="{{ $submitCall }}" @else x-on:submit.prevent @endif novalidate @class(['flex flex-col gap-6', 'min-h-full' => $flyout]) data-test="action-modal-form">
                 <div @class(['flex gap-4', 'items-start' => $modalIcon !== null])>
                     @if ($modalIcon !== null)
                         <div class="flex size-10 shrink-0 items-center justify-center rounded-full {{ $iconTone }}" data-test="action-modal-icon">

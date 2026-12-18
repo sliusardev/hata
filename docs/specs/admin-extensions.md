@@ -325,7 +325,7 @@ A **targeted** registry (`Hata\Support\Admin\Registry\TargetedRegistry`) holds e
 | `pages.*` | every Hata page's table ([hata-pages](hata-pages.md)); columns, filters, record and toolbar actions only: a page's table selects no rows, so `Hata::bulkActions('pages.…')` is a registration mistake |
 | `pages.<key>` | one Hata page's table (`pages.reports`), key as a page's (lowercase letters, digits and single hyphens): its `table()` and `filters()` are compiled here when the page registers, so a module adds, changes or removes a page's columns and filters as a resource's |
 | `relations.*` | every relation manager's table ([resources](resources.md), "Relation managers"): columns, filters, tabs, row and bulk actions |
-| `relations.<resource key>.<relationship>` | one manager's table (`relations.categories.equipment`): the related resource's entries (its declared ones and a module's on `resources.<related key>`, never `resources.*` or `content.*`) or the manager's own `table()` and `filters()` are compiled here as its own, and its automatic record and bulk actions (`edit`, `delete`, `detach`, `restore`, `force-delete`, …, after its `actions()` map) before them, so a module adds, changes or removes them by key (`Hata::rowActions('relations.machines.parts')->remove('delete')`). The manager's header actions (`create`, `attach`, …) are its own, not a target's. Not a target of `Hata::formCards()`, `Hata::widgets()` or the public hooks |
+| `relations.<resource key>.<relationship>` | one manager's table (`relations.categories.equipment`): the related resource's entries (its declared ones and a module's on `resources.<related key>`, never `resources.*` or `content.*`) or the manager's own `table()` and `filters()` are compiled here as its own, and its automatic record and bulk actions (`edit`, `delete`, `detach`, `restore`, `forceDelete`, …, after its `actions()` map) before them, so a module adds, changes or removes them by name (`Hata::recordActions('relations.machines.parts')->remove('delete')`, `Hata::bulkActions(…)`). The manager's header actions (`create`, `attach`, …) are its own, not a target's. Not a target of `Hata::formCards()`, `Hata::widgets()` or the public hooks |
 
 | `widgets.<key>` | one table widget's table (`widgets.latest-orders`, the widget's `key()`): read by `Hata::columns()`, `Hata::recordActions()` and `Hata::toolbarActions()` only, every other registry refuses it ([widgets](widgets.md), "TableWidget"; since v0.27.0) |
 
@@ -410,6 +410,16 @@ good and "Empty the trash" of a resource's list and of a relation manager, marke
 module's action is never drawn or run there, whatever its `visible()` says (a forged call is a 403). The old row
 actions' own `view()` (a custom row-item view) is gone: an action is drawn by Hata's `button`/`link`/`iconButton`
 views.
+An action's form is validated with the action's record (a rule closure's `$record`, as the modal draws it), and
+its fields' `live()`/`afterStateUpdated()` run on every component with the runner (a page, a resource's list, a
+relation manager, a table widget) over `mountedActionsData.<n>`, with that action's record and `$get`/`$set` over its
+state. A mounted action is its own copy, so a row's modal names its own record whatever rows were drawn after it. A
+step's Next that fails shows on the step's fields and keeps the page form's errors; Enter goes to Next before the last
+step. `cancelParentActions()` on a footer action closes the actions below it when it is closed. Footer actions are
+checked as header ones (`problemIn(ActionPlace::Header)`: never a `BulkAction`, each links, runs or opens a modal). A
+mounted action that became hidden, refused or gone (its record left the view) leaves the stack at the next render.
+`BulkAction::chunkSelectedRecords($size)` calls the closure once per chunk of the selection (`$records` the chunk;
+`before`/`after` once; the last result is the toast).
 
 One registry per placement, aimed at the usual targets (`resources.*`, `resources.<key>`, `content.*`,
 `content.<type>`, `pages.<key>`, `relations.*`, `relations.<resource>.<relationship>`, `widgets.<key>` for record
@@ -456,7 +466,8 @@ action is visible to the user. Views: `<x-hata::actions.button :action :context 
 
 Tests use the macros of `Hata\Actions\Testing\TestsActions`: `mountAction($name, arguments:, record:, table:)`,
 `callAction($name, data:, record:, records:, arguments:)`, `setActionData()`, `callMountedAction()`,
-`assertActionExists/DoesNotExist/Visible/Hidden()`, `assertActionMounted()`, `assertActionHalted()`,
+`assertActionExists/DoesNotExist/Visible/Hidden()`, `assertActionMounted()`, `assertActionHalted()` (`halt()` ran in
+the last call),
 `assertHasActionErrors()`, `assertActionDataSet()`.
 
 **On the users list a site's bulk action receives whoever was selected, including super admins and the actor.** It

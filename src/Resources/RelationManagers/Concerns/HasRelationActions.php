@@ -78,8 +78,9 @@ trait HasRelationActions
         $owner = $this->ownerRecord();
         $context = $this->listContext();
 
+        // the runner's list of this request (`actionsIn()`), compiled once
         return array_values(array_filter(
-            $this->compiledActions('header'),
+            $this->actionsIn('header')->actions(),
             fn (HataAction $action): bool => $action->livewire($this)->listContext($context)->record($owner)->isVisibleForUser(),
         ));
     }

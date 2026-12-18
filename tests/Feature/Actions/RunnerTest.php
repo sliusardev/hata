@@ -6,6 +6,7 @@ use Hata\Actions\ActionPlace;
 use Hata\Actions\BulkAction;
 use Hata\Hata;
 use Livewire\Livewire;
+use PHPUnit\Framework\ExpectationFailedException;
 use Tests\Fixtures\Pages\RunnerPage;
 
 beforeEach(function () {
@@ -269,4 +270,80 @@ it('lets a module add, change and remove a page\'s header action', function () {
         ->assertActionExists('extra')
         ->assertActionDoesNotExist('confirmIt')
         ->assertSee('Pong');
+});
+
+it('runs a live field\'s afterStateUpdated() in an action\'s form, with $old and $set over the action\'s state', function () {
+    Livewire::test(RunnerPage::class)
+        ->mountAction('liveForm')
+        ->set('mountedActionsData.0.name', 'Hello')
+        ->assertSet('mountedActionsData.0.slug', 'hello')
+        ->set('mountedActionsData.0.name', 'World')
+        ->assertSet('mountedActionsData.0.slug', 'world')
+        ->callMountedAction()
+        ->assertSet('ran', 'live world');
+
+    expect(RunnerPage::$log)->toBe(['updated  > Hello', 'updated Hello > World']);
+});
+
+it('keeps the page form\'s errors when a step\'s Next fails, and shows the step\'s own', function () {
+    $component = Livewire::test(RunnerPage::class)
+        ->set('data.title', '')
+        ->call('save')
+        ->assertHasErrors(['data.title' => 'required'])
+        ->mountAction('wizard')
+        ->call('mountedActionStep', 1)
+        ->assertHasErrors(['data.title', 'mountedActionsData.0.name'])
+        ->assertSet('mountedActions.0.step', 0);
+
+    $component->set('mountedActionsData.0.name', 'Ann')
+        ->call('mountedActionStep', 1)
+        ->assertHasErrors(['data.title'])
+        ->assertHasNoErrors(['mountedActionsData.0.name'])
+        ->assertSet('mountedActions.0.step', 1);
+});
+
+it('sends Enter to Next before the last step and to Submit on it', function () {
+    $component = Livewire::test(RunnerPage::class)->mountAction('wizard');
+
+    expect($component->html())->toContain('wire:submit="mountedActionStep(1)"')->not->toContain('wire:submit="callMountedAction"');
+
+    $component->set('mountedActionsData.0.name', 'Ann')->call('mountedActionStep', 1);
+
+    expect($component->html())->toContain('wire:submit="callMountedAction"');
+});
+
+it('names the mounted row\'s record in its modal, not the last row drawn', function () {
+    $component = Livewire::test(RunnerPage::class)->mountAction('describe', record: 'aurora');
+
+    expect($component->html())->toContain('About Aurora')->not->toContain('About Birch');
+
+    $component->callMountedAction()->assertSet('ran', 'described aurora');
+});
+
+it('validates an action\'s form with its record: a rule closure reads it', function () {
+    Livewire::test(RunnerPage::class)
+        ->mountAction('annotate', record: 'birch')
+        ->callMountedAction()
+        ->assertHasActionErrors(['note'])
+        ->assertSet('ran', null)
+        ->setActionData(['note' => 'Tall'])
+        ->callMountedAction()
+        ->assertSet('ran', 'annotated birch Tall');
+});
+
+it('closes the actions below when a footer action that cancelParentActions() is closed, and only itself otherwise', function () {
+    Livewire::test(RunnerPage::class)
+        ->mountAction('flow')
+        ->mountAction('aside', placement: 'modalFooter')
+        ->call('unmountAction')
+        ->assertActionMounted('flow')
+        ->mountAction('abandon', placement: 'modalFooter')
+        ->call('unmountAction')
+        ->assertSet('mountedActions', []);
+});
+
+it('asserts a halt only when halt() ran in the last call', function () {
+    $component = Livewire::test(RunnerPage::class)->mountAction('confirmIt');
+
+    expect(fn () => $component->assertActionHalted('confirmIt'))->toThrow(ExpectationFailedException::class);
 });

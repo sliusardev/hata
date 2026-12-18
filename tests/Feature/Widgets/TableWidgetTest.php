@@ -3,6 +3,8 @@
 use App\Models\Order;
 use App\Models\User;
 use Hata\Actions\Action;
+use Hata\Forms\Components\TextInput;
+use Hata\Forms\Set;
 use Hata\Hata;
 use Hata\Panels\CurrentPanel;
 use Hata\Support\Admin\Lists\ListContext;
@@ -263,6 +265,30 @@ it('runs a row action a module adds under widgets.<key>', function () {
         ->assertNotified();
 
     expect($ran)->toBe([$order->id]);
+});
+
+it('names the mounted row\'s record in its modal among several rows, and runs a live field\'s hook in its form', function () {
+    widgetOrders(3);
+    $third = Order::query()->where('title', 'Order-3')->firstOrFail();
+    Hata::recordActions('widgets.latest-orders')
+        ->add(Action::make('describe')->requiresConfirmation()->modalDescription(fn (Model $record): string => 'About '.$record->getAttribute('title'))->action(fn () => null))
+        ->add(Action::make('rename')
+            ->schema([
+                TextInput::make('title')->live()->afterStateUpdated(fn (?string $state, Set $set) => $set('code', strtoupper((string) $state))),
+                TextInput::make('code')->required(fn (?Model $record): bool => $record !== null),
+            ])
+            ->action(fn () => null));
+
+    $component = Livewire::test(LatestOrdersWidget::class)->mountAction('describe', record: $third->id);
+
+    expect($component->html())->toContain('About Order-3')->not->toContain('About Order-1')->not->toContain('About Order-2');
+
+    $component->callMountedAction()
+        ->mountAction('rename', record: $third->id)
+        ->callMountedAction()
+        ->assertHasActionErrors(['code'])
+        ->set('mountedActionsData.0.title', 'abc')
+        ->assertSet('mountedActionsData.0.code', 'ABC');
 });
 
 it('reads its columns for each instance, so two of one widget show their own record', function () {

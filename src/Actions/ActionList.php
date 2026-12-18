@@ -72,9 +72,9 @@ final class ActionList
             }
 
             if (! isset($base[$key])) {
-                $known = $base === [] ? 'it has none here' : 'they are ['.implode(', ', array_keys($base)).']';
+                $builtIns = $base === [] ? 'it has none here' : 'they are ['.implode(', ', array_keys($base)).']';
 
-                throw new InvalidArgumentException("{$where} name the action [{$key}], which is none of the built-in ones: {$known}. Add your own unkeyed (Action::make('{$key}')).");
+                throw new InvalidArgumentException("{$where} name the action [{$key}], which is none of the built-in ones: {$builtIns}. Add your own unkeyed (Action::make('{$key}')).");
             }
 
             match (true) {

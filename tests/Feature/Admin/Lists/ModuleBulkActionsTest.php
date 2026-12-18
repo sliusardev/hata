@@ -187,3 +187,31 @@ test('a forged bulk call on a Hata page is a 404, never an error', function () {
     Livewire::test(ArrayReportPage::class)->set('selected', ['a'])->call('mountAction', 'archive', [], ['placement' => 'bulk', 'table' => 'main'])->assertNotFound();
     Livewire::test(ArrayReportPage::class)->call('callMountedAction')->assertNotFound();
 });
+
+test('chunkSelectedRecords() calls the action once per chunk of that size, the hooks once', function () {
+    $calls = [];
+    $hooks = [];
+    Hata::bulkActions('content.pages')->add(BulkAction::make('tally')
+        ->chunkSelectedRecords(2)
+        ->before(function () use (&$hooks): void {
+            $hooks[] = 'before';
+        })
+        ->after(function () use (&$hooks): void {
+            $hooks[] = 'after';
+        })
+        ->action(function (Collection $records) use (&$calls): string {
+            $calls[] = $records->pluck('title')->sort()->values()->all();
+
+            return 'Tallied '.count($calls);
+        }));
+    $entries = collect(['A', 'B', 'C', 'D', 'E'])->map(fn (string $title): Entry => bulkPage($title));
+
+    Livewire::test('hata::admin.resources.index', ['resource' => 'pages'])
+        ->callAction('tally', records: $entries->pluck('id')->all())
+        ->assertNotified('Tallied 3');
+
+    expect($calls)->toHaveCount(3)
+        ->and(array_map('count', $calls))->toBe([2, 2, 1])
+        ->and(collect($calls)->flatten()->sort()->values()->all())->toBe(['A', 'B', 'C', 'D', 'E'])
+        ->and($hooks)->toBe(['before', 'after']);
+});

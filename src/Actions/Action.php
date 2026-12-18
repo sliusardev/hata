@@ -116,6 +116,8 @@ class Action implements Arrayable
 
     protected bool $belongsToTrash = false;
 
+    protected bool $cancelsParentActions = false;
+
     protected ?string $event = null;
 
     /**
@@ -530,6 +532,22 @@ class Action implements Arrayable
     }
 
     // Modal
+
+    /**
+     * Closing this action (Cancel, Escape, a click outside) closes the actions it was mounted on too: a footer action
+     * or a field action inside another action's modal that ends the whole flow (Filament's `cancelParentActions()`).
+     */
+    public function cancelParentActions(bool $condition = true): static
+    {
+        $this->cancelsParentActions = $condition;
+
+        return $this;
+    }
+
+    public function shouldCancelParentActions(): bool
+    {
+        return $this->cancelsParentActions;
+    }
 
     public function requiresConfirmation(bool|Closure $condition = true): static
     {
@@ -1142,8 +1160,22 @@ class Action implements Arrayable
     public function getExtraModalFooterActions(): array
     {
         $actions = $this->evaluate($this->extraModalFooterActions);
+        $footer = [];
 
-        return is_array($actions) ? array_values(array_filter($actions, fn (mixed $action): bool => $action instanceof Action)) : [];
+        foreach (is_array($actions) ? $actions : [] as $key => $action) {
+            // a footer action is checked as a header one: it links, runs or opens a modal, and is never a BulkAction
+            $problem = $action instanceof Action ? $action->problemIn(ActionPlace::Header) : 'is '.get_debug_type($action).', not an Action.';
+
+            if ($problem !== null) {
+                $name = $action instanceof Action ? $action->getName() : $key;
+
+                throw new InvalidArgumentException("The action [{$this->name}]'s footer action [{$name}] {$problem}");
+            }
+
+            $footer[] = $action;
+        }
+
+        return $footer;
     }
 
     /**

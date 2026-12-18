@@ -144,3 +144,19 @@ it('tells where each action fits', function () {
         ->and(Action::make('icon')->iconButton()->action(fn () => null)->problemIn(ActionPlace::Header))->toContain('without an icon()')
         ->and(Action::make('both')->schema([])->steps([])->problemIn(ActionPlace::Header))->toBeNull();
 });
+
+it('refuses a module\'s modify() whose closure returns another kind of action, naming the key', function () {
+    Hata::recordActions('pages.reports')->modify('delete', fn (Action $action) => BulkAction::make('delete')->action(fn () => null));
+
+    expect(fn () => ActionList::compile(builtIns(), [], 'record', ['pages.reports'], 'the page [reports]', optional: ['replicate']))
+        ->toThrow(InvalidArgumentException::class, "modify('delete')");
+});
+
+it('checks an action\'s footer actions as header ones', function (mixed $footer, string $message) {
+    expect(fn () => Action::make('outer')->action(fn () => null)->extraModalFooterActions([$footer instanceof Closure ? $footer() : $footer])->getExtraModalFooterActions())
+        ->toThrow(InvalidArgumentException::class, $message);
+})->with([
+    'a bulk action' => [fn () => BulkAction::make('inner')->action(fn () => null), "The action [outer]'s footer action [inner] is a BulkAction"],
+    'one that does nothing' => [fn () => Action::make('idle'), 'footer action [idle] neither links'],
+    'something else' => ['nope', 'footer action [0] is string, not an Action.'],
+]);

@@ -7,7 +7,8 @@ namespace Hata\Actions;
  * `$records`, the selection read again through the table's own query (so a key outside it is never handed over). By
  * default the selection is cleared after it runs (`deselectRecordsAfterCompletion(false)` keeps it), the records are
  * read in one query (`fetchSelectedRecords(false)` hands over the keys alone, as `$records` of unsaved models holding
- * only their key; `chunkSelectedRecords()` sets the query's chunk for an action that walks them with `each()`).
+ * only their key); with `chunkSelectedRecords($size)` the action's closure is called once per chunk of that size, its
+ * `$records` the chunk (the hooks run once, around all of them), as Filament's.
  */
 class BulkAction extends Action
 {
@@ -35,6 +36,10 @@ class BulkAction extends Action
         return $this;
     }
 
+    /**
+     * Calls the action once per chunk of `$size` selected records, each call's `$records` the chunk; the last
+     * call's result is the action's.
+     */
     public function chunkSelectedRecords(int $size): static
     {
         $this->selectedRecordsChunk = max(1, $size);
@@ -55,5 +60,36 @@ class BulkAction extends Action
     public function getSelectedRecordsChunkSize(): ?int
     {
         return $this->selectedRecordsChunk;
+    }
+
+    /**
+     * Runs `before`, the action (once per chunk with `chunkSelectedRecords()`, each given its chunk as `$records`) and
+     * `after`; the result is the last call's that returned one.
+     *
+     * @internal the runner
+     */
+    public function call(): mixed
+    {
+        $all = $this->records;
+
+        if ($this->selectedRecordsChunk === null || $all === null || $this->actionCallback === null) {
+            return parent::call();
+        }
+
+        $this->callHooks('before');
+        $result = null;
+
+        try {
+            foreach ($all->chunk($this->selectedRecordsChunk) as $chunk) {
+                $this->records = $all->make($chunk->values()->all());
+                $result = $this->evaluate($this->actionCallback) ?? $result;
+            }
+        } finally {
+            $this->records = $all;
+        }
+
+        $this->callHooks('after');
+
+        return $result;
     }
 }
