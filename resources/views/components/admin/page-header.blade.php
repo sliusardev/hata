@@ -56,9 +56,9 @@
             @endif
             @foreach ($headerActions as $headerAction)
                 @if ($headerAction instanceof \Hata\Actions\ActionGroup)
-                    <x-hata::actions.group :group="$headerAction" :context="['placement' => 'header']" wire:key="header-group-{{ $loop->index }}" />
+                    <x-hata::actions.group :group="$headerAction" :context="['placement' => 'header']" size="base" wire:key="header-group-{{ $loop->index }}" />
                 @else
-                    <x-hata::actions.button :action="$headerAction" :context="['placement' => 'header']" wire:key="header-action-{{ $headerAction->getName() }}" data-test="{{ $headerAction->getExtraAttributes()['data-test'] ?? 'header-action-'.$headerAction->getName() }}" />
+                    <x-hata::actions.button :action="$headerAction" :context="['placement' => 'header']" size="base" wire:key="header-action-{{ $headerAction->getName() }}" data-test="{{ $headerAction->getExtraAttributes()['data-test'] ?? 'header-action-'.$headerAction->getName() }}" />
                 @endif
             @endforeach
             {{ $actions ?? '' }}
