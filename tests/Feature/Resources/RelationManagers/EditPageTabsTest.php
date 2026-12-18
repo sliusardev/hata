@@ -156,8 +156,9 @@ it('draws a tab per manager, opens the first, and opens the one ?relation= names
         ->assertSeeHtml('data-test="relation-manager-loading-tags"')
         ->assertDontSeeHtml('data-test="relation-manager-loading-specs"');
 
-    // the page binds ?relation= when it mounts, so the browser keeps the open tab in the address as it switches
-    expect(tabbedEdit($machine)->effects['url']['relation'] ?? null)->toMatchArray(['as' => 'relation', 'except' => '']);
+    // the page binds ?relation= when it mounts, so the browser keeps the open tab in the address as it switches; the
+    // first tab stays out of it, as a list's default tab does
+    expect(tabbedEdit($machine)->effects['url']['relation'] ?? null)->toMatchArray(['as' => 'relation', 'except' => 'tags']);
 
     // an unknown relationship opens the first tab
     tabbedEdit($machine, query: ['relation' => 'gadgets'])->assertSeeHtml('data-test="relation-manager-loading-tags"');

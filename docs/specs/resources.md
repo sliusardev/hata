@@ -438,7 +438,8 @@ relation that is not a many-to-many is refused too. Each refusal is an `InvalidA
 trash). Below the form, the full width of both columns: a tab bar (Hata's own markup; Flux's tabs are Pro), one tab per
 manager or group the user may see, each with its icon and badge; with one tab and no combined form a heading (icon,
 title, count) instead. The open tab is `?relation=<relationship>` (a group's: its open member's); none, or one the user
-may not see, opens the first (the form's, when combined). In combined mode the tab bar stands under the header and the
+may not see, opens the first (the form's, when combined); the first tab stays out of the address, as a list's default
+tab does. In combined mode the tab bar stands under the header and the
 form is hidden in the browser on another tab, never unmounted, so its unsaved values and the leave-page warning stay;
 the header's Save and the sticky bar show on the form's tab only. The record's header and footer widgets stay where they
 are.

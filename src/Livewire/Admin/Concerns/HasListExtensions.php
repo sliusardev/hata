@@ -62,10 +62,11 @@ trait HasListExtensions
     public bool $showRowActionModal = false;
 
     /**
-     * The ids of the rows picked with the checkboxes (strings, as the checkboxes send them). Cleared whenever the
-     * rows change; a bulk action gets only those that are records of the list's view.
+     * The ids of the rows picked with the checkboxes (strings, as the checkboxes send them; a crafted request may send
+     * anything, which `selectedIds()` drops). Cleared whenever the rows change; a bulk action gets only those that are
+     * records of the list's view.
      *
-     * @var list<string>
+     * @var array<array-key, mixed>
      */
     public array $selected = [];
 
@@ -571,8 +572,8 @@ trait HasListExtensions
                 if (is_int($id) && $id > 0) {
                     $ids[] = $id;
                 }
-            } elseif ($id !== '' && strlen($id) <= 255) {
-                $ids[] = $id;
+            } elseif ((is_string($id) || is_int($id)) && $id !== '' && strlen((string) $id) <= 255) {
+                $ids[] = (string) $id;
             }
         }
 

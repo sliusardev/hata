@@ -50,3 +50,8 @@ it('keeps the selected integer keys, dropping what is not a positive integer', f
 it('keeps string keys as strings for a model keyed by a ULID or UUID', function () {
     expect(selectedIdsOf('string', ['01hzy3k6v2', '01hzy3k6v2', '', '9']))->toBe(['01hzy3k6v2', '9']);
 });
+
+it('drops a crafted nested array or other non-key value instead of failing', function () {
+    expect(selectedIdsOf('string', ['01hzy3k6v2', ['x'], null, true, 5]))->toBe(['01hzy3k6v2', '5'])
+        ->and(selectedIdsOf('int', [['3'], '4']))->toBe([4]);
+});

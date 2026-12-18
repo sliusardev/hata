@@ -47,7 +47,8 @@ trait ShowsRelationManagers
     abstract protected function relationOwnerRecord(): ?Model;
 
     /**
-     * Binds `?relation=` to the open tab on a page with managers, and opens the one it names (else the first).
+     * Binds `?relation=` to the open tab on a page with managers (the first tab out of the address), and opens the one
+     * it names (else the first).
      */
     protected function mountRelationManagers(): void
     {
@@ -58,7 +59,9 @@ trait ShowsRelationManagers
         // Livewire's `queryString()` (and `queryString<Trait>()`) is read before the component's `mount()`, when the
         // resource and its record are not known yet, so it cannot tell whether the page has managers: the binding is
         // added here, and the first value read from the request by hand (the attribute's own read has passed).
-        $this->setPropertyAttribute('relation', new BaseUrl(as: 'relation', except: ''));
+        // The first tab stays out of the address, as a list's default tab does (`HasListTabs`).
+        $this->relation = '';
+        $this->setPropertyAttribute('relation', new BaseUrl(as: 'relation', except: $this->openRelation()));
         $query = request()->query('relation');
         $this->relation = is_string($query) ? $query : '';
         $this->relation = $this->openRelation();
