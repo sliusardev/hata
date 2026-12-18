@@ -1,0 +1,29 @@
+<?php
+
+namespace Tests\Fixtures\Notifications;
+
+use Hata\Notifications\Notification;
+use Livewire\Component;
+
+/**
+ * A component that sends toasts, for the delivery tests (tests/Feature/Notifications/ToastDeliveryTest.php).
+ */
+class ToastSender extends Component
+{
+    public function notify(string $title = 'Saved'): void
+    {
+        Notification::make()->title($title)->success()->send();
+    }
+
+    public function notifyAndRedirect(bool $navigate): void
+    {
+        Notification::make()->title('Moved')->send();
+
+        $this->redirect('/somewhere', navigate: $navigate);
+    }
+
+    public function render(): string
+    {
+        return '<div>sender</div>';
+    }
+}

@@ -26,6 +26,9 @@
             </flux:toast.group>
         @endpersist
 
+        <x-hata::notifications.toasts />
+        <x-hata::notifications.flash />
+
         @fluxScripts
     </body>
 </html>

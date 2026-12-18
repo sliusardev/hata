@@ -61,6 +61,9 @@ use Hata\Models\Entry;
 use Hata\Models\EntryGroup;
 use Hata\Models\Role;
 use Hata\Models\Setting;
+use Hata\Notifications\Testing\LivewireAssertions;
+use Hata\Notifications\Testing\SentNotifications;
+use Hata\Notifications\ToastDelivery;
 use Hata\Pages\AccountCluster;
 use Hata\Pages\BrowserCalls;
 use Hata\Pages\ClusterNavigation;
@@ -281,6 +284,9 @@ class HataServiceProvider extends ServiceProvider
         $this->app->singleton(FormExtensions::class);
         $this->app->singleton(PageWidgets::class);
         $this->app->singleton(ThemeRepository::class);
+        // Keeps the Flux icons it has drawn into SVG for the toasts (constant, so shared across requests).
+        $this->app->singleton(ToastDelivery::class);
+        $this->app->singleton(SentNotifications::class);
         $this->app->scoped(Themes::class);
         $this->app->scoped(ThemeViews::class);
         $this->app->scoped(HataVite::class, fn ($app): HataVite => HataAssets::makeVite(
@@ -449,6 +455,12 @@ class HataServiceProvider extends ServiceProvider
         before('call', fn (mixed $component, mixed $method) => BrowserCalls::guard($component, $method));
         // A screen's header and footer widgets its view did not draw go into its root element (`HasPageWidgets`).
         on('render', fn (mixed $component) => PageWidgetsFallback::listen($component));
+        // The toasts sent during an update request go to the browser once, as one `hata-notify` (`ToastDelivery`).
+        on('response', fn (): Closure => fn (array $payload): array => $this->app->make(ToastDelivery::class)->intoLivewireResponse($payload));
+
+        if ($this->app->runningUnitTests()) {
+            (new LivewireAssertions)->register();
+        }
     }
 
     /**

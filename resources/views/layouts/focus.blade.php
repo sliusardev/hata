@@ -16,6 +16,9 @@
             </flux:toast.group>
         @endpersist
 
+        <x-hata::notifications.toasts />
+        <x-hata::notifications.flash />
+
         <x-hata::flash-toast />
 
         @include('hata::partials.collapsed-cards-script')

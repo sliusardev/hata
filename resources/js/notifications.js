@@ -1,0 +1,381 @@
+/**
+ * Hata's toasts (Hata\Notifications\Notification, spec notifications). The stack (`hataToasts`, the persisted
+ * <x-hata::notifications.toasts>) listens for `hata-notify` on window, whose `detail` is
+ * `{notifications: [...], icons?: {'variant:name': '<svg…>'}}`. The server sends it at the end of a Livewire request
+ * and from the flash element of a full page; `window.Hata.notify()` sends it from JS.
+ *
+ * A notification is drawn by the shared item partial (<x-hata::notifications.item>) through `notificationView`, which
+ * the bell reuses. Every value is checked again here (icon names, the colour palette, action addresses), and text is set
+ * with `x-text` only: an icon's SVG is the one thing set as markup, and it comes from the server, which drew it from a
+ * checked Flux icon name.
+ */
+
+export const EVENT = 'hata-notify';
+
+const MAX_VISIBLE = 5;
+const DEFAULT_DURATION = 6000;
+const LEAVE_MS = 150;
+const SHOWN_KEY = 'hata.notifications.shown';
+const SHOWN_LIMIT = 50;
+
+const STATUS_ICONS = {
+    success: 'check-circle',
+    warning: 'exclamation-triangle',
+    danger: 'x-circle',
+    info: 'information-circle',
+};
+
+const COLORS = ['success', 'warning', 'danger', 'info', 'gray', 'primary'];
+const ICON_NAME = /^[a-z0-9-]+$/;
+const EVENT_NAME = /^[A-Za-z0-9_.:-]+$/;
+
+const ICON_CLASSES = {
+    success: 'text-green-600 dark:text-green-400',
+    warning: 'text-amber-500 dark:text-amber-400',
+    danger: 'text-red-600 dark:text-red-400',
+    info: 'text-blue-600 dark:text-blue-400',
+    gray: 'text-zinc-400 dark:text-zinc-400',
+    primary: 'text-[var(--color-accent-content)]',
+};
+
+const CARD_CLASSES = {
+    none: 'bg-white border-zinc-200 border-b-zinc-300/80 dark:bg-zinc-700 dark:border-zinc-600',
+    success: 'bg-green-50 border-green-200 dark:bg-[color-mix(in_oklab,var(--color-green-950)_55%,var(--color-zinc-800))] dark:border-green-900',
+    warning: 'bg-amber-50 border-amber-200 dark:bg-[color-mix(in_oklab,var(--color-amber-950)_55%,var(--color-zinc-800))] dark:border-amber-900',
+    danger: 'bg-red-50 border-red-200 dark:bg-[color-mix(in_oklab,var(--color-red-950)_55%,var(--color-zinc-800))] dark:border-red-900',
+    info: 'bg-blue-50 border-blue-200 dark:bg-[color-mix(in_oklab,var(--color-blue-950)_55%,var(--color-zinc-800))] dark:border-blue-900',
+    gray: 'bg-zinc-50 border-zinc-200 dark:bg-zinc-800 dark:border-zinc-700',
+    primary:
+        'bg-[color-mix(in_oklab,var(--color-accent),white_92%)] border-[color-mix(in_oklab,var(--color-accent),white_70%)] dark:bg-[color-mix(in_oklab,var(--color-accent),black_78%)] dark:border-[color-mix(in_oklab,var(--color-accent),black_55%)]',
+};
+
+const BUTTON_SIZES = { xs: 'h-6 px-2 text-xs', sm: 'h-7 px-2.5 text-sm', md: 'h-8 px-3 text-sm' };
+
+const BUTTON_COLORS = {
+    none: 'bg-zinc-800/5 text-zinc-800 hover:bg-zinc-800/10 dark:bg-white/10 dark:text-white dark:hover:bg-white/20',
+    gray: 'bg-zinc-800/5 text-zinc-800 hover:bg-zinc-800/10 dark:bg-white/10 dark:text-white dark:hover:bg-white/20',
+    primary:
+        'bg-[var(--color-accent)] text-[var(--color-accent-foreground)] hover:bg-[color-mix(in_oklab,var(--color-accent),transparent_10%)]',
+    success: 'bg-green-600 text-white hover:bg-green-700 dark:bg-green-500 dark:hover:bg-green-600',
+    warning: 'bg-amber-500 text-white hover:bg-amber-600 dark:bg-amber-500 dark:hover:bg-amber-600',
+    danger: 'bg-red-600 text-white hover:bg-red-700 dark:bg-red-500 dark:hover:bg-red-600',
+    info: 'bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600',
+};
+
+const LINK_COLORS = {
+    none: 'text-[var(--color-accent-content)]',
+    primary: 'text-[var(--color-accent-content)]',
+    gray: 'text-zinc-600 dark:text-zinc-300',
+    success: 'text-green-700 dark:text-green-400',
+    warning: 'text-amber-700 dark:text-amber-400',
+    danger: 'text-red-700 dark:text-red-400',
+    info: 'text-blue-700 dark:text-blue-400',
+};
+
+/** Icons drawn by the server, `variant:name` to SVG, shared by the toasts and the bell. */
+const icons = {};
+
+export function registerIcons(map) {
+    if (!map || typeof map !== 'object') {
+        return;
+    }
+
+    for (const [key, svg] of Object.entries(map)) {
+        if (typeof svg === 'string' && svg.startsWith('<svg')) {
+            icons[key] = svg;
+        }
+    }
+}
+
+const text = (value) => (typeof value === 'string' || typeof value === 'number' ? String(value) : '');
+
+/**
+ * An address when it is http(s), protocol-relative to this host, or relative; otherwise null (as Action::safeUrl()).
+ */
+export function safeUrl(url) {
+    if (typeof url !== 'string' || url === '' || /[\u0000-\u0020\u007F\\]/.test(url)) {
+        return null;
+    }
+
+    if (url.startsWith('//')) {
+        try {
+            return new URL(url, window.location.href).host === window.location.host ? url : null;
+        } catch {
+            return null;
+        }
+    }
+
+    const scheme = /^([A-Za-z][A-Za-z0-9+.-]*):/.exec(url);
+
+    return scheme && !['http', 'https'].includes(scheme[1].toLowerCase()) ? null : url;
+}
+
+function normaliseAction(action) {
+    if (!action || typeof action !== 'object') {
+        return null;
+    }
+
+    return {
+        name: text(action.name) || 'action',
+        label: text(action.label) || text(action.name),
+        icon: ICON_NAME.test(action.icon ?? '') ? action.icon : null,
+        color: COLORS.includes(action.color) ? action.color : null,
+        view: action.view === 'button' ? 'button' : 'link',
+        size: BUTTON_SIZES[action.size] ? action.size : 'sm',
+        url: safeUrl(action.url),
+        shouldOpenUrlInNewTab: action.shouldOpenUrlInNewTab === true,
+        shouldMarkAsRead: action.shouldMarkAsRead === true,
+        shouldMarkAsUnread: action.shouldMarkAsUnread === true,
+        shouldClose: action.shouldClose === true,
+        event: EVENT_NAME.test(action.event ?? '') ? action.event : null,
+        eventData: action.eventData && typeof action.eventData === 'object' ? action.eventData : {},
+    };
+}
+
+/**
+ * A notification as the item partial draws it, or null when it has neither title nor body.
+ */
+export function normalise(input) {
+    if (!input || typeof input !== 'object') {
+        return null;
+    }
+
+    const title = text(input.title);
+    const body = text(input.body);
+
+    if (title === '' && body === '') {
+        return null;
+    }
+
+    const status = STATUS_ICONS[input.status] ? input.status : null;
+    const duration = Number(input.duration);
+
+    return {
+        id: text(input.id) || `js-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+        title,
+        body,
+        status,
+        icon: ICON_NAME.test(input.icon ?? '') ? input.icon : status ? STATUS_ICONS[status] : null,
+        iconColor: COLORS.includes(input.iconColor) ? input.iconColor : status,
+        color: COLORS.includes(input.color) ? input.color : null,
+        duration: input.duration === 'persistent' ? 'persistent' : duration > 0 ? duration : DEFAULT_DURATION,
+        actions: (Array.isArray(input.actions) ? input.actions : []).map(normaliseAction).filter(Boolean),
+    };
+}
+
+/**
+ * What the item partial reads, for the toasts and the bell. The host component defines `dismiss(notification)`.
+ */
+export const notificationView = {
+    iconSvg(notification) {
+        if (!notification.icon) {
+            return '';
+        }
+
+        return (
+            icons[`outline:${notification.icon}`] ??
+            (notification.status ? (icons[`outline:${STATUS_ICONS[notification.status]}`] ?? '') : '')
+        );
+    },
+
+    iconClass(notification) {
+        return ICON_CLASSES[notification.iconColor] ?? ICON_CLASSES.gray;
+    },
+
+    cardClass(notification) {
+        return CARD_CLASSES[notification.color] ?? CARD_CLASSES.none;
+    },
+
+    actionIcon(action) {
+        return action.icon ? (icons[`micro:${action.icon}`] ?? '') : '';
+    },
+
+    actionClass(action) {
+        if (action.view === 'button') {
+            return `${BUTTON_SIZES[action.size]} ${BUTTON_COLORS[action.color] ?? BUTTON_COLORS.none} rounded-md`;
+        }
+
+        return `${action.size === 'xs' ? 'text-xs' : 'text-sm'} ${LINK_COLORS[action.color] ?? LINK_COLORS.none} underline-offset-4 hover:underline`;
+    },
+
+    /**
+     * A click on an action: its browser event, a same-site link through `wire:navigate`, then closing when it asks.
+     */
+    runAction(notification, action, event) {
+        if (action.event) {
+            window.dispatchEvent(new CustomEvent(action.event, { detail: action.eventData, bubbles: true }));
+        }
+
+        const plainClick = event && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button > 0);
+
+        if (action.url && !action.shouldOpenUrlInNewTab && plainClick && window.Livewire?.navigate) {
+            try {
+                const target = new URL(action.url, window.location.href);
+
+                if (target.origin === window.location.origin) {
+                    event.preventDefault();
+                    window.Livewire.navigate(target.href);
+                }
+            } catch {
+                // a link the browser cannot read stays a plain link
+            }
+        }
+
+        if (action.shouldClose) {
+            this.dismiss(notification);
+        }
+    },
+};
+
+function shownIds() {
+    try {
+        const stored = JSON.parse(window.sessionStorage.getItem(SHOWN_KEY) ?? '[]');
+
+        return Array.isArray(stored) ? stored : [];
+    } catch {
+        return [];
+    }
+}
+
+function rememberShown(id) {
+    const ids = shownIds().filter((known) => known !== id);
+    ids.push(id);
+
+    try {
+        window.sessionStorage.setItem(SHOWN_KEY, JSON.stringify(ids.slice(-SHOWN_LIMIT)));
+    } catch {
+        // private mode or full storage: the in-page list still stops a repeat on this page
+    }
+}
+
+/**
+ * The toast stack. At most five show; a sixth sends the oldest away. A toast's timer pauses while the pointer is over
+ * it or focus is in it; a persistent one has none. It is a manual popover, so it sits in the top layer over modals,
+ * raised again for every new toast and after a navigation (which moves the persisted element).
+ */
+export function hataToasts({ icons: initialIcons = {} } = {}) {
+    const timers = new Map();
+    const seen = new Set(shownIds());
+
+    return {
+        ...notificationView,
+
+        toasts: [],
+
+        init() {
+            registerIcons(initialIcons);
+
+            this.onNavigated = () => this.toasts.length > 0 && this.raise();
+            document.addEventListener('livewire:navigated', this.onNavigated);
+        },
+
+        destroy() {
+            document.removeEventListener('livewire:navigated', this.onNavigated);
+            timers.forEach((timer) => clearTimeout(timer.handle));
+        },
+
+        receive(detail) {
+            registerIcons(detail?.icons);
+
+            const list = Array.isArray(detail?.notifications) ? detail.notifications : [detail?.notifications];
+            list.forEach((input) => this.add(input));
+        },
+
+        add(input) {
+            const notification = normalise(input);
+
+            if (!notification || seen.has(notification.id)) {
+                return;
+            }
+
+            seen.add(notification.id);
+            rememberShown(notification.id);
+
+            this.toasts.push({ ...notification, visible: true, remaining: notification.duration, hovered: false, focused: false });
+
+            const visible = this.toasts.filter((toast) => toast.visible);
+            visible.slice(0, Math.max(0, visible.length - MAX_VISIBLE)).forEach((toast) => this.dismiss(toast));
+
+            this.raise();
+            this.$nextTick(() => this.start(this.find(notification.id)));
+        },
+
+        find(id) {
+            return this.toasts.find((toast) => toast.id === id);
+        },
+
+        start(toast) {
+            if (!toast || !toast.visible || toast.duration === 'persistent' || timers.has(toast.id) || toast.hovered || toast.focused) {
+                return;
+            }
+
+            timers.set(toast.id, {
+                at: Date.now(),
+                handle: setTimeout(() => this.dismiss(toast), Math.max(0, toast.remaining)),
+            });
+        },
+
+        stop(toast) {
+            const timer = timers.get(toast.id);
+
+            if (timer) {
+                clearTimeout(timer.handle);
+                toast.remaining -= Date.now() - timer.at;
+                timers.delete(toast.id);
+            }
+        },
+
+        hold(toast, reason, on) {
+            toast[reason] = on;
+            on ? this.stop(toast) : this.start(toast);
+        },
+
+        dismiss(notification) {
+            const toast = this.find(notification.id);
+
+            if (!toast || !toast.visible) {
+                return;
+            }
+
+            this.stop(toast);
+            toast.visible = false;
+
+            setTimeout(() => {
+                this.toasts = this.toasts.filter((item) => item.id !== toast.id);
+
+                if (this.toasts.length === 0) {
+                    this.lower();
+                }
+            }, LEAVE_MS);
+        },
+
+        raise() {
+            const el = this.$root;
+
+            try {
+                if (el.matches(':popover-open')) {
+                    el.hidePopover();
+                }
+
+                el.showPopover();
+            } catch {
+                // a browser without popovers draws it fixed in place
+            }
+        },
+
+        lower() {
+            try {
+                this.$root.hidePopover();
+            } catch {
+                // nothing to hide
+            }
+        },
+    };
+}
+
+/**
+ * `window.Hata.notify({title, body, status, …})` or a list of them: shows toasts from JS.
+ */
+export function notify(input) {
+    window.dispatchEvent(new CustomEvent(EVENT, { detail: { notifications: Array.isArray(input) ? input : [input] } }));
+}
