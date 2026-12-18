@@ -2,6 +2,7 @@
 
 namespace Hata\Notifications;
 
+use Hata\Livewire\Notifications\DatabaseNotifications;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Blade;
 use Livewire\Features\SupportEvents\Event;
@@ -84,22 +85,34 @@ class ToastDelivery
     }
 
     /**
-     * Livewire's update response with one `hata-notify` dispatch added to its last drawn component, unless the list is
-     * empty or a component leaves by a full page load.
+     * Livewire's update response with one `hata-notify` dispatch (and, when asked for, one `hata-notifications-changed`)
+     * added to one component's effects: its carrier.
+     *
+     * The carrier is the last component whose message the browser cannot drop. A message of polls only is cancelled
+     * when a user's action on that component starts while it is in flight, and its effects go with it (Livewire's
+     * `interceptAction`), so a poll (the bell's, a widget's) never carries a toast; a `wire:model.live` message may be
+     * superseded by the next one, so it carries only when nothing better is in the request. A component redirecting with
+     * `navigate: true` is preferred. With no carrier, or when a component leaves by a full page load, the list stays in
+     * the session for the next request or page.
      *
      * @param  array<string, mixed>  $payload
+     * @param  array<mixed>|null  $request  the request's `components` (same order as the response's), for their calls
      * @return array<string, mixed>
      */
-    public function intoLivewireResponse(array $payload): array
+    public function intoLivewireResponse(array $payload, ?array $request = null): array
     {
-        if (! session()->has(Notification::SESSION_KEY) || ! is_array($payload['components'] ?? null)) {
+        $refreshBell = app(BellRefresh::class)->take();
+        $toasts = session()->has(Notification::SESSION_KEY);
+
+        if ((! $toasts && ! $refreshBell) || ! is_array($payload['components'] ?? null)) {
             return $payload;
         }
 
-        $last = null;
+        $carrier = null;
+        $rank = 0;
 
         foreach ($payload['components'] as $index => $component) {
-            $effects = $component['effects'] ?? null;
+            $effects = is_array($component) ? ($component['effects'] ?? null) : null;
 
             if (! is_array($effects)) {
                 continue;
@@ -109,20 +122,57 @@ class ToastDelivery
                 return $payload;
             }
 
-            $last = $index;
+            $componentRank = $this->carrierRank($effects, is_array($request[$index] ?? null) ? $request[$index] : null);
+
+            if ($componentRank > 0 && $componentRank >= $rank) {
+                [$carrier, $rank] = [$index, $componentRank];
+            }
         }
 
-        if ($last === null) {
+        if ($carrier === null) {
             return $payload;
         }
 
-        $entries = $this->pull();
+        $entries = $toasts ? $this->pull() : [];
 
         if ($entries !== []) {
-            $payload['components'][$last]['effects']['dispatches'][] = (new Event(Notification::EVENT, $this->detail($entries)))->serialize();
+            $payload['components'][$carrier]['effects']['dispatches'][] = (new Event(Notification::EVENT, $this->detail($entries)))->serialize();
+        }
+
+        if ($refreshBell) {
+            $payload['components'][$carrier]['effects']['dispatches'][] = (new Event(DatabaseNotifications::CHANGED_EVENT, []))->serialize();
         }
 
         return $payload;
+    }
+
+    /**
+     * How sure a component's message is to reach the browser: 0 never carries (polls only), 1 a `wire:model.live` sync
+     * only, 2 anything else, 3 a redirect (with navigate: one without has left already).
+     *
+     * @param  array<string, mixed>  $effects
+     * @param  array<mixed>|null  $message  the request's message of this component; null in a test without one
+     */
+    private function carrierRank(array $effects, ?array $message): int
+    {
+        if (! empty($effects['redirect'])) {
+            return 3;
+        }
+
+        $types = array_map(
+            fn (mixed $call): mixed => is_array($call) && is_array($call['metadata'] ?? null) ? ($call['metadata']['type'] ?? null) : null,
+            is_array($message['calls'] ?? null) ? array_values($message['calls']) : [],
+        );
+
+        if ($types !== [] && array_filter($types, fn (mixed $type): bool => $type !== 'poll') === []) {
+            return 0;
+        }
+
+        if ($types !== [] && array_filter($types, fn (mixed $type): bool => $type !== 'model.live') === []) {
+            return 1;
+        }
+
+        return 2;
     }
 
     /**
@@ -131,25 +181,39 @@ class ToastDelivery
      */
     public function detail(array $entries): array
     {
+        $notifications = array_column($entries, 'notification');
+
+        return [
+            'notifications' => $notifications,
+            'tokens' => array_column($entries, 'token'),
+            'icons' => $this->icons($notifications),
+        ];
+    }
+
+    /**
+     * The SVGs of the icons the notifications (`outline`) and their actions (`micro`) name, `variant:name` to SVG: for
+     * the event's detail and the bell's items. A name Flux does not have draws none.
+     *
+     * @param  list<array<string, mixed>>  $notifications  arrays of `Notification::toArray()`
+     * @return array<string, string>
+     */
+    public function icons(array $notifications): array
+    {
         $keys = [];
 
-        foreach ($entries as $entry) {
-            if (is_string($entry['notification']['icon'] ?? null)) {
-                $keys[] = 'outline:'.$entry['notification']['icon'];
+        foreach ($notifications as $notification) {
+            if (is_string($notification['icon'] ?? null)) {
+                $keys[] = 'outline:'.$notification['icon'];
             }
 
-            foreach ($entry['notification']['actions'] ?? [] as $action) {
-                if (is_string($action['icon'] ?? null)) {
+            foreach (is_array($notification['actions'] ?? null) ? $notification['actions'] : [] as $action) {
+                if (is_array($action) && is_string($action['icon'] ?? null)) {
                     $keys[] = 'micro:'.$action['icon'];
                 }
             }
         }
 
-        return [
-            'notifications' => array_column($entries, 'notification'),
-            'tokens' => array_column($entries, 'token'),
-            'icons' => $this->iconsFor(array_values(array_unique($keys))),
-        ];
+        return $this->iconsFor(array_values(array_unique($keys)));
     }
 
     /**

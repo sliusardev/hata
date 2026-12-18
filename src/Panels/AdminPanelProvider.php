@@ -13,7 +13,11 @@ class AdminPanelProvider extends PanelProvider
 {
     public function panel(Panel $panel): Panel
     {
-        return $panel->id('admin')->path(PanelPath::configured());
+        return $panel
+            ->id('admin')
+            ->path(PanelPath::configured())
+            ->databaseNotifications()
+            ->databaseNotificationsPolling('30s');
     }
 
     public function canAccess(HataUser $user): bool

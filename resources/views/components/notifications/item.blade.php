@@ -1,11 +1,13 @@
 {{--
-    One notification, drawn in the browser from `notification` (an Alpine template: the toast stack now, the bell
-    later). The host component brings `notificationView` (resources/js/notifications.js) and `dismiss(notification)`.
-    Title, body and labels are set with `x-text`; the only markup set is an icon's SVG, drawn by the server from a
-    checked Flux icon name.
+    One notification, drawn in the browser from `notification` (an Alpine template): a toast, or a row of the bell's
+    list (`bell`, with `unread` and the row's links in the slot, under the body). The host component brings
+    `notificationView` (resources/js/notifications.js) and `dismiss(notification)`. Title, body and labels are set with
+    `x-text`; the only markup set is an icon's SVG, drawn by the server from a checked Flux icon name.
 --}}
+@props(['bell' => false, 'unread' => false])
+
 <div
-    class="relative flex items-start gap-3 rounded-xl border p-3.5 shadow-lg"
+    @class(['relative flex items-start gap-3 rounded-xl border p-3.5', 'shadow-lg' => ! $bell])
     :class="cardClass(notification)"
     data-test="hata-notification"
 >
@@ -38,7 +40,7 @@
                             :href="action.url"
                             :target="action.shouldOpenUrlInNewTab ? '_blank' : null"
                             :rel="action.shouldOpenUrlInNewTab ? 'noopener noreferrer' : null"
-                            x-on:click="runAction(notification, action)"
+                            x-on:click="runAction(notification, action, $event)"
                             class="inline-flex items-center gap-1.5 font-medium whitespace-nowrap transition-colors"
                             :class="actionClass(action)"
                             data-test="hata-notification-action"
@@ -50,7 +52,7 @@
                     <template x-if="! action.url">
                         <button
                             type="button"
-                            x-on:click="runAction(notification, action)"
+                            x-on:click="runAction(notification, action, $event)"
                             class="inline-flex items-center gap-1.5 font-medium whitespace-nowrap transition-colors"
                             :class="actionClass(action)"
                             data-test="hata-notification-action"
@@ -62,15 +64,25 @@
                 </span>
             </template>
         </div>
+
+        {{ $slot }}
     </div>
 
-    <button
-        type="button"
-        x-on:click="dismiss(notification)"
-        class="-my-1.5 -me-1.5 inline-flex size-8 shrink-0 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-zinc-800/5 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-white/15 dark:hover:text-white"
-        aria-label="{{ __('hata::notifications.close') }}"
-        data-test="hata-notification-close"
-    >
-        <flux:icon.x-mark variant="mini" class="size-5" />
-    </button>
+    @if ($bell)
+        @if ($unread)
+            <span class="mt-1.5 size-2 shrink-0 rounded-full bg-[var(--color-accent)]" data-test="hata-bell-unread-dot">
+                <span class="sr-only">{{ __('hata::notifications.bell.unread') }}</span>
+            </span>
+        @endif
+    @else
+        <button
+            type="button"
+            x-on:click="dismiss(notification)"
+            class="-my-1.5 -me-1.5 inline-flex size-8 shrink-0 items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-zinc-800/5 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-white/15 dark:hover:text-white"
+            aria-label="{{ __('hata::notifications.close') }}"
+            data-test="hata-notification-close"
+        >
+            <flux:icon.x-mark variant="mini" class="size-5" />
+        </button>
+    @endif
 </div>

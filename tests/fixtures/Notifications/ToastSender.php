@@ -28,6 +28,11 @@ class ToastSender extends Component
         Notification::make('same')->title('Again')->send();
     }
 
+    public function sendToMe(bool $isEventDispatched = true): void
+    {
+        Notification::make()->title('Export ready')->success()->sendToDatabase(auth()->user(), isEventDispatched: $isEventDispatched);
+    }
+
     public function render(): string
     {
         return '<div>sender</div>';

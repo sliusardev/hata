@@ -39,6 +39,8 @@ class PartnersPanelProvider extends PanelProvider
             ->topNavigation()                 // a bar on top instead of the sidebar
             ->maxContentWidth('7xl')
             ->contentAlignment('center')
+            ->databaseNotifications()         // the bell; off by default
+            ->databaseNotificationsPolling('30s') // null: no polling
             ->resources([OrderResource::class])
             ->pages([ReportsPage::class])
             ->widgets([...])
@@ -72,6 +74,12 @@ class PartnersPanelProvider extends PanelProvider
   group the panel did not declare takes the admin menu's declaration of that key, else is created implicitly
   (label from the key, after the declared groups, not collapsible), as Filament does; the admin keeps its strict
   check of undeclared groups. Each panel's menu, topbar, dashboard and assets are its own.
+- The bell (`databaseNotifications(bool $condition = true)`, `databaseNotificationsPolling(?string $interval =
+  '30s')`, read by `hasDatabaseNotifications()` and `getDatabaseNotificationsPollingInterval()`; Filament's names): the
+  signed-in user's database notifications in the top bar and the mobile header of the `app/sidebar` and `app/header`
+  layouts, with an unread badge and a flyout ([notifications](notifications.md)). Off by default; the admin
+  (`AdminPanelProvider`) has it on, polling every 30 s. A panel without it pays nothing: no query, no component, no
+  `wire:poll`. The interval is a `wire:poll` one (`30s`, `5000ms`), anything else refused; null polls never.
 - Reserved for later, and refused now with "not supported yet": `login()`, `authGuard()`, `tenant()`.
 
 ### Validation (while routes register)

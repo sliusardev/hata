@@ -29,7 +29,8 @@ use Tests\Fixtures\Lists\ArchiveHandler;
  * measured on the content list before it moved onto the resource list (release 6a, Task 3 Step 1) and held since: the
  * list may not cost more, and costs the same for 1 and 20 records.
  */
-const CONTENT_LIST_QUERY_BASELINE = ['pages' => 6, 'posts' => 8, 'posts_term' => 9, 'pages_title' => 6];
+// each with the bell's unread count (v0.29.0) on top of the list's own
+const CONTENT_LIST_QUERY_BASELINE = ['pages' => 7, 'posts' => 9, 'posts_term' => 10, 'pages_title' => 7];
 
 beforeEach(function () {
     app(ContentTypes::class)->register(new PostsType)->register(new CategoriesType)->register(new TagsType);

@@ -6,14 +6,15 @@ use Closure;
 use Hata\Actions\Action;
 use Hata\Notifications\Testing\SentNotifications;
 use Illuminate\Contracts\Support\Arrayable;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use LogicException;
 
 /**
- * A notification with Filament's names: shown as a toast now (`send()`), and, from the bell's release on, kept for a
- * user. Its array (`toArray()`, `fromArray()`) is the one transport form: the session list, the `hata-notify` browser
- * event and the stored row. Title and body are plain text, always escaped where they are drawn. Spec: notifications.
+ * A notification with Filament's names: shown as a toast (`send()`), kept for users under the bell (`sendToDatabase()`),
+ * or both. Its array (`toArray()`, `fromArray()`) is the one transport form: the session list, the `hata-notify`
+ * browser event and the stored row. Title and body are plain text, always escaped where they are drawn. Spec: notifications.
  *
  * @implements Arrayable<string, mixed>
  */
@@ -27,6 +28,12 @@ class Notification implements Arrayable
      * (the server's sends) run parallel to `notifications`.
      */
     public const string EVENT = 'hata-notify';
+
+    /** The `type` of every stored row the bell lists, counts and prunes (Laravel's `databaseType()`). */
+    public const string DATABASE_TYPE = 'hata';
+
+    /** The `format` key of a stored row's `data`: a marker for readers; the bell selects rows by `DATABASE_TYPE`. */
+    public const string DATABASE_FORMAT = 'hata';
 
     public const int DEFAULT_DURATION = 6000;
 
@@ -169,11 +176,7 @@ class Notification implements Arrayable
      */
     public function send(): static
     {
-        $array = $this->toArray();
-
-        if (blank($array['title']) && blank($array['body'])) {
-            throw new LogicException('A notification needs a title or a body.');
-        }
+        $array = $this->filledArray();
 
         // every send has its own delivery token: the browser skips a token it has shown, never a repeated id
         session()->push(self::SESSION_KEY, ['token' => (string) Str::ulid(), 'notification' => $array, 'sentAt' => now()->getTimestamp()]);
@@ -183,6 +186,47 @@ class Notification implements Arrayable
         }
 
         return $this;
+    }
+
+    /**
+     * Keeps it for each user under the bell: one synchronous insert per user, through Laravel's database channel
+     * (`$user->notifyNow()`, so the user model uses `Notifiable`). With `$isEventDispatched`, when the signed-in user is
+     * a recipient, the bell of this Livewire request's page refreshes at once (`hata-notifications-changed`).
+     *
+     * @param  Model|iterable<Model>  $users
+     */
+    public function sendToDatabase(Model|iterable $users, bool $isEventDispatched = false): static
+    {
+        $message = $this->getDatabaseMessage();
+        $current = auth()->user();
+        $refresh = false;
+
+        foreach ($users instanceof Model ? [$users] : $users as $user) {
+            if (! method_exists($user, 'notifyNow')) {
+                throw new LogicException('A notification is kept for a user whose model uses Illuminate\Notifications\Notifiable, which ['.$user::class.'] does not.');
+            }
+
+            $user->notifyNow(new DatabaseNotification($message));
+
+            $refresh = $refresh || ($current instanceof Model && $current->is($user));
+        }
+
+        if ($isEventDispatched && $refresh) {
+            app(BellRefresh::class)->request();
+        }
+
+        return $this;
+    }
+
+    /**
+     * The payload stored for the bell: the array with `format: hata`. A site's own Laravel notification returns it
+     * from `toDatabase()` and uses `Concerns\ShowsInHataBell`.
+     *
+     * @return array<string, mixed>
+     */
+    public function getDatabaseMessage(): array
+    {
+        return [...$this->filledArray(), 'format' => self::DATABASE_FORMAT];
     }
 
     public function getId(): string
@@ -312,6 +356,20 @@ class Notification implements Arrayable
     public static function assertNotNotified(Notification|Closure|string|null $notification = null): void
     {
         app(SentNotifications::class)->assertNotSent($notification);
+    }
+
+    /**
+     * @return array{id: string, title: ?string, body: ?string, status: ?string, icon: ?string, iconColor: ?string, color: ?string, duration: int|string, actions: list<array<string, mixed>>}
+     */
+    private function filledArray(): array
+    {
+        $array = $this->toArray();
+
+        if (blank($array['title']) && blank($array['body'])) {
+            throw new LogicException('A notification needs a title or a body.');
+        }
+
+        return $array;
     }
 
     private static function text(string|Closure|null $value): ?string

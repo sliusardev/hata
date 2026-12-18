@@ -1,9 +1,9 @@
 # Notifications
 
-> Design and plan: `docs/superpowers/specs/2026-12-18-notifications-design.md` (v0.29.0). This spec covers the
-> notification object, its actions and toasts; the bell (database notifications) is added with its release task.
+> Design and plan: `docs/superpowers/specs/2026-12-18-notifications-design.md` (v0.29.0).
 
-One object, `Hata\Notifications\Notification`, with Filament's names, is shown as a toast now (`send()`). Hata draws
+One object, `Hata\Notifications\Notification`, with Filament's names, is shown as a toast now (`send()`), kept for
+users under the bell (`sendToDatabase()`), or both. Hata draws
 its own toast stack: icon, title, body, action buttons and a close button. Every toast in Hata goes through it
 (PHP: `Notification::make()->title(…)->success()->send()`; JS: `window.Hata.notify()`); Flux's toast,
 `Hata\Support\Toast` and `<x-hata::flash-toast>` are gone (v0.29.0, no alias). A toast of Hata's own has a title
@@ -23,6 +23,8 @@ A fluent value object, `Arrayable`.
 | `duration(int\|string $ms)`, `seconds(int\|float)`, `persistent()` | lifetime: a positive number of ms or `'persistent'` (stays until closed); default 6000 |
 | `actions(array<Hata\Actions\Action>)` | buttons or links under the body |
 | `send()` | show as a toast (below) |
+| `sendToDatabase(Model\|iterable $users, bool $isEventDispatched = false)` | keep it for each user under the bell (below) |
+| `getDatabaseMessage()` | the stored payload: the array plus `format: hata` |
 | `toArray()`, `static fromArray(array)` | the transport form: `id`, `title`, `body`, `status`, `icon`, `iconColor`, `color`, `duration`, `actions` |
 | getters | `getId()`, `getTitle()`, `getBody()`, `getStatus()`, `getIcon()`, `getIconColor()`, `getColor()`, `getDuration()`, `getActions()` |
 
@@ -43,7 +45,9 @@ The seed of the actions release's single action class; this release has only wha
 `button()` / `link()` (default link), `size('xs'|'sm'|'md')` (default `sm`), `url(string|Closure, bool
 $shouldOpenInNewTab = false)`, `openUrlInNewTab()`, `markAsRead()`, `markAsUnread()` (the bell only; a toast ignores
 them), `close()` (closes the toast), `dispatch(string $event, array $data = [])` (a `CustomEvent` on `window` with
-`$data` as its `detail`; the name matches `^[A-Za-z0-9_.:-]+$`), `toArray()`, `fromArray()`.
+`$data` as its `detail`; the name matches `^[A-Za-z0-9_.:-]+$`), `toArray()`, `fromArray()`. In the bell, `close()`
+closes the flyout, and `markAsRead()` / `markAsUnread()` mark the row (a same-tab link that also marks waits for the
+mark before it leaves).
 
 An address must be `http(s)://…`, protocol-relative to this host (`//host/…`, the host of `app.url` or of the
 request), or relative (`/x`, `x`, `?x`, `#x`). Anything else is refused with an `InvalidArgumentException` when it is
@@ -64,8 +68,12 @@ event (`Notification::EVENT`) whose `detail` is `{notifications: [...], tokens: 
 '<svg…>'}}`, `tokens` parallel to `notifications`:
 
 - **Livewire update request**: Livewire's `response` hook pulls the list once per HTTP request (however many
-  components were batched) and adds one dispatch to the last drawn component's effects. A component redirecting
-  with `navigate: true` still gets it at once: the stack is persisted, so the toast stays through the navigation (a
+  components were batched) and adds one dispatch to one component's effects, its carrier: the last component whose
+  message the browser cannot drop. A message of polls only (`wire:poll`: the bell's, a widget's) never carries: the
+  browser cancels it, effects and all, when a user's action on that component starts while it is in flight; a
+  `wire:model.live` sync (which a newer one may supersede) carries only when nothing better is in the request; a
+  redirect with navigate is preferred. With no carrier the list stays in the session for the next request or page.
+  A component redirecting with `navigate: true` still gets it at once: the stack is persisted, so the toast stays through the navigation (a
   navigate redirect may land on a page Livewire prefetched before the save, which never sees the session). A
   redirect without navigate (a full page load) leaves the list in the session for that page.
 - **Full page render**: `<x-hata::notifications.flash />`, a small non-persisted element in each layout, pulls the
@@ -114,3 +122,61 @@ Translations: `hata::notifications.region`, `hata::notifications.close`.
   `Hata\Notifications\Testing\SentNotifications` only when the application runs unit tests.
 - Livewire's `Testable` gets `assertNotified(...)` / `assertNotNotified(...)` (registered only when running unit
   tests): it looks at the last response's `hata-notify` dispatch and at the session list.
+
+## Database notifications: the bell
+
+**Storage.** Laravel's `notifications` table (as `make:notifications-table` writes it). Hata's migration
+`2026_12_18_000001_create_notifications_table` creates it only when the site has none; its `down()` does nothing (the
+table may be the host's). The user model uses `Illuminate\Notifications\Notifiable` (the `hata:install` stub does).
+
+**Sending.** `sendToDatabase($users)` (a model, a collection or an array of them) calls
+`$user->notifyNow(new Hata\Notifications\DatabaseNotification($message))` for each: Laravel's notification on the
+`database` channel only, synchronous (one insert per user), so Laravel's `Notification::fake()` and `assertSentTo()`
+see it. The row's `type` is **`hata`** (`Notification::DATABASE_TYPE`, through Laravel's `databaseType()`), its `data`
+the notification's array plus `"format": "hata"` (`getDatabaseMessage()`). A notification with neither title nor body
+is refused (`LogicException`). With `isEventDispatched: true`, when the signed-in user is a recipient, the Livewire
+response dispatches `hata-notifications-changed` (`DatabaseNotifications::CHANGED_EVENT`, on the same carrier as a
+toast) and the bell counts again at once.
+
+**Which rows are the bell's: `type = hata`, never a JSON query** (`data` is a text column; no database indexes a key in
+it, and PostgreSQL cannot read one from text). The bell lists, counts and prunes by `type`, on Laravel's
+`(notifiable_type, notifiable_id)` index; `format` is a marker for readers. The host's other database notifications
+are neither listed, counted nor pruned.
+
+**A site's own Laravel notification** (mail and bell from one class) uses the trait
+`Hata\Notifications\Concerns\ShowsInHataBell` (`databaseType()` is `hata`) and returns
+`Notification::make()->title(...)->getDatabaseMessage()` from `toDatabase()`.
+
+**Language.** The text is stored ready: write it in the recipient's language
+(`__('…', locale: $user->preferredLocale())`).
+
+**The bell** (`Hata\Livewire\Notifications\DatabaseNotifications`, view `hata::notifications.database-notifications`)
+is drawn once per page by the `app/sidebar` and `app/header` layouts when the chrome panel has
+`->databaseNotifications()` ([panels](panels.md)); never by `focus` or the sign-in layouts. In the sidebar layout the
+mobile header and the desktop top bar are one header (the start and end items desktop only, the user menu mobile
+only), so one bell serves both: after the spacer, before the site's `end` items; the top bar shows whenever the bell is
+on. In the `topNavigation()` layout it sits after the top bar items, before the user menu.
+
+- A `bell` icon button with a badge of the unread count (`99+` above 99), none at zero.
+- A render runs **one** query: the unread count of the user's `hata` rows. With polling on, the root carries
+  `wire:poll.<interval>` (no `keep-alive`: Livewire slows a background tab); a poll is never a toast's carrier (above).
+- Clicking opens a flyout (`flux:modal variant="flyout"`, `wire:model.self="open"`); only while it is open is the list
+  read: newest first, 20 at a time (`PER_PAGE`), "Show more" adds 20 (`loadMore()`; `limit` is `#[Locked]`). The heading
+  shows the unread count, "Mark all as read" and "Clear". An empty list shows "No notifications".
+- Each row is drawn by **the shared item partial** (`<x-hata::notifications.item bell :unread>`, Alpine
+  `hataBellItem`): icon, title, body, actions, then the relative time (Carbon, the interface language) and the links
+  "Mark as read" / "Mark as unread" and "Delete". An unread row has a dot and a tinted card (a notification with a
+  `color()` keeps its tint). Rows are keyed by id and read state, so a change draws them anew. Every stored row is
+  checked again as it is read (`fromArray()->toArray()`): one that no longer passes (an icon, a colour, an action
+  address) is dropped and reported. Text reaches the browser as data (`@js`) set with `x-text`.
+
+**Security.** Every method looks the row up among the signed-in user's own rows of type `hata`; any other id (another
+user's, another type's, not a UUID) answers 404 and changes nothing. Mark-all and clear touch only those rows. The bell
+is one of `Hata\Pages\BrowserCalls`' bases: the browser may call only `markAsRead`, `markAsUnread`,
+`removeNotification`, `markAllNotificationsAsRead`, `clearNotifications` and `loadMore`.
+
+**Pruning.** `hata:notifications-prune` (scheduled daily) deletes the `hata` rows read more than
+`config('hata.notifications.prune_read_after_days')` days ago (default 30; null keeps them). Unread rows are never
+pruned.
+
+Translations: `hata::notifications.bell.*`.

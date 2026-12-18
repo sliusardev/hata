@@ -102,6 +102,37 @@ it('dispatches nothing in a batch where one component redirects without navigate
         ->and(collect(session(Notification::SESSION_KEY))->pluck('notification.title')->all())->toBe(['One', 'Moved']);
 });
 
+it('never lets a poll carry the toast in a batch: the poll may be cancelled in the browser', function () {
+    $sender = Livewire::test(ToastSender::class);
+    $poller = Livewire::test(ToastSender::class);
+
+    $response = $this->withHeaders(['X-Livewire' => '1'])->postJson(app('livewire')->getUpdateUri(), [
+        'components' => [
+            ['snapshot' => json_encode($sender->snapshot), 'updates' => [], 'calls' => [['method' => 'notify', 'params' => ['Saved'], 'metadata' => []]]],
+            ['snapshot' => json_encode($poller->snapshot), 'updates' => [], 'calls' => [['method' => '$refresh', 'params' => [], 'metadata' => ['type' => 'poll']]]],
+        ],
+    ])->assertOk();
+
+    $components = $response->json('components');
+
+    expect(hataNotifyDispatches($components[0]['effects']))->toHaveCount(1)
+        ->and(hataNotifyDispatches($components[1]['effects']))->toBe([]);
+});
+
+it('leaves the list in the session when only polls are in the request', function () {
+    $poller = Livewire::test(ToastSender::class);
+    session()->push(Notification::SESSION_KEY, queuedToast(Notification::make()->title('Waiting')) + ['sentAt' => now()->getTimestamp()]);
+
+    $response = $this->withHeaders(['X-Livewire' => '1'])->postJson(app('livewire')->getUpdateUri(), [
+        'components' => [
+            ['snapshot' => json_encode($poller->snapshot), 'updates' => [], 'calls' => [['method' => '$refresh', 'params' => [], 'metadata' => ['type' => 'poll']]]],
+        ],
+    ])->assertOk();
+
+    expect(hataNotifyDispatches($response->json('components.0.effects')))->toBe([])
+        ->and(collect(session(Notification::SESSION_KEY))->pluck('notification.title')->all())->toBe(['Waiting']);
+});
+
 it('sends both toasts when the same id is sent twice, each with its own token', function () {
     $component = Livewire::test(ToastSender::class)->call('notifyTwiceWithOneId');
 

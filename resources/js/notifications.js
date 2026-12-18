@@ -4,8 +4,8 @@
  * `{notifications: [...], tokens?: [...], icons?: {'variant:name': '<svg…>'}}`. The server sends it at the end of a Livewire request
  * and from the flash element of a full page; `window.Hata.notify()` sends it from JS.
  *
- * A notification is drawn by the shared item partial (<x-hata::notifications.item>) through `notificationView`, which
- * the bell reuses. Every value is checked again here (icon names, the colour palette, action addresses), and text is set
+ * A notification is drawn by the shared item partial (<x-hata::notifications.item>) through `notificationView`: in the
+ * toast stack and in the bell's list (`hataBellItem`, one per stored row). Every value is checked again here (icon names, the colour palette, action addresses), and text is set
  * with `x-text` only: an icon's SVG is the one thing set as markup, and it comes from the server, which drew it from a
  * checked Flux icon name.
  */
@@ -203,7 +203,7 @@ export const notificationView = {
      * file (an export's download) or a page outside the panel, which `wire:navigate` would fetch twice or swap into
      * the panel's document.
      */
-    runAction(notification, action) {
+    runAction(notification, action, event = null) {
         if (action.event) {
             window.dispatchEvent(new CustomEvent(action.event, { detail: action.eventData, bubbles: true }));
         }
@@ -370,6 +370,58 @@ export function hataToasts() {
             } catch {
                 // nothing to hide
             }
+        },
+    };
+}
+
+const BELL_CARD_CLASSES = {
+    read: 'bg-white border-zinc-200 dark:bg-zinc-800 dark:border-zinc-700',
+    unread: 'bg-zinc-50 border-zinc-300 dark:bg-zinc-700/70 dark:border-zinc-600',
+};
+
+/**
+ * One stored notification in the bell's flyout (Hata\Livewire\Notifications\DatabaseNotifications), drawn by the
+ * shared item partial. `key` is the stored row's id; `unread` tints the card (one with a colour keeps its tint); `icons`
+ * are the SVGs its icon and actions name. Morphing keeps an item's state, so the bell keys an item by its id and its read
+ * state: a change of either draws it anew.
+ *
+ * Its actions: `markAsRead()` / `markAsUnread()` call the bell for this row; `close()` closes the flyout. A same-tab link
+ * that also marks the row waits for the mark before it leaves (a navigation would cancel the request).
+ */
+export function hataBellItem(input, key, unread = false, icons = {}) {
+    registerIcons(icons);
+
+    return {
+        ...notificationView,
+
+        notification: normalise(input) ?? normalise({ title: ' ' }),
+
+        cardClass(notification) {
+            return notification.color ? notificationView.cardClass(notification) : BELL_CARD_CLASSES[unread ? 'unread' : 'read'];
+        },
+
+        runAction(notification, action, event = null) {
+            const mark = action.shouldMarkAsRead ? 'markAsRead' : action.shouldMarkAsUnread ? 'markAsUnread' : null;
+            const plainClick = event && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
+
+            notificationView.runAction.call(this, notification, action);
+
+            if (mark === null) {
+                return;
+            }
+
+            if (action.url && !action.shouldOpenUrlInNewTab && plainClick) {
+                event.preventDefault();
+                this.$wire.call(mark, key).finally(() => window.location.assign(action.url));
+
+                return;
+            }
+
+            this.$wire.call(mark, key);
+        },
+
+        dismiss() {
+            this.$wire.open = false;
         },
     };
 }

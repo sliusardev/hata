@@ -6,6 +6,7 @@ use Hata\Livewire\Admin\MediaBatchPage;
 use Hata\Livewire\Admin\ResourceFormPage;
 use Hata\Livewire\Admin\ResourceListPage;
 use Hata\Livewire\Admin\ThemeSettingsPage;
+use Hata\Livewire\Notifications\DatabaseNotifications;
 use Hata\Resources\RelationManagers\RelationManager;
 use Hata\Widgets\ChartWidget;
 use Hata\Widgets\NoticeWidget;
@@ -19,9 +20,9 @@ use ReflectionMethod;
 
 /**
  * Which methods of Hata's own Livewire components the browser may call: one rule for every engine base (`BASES`: the
- * pages, the dashboard, the resource list and form, a relation manager, the theme settings, the media batch page and every widget base). A base's public
- * API is for its code and its views (`records()`, `getTableRecords()`, `getEloquentQuery()`, `table()`, `title()`…);
- * a Livewire call to one of them would hand the browser what no column shows, so the browser may call only the
+ * pages, the dashboard, the resource list and form, a relation manager, the theme settings, the media batch page,
+ * every widget base and the bell). A base's public API is for its code and its views (`records()`,
+ * `getTableRecords()`, `getEloquentQuery()`, `table()`, `title()`…); a Livewire call to one of them would hand the browser what no column shows, so the browser may call only the
  * actions its views call (`ACTIONS`): the table's sort, filters, pages and record actions, the form's, the dialogs'.
  * Every other public method a base declares (with its traits) is refused as Livewire refuses a missing one
  * (`MethodNotFoundException`), even when a subclass overrides it, so a new public method on a base is refused until it
@@ -51,6 +52,7 @@ final class BrowserCalls
         ChartWidget::class,
         StatsOverviewWidget::class,
         NoticeWidget::class,
+        DatabaseNotifications::class,
     ];
 
     /**
@@ -116,6 +118,13 @@ final class BrowserCalls
         'resume',
         'stop',
         'tick',
+        // the bell
+        'markAsRead',
+        'markAsUnread',
+        'removeNotification',
+        'markAllNotificationsAsRead',
+        'clearNotifications',
+        'loadMore',
     ];
 
     /**

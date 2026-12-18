@@ -14,6 +14,7 @@ use Hata\Widgets\TableWidget;
 use Hata\Widgets\Widget;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use InvalidArgumentException;
 use LogicException;
 
 /**
@@ -45,6 +46,10 @@ final class Panel
     private bool $topNavigation = false;
 
     private ?string $maxContentWidth = null;
+
+    private bool $databaseNotifications = false;
+
+    private ?string $databaseNotificationsPolling = '30s';
 
     private ?string $contentAlignment = null;
 
@@ -141,6 +146,32 @@ final class Panel
     public function topNavigation(bool $condition = true): static
     {
         $this->topNavigation = $condition;
+
+        return $this;
+    }
+
+    /**
+     * The bell in the top bar (and the mobile header): the signed-in user's database notifications (spec
+     * notifications). Off, it costs nothing: no query, no component, no polling.
+     */
+    public function databaseNotifications(bool $condition = true): static
+    {
+        $this->databaseNotifications = $condition;
+
+        return $this;
+    }
+
+    /**
+     * How often the bell counts again (`30s`, `10s`, `5000ms`: a `wire:poll` interval); null polls never (the count
+     * refreshes on each page and after the user's own changes).
+     */
+    public function databaseNotificationsPolling(?string $interval = '30s'): static
+    {
+        if ($interval !== null && preg_match('/\A[1-9]\d*(s|ms)\z/', $interval) !== 1) {
+            throw new InvalidArgumentException("The bell polls every [{$interval}]: give seconds or milliseconds, as '30s' or '5000ms', or null.");
+        }
+
+        $this->databaseNotificationsPolling = $interval;
 
         return $this;
     }
@@ -286,6 +317,16 @@ final class Panel
     public function hasTopNavigation(): bool
     {
         return $this->topNavigation;
+    }
+
+    public function hasDatabaseNotifications(): bool
+    {
+        return $this->databaseNotifications;
+    }
+
+    public function getDatabaseNotificationsPollingInterval(): ?string
+    {
+        return $this->databaseNotificationsPolling;
     }
 
     public function getMaxContentWidth(): ?string

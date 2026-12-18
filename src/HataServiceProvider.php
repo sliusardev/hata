@@ -24,6 +24,7 @@ use Hata\Console\Commands\MakeWidget;
 use Hata\Console\Commands\MoveMediaDisk;
 use Hata\Console\Commands\OptimizeMedia;
 use Hata\Console\Commands\PruneMediaDeletions;
+use Hata\Console\Commands\PruneNotificationsCommand;
 use Hata\Console\Commands\ReindexContentSearch;
 use Hata\Console\Commands\ReindexResourceSearch;
 use Hata\Console\Commands\ResourcesPathsCommand;
@@ -61,6 +62,7 @@ use Hata\Models\Entry;
 use Hata\Models\EntryGroup;
 use Hata\Models\Role;
 use Hata\Models\Setting;
+use Hata\Notifications\BellRefresh;
 use Hata\Notifications\Testing\LivewireAssertions;
 use Hata\Notifications\Testing\SentNotifications;
 use Hata\Notifications\ToastDelivery;
@@ -287,6 +289,7 @@ class HataServiceProvider extends ServiceProvider
         // Keeps the Flux icons it has drawn into SVG for a toast, for the life of the process.
         $this->app->singleton(ToastDelivery::class);
         $this->app->singleton(SentNotifications::class);
+        $this->app->scoped(BellRefresh::class);
         $this->app->scoped(Themes::class);
         $this->app->scoped(ThemeViews::class);
         $this->app->scoped(HataVite::class, fn ($app): HataVite => HataAssets::makeVite(
@@ -433,6 +436,7 @@ class HataServiceProvider extends ServiceProvider
             MakeTheme::class,
             MoveMediaDisk::class,
             OptimizeMedia::class,
+            PruneNotificationsCommand::class,
             PruneMediaDeletions::class,
             ResourcesPathsCommand::class,
             ResourcesPruneTrashCommand::class,
@@ -442,6 +446,7 @@ class HataServiceProvider extends ServiceProvider
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command('hata:media-prune-deleted')->daily();
             $schedule->command('hata:resources-prune-trash')->daily();
+            $schedule->command('hata:notifications-prune')->daily();
         });
 
         // A Livewire component on a public page keeps the page's content language on its update requests.
@@ -456,7 +461,10 @@ class HataServiceProvider extends ServiceProvider
         // A screen's header and footer widgets its view did not draw go into its root element (`HasPageWidgets`).
         on('render', fn (mixed $component) => PageWidgetsFallback::listen($component));
         // The toasts sent during an update request go to the browser once, as one `hata-notify` (`ToastDelivery`).
-        on('response', fn (): Closure => fn (array $payload): array => $this->app->make(ToastDelivery::class)->intoLivewireResponse($payload));
+        on('response', fn (): Closure => fn (array $payload): array => $this->app->make(ToastDelivery::class)->intoLivewireResponse(
+            $payload,
+            is_array($components = request()->input('components')) ? $components : null,
+        ));
 
         if ($this->app->runningUnitTests()) {
             (new LivewireAssertions)->register();

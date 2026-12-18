@@ -30,6 +30,7 @@
     }
 
     $topbarItems = $chromePanel?->topbar()->for(auth()->user()) ?? ['start' => [], 'end' => []];
+    $bellPanel = $chromePanel?->hasDatabaseNotifications() ? $chromePanel : null;
 @endphp
 
 <!DOCTYPE html>
@@ -97,6 +98,12 @@
                             </flux:button>
                         @endif
                     @endforeach
+                </div>
+            @endif
+
+            @if ($bellPanel !== null)
+                <div class="me-2 flex items-center">
+                    @include('hata::partials.admin.bell', ['panel' => $bellPanel])
                 </div>
             @endif
 

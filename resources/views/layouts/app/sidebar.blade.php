@@ -39,22 +39,25 @@
             </div>
         </flux:sidebar>
 
-        <!-- Mobile User Menu -->
-        <flux:header class="lg:hidden">
+        @php
+            $topbarItems = $chromePanel?->topbar()->for(auth()->user()) ?? ['start' => [], 'end' => []];
+            $bellPanel = $chromePanel?->hasDatabaseNotifications() ? $chromePanel : null;
+            $desktopTopbar = $topbarItems['start'] !== [] || $topbarItems['end'] !== [] || $bellPanel !== null;
+        @endphp
+
+        <!-- The mobile header, and the desktop top bar when it has items or the bell -->
+        <flux:header
+            @class(['lg:h-16 lg:border-b lg:border-sidebar-border' => $desktopTopbar, 'lg:hidden' => ! $desktopTopbar])
+            :data-test="$desktopTopbar ? 'admin-topbar' : null"
+        >
             <flux:sidebar.toggle class="lg:hidden" icon="bars-2" inset="left" />
 
-            <flux:spacer />
+            @include('hata::partials.admin.topbar', ['topbar' => $topbarItems, 'bellPanel' => $bellPanel])
 
-            @include('hata::partials.admin.user-dropdown')
+            <div class="flex items-center lg:hidden">
+                @include('hata::partials.admin.user-dropdown')
+            </div>
         </flux:header>
-
-        <!-- Desktop top bar -->
-        @php($topbarItems = $chromePanel?->topbar()->for(auth()->user()) ?? ['start' => [], 'end' => []])
-        @if ($topbarItems['start'] !== [] || $topbarItems['end'] !== [])
-            <flux:header class="h-16 border-b border-sidebar-border max-lg:hidden" data-test="admin-topbar">
-                @include('hata::partials.admin.topbar', ['topbar' => $topbarItems])
-            </flux:header>
-        @endif
 
         {{ $slot }}
 

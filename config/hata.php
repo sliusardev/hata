@@ -486,6 +486,22 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Notifications
+    |--------------------------------------------------------------------------
+    |
+    | The bell's notifications (a panel's ->databaseNotifications()) are rows
+    | of Laravel's notifications table. hata:notifications-prune, run daily by
+    | Hata's schedule, deletes the ones read more than this many days ago;
+    | null keeps them. Unread ones are never pruned.
+    |
+    */
+
+    'notifications' => [
+        'prune_read_after_days' => 30,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Users
     |--------------------------------------------------------------------------
     |

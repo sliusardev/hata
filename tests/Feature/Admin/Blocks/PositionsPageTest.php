@@ -583,9 +583,9 @@ it('loads with the same number of queries for 2 blocks as for 10', function () {
 
     $two = $count(2);
 
-    // the placements with their groups' types, then the records of the placed groups
+    // the placements with their groups' types, then the records of the placed groups, and the bell's unread count
     expect($count(10))->toBe($two)
-        ->and($two)->toBe(2);
+        ->and($two)->toBe(3);
 });
 
 it('draws no handle, no arrows and no drag for a position of one block, until a second is placed there', function () {

@@ -516,9 +516,10 @@ it('costs the same queries for 2 blocks of 1 listed type as for 12 blocks of 4 l
 
     $few = $count(['text'], 2);
 
-    // the row count, the page of rows (its position a subquery), their translations and the tab counts
+    // the row count, the page of rows (its position a subquery), their translations and the tab counts, and the bell's
+    // unread count
     expect($count(['text', 'contacts', 'slider', 'menu'], 12))->toBe($few)
-        ->and($few)->toBe(4);
+        ->and($few)->toBe(5);
 
     $this->assertListQueriesStable(
         fn (int $blocks) => collect(range(1, $blocks))->each(fn () => blockOf('menu', 'Menu '.Str::random(8), 'header')),
