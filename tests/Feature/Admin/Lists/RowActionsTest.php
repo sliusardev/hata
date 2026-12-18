@@ -331,6 +331,18 @@ test('a handler refuses with a ProtectedActionException or a ValidationException
         ->assertNotified(toastOf('danger', 'Not this one'));
 })->with(['refusal', 'validation']);
 
+test('a handler that refuses without a message shows the generic refusal, not an error', function () {
+    ArchiveHandler::$throw = new ProtectedActionException('');
+    Hata::rowActions('content.pages')->add(archiveAction(['confirm' => 'Sure?']));
+    $entry = pageEntry();
+
+    Livewire::test('hata::admin.resources.index', ['resource' => 'pages'])
+        ->call('confirmRowAction', 'archive', $entry->id)
+        ->call('runPendingRowAction')
+        ->assertOk()
+        ->assertNotified(toastOf('danger', __('hata::notifications.refused')));
+});
+
 test('a user who lost the list\'s permission cannot run a row action', function (string $list) {
     Hata::rowActions($list === 'users' ? 'resources.users' : 'content.pages')->add(archiveAction());
     $user = User::factory()->withPermissions(['admin.access', 'pages.view', 'users.view'])->create();

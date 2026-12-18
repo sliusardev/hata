@@ -52,8 +52,8 @@ it('dispatches one hata-notify with the whole list at the end of a Livewire requ
         ->and($dispatches[0]['params']['notifications'])->toHaveCount(1)
         ->and($dispatches[0]['params']['notifications'][0]['title'])->toBe('Saved')
         ->and($dispatches[0]['params']['tokens'])->toHaveCount(1)->each->toBeString()
-        ->and($dispatches[0]['params']['icons'])->toHaveKey('outline:check-circle')
-        ->and($dispatches[0]['params']['icons']['outline:check-circle'])->toContain('<svg')
+        // a status's icon is printed by the stack, never sent
+        ->and($dispatches[0]['params']['icons'])->toBe([])
         ->and(session()->has(Notification::SESSION_KEY))->toBeFalse();
 });
 
@@ -330,4 +330,36 @@ it('sends the icons of the notification and its actions, and skips a name Flux d
 
     expect($detail['icons'])->toHaveKey('micro:arrow-down-tray')
         ->not->toHaveKey('outline:no-such-icon-anywhere');
+});
+
+it('leaves the four status icons out of the event and the bell: the stack prints them', function () {
+    $detail = app(ToastDelivery::class)->detail([
+        queuedToast(Notification::make()->title('a')->success()),
+        queuedToast(Notification::make()->title('b')->info()->icon('x-circle')),
+        queuedToast(Notification::make()->title('c')->warning()->icon('truck')->actions([Action::make('a')->icon('check-circle')])),
+    ]);
+
+    expect(array_keys($detail['icons']))->toEqualCanonicalizing(['outline:truck', 'micro:check-circle']);
+});
+
+it('never renders an icon Flux has no view for, so the page being drawn keeps its state', function () {
+    $factory = view();
+    $factory->startSection('hata-probe');
+    echo 'kept';
+
+    $icons = app(ToastDelivery::class)->icons([
+        ['icon' => 'no-such-icon-anywhere', 'actions' => [['icon' => 'index']]],
+    ]);
+
+    $factory->stopSection();
+
+    expect($icons)->toBe([])
+        ->and($factory->yieldContent('hata-probe'))->toBe('kept');
+});
+
+it('draws a full page with a toast that names an unknown icon', function () {
+    $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
+    Notification::make()->title('Odd icon')->icon('no-such-icon-anywhere')->send();
+
+    $this->get(route('admin.dashboard'))->assertOk()->assertSee('Odd icon')->assertSee('data-test="hata-toasts"', false);
 });

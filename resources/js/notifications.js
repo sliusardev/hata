@@ -76,7 +76,7 @@ const LINK_COLORS = {
 const icons = Object.create(null);
 
 /**
- * A reactive counter of the registrations, read by `iconSvg()`: an item drawn before its icon arrives (a morph may start
+ * A reactive counter of the registrations, read by `iconSvg()` and `actionIcon()`: an item drawn before its icon arrives (a morph may start
  * the bell's new rows before the element that registers their icons) draws it once it does. Made on first use, when
  * Alpine is there.
  */
@@ -147,7 +147,7 @@ function normaliseAction(action) {
         shouldMarkAsRead: action.shouldMarkAsRead === true,
         shouldMarkAsUnread: action.shouldMarkAsUnread === true,
         shouldClose: action.shouldClose === true,
-        event: EVENT_NAME.test(action.event ?? '') ? action.event : null,
+        event: EVENT_NAME.test(action.event ?? '') && action.event !== EVENT ? action.event : null,
         eventData: action.eventData && typeof action.eventData === 'object' ? action.eventData : {},
     };
 }
@@ -206,6 +206,8 @@ export const notificationView = {
     },
 
     actionIcon(action) {
+        iconsTick()?.value;
+
         return action.icon ? pick(icons, `micro:${action.icon}`, '') : '';
     },
 

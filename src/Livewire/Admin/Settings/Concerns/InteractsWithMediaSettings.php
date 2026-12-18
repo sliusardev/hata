@@ -240,7 +240,7 @@ trait InteractsWithMediaSettings
         try {
             $createStorageLink->handle(Auth::user());
         } catch (StorageLinkException $exception) {
-            Notification::make()->title($exception->getMessage())->danger()->send();
+            Notification::refused($exception)->send();
 
             return;
         }

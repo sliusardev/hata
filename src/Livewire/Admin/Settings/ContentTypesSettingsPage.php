@@ -118,7 +118,7 @@ final class ContentTypesSettingsPage extends SettingsPage
         } catch (ProtectedActionException $exception) {
             $this->contentTypeOff = '';
             unset($this->contentTypeRows);
-            Notification::make()->title($exception->getMessage())->danger()->send();
+            Notification::refused($exception)->send();
 
             return;
         }

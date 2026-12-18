@@ -308,7 +308,7 @@ final class BlockPositionsPage extends Page
             app(ReorderBlockPlacements::class)->undo($this->actor(), $move['position'], $move['group'], $move['from'], $move['order']);
             Notification::make()->title(__('hata::blocks.positions.undone'))->success()->send();
         } catch (ProtectedActionException $exception) {
-            Notification::make()->title($exception->getMessage())->danger()->send();
+            Notification::refused($exception)->send();
         }
 
         unset($this->overview);
@@ -329,7 +329,7 @@ final class BlockPositionsPage extends Page
                 $this->lastMove = ['position' => $position, 'group' => $group, 'from' => $moved['from'], 'order' => $moved['order']];
             }
         } catch (ProtectedActionException $exception) {
-            Notification::make()->title($exception->getMessage())->danger()->send();
+            Notification::refused($exception)->send();
         }
 
         unset($this->overview);

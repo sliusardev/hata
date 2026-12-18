@@ -8,6 +8,7 @@ use Hata\Notifications\ToastDelivery;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\QueryException;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -21,6 +22,10 @@ use Throwable;
  * indexed count (unread, `type = hata`, this user); the list (20 at a time, newest first) is read only while the
  * flyout is open. Each method acts only on the user's own rows of type `hata`: any other id answers 404 and changes
  * nothing. The browser may call only the bell's actions (`Hata\Pages\BrowserCalls`).
+ *
+ * A query that fails (the `notifications` table not migrated yet) never breaks the page: the bell shows no count
+ * and no list, its methods change nothing, and the exception is reported once per application. The normal path runs no
+ * extra query to find this out.
  */
 class DatabaseNotifications extends Component
 {
@@ -29,7 +34,10 @@ class DatabaseNotifications extends Component
 
     public const int PER_PAGE = 20;
 
-    /** The `wire:poll` interval (`30s`), or null for no polling; the panel's `getDatabaseNotificationsPollingInterval()`. */
+    /**
+     * The `wire:poll` interval (`30s`), or null (the default) for none; the panel's
+     * `getDatabaseNotificationsPollingInterval()`.
+     */
     #[Locked]
     public ?string $pollingInterval = null;
 
@@ -40,12 +48,15 @@ class DatabaseNotifications extends Component
     #[Locked]
     public int $limit = self::PER_PAGE;
 
+    /** The container key marking that a failed query of the bell was reported (the next ones are not). */
+    private const string FAILURE_REPORTED = 'hata.notifications.bell-failure-reported';
+
     /**
      * @var array<string, string>
      */
     protected $listeners = [self::CHANGED_EVENT => '$refresh'];
 
-    public function mount(?string $pollingInterval = '30s'): void
+    public function mount(?string $pollingInterval = null): void
     {
         if ($pollingInterval !== null && preg_match('/\A[1-9]\d*(s|ms)\z/', $pollingInterval) !== 1) {
             throw new InvalidArgumentException("The bell polls every [{$pollingInterval}]: give seconds or milliseconds, as '30s', or null.");
@@ -56,27 +67,27 @@ class DatabaseNotifications extends Component
 
     public function markAsRead(string $id): void
     {
-        $this->row($id)->markAsRead();
+        $this->guarded(fn () => $this->row($id)->markAsRead(), null);
     }
 
     public function markAsUnread(string $id): void
     {
-        $this->row($id)->markAsUnread();
+        $this->guarded(fn () => $this->row($id)->markAsUnread(), null);
     }
 
     public function removeNotification(string $id): void
     {
-        $this->row($id)->delete();
+        $this->guarded(fn () => $this->row($id)->delete(), null);
     }
 
     public function markAllNotificationsAsRead(): void
     {
-        $this->rows()?->whereNull('read_at')->update(['read_at' => now()]);
+        $this->guarded(fn () => $this->rows()?->whereNull('read_at')->update(['read_at' => now()]), null);
     }
 
     public function clearNotifications(): void
     {
-        $this->rows()?->delete();
+        $this->guarded(fn () => $this->rows()?->delete(), null);
         $this->limit = self::PER_PAGE;
     }
 
@@ -88,14 +99,18 @@ class DatabaseNotifications extends Component
     public function render(): View
     {
         $rows = $this->rows();
-        $unreadCount = $rows === null ? 0 : (clone $rows)->whereNull('read_at')->count();
+        $unreadCount = $rows === null ? null : $this->guarded(fn (): int => (clone $rows)->whereNull('read_at')->count(), null);
         $items = [];
         $hasRows = false;
         $hasMore = false;
         $icons = [];
+        // a failed count (no table) skips the list: it would fail the same way
+        $page = $rows !== null && $unreadCount !== null && $this->open
+            ? $this->guarded(fn () => $rows->latest()->orderByDesc('id')->limit($this->limit + 1)->get(), null)
+            : null;
+        $unreadCount ??= 0;
 
-        if ($this->open && $rows !== null) {
-            $page = $rows->latest()->orderByDesc('id')->limit($this->limit + 1)->get();
+        if ($page !== null) {
             // rows the list drops still count: Clear (and Mark all as read, by the count) must stay reachable for them
             $hasRows = $page->isNotEmpty();
             $hasMore = $page->count() > $this->limit;
@@ -150,6 +165,31 @@ class DatabaseNotifications extends Component
             'unread' => $row->getAttribute('read_at') === null,
             'time' => $createdAt instanceof CarbonInterface ? $createdAt->diffForHumans() : null,
         ];
+    }
+
+    /**
+     * Runs a query of the bell; a `QueryException` (the table not migrated yet) gives the fallback and is reported
+     * once per application (process), so a missing table never breaks the page. Costs nothing on the normal path.
+     *
+     * @template TResult
+     * @template TFallback
+     *
+     * @param  callable(): TResult  $query
+     * @param  TFallback  $fallback
+     * @return TResult|TFallback
+     */
+    private function guarded(callable $query, mixed $fallback): mixed
+    {
+        try {
+            return $query();
+        } catch (QueryException $e) {
+            if (! app()->bound(self::FAILURE_REPORTED)) {
+                app()->instance(self::FAILURE_REPORTED, true);
+                report($e);
+            }
+
+            return $fallback;
+        }
     }
 
     /**

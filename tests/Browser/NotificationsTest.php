@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Hata\Actions\Action;
 use Hata\Enums\SystemRole;
 use Hata\Notifications\Notification;
 
@@ -79,12 +80,12 @@ it('skips a delivery token it has shown, but never a notification id', function 
 });
 
 it('opens the bell, lists 20 notifications and shows more with their own icons', function () {
-    // the three oldest carry an icon no newer one has: "Show more" brings its SVG with them
+    // the three oldest carry an icon, and an action icon, no newer one has: "Show more" brings their SVGs with them
     foreach (range(1, 23) as $number) {
         $notification = Notification::make()->title("Note-{$number}")->body('Body')->info();
 
         if ($number <= 3) {
-            $notification->icon('truck');
+            $notification->icon('truck')->actions([Action::make('download')->icon('arrow-down-tray')->url('/exports/'.$number)]);
         }
 
         $notification->sendToDatabase($this->user);
@@ -106,6 +107,8 @@ it('opens the bell, lists 20 notifications and shows more with their own icons',
         // drawn, and not the info icon the newer ones have
         ->and($page->script($last.'.querySelector("[aria-hidden=true] svg") !== null'))->toBeTrue()
         ->and($page->script($last.'.querySelector("[aria-hidden=true]").innerHTML === document.querySelector("[data-test=hata-bell-item] [aria-hidden=true]").innerHTML'))->toBeFalse()
+        // the action's icon is drawn too
+        ->and($page->script($last.'.querySelector("[data-test=hata-notification-action] [aria-hidden=true] svg") !== null'))->toBeTrue()
         ->and($page->script('document.querySelector("[data-test=hata-bell-more]")'))->toBeNull();
 
     // marking one read lowers the badge

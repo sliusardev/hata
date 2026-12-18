@@ -27,6 +27,13 @@ Notification::make()
 toast is kept in the session until a page or a Livewire response takes it to the browser, so it survives a redirect,
 also `redirect(navigate: true)`. A toast that no page has shown after two minutes is dropped.
 
+Two places have nothing to show it in. A queued job or an artisan command has no browser: send it to the bell with
+`sendToDatabase($user)` (section 4) instead. And a method that a `wire:poll` calls never carries a toast itself: the
+toast waits for the next request that is not a poll (a click, a save, the next page).
+
+When a handler refuses (a caught exception), `Notification::refused($exception)->send()` is the danger toast with the
+exception's message, and a generic "The action could not be completed." when the message is blank.
+
 | Method | What it does |
 |---|---|
 | `title()`, `body()` | plain text, escaped |
@@ -101,8 +108,8 @@ Notification::make()
 - `markAsRead()` on an action marks the notification read when it is clicked; `markAsUnread()` the opposite.
 - The text is stored as written, so write it in the recipient's language. With users who speak different languages,
   send one by one: `__('quotes.new', locale: $user->preferredLocale())`.
-- The bell counts again every 30 seconds. To show a notification at once to the user who caused it, pass
-  `isEventDispatched: true`: `->sendToDatabase(auth()->user(), isEventDispatched: true)`.
+- The bell counts when a page loads (it does not poll the server). To show a notification at once to the user who
+  caused it, pass `isEventDispatched: true`: `->sendToDatabase(auth()->user(), isEventDispatched: true)`.
 - Need both? Call `send()` and `sendToDatabase()` on the same object.
 
 The notifications go into Laravel's `notifications` table: `php artisan migrate` creates it when the site has none.
@@ -116,7 +123,7 @@ The admin panel has the bell. A panel of your own turns it on in its provider:
 ```php
 $panel
     ->databaseNotifications()
-    ->databaseNotificationsPolling('60s');   // null: count only on page loads
+    ->databaseNotificationsPolling('30s');   // optional: count again every 30 s; without it, only on page loads
 ```
 
 A page costs one small query for the count. The list is read only while the panel is open.

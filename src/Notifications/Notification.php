@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use LogicException;
+use Throwable;
 
 /**
  * A notification with Filament's names: shown as a toast (`send()`), kept for users under the bell (`sendToDatabase()`),
@@ -71,6 +72,18 @@ class Notification implements Arrayable
     public static function make(?string $id = null): static
     {
         return new static($id ?? (string) Str::ulid());
+    }
+
+    /**
+     * A danger notification for a refusal or a failure: its title is the exception's message (or the given text), or
+     * the generic `hata::notifications.refused` line when that is blank, so a handled refusal never turns into a 500
+     * through `send()`'s empty-notification check.
+     */
+    public static function refused(Throwable|string|null $reason = null): static
+    {
+        $title = $reason instanceof Throwable ? $reason->getMessage() : $reason;
+
+        return static::make()->title(filled($title) ? $title : __('hata::notifications.refused'))->danger();
     }
 
     public function title(string|Closure|null $title): static

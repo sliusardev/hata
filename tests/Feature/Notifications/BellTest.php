@@ -6,8 +6,11 @@ use Hata\Livewire\Notifications\DatabaseNotifications;
 use Hata\Notifications\Notification;
 use Hata\Panels\Panel;
 use Hata\Panels\Panels;
+use Illuminate\Database\QueryException;
 use Illuminate\Notifications\DatabaseNotification as StoredNotification;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Tests\Fixtures\Notifications\PlainDatabaseNotification;
@@ -61,7 +64,7 @@ it('draws the bell in the admin top bar and the mobile header with one count que
         ->and($queries[0])->toContain('count(')
         ->and($response->getContent())->toContain('data-test="hata-bell"')
         ->toContain('data-test="hata-bell-badge"')
-        ->toContain('wire:poll.30s')
+        ->not->toContain('wire:poll') // no polling by default: the count is read when a page renders
         ->not->toContain('Unread one');
 
     $bell = substr_count($response->getContent(), 'data-test="hata-bell-button"');
@@ -200,9 +203,10 @@ it('refreshes on the changed event', function () {
     $bell->dispatch(DatabaseNotifications::CHANGED_EVENT)->assertViewHas('unreadCount', 1);
 });
 
-it('polls at the panel\'s interval, or not at all', function () {
+it('polls only at an interval it is given, and not at all by default', function () {
     $this->actingAs(User::factory()->create());
 
+    Livewire::test(DatabaseNotifications::class)->assertDontSeeHtml('wire:poll');
     Livewire::test(DatabaseNotifications::class, ['pollingInterval' => '10s'])->assertSeeHtml('wire:poll.10s');
     Livewire::test(DatabaseNotifications::class, ['pollingInterval' => null])->assertDontSeeHtml('wire:poll');
 });
@@ -278,11 +282,50 @@ it('registers the icons once per list, not per row', function () {
     $ann = User::factory()->create();
     bellRow($ann, 'One');
     bellRow($ann, 'Two');
-    Notification::make()->title('Three')->success()->sendToDatabase($ann);
+    Notification::make()->title('Three')->icon('truck')->sendToDatabase($ann);
+    Notification::make()->title('Four')->icon('truck')->sendToDatabase($ann);
+    Notification::make()->title('Five')->success()->sendToDatabase($ann); // a status icon: the toast stack prints it
     $this->actingAs($ann);
 
     $html = Livewire::test(DatabaseNotifications::class)->set('open', true)->html();
 
     expect(substr_count($html, 'hataBellIcons('))->toBe(1)
-        ->and(substr_count($html, '\u003Csvg'))->toBe(1);
+        ->and(substr_count($html, '\u003Csvg'))->toBe(1)
+        ->and($html)->toContain('outline:truck')
+        ->not->toContain('outline:check-circle');
+});
+
+it('keeps the admin and the Maintenance page open before the notifications table exists, and reports it once', function () {
+    Exceptions::fake();
+    $admin = User::factory()->withRole('super-admin')->create();
+    Schema::drop('notifications');
+    $this->actingAs($admin);
+
+    $this->get(route('admin.dashboard'))->assertOk()->assertSee('data-test="hata-bell-button"', false)
+        ->assertDontSee('data-test="hata-bell-badge"', false);
+    $this->get(route('admin.pages.maintenance-actions'))->assertOk()->assertSee('data-test="hata-bell-button"', false);
+
+    Livewire::test(DatabaseNotifications::class)->set('open', true)
+        ->assertSeeHtml('data-test="hata-bell-empty"')
+        ->call('markAllNotificationsAsRead')
+        ->call('clearNotifications')
+        ->call('markAsRead', (string) Str::uuid())
+        ->assertOk();
+
+    Exceptions::assertReported(fn (QueryException $e): bool => str_contains($e->getMessage(), 'notifications'));
+    Exceptions::assertReportedCount(1);
+})->skip(fn () => DB::getDriverName() !== 'sqlite', 'Dropping a table ends the test transaction on this driver.');
+
+it('offers mark-all and clear only once the flyout is open, not above the loading spinner', function () {
+    $ann = User::factory()->create();
+    bellRow($ann, 'Unread one');
+    $this->actingAs($ann);
+
+    Livewire::test(DatabaseNotifications::class)
+        ->assertSeeHtml('data-test="hata-bell-loading"')
+        ->assertDontSeeHtml('data-test="hata-bell-mark-all"')
+        ->assertDontSeeHtml('data-test="hata-bell-clear"')
+        ->set('open', true)
+        ->assertSeeHtml('data-test="hata-bell-mark-all"')
+        ->assertSeeHtml('data-test="hata-bell-clear"');
 });

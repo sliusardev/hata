@@ -2,6 +2,7 @@
 
 namespace Hata\Notifications;
 
+use Flux\Flux;
 use Hata\Livewire\Notifications\DatabaseNotifications;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Blade;
@@ -90,8 +91,9 @@ class ToastDelivery
      *
      * The carrier is the last component whose message the browser cannot drop. A message of polls only is cancelled
      * when a user's action on that component starts while it is in flight, and its effects go with it (Livewire's
-     * `interceptAction`), so a poll (the bell's, a widget's) never carries a toast; a `wire:model.live` message may be
-     * superseded by the next one, so it carries only when nothing better is in the request. A component redirecting with
+     * `interceptAction`), so a poll (a widget's, or the bell's when its panel opts in) never carries a toast; a
+     * `wire:model.live` message may be superseded by the next one, so it carries only when nothing better is in the
+     * request. A component redirecting with
      * `navigate: true` is preferred. With no carrier, or when a component leaves by a full page load, the list stays in
      * the session for the next request or page. The bell's refresh (`BellRefresh`) rides on the carrier, else on any
      * component, a poll too: a lost one only delays the count.
@@ -138,7 +140,7 @@ class ToastDelivery
             $payload['components'][$carrier]['effects']['dispatches'][] = (new Event(Notification::EVENT, $this->detail($entries)))->serialize();
         }
 
-        // a lost refresh costs only a late count (the next poll or page), so it rides on any component, a poll too
+        // a lost refresh costs only a late count (the next page, or poll), so it rides on any component, a poll too
         if ($refreshBell && ($carrier ?? $any) !== null) {
             $payload['components'][$carrier ?? $any]['effects']['dispatches'][] = (new Event(DatabaseNotifications::CHANGED_EVENT, []))->serialize();
         }
@@ -192,7 +194,9 @@ class ToastDelivery
 
     /**
      * The SVGs of the icons the notifications (`outline`) and their actions (`micro`) name, `variant:name` to SVG: for
-     * the event's detail and the bell's items. A name Flux does not have draws none.
+     * the event's detail and the bell's items. A name Flux does not have draws none. The four status icons are left
+     * out: the toast stack prints them once as static markup (`<x-hata::notifications.toasts>`, in every layout that
+     * draws a toast or the bell) and registers them for both on start.
      *
      * @param  list<array<string, mixed>>  $notifications  arrays of `Notification::toArray()`
      * @return array<string, string>
@@ -202,7 +206,7 @@ class ToastDelivery
         $keys = [];
 
         foreach ($notifications as $notification) {
-            if (is_string($notification['icon'] ?? null)) {
+            if (is_string($notification['icon'] ?? null) && ! in_array($notification['icon'], Notification::STATUSES, true)) {
                 $keys[] = 'outline:'.$notification['icon'];
             }
 
@@ -255,7 +259,9 @@ class ToastDelivery
     }
 
     /**
-     * Memoized for the life of the process (an Octane or queue worker keeps them; under FPM it is one request).
+     * Memoized for the life of the process (an Octane or queue worker keeps them; under FPM it is one request). A name
+     * Flux has no view for is not rendered (a failed render inside a page would flush the view factory's state); the
+     * try/catch is only a backstop. `index` is Flux's delegating view, not an icon.
      *
      * @param  list<string>  $keys  `variant:name`
      * @return array<string, string>
@@ -267,6 +273,12 @@ class ToastDelivery
         foreach ($keys as $key) {
             if (! array_key_exists($key, $this->icons)) {
                 [$variant, $name] = explode(':', $key, 2);
+
+                if ($name === 'index' || ! Flux::componentExists('icon.'.$name)) {
+                    $this->icons[$key] = null;
+
+                    continue;
+                }
 
                 try {
                     $svg = trim(Blade::render('<flux:icon :icon="$name" :variant="$variant" />', ['name' => $name, 'variant' => $variant]));

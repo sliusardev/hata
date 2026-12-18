@@ -55,7 +55,7 @@ it('refuses a setting that is not a whole number of days, and deletes nothing', 
     $this->artisan('hata:notifications-prune')->assertFailed();
 
     expect(StoredNotification::query()->count())->toBe(1);
-})->with(['a word' => 'thirty', 'negative' => -5, 'a fraction' => '1.5', 'empty' => '']);
+})->with(['a word' => 'thirty', 'negative' => -5, 'a fraction' => '1.5', 'empty' => '', 'true' => true, 'false' => false, 'a whole float' => 30.0, 'an array' => [[30]]]);
 
 it('accepts the days as a numeric string', function () {
     config()->set('hata.notifications.prune_read_after_days', '30');

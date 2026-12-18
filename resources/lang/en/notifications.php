@@ -3,6 +3,7 @@
 return [
     'region' => 'Notifications',
     'close' => 'Close',
+    'refused' => 'The action could not be completed.',
     'bell' => [
         'button' => 'Notifications',
         'button_unread' => 'Notifications, :count unread',

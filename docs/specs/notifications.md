@@ -16,6 +16,7 @@ A fluent value object, `Arrayable`.
 | Method | Meaning |
 |---|---|
 | `make(?string $id = null)` | a new notification; the id defaults to a random ULID string |
+| `refused(Throwable\|string\|null $reason = null)` | a danger notification titled with the exception's message (or the text), or `hata::notifications.refused` ("The action could not be completed.") when that is blank; every catch site that shows a refusal or failure uses it, so a blank message never trips `send()`'s check |
 | `title(string\|Closure\|null)`, `body(string\|Closure\|null)` | plain text (escaped wherever it is drawn); a closure is evaluated by `toArray()` |
 | `status(?string)`, `success()`, `warning()`, `danger()`, `info()` | the default icon and its colour |
 | `icon(?string)`, `iconColor(?string)` | a Flux (heroicons) icon name, overriding the status's; its colour |
@@ -45,7 +46,8 @@ The seed of the actions release's single action class; this release has only wha
 `button()` / `link()` (default link), `size('xs'|'sm'|'md')` (default `sm`), `url(string|Closure, bool
 $shouldOpenInNewTab = false)`, `openUrlInNewTab()`, `markAsRead()`, `markAsUnread()` (the bell only; a toast ignores
 them), `close()` (closes the toast), `dispatch(string $event, array $data = [])` (a `CustomEvent` on `window` with
-`$data` as its `detail`; the name matches `^[A-Za-z0-9_.:-]+$`), `toArray()`, `fromArray()`. In the bell, `close()`
+`$data` as its `detail`; the name matches `^[A-Za-z0-9_.:-]+$` and is never `hata-notify`, `Notification::EVENT`,
+refused with an `InvalidArgumentException` and dropped by the browser's check), `toArray()`, `fromArray()`. In the bell, `close()`
 closes the flyout, and `markAsRead()` / `markAsUnread()` mark the row (a same-tab link that also marks waits for the
 mark before it leaves).
 
@@ -69,7 +71,7 @@ event (`Notification::EVENT`) whose `detail` is `{notifications: [...], tokens: 
 
 - **Livewire update request**: Livewire's `response` hook pulls the list once per HTTP request (however many
   components were batched) and adds one dispatch to one component's effects, its carrier: the last component whose
-  message the browser cannot drop. A message of polls only (`wire:poll`: the bell's, a widget's) never carries: the
+  message the browser cannot drop. A message of polls only (`wire:poll`: a widget's, or the bell's when a panel opts in to polling) never carries: the
   browser cancels it, effects and all, when a user's action on that component starts while it is in flight; a
   `wire:model.live` sync (which a newer one may supersede) carries only when nothing better is in the request; a
   redirect with navigate is preferred. With no carrier the list stays in the session for the next request or page.
@@ -91,9 +93,16 @@ event (`Notification::EVENT`) whose `detail` is `{notifications: [...], tokens: 
 
 Every array is checked again on its way out (`fromArray()->toArray()`); one that no longer passes is dropped and
 reported. The browser cannot draw a Flux icon by its name, so the event carries the SVG of each icon its
-notifications (`outline`) and actions (`micro`) name, drawn by Flux on the server (memoized for the process); an
-unknown name draws none. The four status icons are printed once as static markup inside the persisted stack, which
-reads them on start; a JS notification with another icon shows its status's icon, or none.
+notifications (`outline`) and actions (`micro`) name, drawn by Flux on the server (memoized for the process). A name
+Flux has no view for (`Flux::componentExists('icon.'.$name)`; `index` is Flux's delegating view, not an icon) is not
+rendered at all and draws none: a failed render inside a page would flush the view factory's sections and stacks. The
+four status icons are never sent (neither in the event nor in the bell's list): they are printed once as static markup
+inside the persisted stack, which registers them on start for the toasts and the bell alike (the stack is in every
+layout that draws the bell); a JS notification with another icon shows its status's icon, or none.
+
+**The event's `icons` map is server-only.** The stack sets each SVG as markup, so only `ToastDelivery` fills it: an
+action cannot dispatch `hata-notify`, and a site must not dispatch that event with data a user shaped (a site's own
+`$this->dispatch('hata-notify', …)` is not checked).
 
 ## The toast stack
 
@@ -112,8 +121,12 @@ over `notification` that the bell reuses, with the helpers of `notificationView`
   most 150 ms, none under `prefers-reduced-motion`.
 - Title, body and labels are set with `x-text`; the only markup set is an icon's SVG from the server. The browser
   checks every value again (icon names, palette, action addresses as above, event names).
+- **Known limitation:** a toast shown while a Flux modal is open is visible but inert (it cannot be closed, hovered or
+  its action clicked) until the modal closes: the open `<dialog>` makes the rest of the page inert, the popover's top
+  layer included. It matters for a `persistent()` toast and for the danger toast a relation manager's action modal
+  sends while it stays open; a timed toast still goes away by itself.
 
-Translations: `hata::notifications.region`, `hata::notifications.close`.
+Translations: `hata::notifications.region`, `hata::notifications.close`, `hata::notifications.refused`.
 
 ## Testing helpers
 
@@ -161,12 +174,21 @@ always at the far end); the top bar shows whenever the bell is on. In the `topNa
 bar items, before the user menu.
 
 - A `bell` icon button with a badge of the unread count (`99+` above 99), none at zero.
-- A render runs **one** query: the unread count of the user's `hata` rows. With polling on, the root carries
-  `wire:poll.<interval>` (no `keep-alive`: Livewire slows a background tab); a poll is never a toast's carrier (above).
+- A render runs **one** query: the unread count of the user's `hata` rows. **Before the table exists** (a site updated
+  without its migration run yet) a failing query (`QueryException`) never breaks the page: the bell shows no badge
+  and an empty list, its methods change nothing, and the exception is reported once per application. No
+  `Schema::hasTable()` check runs on the normal path. So Admin → Maintenance → Run migrations stays reachable
+  ([maintenance](maintenance.md), "First deploy").
+- **No polling by default** (owner 2026-12-18): the count is read when a page renders, a full load or a
+  `wire:navigate` page alike (the bell is not persisted), after the user's own changes in the bell, and on
+  `isEventDispatched: true` (which rides a request that already happens). A panel opts in with
+  `->databaseNotificationsPolling('30s')` (Filament's name); then the root carries `wire:poll.<interval>` (no
+  `keep-alive`: Livewire slows a background tab), and a poll is never a toast's carrier (above).
 - Clicking opens a flyout (`flux:modal variant="flyout"`, `wire:model.self="open"`); only while it is open is the list
   read: newest first, 20 at a time (`PER_PAGE`), "Show more" adds 20 (`loadMore()`; `limit` is `#[Locked]`). The heading
-  shows the unread count, "Mark all as read" (while any is unread) and "Clear" (while the page holds rows, drawn or
-  not: a row the list drops still counts, so the badge can always be cleared). An empty list shows "No notifications".
+  shows the unread count, and, once the list is read (not above the loading spinner), "Mark all as read" (while any is
+  unread) and "Clear" (while the page holds rows, drawn or not: a row the list drops still counts, so the badge can
+  always be cleared). An empty list shows "No notifications".
 - Each row is drawn by **the shared item partial** (`<x-hata::notifications.item bell :unread>`, Alpine
   `hataBellItem`; the page's icons come once, in an element before the list, `hataBellIcons`; the browser's icon
   registry is reactive, so a row that "Show more" starts before its icon is registered draws it once it is): icon,
@@ -183,6 +205,7 @@ is one of `Hata\Pages\BrowserCalls`' bases: the browser may call only `markAsRea
 
 **Pruning.** `hata:notifications-prune` (scheduled daily) deletes the `hata` rows read more than
 `config('hata.notifications.prune_read_after_days')` days ago (default 30; null keeps them; anything but a whole number
-of 0 or more fails the command and deletes nothing). Unread rows are never pruned.
+of 0 or more, given as an integer or a string of digits, fails the command and deletes nothing: `true`, `30.0` and
+`'1.5'` too). Unread rows are never pruned.
 
 Translations: `hata::notifications.bell.*`.

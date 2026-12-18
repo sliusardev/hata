@@ -157,6 +157,6 @@ trait HasFormExtensions
         }
 
         $this->formErrorRound++;
-        Notification::make()->title(implode(' ', array_unique($messages)))->danger()->send();
+        Notification::refused(implode(' ', array_unique($messages)))->send();
     }
 }

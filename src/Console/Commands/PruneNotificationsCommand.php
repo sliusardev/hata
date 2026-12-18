@@ -22,10 +22,12 @@ class PruneNotificationsCommand extends Command
             return self::SUCCESS;
         }
 
-        $whole = filter_var($days, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+        // filter_var() takes true as 1 and 30.0 as 30: only an int or a string of digits is a whole number of days here
+        $whole = is_int($days) || is_string($days) ? filter_var($days, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]) : false;
 
         if ($whole === false) {
-            $this->components->error('hata.notifications.prune_read_after_days must be a whole number of days (0 or more) or null, not ['.(is_scalar($days) ? $days : get_debug_type($days)).']. Nothing was deleted.');
+            $shown = is_string($days) || is_int($days) ? (string) $days : (is_scalar($days) ? var_export($days, true) : get_debug_type($days));
+            $this->components->error('hata.notifications.prune_read_after_days must be a whole number of days (0 or more) or null, not ['.$shown.']. Nothing was deleted.');
 
             return self::FAILURE;
         }

@@ -46,7 +46,7 @@
                     @endif
                 </div>
 
-                @if ($hasRows || $unreadCount > 0)
+                @if ($open && ($hasRows || $unreadCount > 0))
                     <div class="flex items-center gap-4 text-sm">
                         @if ($unreadCount > 0)
                             <button type="button" wire:click="markAllNotificationsAsRead" class="font-medium text-[var(--color-accent-content)] underline-offset-4 hover:underline" data-test="hata-bell-mark-all">

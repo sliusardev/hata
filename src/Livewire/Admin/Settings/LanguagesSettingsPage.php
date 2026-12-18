@@ -296,7 +296,7 @@ final class LanguagesSettingsPage extends SettingsPage
             $change();
         } catch (ContentLocaleException $exception) {
             unset($this->siteLanguages, $this->catalogLanguages);
-            Notification::make()->title($exception->getMessage())->danger()->send();
+            Notification::refused($exception)->send();
 
             return;
         }

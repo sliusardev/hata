@@ -222,7 +222,7 @@ new class extends Component {
         try {
             $linkTranslation->handle($this->user(), $resource, $this->record, $other);
         } catch (ProtectedActionException $exception) {
-            Notification::make()->title($exception->getMessage())->danger()->send();
+            Notification::refused($exception)->send();
             $this->confirmingId = 0;
             unset($this->candidates);
 

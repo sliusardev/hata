@@ -44,7 +44,7 @@ class MaintenanceRunController extends Controller
         try {
             $run = $runMaintenanceAction->handle($actor, $action, $action === MaintenanceAction::Seed ? ($data['seeder'] ?? '') : null);
         } catch (MaintenanceException $exception) {
-            Notification::make()->title($exception->getMessage())->danger()->send();
+            Notification::refused($exception)->send();
 
             return $this->toPage();
         }

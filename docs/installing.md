@@ -157,14 +157,17 @@ caches its config and routes, run `php artisan optimize` (or Admin → Maintenan
 
 ### What changed in v0.29.0
 
-- Run `php artisan migrate`: Hata creates Laravel's `notifications` table for the bell (skipped when the site already
-  has one). The user model needs `Illuminate\Notifications\Notifiable` (the installer's stub has it).
+- Run `php artisan migrate` (or Admin → Maintenance → Run migrations, which opens before the table exists): Hata
+  creates Laravel's `notifications` table for the bell (skipped when the site already has one). The user model needs `Illuminate\Notifications\Notifiable` (the installer's stub has it).
 - Toasts are Hata's own: `Hata\Support\Toast`, `<x-hata::flash-toast>` and Flux's `Flux::toast()` / `$flux.toast()`
   are gone. Send `Hata\Notifications\Notification::make()->title('Saved')->success()->send()` in PHP and
   `window.Hata.notify({title: 'Saved', status: 'success'})` in JS; the same object goes to the bell with
   `->sendToDatabase($user)`. A view that overrides a Hata layout replaces `<flux:toast.group>` and
   `<x-hata::flash-toast />` with `<x-hata::notifications.toasts />` and `<x-hata::notifications.flash />`.
-- The bell is on in the admin panel (`->databaseNotifications()`); read notifications are pruned after 30 days
+- A site's own `Flux::toast()` and `$flux.toast()` calls now show nothing: Hata's layouts no longer draw Flux's toast
+  group. Move them to `Notification::make()…->send()` / `window.Hata.notify()`.
+- The bell is on in the admin panel (`->databaseNotifications()`), with no polling: the count is read when a page
+  loads (`->databaseNotificationsPolling('30s')` turns polling on); read notifications are pruned after 30 days
   (`hata.notifications.prune_read_after_days`).
 
 ## Configuration
@@ -417,9 +420,9 @@ subclass of `Hata\Pages\Dashboard`. Details: [docs/specs/widgets.md](specs/widge
 
 `Notification::make()->title(…)->body(…)->success()->actions([Action::make('view')->url($url)])` is shown as a toast
 with `->send()` and kept under the bell in the admin's top bar with `->sendToDatabase($users)`
-(`Hata\Notifications\Notification`, `Hata\Actions\Action`, Filament's names). The bell polls every 30 s
-(`->databaseNotificationsPolling('60s')` on a panel changes it, `null` turns polling off). A Laravel notification of
-your own reaches the bell through the `ShowsInHataBell` trait. Details:
+(`Hata\Notifications\Notification`, `Hata\Actions\Action`, Filament's names). The bell does not poll: its
+count is read when a page loads (`->databaseNotificationsPolling('30s')` on a panel turns polling on). A Laravel
+notification of your own reaches the bell through the `ShowsInHataBell` trait. Details:
 [docs/specs/notifications.md](specs/notifications.md).
 
 ### Permissions

@@ -627,7 +627,7 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
         try {
             $unlinkTranslation->handle($this->user(), $this->resource, $target);
         } catch (ProtectedActionException $exception) {
-            Notification::make()->title($exception->getMessage())->danger()->send();
+            Notification::refused($exception)->send();
 
             return;
         }
@@ -867,13 +867,13 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
             $message = app($handler)($record, $user, $context);
         } catch (ProtectedActionException $exception) {
             $this->showDeleteModal = false;
-            Notification::make()->title($exception->getMessage())->danger()->send();
+            Notification::refused($exception)->send();
 
             return;
         } catch (ValidationException $exception) {
             $this->showDeleteModal = false;
             $first = collect($exception->errors())->flatten()->first();
-            Notification::make()->title(is_string($first) ? $first : $exception->getMessage())->danger()->send();
+            Notification::refused(is_string($first) ? $first : $exception)->send();
 
             return;
         }
@@ -1172,7 +1172,7 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
             if ($exception->field !== null) {
                 $this->showErrors([Form::STATE_PATH.'.'.$exception->field => [$exception->getMessage()]]);
             } else {
-                Notification::make()->title($exception->getMessage())->danger()->send();
+                Notification::refused($exception)->send();
             }
         }
 
@@ -1501,12 +1501,12 @@ abstract class ResourceFormPage extends Component implements HasPageWidgets
         } catch (ProtectedActionException $exception) {
             // A refused restore or delete left the record as it was: read it again.
             unset($this->record);
-            Notification::make()->title($exception->getMessage())->danger()->send();
+            Notification::refused($exception)->send();
 
             return null;
         } catch (ValidationException $exception) {
             $first = collect($exception->errors())->flatten()->first();
-            Notification::make()->title(is_string($first) ? $first : $exception->getMessage())->danger()->send();
+            Notification::refused(is_string($first) ? $first : $exception)->send();
 
             return null;
         }

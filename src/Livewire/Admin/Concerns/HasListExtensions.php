@@ -592,13 +592,13 @@ trait HasListExtensions
         try {
             $message = $handler();
         } catch (ProtectedActionException $exception) {
-            Notification::make()->title($exception->getMessage())->danger()->send();
+            Notification::refused($exception)->send();
 
             return;
         } catch (ValidationException $exception) {
             $first = collect($exception->errors())->flatten()->first();
 
-            Notification::make()->title(is_string($first) ? $first : $exception->getMessage())->danger()->send();
+            Notification::refused(is_string($first) ? $first : $exception)->send();
 
             return;
         }

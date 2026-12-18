@@ -415,11 +415,11 @@ new #[Layout('hata::layouts.app')] #[Title('hata::media.index.title')] class ext
         try {
             $replaceMediaFile->handle($this->actor(), $media, $file, $pickedSize, $pickedExtension);
         } catch (MediaUploadException $exception) {
-            Notification::make()->title($exception->getMessage())->danger()->send();
+            Notification::refused($exception)->send();
 
             return ['ok' => false, 'error' => $exception->getMessage()];
         } catch (MediaChangedException $exception) {
-            Notification::make()->title($exception->userMessage())->danger()->send();
+            Notification::refused($exception->userMessage())->send();
 
             return ['ok' => false, 'error' => $exception->userMessage()];
         } catch (AuthorizationException) {
@@ -478,7 +478,7 @@ new #[Layout('hata::layouts.app')] #[Title('hata::media.index.title')] class ext
 
             return;
         } catch (MediaChangedException $exception) {
-            Notification::make()->title($exception->userMessage())->danger()->send();
+            Notification::refused($exception->userMessage())->send();
 
             return;
         } catch (AuthorizationException) {

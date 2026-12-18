@@ -3,6 +3,7 @@
 namespace Hata\Actions;
 
 use Closure;
+use Hata\Notifications\Notification;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -141,7 +142,8 @@ class Action implements Arrayable
     }
 
     /**
-     * Fires a browser event on `window` when the action is clicked.
+     * Fires a browser event on `window` when the action is clicked. Never `hata-notify` (`Notification::EVENT`): that
+     * event's `icons` map is markup the stack trusts, so only the server may fill it.
      *
      * @param  array<string, mixed>  $data  the event's `detail`
      */
@@ -149,6 +151,10 @@ class Action implements Arrayable
     {
         if (preg_match('/\A[A-Za-z0-9_.:-]+\z/', $event) !== 1) {
             throw new InvalidArgumentException("The action [{$this->name}] dispatches [{$event}]: an event name has only letters, digits, '_', '.', ':' and '-'.");
+        }
+
+        if ($event === Notification::EVENT) {
+            throw new InvalidArgumentException("The action [{$this->name}] dispatches [{$event}]: that event is the toast stack's own, filled only by the server.");
         }
 
         $this->event = $event;

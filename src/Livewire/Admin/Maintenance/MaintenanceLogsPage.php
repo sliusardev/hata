@@ -157,7 +157,7 @@ final class MaintenanceLogsPage extends Page
             app(DeleteLogFile::class)->handle(auth()->user(), $name);
             Notification::make()->title(__('hata::maintenance.logs.messages.deleted', ['name' => $name]))->success()->send();
         } catch (MaintenanceException $exception) {
-            Notification::make()->title($exception->getMessage())->danger()->send();
+            Notification::refused($exception)->send();
         }
 
         $this->closeMissingLog();

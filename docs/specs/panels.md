@@ -40,7 +40,7 @@ class PartnersPanelProvider extends PanelProvider
             ->maxContentWidth('7xl')
             ->contentAlignment('center')
             ->databaseNotifications()         // the bell; off by default
-            ->databaseNotificationsPolling('30s') // null: no polling
+            ->databaseNotificationsPolling('30s') // opt-in; by default the bell never polls
             ->resources([OrderResource::class])
             ->pages([ReportsPage::class])
             ->widgets([...])
@@ -78,8 +78,10 @@ class PartnersPanelProvider extends PanelProvider
   '30s')`, read by `hasDatabaseNotifications()` and `getDatabaseNotificationsPollingInterval()`; Filament's names): the
   signed-in user's database notifications in the top bar and the mobile header of the `app/sidebar` and `app/header`
   layouts, with an unread badge and a flyout ([notifications](notifications.md)). Off by default; the admin
-  (`AdminPanelProvider`) has it on, polling every 30 s. A panel without it pays nothing: no query, no component, no
-  `wire:poll`. The interval is a `wire:poll` one (`30s`, `5000ms`), anything else refused; null polls never.
+  (`AdminPanelProvider`) has it on. No polling by default (owner 2026-12-18): the count is read when a page loads;
+  `databaseNotificationsPolling('30s')` turns polling on (the method's own default is `30s`, the panel's is null). A
+  panel without the bell pays nothing: no query, no component, no `wire:poll`. The interval is a `wire:poll` one
+  (`30s`, `5000ms`), anything else refused; null polls never.
 - Reserved for later, and refused now with "not supported yet": `login()`, `authGuard()`, `tenant()`.
 
 ### Validation (while routes register)

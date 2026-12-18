@@ -110,6 +110,20 @@ it('refuses to send a notification with neither title nor body', function () {
     Notification::make()->success()->send();
 })->throws(LogicException::class);
 
+it('makes a danger toast from a refusal, with a generic title when its message is blank', function () {
+    expect(Notification::refused(new RuntimeException('Not this one'))->toArray())
+        ->title->toBe('Not this one')
+        ->status->toBe('danger')
+        ->and(Notification::refused('Not these')->getTitle())->toBe('Not these')
+        ->and(Notification::refused(new RuntimeException(''))->getTitle())->toBe(__('hata::notifications.refused'))
+        ->and(Notification::refused('  ')->getTitle())->toBe(__('hata::notifications.refused'))
+        ->and(Notification::refused()->getTitle())->toBe(__('hata::notifications.refused'));
+
+    Notification::refused(new RuntimeException(''))->send();
+
+    Notification::assertNotified(__('hata::notifications.refused'));
+});
+
 it('sends a toast onto the session list', function () {
     Notification::make('a')->title('First')->send();
     Notification::make('b')->body('Second')->danger()->send();

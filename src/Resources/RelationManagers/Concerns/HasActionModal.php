@@ -185,7 +185,7 @@ trait HasActionModal
             if ($exception->field !== null) {
                 $this->showModalErrors([Form::STATE_PATH.'.'.$exception->field => [$exception->getMessage()]]);
             } else {
-                Notification::make()->title($exception->getMessage())->danger()->send();
+                Notification::refused($exception)->send();
             }
 
             return;

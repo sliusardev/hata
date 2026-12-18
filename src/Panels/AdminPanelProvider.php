@@ -16,8 +16,7 @@ class AdminPanelProvider extends PanelProvider
         return $panel
             ->id('admin')
             ->path(PanelPath::configured())
-            ->databaseNotifications()
-            ->databaseNotificationsPolling('30s');
+            ->databaseNotifications();
     }
 
     public function canAccess(HataUser $user): bool

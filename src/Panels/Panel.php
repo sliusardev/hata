@@ -49,7 +49,7 @@ final class Panel
 
     private bool $databaseNotifications = false;
 
-    private ?string $databaseNotificationsPolling = '30s';
+    private ?string $databaseNotificationsPolling = null;
 
     private ?string $contentAlignment = null;
 
@@ -162,8 +162,9 @@ final class Panel
     }
 
     /**
-     * How often the bell counts again (`30s`, `10s`, `5000ms`: a `wire:poll` interval); null polls never (the count
-     * refreshes on each page and after the user's own changes).
+     * Opt-in polling (Filament's name): how often the bell counts again (`30s`, `10s`, `5000ms`: a `wire:poll`
+     * interval). By default (null) it never polls: the count is read when a page renders (a full load or a
+     * `wire:navigate` page, the bell is not persisted) and after the user's own changes (owner 2026-12-18).
      */
     public function databaseNotificationsPolling(?string $interval = '30s'): static
     {

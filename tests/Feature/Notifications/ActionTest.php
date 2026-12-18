@@ -1,6 +1,7 @@
 <?php
 
 use Hata\Actions\Action;
+use Hata\Notifications\Notification;
 
 it('builds a notification action with Filament\'s names', function () {
     $action = Action::make('download')
@@ -104,3 +105,10 @@ it('refuses an icon, colour, size or view outside the allowed values', function 
 it('refuses an event name that is not a plain name', function () {
     Action::make('a')->dispatch('x" onclick="y');
 })->throws(InvalidArgumentException::class);
+
+it('refuses the toast stack\'s own event, set directly or read back', function (Closure $build) {
+    $build();
+})->with([
+    'dispatch' => [fn () => Action::make('a')->dispatch(Notification::EVENT, ['icons' => ['outline:x' => '<svg onload="y">']])],
+    'fromArray' => [fn () => Action::fromArray(['name' => 'a', 'event' => 'hata-notify'])],
+])->throws(InvalidArgumentException::class, 'filled only by the server');
