@@ -72,7 +72,7 @@
             @endif
 
             @if ($treeOrder ?? false)
-                <flux:button variant="ghost" size="sm" icon="bars-3-bottom-left" wire:click="resetSort" @class(['sm:ms-auto' => $gridSortable === []]) data-test="tree-order">
+                <flux:button variant="ghost" icon="bars-3-bottom-left" wire:click="resetSort" @class(['sm:ms-auto' => $gridSortable === []]) data-test="tree-order">
                     {{ __('hata::resources.list.tree_order') }}
                 </flux:button>
             @endif
@@ -81,9 +81,9 @@
                 <div @class(['flex flex-wrap items-center gap-2', 'sm:ms-auto' => $gridSortable === [] && ! ($treeOrder ?? false)]) data-test="list-toolbar">
                     @foreach ($listToolbar as $toolbarItem)
                         @if ($toolbarItem instanceof \Hata\Actions\ActionGroup)
-                            <x-hata::actions.group :group="$toolbarItem" :context="$this->listActionContext('toolbar')" wire:key="toolbar-group-{{ $loop->index }}" />
+                            <x-hata::actions.group :group="$toolbarItem" :context="$this->listActionContext('toolbar')" size="base" wire:key="toolbar-group-{{ $loop->index }}" />
                         @else
-                            <x-hata::actions.button :action="$toolbarItem" :context="$this->listActionContext('toolbar')" wire:key="toolbar-action-{{ $toolbarItem->getName() }}" data-test="toolbar-action-{{ $toolbarItem->getName() }}" />
+                            <x-hata::actions.button :action="$toolbarItem" :context="$this->listActionContext('toolbar')" size="base" wire:key="toolbar-action-{{ $toolbarItem->getName() }}" data-test="toolbar-action-{{ $toolbarItem->getName() }}" />
                         @endif
                     @endforeach
                 </div>

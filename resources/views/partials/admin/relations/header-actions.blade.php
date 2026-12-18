@@ -8,6 +8,7 @@
         <x-hata::actions.button
             :action="$headerAction"
             :context="['placement' => 'header']"
+            size="base"
             wire:key="header-action-{{ $headerAction->getName() }}"
             data-test="relation-action-{{ $headerAction->getName() }}"
         />
