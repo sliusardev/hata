@@ -199,7 +199,7 @@ reorder"):
 - **`Page::permission()` may return a `Closure(HataUser): bool`**, which decides alone (a super admin too).
 - **Drag to reorder** everywhere an order is kept: `Repeater`, `Builder` and relationship `Repeater` rows drag by a
   handle (`reorderable()`, on by default, Filament's name; `reorderable(false)` draws neither the handle nor up and
-  down), the Positions page drags its blocks, the menu editor runs on the same core. `HasRows::moveRowTo()`,
+  down), the Positions page drags its blocks, the menu editor runs on the same core. `HasRows`' move to a place (the `reorder` row action since v0.30.0),
   `ReorderBlockPlacements::moveTo()`. A module's flat list uses the Alpine data `sortableRows`, its tree
   `sortableTree` (drop: `action(id, parent, position)`), with the partials `hata::partials.admin.sortable.templates`
   and `.handle`.
@@ -487,7 +487,7 @@ Breaking for code that touched the old settings page; a site that only installs 
   `partials/admin/lists/columns/users/*` are gone; a site that overrode one of those views moves to a subclass of
   `UserResource` named in `config/hata.php` → `users.resource`.
 - The extension target `users` is now `resources.users` (`Hata::columns('resources.users')`, and the same for
-  `filters()`, `rowActions()`, `bulkActions()` and `formCards()`); `users` is refused as a target. Entries on
+  `filters()`, `rowActions` (now `recordActions()`), `bulkActions()` and `formCards()`); `users` is refused as a target. Entries on
   `resources.*` reach the users list and form too, and the users list has Hata's bulk Delete.
 - The user form's fields are `data.*` (was `form.*`); create redirects to the new user's edit page, edit stays.
 - A user the actor may view but not edit (no `users.edit`, a super admin seen by a non-super-admin, or a user with a
@@ -1009,7 +1009,7 @@ All backward compatible: nothing to run and nothing to change on a site.
 
 ### What changed for v0.5.0 (admin extension points, release 2)
 
-- New targeted registries (`docs/specs/admin-extensions.md`): `Hata::columns()`, `filters()`, `rowActions()`, `bulkActions()` and `formCards()`, aimed at `users`, `profile`, `register`, `content.*`, `content.@records`, `content.@taxonomies` or `content.<type key>`. The `HataProvider` stub has a commented example of each (the file is the site's and is not rewritten: copy the examples from `vendor/sliusardev/hata/stubs/hata-provider.stub`).
+- New targeted registries (`docs/specs/admin-extensions.md`): `Hata::columns()`, `filters()`, `rowActions` (now `recordActions()`), `bulkActions()` and `formCards()`, aimed at `users`, `profile`, `register`, `content.*`, `content.@records`, `content.@taxonomies` or `content.<type key>`. The `HataProvider` stub has a commented example of each (the file is the site's and is not rewritten: copy the examples from `vendor/sliusardev/hata/stubs/hata-provider.stub`).
 - The lists' columns are registry entries now (`users`: email, roles, locale, created_at; `content.*`: taxonomies, records, status, author, date, removal). A site that overrode nothing is unaffected; a site that overrode a list's Blade view in `resources/views/vendor/hata/` stops receiving its fixes (as before) and must look at the new `partials/admin/lists/` markup. The users list gained a "Clear filters" button in its no-results state.
 - `ContentType::supports()` now also answers `excerpt` and `seo`, and `without()` is the way to switch parts of the form off (`body`, `image`, `publication`, `author`, `excerpt`, `seo`); a switched-off part keeps its stored value and is not printed on the public pages (a type without `image` or `body` shows neither, nor a share image of its own). A type subclass that overrides `supports()` should move to `without()`.
 - `Registry::allows()` and `entriesFor()` take an optional context (the list's or form's), passed to a permission closure as its last argument; a class of a site or module that extends `Registry` and overrides `allows()` adds the parameter `?object $context = null`.
@@ -1280,7 +1280,7 @@ register through it.
   `Hata::resources()` and `Hata::assets()`. Every registry has `add`, `remove`, `modify`, `has` and `find`, and
   `php artisan hata:admin` lists what they hold (`docs/specs/admin-extensions.md`). Aimed at a target
   (`content.*`, `content.posts`, `profile`, `register`, `resources.*`, `resources.<key>`, `resources.users`): `Hata::columns()`,
-  `filters()`, `rowActions()`, `bulkActions()` and `formCards()` (with `FormCard::info()` for a card that only shows a
+  `filters()`, `rowActions` (now `recordActions()`), `bulkActions()` and `formCards()` (with `FormCard::info()` for a card that only shows a
   view, in the area `top`, `main` or `side`); a content type switches parts of its form off with `without()`.
 - **The site's folders and files under "hata".** What Hata writes into a site, or a site writes for Hata, is named
   under "hata" (decision 91): the classes in `app/Hata/{ContentTypes,Resources,Pages,Widgets}`, the provider

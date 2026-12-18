@@ -344,9 +344,11 @@ removed ones deleted.
 - `orderColumn('position')`: the child's column that keeps the rows' order (`sort` when none is named); a drag
   rewrites it.
 - `reorderable(bool $condition = true)` (Filament's name, on by default): the rows drag by their handle (the shared
-  drag, [admin-extensions](admin-extensions.md), "Drag to reorder") and move with up and down, all through
-  `ResourceFormPage::moveChildRow($field, $from, $to)`; `reorderable(false)` draws neither, and the page then moves
-  nothing (a forged call changes nothing). A read-only form draws neither either. Nothing is stored before Save.
+  drag, [admin-extensions](admin-extensions.md), "Drag to reorder") and move with up and down, all through the field's
+  `reorder` row action (`ResourceFormPage::fieldBuiltIns()`: `add`, `delete` and `reorder` in the runner's `field`
+  placement, a row named by its index; changed by the repeater's `addAction()`, `deleteAction()`, `reorderAction()`);
+  `reorderable(false)` draws neither and hides `reorder` (a forged call is a 403). A read-only form has none of them
+  (a 404). Nothing is stored before Save.
 - `maxItems(n)`: the most rows the form takes (100 unless set).
 - A row's sub-fields sit side by side when the row itself is wide enough (about 11rem a field, a container query),
   and one under another below that, in a narrow main column as on a phone.

@@ -859,6 +859,7 @@ a FAQ). It stands on the row core `Hata\Forms\Components\RowsField`, which it sh
 | `collapsible(bool $on = true)` | a row folds to its header; **on by default** (Filament: off), since a folded row mounts none of its inputs |
 | `collapsed(bool $on = true)` | the rows start folded when the form opens (a new row opens) |
 | `cloneable(bool $on = true)` | a row's menu offers Duplicate: a copy right after it |
+| `addAction(Closure)`, `deleteAction(Closure)`, `cloneAction(Closure)`, `reorderAction(Closure)`, `collapseAction(Closure)` | Filament's names: change the list's row action of that name (`add`, `delete`, `clone`, `reorder`, `collapse`), each a `Hata\Actions\Action` run by the component's runner in the `field` placement, one request a click, as an owner's override map changes a built-in: `->addAction(fn (Action $action) => $action->label('hata_content.fields.slides.add'))`, `->deleteAction(fn (Action $action) => $action->requiresConfirmation())`, `->collapseAction(fn (Action $action) => $action->hidden())`. The views draw each as the runner shows it (its label and icon; a hidden one not at all, and a forged call to it is a 403). A `Builder` and a relationship `Repeater` (which has `add`, `delete` and `reorder`) take them too |
 | `reorderable(bool $on = true)` | the rows change places (Filament's name): **on by default**, a drag by the row's handle and its up and down buttons; `false` draws neither and the page moves nothing ("Reordering rows" below) |
 | `itemLabel(string\|Closure $label)` | the row's header: a text, or a closure given the row's state (`fn (?array $state): string`; a closure that gives no text, `''`, `false` or `null`, is passed over); without it "Row n" and the row's first non-empty `TextInput`/`Textarea` value ("Row 2 · Roofs"), else its first non-empty `RichEditor` value without its tags |
 | `relationship(?string $name = null)` | resource only: the rows of a `hasMany` relation (below) |
@@ -1022,18 +1023,17 @@ default for all of them (`RowsField::$isReorderable`, `HasManyRepeater::$isReord
   what it is (`aria-roledescription`, "movable item") and how (`aria-describedby`, the list's instructions), and the
   list's live region (`role="status"`) says each step: "Moving “Roofs”. Position 3 of 5.", "Moved to position 3 of
   5.", "Move cancelled." ([admin-extensions](admin-extensions.md), "Drag to reorder").
-- **The move is the server's.** The browser never reorders the rows: the drop calls the same action the up and down
-  buttons call, `moveRowTo($path, $from, $to)` of `HasRows` (a plain list or a builder, by the list's path, also inside
-  a block: `content.2.items`; `moveRow($path, $index, -1|1)` is one step of it) or
-  `ResourceFormPage::moveChildRow($field, $from, $to)` (a relationship `Repeater`), the rows between shifting by one.
-  A drag of a `Repeater` or `Builder` sends the row's key (`_key`, the row's `data-id`) as `$from`, so the row it
-  names moves even when another action moved it since the list was drawn; the buttons send its index. Until the
-  server answers a drop, the list starts no new drag (`sortSent()`), and a drop on a list that Livewire redrew during
-  the drag is dropped. Nothing is stored before Save. A Hata page's form allows `moveRowTo` among its browser calls
-  (`BrowserCalls`).
-- **Refused quietly.** `reorderable(false)` draws no handle and no up and down buttons, and its list's moves change
-  nothing, a forged call included (as Filament refuses the action); so does a read-only form, a disabled or hidden
-  field, an index outside the list, an unknown key, or the same place. A list of a single row draws neither and loads
+- **The move is the server's.** The browser never reorders the rows: the drop mounts the same action the up and down
+  buttons mount, the list field's `reorder` row action (`mountAction('reorder', {item, position}, {placement: 'field',
+  form: 'data', path})`; a plain list or a builder by the list's path, also inside a block: `content.2.items`; a
+  relationship `Repeater` by its field's name), the rows between shifting by one. A drag of a `Repeater` or `Builder`
+  sends the row's key (`_key`, the row's `data-id`) as `item`, so the row it names moves even when another action moved
+  it since the list was drawn; a relationship `Repeater`'s rows are named by their index (a new row has no id). Until
+  the server answers a drop, the list starts no new drag (`sortSent()`), and a drop on a list that Livewire redrew
+  during the drag is dropped. Nothing is stored before Save.
+- **Refused.** `reorderable(false)` draws no handle and no up and down buttons, and hides its `reorder` action: a
+  forged call is a 403 (as Filament refuses the action); a read-only form, a disabled or hidden field, or an item the
+  list does not hold is a 404; a place outside the list or the same place changes nothing. A list of a single row draws neither and loads
   no drag; it is keyed by whether it reorders, so adding a second row draws it anew, draggable. Each list decides for itself: a block's list may move while the
   builder does not, and the reverse.
 - **Cost.** No query: the move is a change of the page's state. The script is a lazy chunk (`sortable-core.js`),
@@ -1049,7 +1049,7 @@ parent in one transaction. It returns the internal `Relationships\HasManyRepeate
 |---|---|
 | `schema(array $fields)` | the row fields: `TextInput`, `Textarea`, `DatePicker`, `Toggle`, `Select` (not a relationship one) and `ColorPicker` only (`HasManyRepeater::SUB_FIELDS`); none named `id` or like the order column |
 | `orderColumn(string $column = 'sort')` | the child's column that keeps the rows' order; a drag rewrites it |
-| `reorderable(bool $condition = true)` | the rows change places by a drag or up and down (on by default); `false` draws neither and `moveChildRow()` moves nothing |
+| `reorderable(bool $condition = true)` | the rows change places by a drag or up and down (on by default); `false` draws neither and hides the `reorder` row action (a forged call is a 403) |
 | `maxItems(int $rows)` | the most rows (100 unless set, or the value given before `relationship()`) |
 
 Related records that have a form of their own (a resource) are listed under the parent by a relation manager, not by a

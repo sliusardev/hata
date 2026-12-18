@@ -174,6 +174,7 @@ return [
             'empty' => 'No rows yet.',
             'count' => ':count of :max',
             'duplicate' => 'Duplicate',
+            'reorder' => 'Reorder',
             'expand' => 'Expand',
             'collapse' => 'Collapse',
             'has_errors' => 'Has errors',

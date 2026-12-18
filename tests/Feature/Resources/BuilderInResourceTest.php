@@ -59,9 +59,9 @@ beforeEach(function () {
 it('saves the blocks into the model\'s JSON column and opens them as saved', function () {
     Livewire::test('hata::admin.resources.create', ['resource' => 'brochure-machines'])
         ->set('data.name', 'Mower')
-        ->call('addRow', 'gallery', 'hero')
-        ->call('addRow', 'gallery', 'specs')
-        ->call('addRow', 'gallery.1.rows')
+        ->rowAction('add', 'gallery', null, ['type' => 'hero'])
+        ->rowAction('add', 'gallery', null, ['type' => 'specs'])
+        ->rowAction('add', 'gallery.1.rows')
         ->set('data.gallery.0.data.title', 'Quiet and fast')
         ->set('data.gallery.1.data.intro', '<p>Built <em>to last</em></p>')
         ->set('data.gallery.1.data.rows.0.label', 'Power')
@@ -88,9 +88,9 @@ it('saves the blocks into the model\'s JSON column and opens them as saved', fun
 
 it('names the builder, its blocks and their fields under the resource\'s own label key', function () {
     $form = Livewire::test('hata::admin.resources.create', ['resource' => 'brochure-machines'])
-        ->call('addRow', 'gallery', 'hero')
-        ->call('addRow', 'gallery', 'specs')
-        ->call('addRow', 'gallery.1.rows')
+        ->rowAction('add', 'gallery', null, ['type' => 'hero'])
+        ->rowAction('add', 'gallery', null, ['type' => 'specs'])
+        ->rowAction('add', 'gallery.1.rows')
         ->assertSeeText('Sections')
         ->assertSeeText('Banner')
         ->assertSeeText('Headline')

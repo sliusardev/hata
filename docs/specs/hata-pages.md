@@ -202,7 +202,7 @@ admin.
   `getTableRecords()`, `getEloquentQuery()`, `table()`, `title()`, `permission()`, `cluster()`, `slug()`…), never the browser's: a Livewire
   call may reach only the base's actions (`sortBy`, `clearFilters`, the action runner's `mountAction`,
   `callMountedAction`, `unmountAction` and `mountedActionStep`, Livewire's pagination, the form's
-  `saveAndGo` and the row actions `addRow`, `removeRow`, `moveRow`, `cloneRow`, `toggleRow`), listed in
+  `saveAndGo`; a list's row actions are the runner's, `field` placement), listed in
   `Hata\Pages\BrowserCalls::ACTIONS`. Every other public method the base or
   its traits declare is refused as Livewire refuses a missing one (`MethodNotFoundException`), even where a page
   overrides it, so `$wire.getTableRecords()` cannot hand the browser every stored attribute of the records. A method a
@@ -600,8 +600,9 @@ class CompanyProfilePage extends Page
   gives `formCardRecord(): ?Model` (null by default), the record an information card is shown with. The form's
   `FormContext` target is then `formCardTarget()` instead of `pages.<key>`. The account's Profile page does this for
   `profile`.
-- **Rows, blocks and media**: a plain `Repeater`'s and a `Builder`'s row actions (`addRow`, `moveRow`, `removeRow`,
-  `cloneRow`, `toggleRow`, by the list's path: [content](content.md), "Fields" → "Repeater" and "Builder"), rich text
+- **Rows, blocks and media**: a plain `Repeater`'s and a `Builder`'s row actions (`add`, `delete`, `clone`, `reorder`,
+  `collapse` in the runner's `field` placement, by the list's path: [content](content.md), "Fields" → "Repeater" and
+  "Builder"), a field's `suffixAction()` and `hintAction()` ([forms](forms.md), "Field actions"), rich text
   in rows and blocks, the media pickers (upload
   included) and the rich text editor are the resource form's.
 - **Authorization**: every Livewire call of the page (`save`, `saveAndGo`, the row actions) passes `GuardsPage` first,

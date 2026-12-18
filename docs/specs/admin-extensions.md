@@ -206,10 +206,13 @@ position ([blocks](blocks.md), "Positions"). It was built from the menu editor's
   component's own `init()` and `destroy()` call, named apart so a component with its own `init()` keeps both,
   `dragStart($event)`, `dragCancel()`, `sortSent(request)`, which holds every new drag until the drop's `$wire`
   request is answered, and `sorted()`; options `row` (`[data-sort-row]`), `title` (`[data-sort-title]`), `leads`, `levels` (false), `maxDepth`),
-  and `sortableRows({action, args = [], byId = false, ...options})`, the component of a flat list, registered as
-  Alpine data `sortableRows` (`app.js`, with its `init()` and `destroy()`): the drop calls
-  `$wire[action](...args, from, to)`, or with `byId` `$wire[action](...args, id, to)` (the row's `data-id`), through
-  `sortSent()`. Hata's lists: `sortableRows({action: 'moveRowTo', args: [path], byId: true})` (the row's `_key`), `sortableRows({action: 'moveChildRow', args: [relation]})`, `sortableRows({action: 'moveTo', args:
+  and `sortableRows({action, args = [], byId = false, mount, context, ...options})`, the component of a flat list,
+  registered as Alpine data `sortableRows` (`app.js`, with its `init()` and `destroy()`): the drop calls
+  `$wire[action](...args, from, to)`, or with `byId` `$wire[action](...args, id, to)` (the row's `data-id`), or with
+  `mount` mounts that runner action, `$wire.mountAction(mount, {item, position: to}, context)`, through `sortSent()`.
+  Hata's lists: `sortableRows({mount: 'reorder', context: {placement: 'field', form: 'data', path}, byId: true})` (a
+  form list, by the row's `_key`), `sortableRows({mount: 'reorder', context})` (a relationship `Repeater`, by index),
+  `sortableRows({action: 'moveTo', args:
   [position], byId: true})`; the menu editor spreads `sortable({row: '[data-menu-row]', title: '[data-menu-title]',
   leads: '[data-menu-leads]', levels: true, maxDepth})` and loads the core only for an editable tree (`reorders`).
 - **The markup.** Inside the component: the list `x-ref="list"` with the rows as its direct children (`data-sort-row`,

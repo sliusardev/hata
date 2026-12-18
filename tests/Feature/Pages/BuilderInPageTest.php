@@ -62,9 +62,9 @@ beforeEach(function () {
 it('saves the blocks of a page form and fills them again', function () {
     Livewire::test(BuilderInPagePage::class)
         ->assertSeeText('Add a section')
-        ->call('addRow', 'sections', 'notice')
-        ->call('addRow', 'sections', 'steps')
-        ->call('addRow', 'sections.1.items')
+        ->rowAction('add', 'sections', null, ['type' => 'notice'])
+        ->rowAction('add', 'sections', null, ['type' => 'steps'])
+        ->rowAction('add', 'sections.1.items')
         ->assertSeeText('Notice')
         ->assertSeeText('Headline')
         ->assertSeeText('What to do')

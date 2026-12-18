@@ -2,6 +2,7 @@
 
 namespace Hata\Forms\Concerns;
 
+use Hata\Actions\Action;
 use Hata\Actions\FieldTarget;
 use Hata\Forms\Components\CheckboxList;
 use Hata\Forms\Components\Contracts\Container;
@@ -32,8 +33,8 @@ use function Livewire\store;
  * The Livewire side of a form (`Hata\Forms\Form`): the state in `data`, the form as `$this->form` (built once per
  * request from `makeForm()`, bound to the component), the pickers' files registered with the request's
  * `MediaLookup` before a render (one query for all), the images of the rich text editors and the files of a
- * read-only form, the cards of each column, and the row actions of its lists (`HasRows`, by a list's path from
- * `data`). After `mount()` it fills the defaults when nothing filled the form; after a request in which `getState()`
+ * read-only form, the cards of each column, and the row actions of its lists (`HasRows`, actions of the list's field
+ * in the runner's `field` placement, by a list's path from `data`). After `mount()` it fills the defaults when nothing filled the form; after a request in which `getState()`
  * passed and nothing went wrong it tells the browser the form was saved; `saveAndGo()` saves through the component's
  * `save()` and tells the browser to go on.
  *
@@ -487,7 +488,7 @@ trait InteractsWithForm
      * The field a field action's path names in this form (`FieldTarget`): a field of the form (its name), or a list
      * an item holds (`RowsPath`: `content.2.items`); null for anything else, or a field that is hidden. Its control is
      * read-only in a read-only form and when it (a list's own field of the form) is disabled. A list's built-ins are
-     * its row actions (`HasRows::rowActions()`).
+     * its row actions (`HasRows::rowsFieldActions()`).
      *
      * @internal the action runner
      */
@@ -505,28 +506,24 @@ trait InteractsWithForm
 
         $readOnly = $this->fieldReadOnly($root);
 
-        return new FieldTarget($this->form, $list !== null ? $list->field : $root, $record, $readOnly, $list === null ? [] : $this->rowActions($list, $readOnly));
+        $field = $list !== null ? $list->field : $root;
+
+        return new FieldTarget($this->form, $field, $record, $readOnly, $this->fieldBuiltIns($field, $list, $readOnly));
+    }
+
+    /**
+     * A field's built-in actions in the runner's `field` placement: a list's row actions (`HasRows::rowsFieldActions()`).
+     *
+     * @return array<string, Action>
+     */
+    protected function fieldBuiltIns(Field $field, ?RowsPath $list, bool $readOnly): array
+    {
+        return $list === null ? [] : $this->rowsFieldActions($list, $readOnly);
     }
 
     protected function rowsForm(): Form
     {
         return $this->form;
-    }
-
-    /**
-     * A list refuses changes in a read-only form, and when its field is disabled or hidden in it.
-     */
-    protected function rowsReadOnly(Field $root): bool
-    {
-        return $this->fieldReadOnly($root) || $this->rowsHidden($root);
-    }
-
-    /**
-     * A hidden list draws no items, so it neither changes nor folds (`HasRows::toggleRow()`).
-     */
-    protected function rowsHidden(Field $root): bool
-    {
-        return $this->form->isFieldHidden($root, $this->formRecord(), $this->formContext());
     }
 
     /**

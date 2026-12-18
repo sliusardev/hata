@@ -34,9 +34,9 @@ function faqForm(): Testable
     return Livewire::withQueryParams(['locale' => 'en'])->test('hata::admin.resources.create', ['resource' => 'faqs'])
         ->set('data.title', 'Questions')
         ->set('address.slug', 'questions')
-        ->call('addRow', 'fields.rows')
-        ->call('addRow', 'fields.rows')
-        ->call('addRow', 'fields.rows')
+        ->rowAction('add', 'fields.rows')
+        ->rowAction('add', 'fields.rows')
+        ->rowAction('add', 'fields.rows')
         ->set('data.fields.rows.0.question', 'One?')
         ->set('data.fields.rows.0.text', '<p>First <strong>answer</strong></p>')
         ->set('data.fields.rows.1.question', 'Two?')
@@ -76,7 +76,7 @@ it('binds each row\'s editor to its row\'s place, made anew only for the rows th
     expect($before[0]['model'])->toBe('data.fields.rows.0.text')
         ->and($before[1]['model'])->toBe('data.fields.rows.1.text');
 
-    $form->call('moveRow', 'fields.rows', 0, 1);
+    $form->rowAction('reorder', 'fields.rows', 0, ['position' => 1]);
     $after = array_map(fn (int $index): ?array => editorOfRow($form->html(), $index), [0, 1, 2]);
 
     // the moved rows' editors have new keys (Livewire mounts them anew) and bind their new place; the third stays
@@ -101,7 +101,7 @@ it('makes the editors below a removed row anew at their new place', function () 
     $form = faqForm();
     $third = editorOfRow($form->html(), 2);
 
-    $form->call('removeRow', 'fields.rows', 0);
+    $form->rowAction('delete', 'fields.rows', 0);
     $html = $form->html();
 
     expect(editorOfRow($html, 1)['model'])->toBe('data.fields.rows.1.text')
@@ -112,7 +112,7 @@ it('makes the editors below a removed row anew at their new place', function () 
 
 it('mounts no editor in a folded row', function () {
     faqForm()
-        ->call('toggleRow', 'fields.rows', 1)
+        ->rowAction('collapse', 'fields.rows', 1)
         ->assertSeeHtml('data-test="field-fields.rows-0-text"')
         ->assertDontSeeHtml('data-test="field-fields.rows-1-text"')
         ->assertSeeText('Row 2 · Two?')
@@ -122,8 +122,8 @@ it('mounts no editor in a folded row', function () {
 it('opens a folded row whose fields fail validation, and marks its header', function () {
     $form = faqForm()
         ->set('data.fields.rows.1.question', '')
-        ->call('toggleRow', 'fields.rows', 1)
-        ->call('toggleRow', 'fields.rows', 2)
+        ->rowAction('collapse', 'fields.rows', 1)
+        ->rowAction('collapse', 'fields.rows', 2)
         ->call('save')
         ->assertHasErrors('data.fields.rows.1.question')
         ->assertSeeHtml('data-test="field-fields.rows-1-text"')
@@ -133,10 +133,10 @@ it('opens a folded row whose fields fail validation, and marks its header', func
     expect($form->get('foldedRows'))->toBe([$form->get('data.fields.rows.2._key') => true]);
 
     // folded again, it stays folded (its header keeps the mark) until the next save fails, with the same errors
-    $form->call('toggleRow', 'fields.rows', 1)
+    $form->rowAction('collapse', 'fields.rows', 1)
         ->assertDontSeeHtml('data-test="field-fields.rows-1-text"')
         ->assertSeeHtml('data-test="repeater-fields.rows-row-1-errors"')
-        ->call('toggleRow', 'fields.rows', 2)
+        ->rowAction('collapse', 'fields.rows', 2)
         ->assertSeeHtml('data-test="field-fields.rows-2-text"')
         ->call('save')
         ->assertHasErrors('data.fields.rows.1.question')
@@ -144,7 +144,7 @@ it('opens a folded row whose fields fail validation, and marks its header', func
 });
 
 it('duplicates a row with its rich text', function () {
-    $form = faqForm()->call('cloneRow', 'fields.rows', 0);
+    $form = faqForm()->rowAction('clone', 'fields.rows', 0);
 
     expect(array_column($form->get('data.fields.rows'), 'text'))->toBe([
         '<p>First <strong>answer</strong></p>', '<p>First <strong>answer</strong></p>', '<p>Second answer</p>', '<p>Third answer</p>',

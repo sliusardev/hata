@@ -138,7 +138,7 @@ it('keeps a stored block of an unknown kind where the editor moves it, and drops
     [$form, $path, $stored] = keptBlocksPlace($place);
 
     $key = $form->get("data.{$path}.1._key");
-    $form->call('moveRow', $path, 1, -1)->call('save')->assertHasNoErrors();
+    $form->rowAction('reorder', $path, 1, ['position' => 0])->call('save')->assertHasNoErrors();
 
     expect(keysSorted($stored()[0]))->toBe(keysSorted(keptPricing()))
         ->and($stored())->toHaveCount(2)
@@ -146,7 +146,7 @@ it('keeps a stored block of an unknown kind where the editor moves it, and drops
         ->and($form->get("data.{$path}.0._key"))->toBe($key)
         ->and(array_keys($form->get('keptRows')))->toBe([$key]);
 
-    $form->call('removeRow', $path, 0)->call('save')->assertHasNoErrors();
+    $form->rowAction('delete', $path, 0)->call('save')->assertHasNoErrors();
 
     expect($stored())->toHaveCount(1)
         ->and($stored()[0]['type'])->not->toBe('pricing');

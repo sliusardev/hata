@@ -390,6 +390,16 @@ Rows and blocks are reordered by dragging their handle (or with up and down, for
 `->reorderable(false)` (Filament's name) keeps a list in the order it was written. The drag is the menu editor's,
 shared, and its script loads only on a page that has such a list.
 
+Each row button is an action you can change, with Filament's names: `addAction()`, `deleteAction()`,
+`cloneAction()`, `reorderAction()` and `collapseAction()` take a closure given the action.
+
+```php
+Repeater::make('slides')
+    ->schema([TextInput::make('title')])
+    ->addAction(fn (Action $action) => $action->label('Add a slide'))
+    ->deleteAction(fn (Action $action) => $action->requiresConfirmation());
+```
+
 ### From the fields to the page
 
 Nothing ties a block to its look except two names: the block's name is its view's file name, and a field's name is a

@@ -23,6 +23,8 @@
     @php($fieldActions = $field->hasOwnActions() && method_exists($this, 'visibleActionsIn') ? $this->visibleActionsIn('field', $fieldActionContext) : [])
     @php($suffixActions = array_values(array_filter($fieldActions, fn ($fieldAction): bool => in_array($fieldAction->getName(), $field->suffixActionNames(), true))))
     @php($hintActions = array_values(array_filter($fieldActions, fn ($fieldAction): bool => ! in_array($fieldAction->getName(), $field->suffixActionNames(), true))))
+    {{-- a list draws its hint actions in its own header, before its count --}}
+    @php($listHints = $field instanceof Hata\Forms\Components\RowsField || $field instanceof Hata\Forms\Components\Relationships\HasManyRepeater)
     @if ($field->isTranslatable)
         {{-- A value per content language, `data.<name>.<locale>`, each input in its language. With several
              languages they share one label and switch by a row of language tabs (the first with an error
@@ -87,10 +89,10 @@
             @endforeach
         </div>
     @else
-        @php($wrapperClasses = trim($field->columnSpanClasses().($hintActions !== [] ? ' relative' : '')))
+        @php($wrapperClasses = trim($field->columnSpanClasses().($hintActions !== [] && ! $listHints ? ' relative' : '')))
         <div @if ($wrapperClasses !== '') class="{{ $wrapperClasses }}" @endif wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}" @if (($fieldShow = $field->xShow($form->getStatePath())) !== null) x-show="{{ $fieldShow }}" x-cloak @endif @if (($fieldInit = $field->xInit($form->getStatePath().'.'.$field->name, $form->getStatePath())) !== null) x-init="{{ $fieldInit }}" @endif>
-            @if ($hintActions !== [])
-                {{-- on the label's line, at its end; above the control when the label is hidden --}}
+            @if ($hintActions !== [] && ! $listHints)
+                {{-- on the label's line, at its end; above the control when the label is hidden (a list draws them in its header) --}}
                 <div @class(['flex items-center justify-end gap-3', 'absolute end-0 top-0' => ! $field->isLabelHidden, 'mb-2' => $field->isLabelHidden]) data-test="field-{{ $field->name }}-hint-actions">
                     @foreach ($hintActions as $hintAction)
                         <x-hata::actions.button :action="$hintAction" :context="$fieldActionContext" size="xs" data-test="field-action-{{ $hintAction->getName() }}" />
@@ -109,6 +111,7 @@
                 'record' => $record,
                 'context' => $context,
                 'suffixActions' => $suffixActions,
+                'hintActions' => $hintActions,
                 'fieldActionContext' => $fieldActionContext,
             ])
         </div>

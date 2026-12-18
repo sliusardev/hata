@@ -174,6 +174,7 @@ return [
             'empty' => 'Рядків ще немає.',
             'count' => ':count з :max',
             'duplicate' => 'Дублювати',
+            'reorder' => 'Змінити порядок',
             'expand' => 'Розгорнути',
             'collapse' => 'Згорнути',
             'has_errors' => 'Має помилки',

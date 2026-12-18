@@ -244,10 +244,10 @@ it('rewrites the positions after a drag in the form', function () {
     $this->actingAs(rowsEditor());
 
     specsEditForm($machine)
-        ->call('moveChildRow', 'specs', 2, 0)
+        ->rowAction('reorder', 'specs', 2, ['position' => 0])
         ->assertSet('children.specs.0.id', $noise)
-        ->call('moveChildRow', 'specs', 1, 2)
-        ->call('moveChildRow', 'specs', 0, 9)
+        ->rowAction('reorder', 'specs', 1, ['position' => 2])
+        ->rowAction('reorder', 'specs', 0, ['position' => 9])
         ->call('save')
         ->assertHasNoErrors()
         ->assertSet('children.specs.2.id', $power);
@@ -287,16 +287,16 @@ it('binds each row\'s inputs to its own place after a move or a remove, so the v
     expect(drawnSpecNames($form))->toBe([[$power, '0', '0'], [$weight, '1', '1'], [$noise, '2', '2']]);
 
     // a drag to the top: every row's wrapper is keyed anew with its place, and its input reads that place's value
-    $form->call('moveChildRow', 'specs', 2, 0);
+    $form->rowAction('reorder', 'specs', 2, ['position' => 0]);
     expect(drawnSpecNames($form))->toBe([[$noise, '0', '0'], [$power, '1', '1'], [$weight, '2', '2']])
         ->and(array_column($form->get('children.specs'), 'name'))->toBe(['Noise', 'Power', 'Weight']);
 
     // the up button
-    $form->call('moveChildRow', 'specs', 2, 1);
+    $form->rowAction('reorder', 'specs', 2, ['position' => 1]);
     expect(drawnSpecNames($form))->toBe([[$noise, '0', '0'], [$weight, '1', '1'], [$power, '2', '2']]);
 
     // a remove shifts the rows after it
-    $form->call('removeChildRow', 'specs', 0);
+    $form->rowAction('delete', 'specs', 0);
     expect(drawnSpecNames($form))->toBe([[$weight, '0', '0'], [$power, '1', '1']])
         ->and(array_column($form->get('children.specs'), 'name'))->toBe(['Weight', 'Power']);
 });
@@ -306,13 +306,11 @@ it('adds and removes rows in the form, up to the most it takes, and saves them',
     $this->actingAs(rowsEditor());
 
     $form = specsEditForm($machine)
-        ->call('addChildRow', 'specs')
+        ->rowAction('add', 'specs')
         ->assertSet('children.specs.1', ['id' => null, 'name' => '', 'value' => '', 'unit' => ''])
         ->set('children.specs.1.name', 'Weight')
         ->set('children.specs.1.value', '40')
-        ->call('removeChildRow', 'specs', 0)
-        ->call('removeChildRow', 'specs', 7)
-        ->call('addChildRow', 'nothing')
+        ->rowAction('delete', 'specs', 0)
         ->assertCount('children.specs', 1)
         ->call('save')
         ->assertHasNoErrors();
@@ -323,9 +321,13 @@ it('adds and removes rows in the form, up to the most it takes, and saves them',
         ->and($form->get('children.specs.0.id'))->toBe($specs[0][0]);
 
     $form->set('children.specs', array_fill(0, 100, ['id' => null, 'name' => 'A', 'value' => 'B']))
-        ->call('addChildRow', 'specs')
+        ->rowAction('add', 'specs')
         ->assertCount('children.specs', 100)
         ->assertDontSeeHtml('data-test="has-many-specs-add"');
+
+    // a row the field does not hold, a field that is not there: refused
+    $form->rowAction('delete', 'specs', 100)->assertNotFound();
+    specsEditForm($machine)->rowAction('add', 'nothing')->assertNotFound();
 });
 
 it('shows a sub-field\'s error at its row and saves nothing', function () {
@@ -335,7 +337,7 @@ it('shows a sub-field\'s error at its row and saves nothing', function () {
 
     specsEditForm($machine)
         ->set('data.name', 'Big press')
-        ->call('addChildRow', 'specs')
+        ->rowAction('add', 'specs')
         ->set('children.specs.1.name', 'Weight')
         ->call('save')
         ->assertHasErrors('children.specs.1.value')
@@ -427,9 +429,10 @@ it('draws the rows read-only and refuses row changes for a user who may only vie
         ->assertDontSeeHtml('data-test="has-many-specs-remove-0"')
         ->assertCount('children.specs', 1);
 
-    specsEditForm($machine)->call('addChildRow', 'specs')->assertForbidden();
-    specsEditForm($machine)->call('removeChildRow', 'specs', 0)->assertForbidden();
-    specsEditForm($machine)->call('moveChildRow', 'specs', 0, 0)->assertForbidden();
+    // a read-only form's relationship Repeater has no row actions
+    specsEditForm($machine)->rowAction('add', 'specs')->assertNotFound();
+    specsEditForm($machine)->rowAction('delete', 'specs', 0)->assertNotFound();
+    specsEditForm($machine)->rowAction('reorder', 'specs', 0, ['position' => 0])->assertNotFound();
 });
 
 it('refuses a sub-field kind a row may not hold, a twice-declared name and the names Hata sets, without a query', function (array $fields, string $message) {

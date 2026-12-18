@@ -32,6 +32,7 @@ use Hata\Forms\Components\Relationships\HasManyRepeater;
 use Hata\Forms\Components\Terms;
 use Hata\Forms\Concerns\InteractsWithForm;
 use Hata\Forms\Form;
+use Hata\Forms\RowsPath;
 use Hata\Hata;
 use Hata\Livewire\Admin\Concerns\ChoosesRelatedRecords;
 use Hata\Livewire\Admin\Concerns\HasFormExtensions;
@@ -91,8 +92,8 @@ use Livewire\Component;
  * chosen record's name). Opened from a relation manager in pages mode (`?return=`, `ReturnAddress`), the page goes
  * back to the parent: its back link names the parent, a new record is tied to it (the foreign key, or the morph pair,
  * set by `SaveRecord` and its field left out) and its Save goes back, as does Delete; a saved record's Save stays. The rows of a `HasManyRepeater` field are `children[<relation>]`,
- * read when the page opens (one query per relation) and changed only in the page's state by `addChildRow()`,
- * `removeChildRow()` and `moveChildRow()` until Save. Under the record on the edit page, the resource's relation
+ * read when the page opens (one query per relation) and changed only in the page's state by the field's row actions (`add`,
+ * `delete`, `reorder`: `fieldBuiltIns()`) until Save. Under the record on the edit page, the resource's relation
  * managers (`ShowsRelationManagers`): a tab each, only the open one mounted, each its own component, so its search,
  * pages and actions leave the form's unsaved values as they are. The pages
  * `hata::admin.resources.create|edit` extend it and hold the markup (decision 32). The form itself (`data`, `$this->form`,
@@ -142,6 +143,7 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
     }
     use InteractsWithForm {
         fieldReadOnly as formFieldReadOnly;
+        fieldBuiltIns as formFieldBuiltIns;
     }
     use InteractsWithPanel;
     use ShowsRelationManagers;
@@ -770,48 +772,87 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
     }
 
     /**
-     * Adds an empty row under the rows of the `HasManyRepeater` field, up to its `maxItems()`.
+     * A relationship `Repeater`'s built-ins (`HasManyRepeater`, rows at `children.<relation>`): `add`, `delete`
+     * (`['item' => <index>]`) and `reorder` (`['item' => …, 'position' => …]`), none on a read-only form; another
+     * field's are the form's (a list's row actions).
+     *
+     * @return array<string, Action>
      */
-    public function addChildRow(string $field): void
+    protected function fieldBuiltIns(Field $field, ?RowsPath $list, bool $readOnly): array
     {
-        $hasMany = $this->editableChildren($field);
-        $rows = $this->childRows($field);
-
-        if ($hasMany === null || count($rows) >= $hasMany->maxRows) {
-            return;
+        if (! $field instanceof HasManyRepeater) {
+            return $this->formFieldBuiltIns($field, $list, $readOnly);
         }
 
-        $this->children[$field] = [...$rows, $hasMany->formRow(null, fn (mixed $value): mixed => $value)];
-    }
-
-    public function removeChildRow(string $field, int $index): void
-    {
-        $rows = $this->childRows($field);
-
-        if ($this->editableChildren($field) === null || ! array_key_exists($index, $rows)) {
-            return;
+        if ($readOnly || $this->readOnly()) {
+            return [];
         }
 
-        unset($rows[$index]);
+        $relation = $field->relation;
 
-        $this->children[$field] = array_values($rows);
+        return [
+            'add' => Action::make('add')->label('hata::content.form.rows.add')->icon('plus')
+                ->action(fn () => $this->addChildRow($field)),
+            'delete' => Action::make('delete')->label('hata::content.form.rows.remove')->icon('trash')->color('danger')->requiresConfirmation(false)
+                ->action(fn (array $arguments) => $this->removeChildRow($relation, $this->childRowIndex($relation, $arguments))),
+            'reorder' => Action::make('reorder')->label('hata::content.form.rows.reorder')->icon('arrows-up-down')
+                ->visible($field->isReorderable)
+                ->action(fn (array $arguments) => $this->moveChildRow($relation, $this->childRowIndex($relation, $arguments), is_int($arguments['position'] ?? null) ? $arguments['position'] : -1)),
+        ];
     }
 
     /**
-     * Moves the row at `$from` to the place `$to` (a drag, or one step up or down), the rows between shifting.
+     * Adds an empty row under the rows, up to the field's `maxItems()`.
      */
-    public function moveChildRow(string $field, int $from, int $to): void
+    private function addChildRow(HasManyRepeater $hasMany): void
     {
-        $rows = $this->childRows($field);
+        $rows = $this->childRows($hasMany->relation);
 
-        if (! ($this->editableChildren($field)->isReorderable ?? false) || ! array_key_exists($from, $rows) || ! array_key_exists($to, $rows) || $from === $to) {
+        if (count($rows) >= $hasMany->maxRows) {
+            return;
+        }
+
+        $this->children[$hasMany->relation] = [...$rows, $hasMany->formRow(null, fn (mixed $value): mixed => $value)];
+    }
+
+    private function removeChildRow(string $relation, int $index): void
+    {
+        $rows = $this->childRows($relation);
+        unset($rows[$index]);
+
+        $this->children[$relation] = array_values($rows);
+    }
+
+    /**
+     * Moves the row to the place `$to` (a drag, or one step up or down), the rows between shifting; nothing for a
+     * place outside the rows.
+     */
+    private function moveChildRow(string $relation, int $from, int $to): void
+    {
+        $rows = $this->childRows($relation);
+
+        if (! array_key_exists($to, $rows) || $from === $to) {
             return;
         }
 
         $moved = array_splice($rows, $from, 1);
         array_splice($rows, $to, 0, $moved);
 
-        $this->children[$field] = $rows;
+        $this->children[$relation] = $rows;
+    }
+
+    /**
+     * The row the arguments name (`item`: its index; a new row has no id); a 404 for one the rows do not hold.
+     *
+     * @param  array<string, mixed>  $arguments
+     */
+    private function childRowIndex(string $relation, array $arguments): int
+    {
+        $index = $arguments['item'] ?? null;
+
+        abort_unless(is_int($index) && array_key_exists($index, $this->childRows($relation)), 404);
+
+        return $index;
     }
 
     protected function choosingResource(): Resource
@@ -934,19 +975,6 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
 
         // a new translation's copied blocks of an unknown kind are stored ones too
         $this->keptRows = $this->form->keptRowsOf($this->data);
-    }
-
-    /**
-     * The form's `HasManyRepeater` field of the relation, or null when there is none; 403 when the form is read-only (a
-     * read-only resource, or a user who may not edit the record).
-     */
-    private function editableChildren(string $relation): ?HasManyRepeater
-    {
-        abort_if($this->readOnly(), 403);
-
-        $field = $this->form->hasMany($relation);
-
-        return $field !== null && ! $this->fieldReadOnly($field) ? $field : null;
     }
 
     /**

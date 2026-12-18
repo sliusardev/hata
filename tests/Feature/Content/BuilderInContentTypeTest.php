@@ -54,10 +54,10 @@ it('creates a landing of the three kinds of block, saves it and opens it as save
     $form = Livewire::withQueryParams(['locale' => 'en'])->test('hata::admin.resources.create', ['resource' => 'landings'])
         ->set('data.title', 'Home')
         ->set('address.slug', 'home')
-        ->call('addRow', 'fields.content', 'hero')
-        ->call('addRow', 'fields.content', 'text')
-        ->call('addRow', 'fields.content', 'faq')
-        ->call('addRow', 'fields.content.2.items')
+        ->rowAction('add', 'fields.content', null, ['type' => 'hero'])
+        ->rowAction('add', 'fields.content', null, ['type' => 'text'])
+        ->rowAction('add', 'fields.content', null, ['type' => 'faq'])
+        ->rowAction('add', 'fields.content.2.items')
         ->set('data.fields.content.0.data.title', 'Welcome')
         ->set('data.fields.content.0.data.text', 'Roofs for every house')
         ->set('data.fields.content.1.data.text', '<p>About <strong>us</strong></p>')
@@ -108,7 +108,7 @@ it('draws every block open without collapsed()', function () {
         ->assertSeeHtml('data-test="field-fields.content-1-text"')
         // a block's repeater starts folded whenever the block is drawn
         ->assertDontSeeHtml('data-test="field-fields.content.2.items-0-question"')
-        ->call('toggleRow', 'fields.content.2.items', 0)
+        ->rowAction('collapse', 'fields.content.2.items', 0)
         ->assertSeeHtml('data-test="field-fields.content.2.items-0-question"');
 });
 
@@ -122,7 +122,7 @@ it('gives a new translation a copy of the blocks, its own to change', function (
 
     $copy->set('address.slug', 'holovna')
         ->set('data.fields.content.0.data.title', 'Вітаємо')
-        ->call('removeRow', 'fields.content', 1)
+        ->rowAction('delete', 'fields.content', 1)
         ->call('save')
         ->assertHasNoErrors();
 
@@ -151,9 +151,9 @@ function landingKeys(Testable $form): array
 
 it('keeps every key, fold and open editor across a save that stays on the page', function () {
     $edit = landingEdit(landingEntry())
-        ->call('toggleRow', 'fields.content', 1)
-        ->call('toggleRow', 'fields.content', 2)
-        ->call('toggleRow', 'fields.content.2.items', 0)
+        ->rowAction('collapse', 'fields.content', 1)
+        ->rowAction('collapse', 'fields.content', 2)
+        ->rowAction('collapse', 'fields.content.2.items', 0)
         ->assertSeeHtml('data-test="field-fields.content-1-text"');
 
     $keys = landingKeys($edit);
@@ -195,14 +195,16 @@ it('folds and unfolds the blocks of a read-only form as an editable one does, an
         ->assertDontSeeHtml('data-test="builder-fields.content-add"');
     $data = $view->get('data');
 
-    $view->call('toggleRow', 'fields.content', 0)
+    $view->rowAction('collapse', 'fields.content', 0)
         ->assertSeeHtml('data-test="field-fields.content-0-title"')
-        ->call('toggleRow', 'fields.content', 2)
-        ->assertDontSeeHtml('data-test="field-fields.content.2.items-0-question"')
-        ->call('addRow', 'fields.content', 'text')
-        ->call('removeRow', 'fields.content', 0)
-        ->call('moveRow', 'fields.content', 0, 1)
-        ->call('cloneRow', 'fields.content', 0);
+        ->rowAction('collapse', 'fields.content', 2)
+        ->assertDontSeeHtml('data-test="field-fields.content.2.items-0-question"');
+
+    // a read-only form only folds
+    landingEdit($entry)->rowAction('add', 'fields.content', null, ['type' => 'text'])->assertNotFound();
+    landingEdit($entry)->rowAction('delete', 'fields.content', 0)->assertNotFound();
+    landingEdit($entry)->rowAction('reorder', 'fields.content', 0, ['position' => 1])->assertNotFound();
+    landingEdit($entry)->rowAction('clone', 'fields.content', 0)->assertNotFound();
 
     expect($view->get('data'))->toBe($data)
         ->and(array_keys($view->get('foldedRows')))->toBe([$data['fields']['content'][1]['_key'], $data['fields']['content'][2]['data']['items'][0]['_key']]);
@@ -219,8 +221,8 @@ it('names the builder, its blocks and their fields under the site\'s content fie
     landingEdit(landingEntry())
         ->assertSeeText('Sections')
         ->assertSeeText('Questions · FAQ')
-        ->call('toggleRow', 'fields.content', 2)
-        ->call('toggleRow', 'fields.content.2.items', 0)
+        ->rowAction('collapse', 'fields.content', 2)
+        ->rowAction('collapse', 'fields.content.2.items', 0)
         ->assertSeeText('Title of the list')
         ->assertSeeText('Asked');
 });

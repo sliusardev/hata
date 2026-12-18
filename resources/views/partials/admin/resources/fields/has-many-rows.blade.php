@@ -3,8 +3,9 @@
     $field, $readOnly and $fieldLabel; the rows are the page's `children.<relation>`, not `$model`. Each row is a line
     of its sub-fields (drawn with their own partials at `children.<relation>.<index>.<sub>`, side by side when the
     row is wide enough, stacked otherwise) with a drag handle and its actions; a drag is the shared one (`sortableRows`, levels off; the copy that
-    follows the pointer names the row by its first field's value), and every change is one of the page's actions
-    (addChildRow, removeChildRow, moveChildRow for a drop and for up and down), so the rows change only on the server.
+    follows the pointer names the row by its first field's value), and every change is one of the field's actions in
+    the runner's `field` placement (`add`, `delete`, `reorder` for a drop and for up and down, each with the row's
+    index as `item`), so the rows change only on the server.
     A field that is not `reorderable()`, or holds a single row, draws neither the handle nor up and down and loads no
     drag; the list is keyed by whether it reorders, so the second row added makes it anew, draggable. A new row has no
     id, so a drop sends its index, and the next drag waits for the drop's answer (`sortSent()`).
@@ -16,7 +17,12 @@
     $label = $fieldLabel ?? $field->labelText();
     $resourceForm = $this->form;
     $last = count($rows) - 1;
-    $reorders = ! $readOnly && $field->isReorderable && count($rows) > 1;
+    // the field's row actions as the runner gives them (`ResourceFormPage::fieldBuiltIns()`)
+    $rowsContext = ['placement' => 'field', 'form' => Hata\Forms\Form::STATE_PATH, 'path' => $field->name];
+    $rowActions = collect($this->visibleActionsIn('field', $rowsContext))->keyBy(fn ($rowAction) => $rowAction->getName());
+    $rowCall = fn (string $name, array $arguments = []): string => 'mountAction('.Illuminate\Support\Js::from($name).', '.Illuminate\Support\Js::from((object) $arguments).', '.Illuminate\Support\Js::from($rowsContext).')';
+    $reorders = ! $readOnly && $rowActions->has('reorder') && count($rows) > 1;
+    $removes = ! $readOnly && $rowActions->has('delete');
     // the sub-fields sit side by side once the row's own width gives each about 11rem, stacked below that (a container
     // query, so a narrow main column stacks them as a phone does); the classes are literal for Tailwind's scan
     $columns = match (min(count($field->subFields), 5)) {
@@ -33,11 +39,18 @@
         @unless ($field->isLabelHidden)
             <flux:label>{{ $label }}</flux:label>
         @endunless
+        @if (($hintActions ?? []) !== [])
+            <div class="ms-auto flex items-center gap-3" data-test="rows-hint-actions">
+                @foreach ($hintActions as $hintAction)
+                    <x-hata::actions.button :action="$hintAction" :context="$fieldActionContext" size="xs" data-test="field-action-{{ $hintAction->getName() }}" />
+                @endforeach
+            </div>
+        @endif
         <flux:text class="text-xs tabular-nums">{{ __('hata::content.form.rows.count', ['count' => count($rows), 'max' => $field->maxRows]) }}</flux:text>
     </div>
 
     @if ($rows !== [])
-        <div wire:key="{{ $model }}-rows-{{ $reorders ? 'sortable' : 'still' }}" @if ($reorders) x-data="sortableRows({ action: 'moveChildRow', args: [@js($relation)] })" @endif>
+        <div wire:key="{{ $model }}-rows-{{ $reorders ? 'sortable' : 'still' }}" @if ($reorders) x-data="sortableRows({ mount: 'reorder', context: @js($rowsContext) })" @endif>
         @if ($reorders)
             @include('hata::partials.admin.sortable.templates', ['leads' => false, 'count' => false, 'tag' => 'div'])
         @endif
@@ -76,15 +89,17 @@
                         <flux:error :name="$model.'.'.$index.'.id'" />
                     </div>
 
-                    @unless ($readOnly)
+                    @if ($reorders || $removes)
                         <div class="flex shrink-0 items-center gap-0.5">
                             @if ($reorders)
-                            <flux:button size="sm" variant="ghost" icon="chevron-up" class="max-sm:hidden" :disabled="$index === 0" wire:click="moveChildRow('{{ $relation }}', {{ $index }}, {{ $index - 1 }})" :aria-label="__('hata::content.form.rows.move_up')" :tooltip="__('hata::content.form.rows.move_up')" />
-                            <flux:button size="sm" variant="ghost" icon="chevron-down" class="max-sm:hidden" :disabled="$index === $last" wire:click="moveChildRow('{{ $relation }}', {{ $index }}, {{ $index + 1 }})" :aria-label="__('hata::content.form.rows.move_down')" :tooltip="__('hata::content.form.rows.move_down')" />
+                            <flux:button size="sm" variant="ghost" icon="chevron-up" class="max-sm:hidden" :disabled="$index === 0" wire:click="{{ $rowCall('reorder', ['item' => $index, 'position' => $index - 1]) }}" :aria-label="__('hata::content.form.rows.move_up')" :tooltip="__('hata::content.form.rows.move_up')" />
+                            <flux:button size="sm" variant="ghost" icon="chevron-down" class="max-sm:hidden" :disabled="$index === $last" wire:click="{{ $rowCall('reorder', ['item' => $index, 'position' => $index + 1]) }}" :aria-label="__('hata::content.form.rows.move_down')" :tooltip="__('hata::content.form.rows.move_down')" />
                             @endif
-                            <flux:button size="sm" variant="ghost" icon="trash" class="text-red-600! dark:text-red-400!" wire:click="removeChildRow('{{ $relation }}', {{ $index }})" :aria-label="__('hata::content.form.rows.remove')" :tooltip="__('hata::content.form.rows.remove')" data-test="has-many-{{ $relation }}-remove-{{ $index }}" />
+                            @if ($removes)
+                            <flux:button size="sm" variant="ghost" :icon="$rowActions['delete']->getIcon()" class="text-red-600! dark:text-red-400!" wire:click="{{ $rowCall('delete', ['item' => $index]) }}" :aria-label="$rowActions['delete']->getLabel()" :tooltip="$rowActions['delete']->getLabel()" data-test="has-many-{{ $relation }}-remove-{{ $index }}" />
+                            @endif
                         </div>
-                    @endunless
+                    @endif
                 </div>
             @endforeach
         </div>
@@ -101,7 +116,7 @@
         <flux:description>{{ $field->getHelperText() }}</flux:description>
     @endif
 
-    @if (! $readOnly && count($rows) < $field->maxRows)
-        <flux:button size="sm" icon="plus" wire:click="addChildRow('{{ $relation }}')" data-test="has-many-{{ $relation }}-add">{{ __('hata::content.form.rows.add') }}</flux:button>
+    @if (! $readOnly && $rowActions->has('add') && count($rows) < $field->maxRows)
+        <flux:button size="sm" :icon="$rowActions['add']->getIcon()" wire:click="{{ $rowCall('add') }}" data-test="has-many-{{ $relation }}-add">{{ $rowActions['add']->getLabel() }}</flux:button>
     @endif
 </div>
