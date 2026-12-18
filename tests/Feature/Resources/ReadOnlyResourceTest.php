@@ -85,7 +85,7 @@ it('offers no Add, no checkbox column and no Delete, even to a super-admin, and 
     actingAsOfficeSuperAdmin();
 
     officeList()
-        ->assertDontSeeHtml('data-test="create-record"')
+        ->assertDontSeeHtml('data-test="header-action-create"')
         ->assertDontSeeHtml('data-test="select-all"')
         ->assertDontSeeHtml('data-test="select-record-1"')
         ->assertDontSeeHtml('data-test="bulk-bar"')

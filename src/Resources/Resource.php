@@ -408,6 +408,20 @@ abstract class Resource
     }
 
     /**
+     * The actions in the title row of one of the resource's pages (`index`, `create`, `edit`), an override map over
+     * Hata's built-ins as `recordActions()`: on `index` `create` (a button to the create page, for a user who may
+     * create; a group's list keeps its own members' control); on `edit` `viewOnSite`, `delete`, and for a record in
+     * the trash `restore` and `forceDelete`. A module's `Hata::headerActions('resources.<key>', page: …)` applies after
+     * them.
+     *
+     * @return array<array-key, mixed>
+     */
+    public function getHeaderActions(string $page): array
+    {
+        return [];
+    }
+
+    /**
      * The list's tabs (Filament's `getTabs()`), an override map over the built-in ones, keyed by tab key: `false`
      * drops a built-in tab, a `Closure(Tab): ?Tab` changes it, a `Tab` adds one (after the built-in ones, before the
      * trash) or replaces the tab of its key. The built-in tabs are All, Published, Drafts and Scheduled of a

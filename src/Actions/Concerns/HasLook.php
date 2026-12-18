@@ -168,8 +168,11 @@ trait HasLook
      */
     public function getLabel(): string
     {
-        if ($this->label !== null) {
-            return VendorTranslations::label((string) $this->evaluate($this->label));
+        // a closure that gives null falls back to the lines below
+        $label = $this->label === null ? null : $this->evaluate($this->label);
+
+        if (is_string($label)) {
+            return VendorTranslations::label($label);
         }
 
         foreach ([...$this->labelKeys, "hata::actions.{$this->name}"] as $key) {

@@ -8,6 +8,7 @@ use Hata\Actions\ActionGroup;
 use Hata\Actions\ActionList;
 use Hata\Actions\BuiltInActions\ResourceListActions;
 use Hata\Actions\Contracts\HasActions;
+use Hata\Actions\EmptyTrashAction;
 use Hata\Actions\Resources\EmptyRecordTrash;
 use Hata\Actions\Resources\PruneRecordTrash;
 use Hata\Content\ContentType;
@@ -482,6 +483,24 @@ abstract class ResourceListPage extends Component implements HasActions, HasPage
     }
 
     /**
+     * The title row's actions: Hata's `create`, then the resource's `getHeaderActions('index')` map, then a module's
+     * `Hata::headerActions('resources.<key>', page: 'index')`.
+     *
+     * @param  array<string, mixed>  $context
+     * @return list<Action|ActionGroup>
+     */
+    protected function otherPlacementActions(string $placement, array $context): array
+    {
+        if ($placement !== 'header') {
+            return [];
+        }
+
+        $resource = $this->resource;
+
+        return ActionList::compile(ResourceListActions::indexHeader($resource), $resource->getHeaderActions('index'), 'header', [$this->listContext()->target], "the resource [{$resource->key()}]", "hata_resources.{$resource->key()}.actions", page: 'index', known: ResourceListActions::NAMES['header'])->all();
+    }
+
+    /**
      * "Empty the trash" in the Trash tab's toolbar: deletes for good what the tab holds with its filters
      * (`EmptyRecordTrash`), asking first with the count; for a user with `delete` (on a group's list, on a member it
      * lists), while the tab holds records and nothing is searched (the search narrows the rows shown, not what is
@@ -489,15 +508,9 @@ abstract class ResourceListPage extends Component implements HasActions, HasPage
      */
     private function emptyTrashAction(): Action
     {
-        return Action::make('emptyTrash')
-            ->icon('trash')
-            ->color('danger')
-            ->button()
-            ->belongsToTrash()
+        return EmptyTrashAction::make()
             ->visible(fn (): bool => $this->inTrashTab() && trim($this->search) === '' && ($this->counts[$this->openTabKey()] ?? $this->trashCount()) > 0)
             ->guard(fn (): bool => $this->resource->allows('delete', $this->listUser()) && $this->emptiesSomething())
-            ->requiresConfirmation()
-            ->modalHeading('hata::resources.trash.empty_title')
             ->modalDescription(function (): string {
                 $text = trans_choice('hata::resources.trash.empty_confirm', $this->trashCount());
                 $resource = $this->resource;
@@ -505,7 +518,6 @@ abstract class ResourceListPage extends Component implements HasActions, HasPage
 
                 return $scope !== null ? $text.' '.$scope : $text;
             })
-            ->modalSubmitActionLabel('hata::resources.trash.empty')
             ->action(function (EmptyRecordTrash $emptyTrash): void {
                 $removed = $emptyTrash->handle($this->listUser(), $this->resource, fn (Builder $query) => $this->inEmptiedTrash($query));
                 $this->selected = [];

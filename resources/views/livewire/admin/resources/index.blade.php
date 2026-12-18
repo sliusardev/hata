@@ -15,7 +15,6 @@ new #[Layout('hata::layouts.app')] class extends ResourceListPage {
     $abilities = $this->abilities;
     $records = $this->records;
     $isGroup = $resource instanceof \Hata\Resources\ResourceGroup;
-    $canCreate = $abilities['create'] && $resource->hasPage('create');
     // a group's own control (`createMembers()`): its members' create pages
     $createMembers = $isGroup ? $this->createMembers : [];
 @endphp
@@ -28,12 +27,6 @@ new #[Layout('hata::layouts.app')] class extends ResourceListPage {
         @if ($createMembers !== [])
             <x-slot:actions>
                 @include('hata::partials.admin.resources.group-create', ['members' => $createMembers, 'group' => $resource, 'narrowed' => $this->narrowedMember()])
-            </x-slot:actions>
-        @elseif ($canCreate)
-            <x-slot:actions>
-                <flux:button variant="primary" icon="plus" :href="$resource->getUrl('create')" wire:navigate data-test="create-record">
-                    {{ __('hata::resources.list.create') }}
-                </flux:button>
             </x-slot:actions>
         @endif
     </x-hata::admin.page-header>

@@ -846,8 +846,13 @@ The default order is the visible sortable column of that key when the table has 
 
 **Actions (v0.30.0).** A resource's list runs every action on Hata's runner ([admin-extensions](admin-extensions.md),
 "Actions"; the builder, the display and running one are in [hata-pages](hata-pages.md) → Actions). Hata's built-ins
-are the list's base (`Hata\Actions\BuiltInActions\ResourceListActions`; each acts on a record through
-`recordResource($record)`, so a group's list, All blocks, runs them per record through its member):
+are the list's base (`Hata\Actions\BuiltInActions\ResourceListActions`), each a ready action class in
+`Hata\Actions` with Filament's name (`EditAction`, `ViewAction`, `DeleteAction`, `DeleteBulkAction`, `RestoreAction`,
+`RestoreBulkAction`, `ForceDeleteAction`, `ForceDeleteBulkAction`, `CreateAction`) or Hata's own (`ViewOnSiteAction`,
+`PublishAction`, `PublishBulkAction`, `UnpublishAction`, `UnpublishBulkAction`, `EmptyTrashAction`): a thin UI over the
+domain service that does the work (`DeleteRecord`, `RestoreRecord`, `PublishRecord`, …), Hata's permission in its
+guard. Each acts on a record through `recordResource($record)`, so a group's list, All blocks, runs them per record
+through its member; a site may use one in its own map (`DeleteAction::make()` reads the list's resource):
 
 | Placement | Name | What |
 |---|---|---|
@@ -859,6 +864,10 @@ are the list's base (`Hata\Actions\BuiltInActions\ResourceListActions`; each act
 | record | `restore`, `forceDelete` | in the Trash tab only |
 | bulk | `delete`, `publish`, `unpublish`; trash: `restore`, `forceDelete` | each selected record the user may act on; the toast counts the done and the kept ones |
 | toolbar | `emptyTrash` | in the Trash tab without a search, while it holds something the user may delete |
+| header (`index`) | `create` | a primary button to the create page (labelled by `createLabel()`), for a user who may `create`; not on a group's list, which keeps its members' own create control (`createMembers()`) |
+
+The title row of each of the resource's pages is `getHeaderActions(string $page)` (`index`, `create`, `edit`), an
+override map as the others; a module's `Hata::headerActions('resources.<key>', page: 'index')`.
 
 A record that other rows still point at is kept, and the toast says it is in use. The resource's own actions and
 changes go in its override maps, Filament's names:

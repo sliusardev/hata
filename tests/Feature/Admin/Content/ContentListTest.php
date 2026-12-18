@@ -295,10 +295,10 @@ it('offers what the actor may do in the row menu, View on site included', functi
     entryList()
         ->assertSee($page->url(), false)
         ->assertDontSeeHtml('data-test="row-action-delete-'.$page->id.'"')
-        ->assertDontSeeHtml('data-test="create-record"');
+        ->assertDontSeeHtml('data-test="header-action-create"');
 
     $this->actingAs(contentViewer(['pages.edit', 'pages.delete', 'pages.create']));
-    entryList()->assertSeeHtml('data-test="row-action-delete-'.$page->id.'"')->assertSeeHtml('data-test="create-record"');
+    entryList()->assertSeeHtml('data-test="row-action-delete-'.$page->id.'"')->assertSeeHtml('data-test="header-action-create"');
 });
 
 it('runs a row action registered on content.* on a content list', function () {
