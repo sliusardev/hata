@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Model;
 use InvalidArgumentException;
 use Livewire\Component;
 use ReflectionFunction;
+use WeakReference;
 
 /**
  * An action: a button or a link with Filament's names, the one action of every placement (a page's header, a table's
@@ -106,7 +107,17 @@ class Action implements Arrayable
 
     protected ?ListContext $context = null;
 
-    public function __construct(protected string $name) {}
+    /**
+     * The action itself, weakly: a copy reads here which action it was copied from (`__clone()`).
+     *
+     * @var WeakReference<self>|null
+     */
+    private ?WeakReference $itself = null;
+
+    public function __construct(protected string $name)
+    {
+        $this->itself = WeakReference::create($this);
+    }
 
     /**
      * A new action named `$name`, or by the class's `getDefaultName()` (a custom action's), with its `setUp()` run.
@@ -365,25 +376,30 @@ class Action implements Arrayable
     public function __clone()
     {
         $this->forms = [];
+        $source = $this->itself?->get();
+        $this->itself = WeakReference::create($this);
+
+        if ($source === null) {
+            return;
+        }
 
         // A ready action's own closures (`setUp()`'s, bound to the action they were made on) would read that action's
-        // state (its resource, its memo) from the copy: each is bound to the copy instead. A site's closures, bound
-        // to its own classes, are left as they are.
+        // state (its resource, its memo) from the copy: each closure bound to the action copied is bound to the copy
+        // instead. Any other closure (a site's, or one bound to another action) is left as it is.
         foreach (get_object_vars($this) as $property => $value) {
             if ($value instanceof Closure) {
-                $this->{$property} = $this->rebound($value);
+                $this->{$property} = $this->rebound($value, $source);
             } elseif (is_array($value)) {
-                $this->{$property} = array_map(fn (mixed $item): mixed => $item instanceof Closure ? $this->rebound($item) : $item, $value);
+                $this->{$property} = array_map(fn (mixed $item): mixed => $item instanceof Closure ? $this->rebound($item, $source) : $item, $value);
             }
         }
     }
 
-    private function rebound(Closure $closure): Closure
+    private function rebound(Closure $closure, self $source): Closure
     {
         $function = new ReflectionFunction($closure);
-        $bound = $function->getClosureThis();
 
-        if (! $bound instanceof self || $bound === $this) {
+        if ($function->getClosureThis() !== $source) {
             return $closure;
         }
 

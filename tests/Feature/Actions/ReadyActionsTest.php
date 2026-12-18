@@ -334,3 +334,11 @@ it('gives each copy of a ready action its own state: a clone reads its own resou
     expect($copy->getLabel())->toBe('Other create')
         ->and($original->getLabel())->toBe($notes->createLabel());
 });
+
+it('rebinds to a copy only the closures bound to the action it copies', function () {
+    $helper = Action::make('helper');
+    $label = Closure::bind(fn (): string => 'From '.$this->getName(), $helper, Action::class);
+    $original = Action::make('main')->label($label)->action(fn (): null => null);
+
+    expect((clone $original)->getLabel())->toBe('From helper');
+});

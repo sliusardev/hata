@@ -85,6 +85,15 @@ it('leaves out a link the site hides', function () {
         ->not->toContain('Invisible-Link');
 });
 
+it('does not read the address of a link the site hides', function () {
+    ServiceNoticeWidget::$links = [
+        Action::make('shown')->label('Shown-Link')->url('/a'),
+        Action::make('notYet')->label('Not-Yet-Link')->url(fn (): string => '')->hidden(),
+    ];
+
+    expect(Livewire::test(ServiceNoticeWidget::class)->html())->toContain('Shown-Link')->not->toContain('Not-Yet-Link');
+});
+
 it('draws nothing for an empty message, and its cell is not drawn in a grid', function () {
     ServiceNoticeWidget::$text = '';
 

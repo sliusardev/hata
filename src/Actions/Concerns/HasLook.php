@@ -163,10 +163,6 @@ trait HasLook
     }
 
     /**
-     * Its `label()`, else the first of its owner's and Hata's lines there is, else its name as a sentence
-     * (`forceDelete` is "Force delete").
-     */
-    /**
      * The owner's own line for the action (`labelKeys()`: `hata_resources.<key>.actions.<name>`), when it has one: a
      * ready action whose label is worked out (Create's `createLabel()`) asks it first.
      */
@@ -181,6 +177,10 @@ trait HasLook
         return null;
     }
 
+    /**
+     * Its `label()`, else the first of its owner's and Hata's lines there is, else its name as a sentence
+     * (`forceDelete` is "Force delete").
+     */
     public function getLabel(): string
     {
         // a closure that gives null falls back to the lines below

@@ -135,6 +135,11 @@ abstract class NoticeWidget extends Widget
         $actions = [];
 
         foreach ($this->getActions() as $action) {
+            // a link the site hides (`visible()`, `hidden()`, `authorize()`) is left out before its address is read
+            if ($action->isHidden() || ! $action->isAuthorized()) {
+                continue;
+            }
+
             $name = $action->getName();
             $problem = match (true) {
                 $action->hasAction() || $action->hasModal() => "has the action [{$name}] that runs something: a notice's action is a link (url()), with nothing to run.",
@@ -146,10 +151,7 @@ abstract class NoticeWidget extends Widget
                 throw new InvalidArgumentException('The notice ['.static::class."] {$problem}");
             }
 
-            // a link the site hides (`visible()`, `hidden()`, `authorize()`) is left out
-            if (! $action->isHidden() && $action->isAuthorized()) {
-                $actions[] = $action;
-            }
+            $actions[] = $action;
         }
 
         return view('hata::partials.admin.widgets.notice', ['notice' => [
