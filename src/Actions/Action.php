@@ -12,8 +12,10 @@ use InvalidArgumentException;
  * and, later, the bell): open a URL, close, mark as read or unread, or fire a browser event on `window`. The actions
  * release grows this class into the one action of every placement; `Hata\Tables\Actions\Action` merges into it then.
  *
- * Everything it holds is checked when it is set and again when it is turned into an array, so a stored or sent action
- * never carries a script address (`javascript:`, `data:`), markup in its icon, or a colour outside the palette.
+ * Checks: an address given as a string is checked when it is set (`url()`, so also by `fromArray()`), and a closure's
+ * address when it is turned into an array; the event name when it is set (`dispatch()`); the icon, colour, size and view
+ * when it is turned into an array. So an action that reaches the session, the browser or a stored row never carries a
+ * script address (`javascript:`, `data:`), markup in its icon, or a value outside its list.
  *
  * @implements Arrayable<string, mixed>
  */

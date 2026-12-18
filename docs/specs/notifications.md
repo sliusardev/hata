@@ -46,14 +46,17 @@ An address must be `http(s)://…`, protocol-relative to this host (`//host/…`
 request), or relative (`/x`, `x`, `?x`, `#x`). Anything else is refused with an `InvalidArgumentException` when it is
 set, when a closure's result is turned into an array, and when it is read back by `fromArray()`: `javascript:`,
 `data:`, `mailto:`, another host without a scheme, and any address with a backslash, whitespace or control
-character. In the browser a same-site link opens through `wire:navigate` unless it opens a new tab or the click has a
-modifier key.
+character. The icon, colour, size and view are checked when the action is turned into an array. In the browser an
+action's address is a plain link, never `wire:navigate`: it may be a file (an export's download) or a page outside
+the panel.
 
 ## Sending a toast
 
-`send()` pushes the notification's array onto the session list `hata.notifications`
-(`Notification::SESSION_KEY`). `Hata\Notifications\ToastDelivery` takes it to the browser as one `hata-notify`
-event (`Notification::EVENT`) whose `detail` is `{notifications: [...], icons: {'variant:name': '<svg…>'}}`:
+`send()` pushes an entry `{token, notification}` onto the session list `hata.notifications`
+(`Notification::SESSION_KEY`); the token (a ULID) is new for every send, so the same notification (or the same id)
+sent twice is two toasts. `Hata\Notifications\ToastDelivery` takes the list to the browser as one `hata-notify`
+event (`Notification::EVENT`) whose `detail` is `{notifications: [...], tokens: [...], icons: {'variant:name':
+'<svg…>'}}`, `tokens` parallel to `notifications`:
 
 - **Livewire update request**: Livewire's `response` hook pulls the list once per HTTP request (however many
   components were batched) and adds one dispatch to the last drawn component's effects. A component redirecting
@@ -64,15 +67,18 @@ event (`Notification::EVENT`) whose `detail` is `{notifications: [...], icons: {
   list and dispatches the event once Alpine has started. This covers plain HTTP redirects and Livewire redirects
   without navigate. **A `wire:navigate` request does not pull**: Livewire 4 sends its hover and mousedown prefetches
   with the same `X-Livewire-Navigate: 1` header as the navigation itself, so the server cannot tell a page that will
-  be shown from one that may be dropped. On such a request the element shows the list but leaves it in the session;
-  the stack skips an id it has already shown (kept for the browser tab in `sessionStorage`, the last 50), so the later
-  pull draws nothing twice, and a dropped prefetch loses nothing.
+  be shown from one that may be dropped. On such a request the element shows the list but leaves it in the session,
+  each entry stamped `peekedAt` (the first time); an entry peeked more than 60 s ago
+  (`ToastDelivery::PEEK_SECONDS`) is dropped on the next read. The stack skips a delivery token it has already shown
+  (kept for the browser tab in `sessionStorage`, the last 50), so the later pull draws nothing twice, and a dropped
+  prefetch loses nothing. A notification's id is never a reason to skip, and a toast from JS has no token.
 - **JS**: `window.Hata.notify(object | object[])` dispatches the event (`window.Hata` is created by `app.js`).
 
 Every array is checked again on its way out (`fromArray()->toArray()`); one that no longer passes is dropped and
 reported. The browser cannot draw a Flux icon by its name, so the event carries the SVG of each icon its
-notifications (`outline`) and actions (`micro`) name, drawn by Flux on the server; an unknown name draws none. The
-stack starts with the four status icons; a JS notification with another icon shows its status's icon, or none.
+notifications (`outline`) and actions (`micro`) name, drawn by Flux on the server (memoized for the process); an
+unknown name draws none. The four status icons are printed once as static markup inside the persisted stack, which
+reads them on start; a JS notification with another icon shows its status's icon, or none.
 
 ## The toast stack
 

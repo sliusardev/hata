@@ -6,6 +6,7 @@ use Hata\Notifications\Notification;
 use Hata\Notifications\ToastDelivery;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Tests\Fixtures\Notifications\ToastSender;
 
@@ -19,6 +20,16 @@ beforeEach(function () {
         return redirect('/_toast-flash');
     });
 });
+
+/**
+ * A session list entry as `Notification::send()` writes it.
+ *
+ * @return array<string, mixed>
+ */
+function queuedToast(Notification $notification, ?int $peekedAt = null): array
+{
+    return ['token' => (string) Str::ulid(), 'notification' => $notification->toArray(), ...($peekedAt === null ? [] : ['peekedAt' => $peekedAt])];
+}
 
 /**
  * The `hata-notify` dispatches in a Livewire response's effects.
@@ -39,6 +50,7 @@ it('dispatches one hata-notify with the whole list at the end of a Livewire requ
     expect($dispatches)->toHaveCount(1)
         ->and($dispatches[0]['params']['notifications'])->toHaveCount(1)
         ->and($dispatches[0]['params']['notifications'][0]['title'])->toBe('Saved')
+        ->and($dispatches[0]['params']['tokens'])->toHaveCount(1)->each->toBeString()
         ->and($dispatches[0]['params']['icons'])->toHaveKey('outline:check-circle')
         ->and($dispatches[0]['params']['icons']['outline:check-circle'])->toContain('<svg')
         ->and(session()->has(Notification::SESSION_KEY))->toBeFalse();
@@ -75,6 +87,58 @@ it('dispatches once for a batched request of two components', function () {
         ->and(collect($dispatches[0]['params']['notifications'])->pluck('title')->all())->toBe(['One', 'Two']);
 });
 
+it('dispatches nothing in a batch where one component redirects without navigate, and keeps the list', function () {
+    $first = Livewire::test(ToastSender::class);
+    $second = Livewire::test(ToastSender::class);
+
+    $response = $this->withHeaders(['X-Livewire' => '1'])->postJson(app('livewire')->getUpdateUri(), [
+        'components' => [
+            ['snapshot' => json_encode($first->snapshot), 'updates' => [], 'calls' => [['method' => 'notify', 'params' => ['One'], 'metadata' => []]]],
+            ['snapshot' => json_encode($second->snapshot), 'updates' => [], 'calls' => [['method' => 'notifyAndRedirect', 'params' => [false], 'metadata' => []]]],
+        ],
+    ])->assertOk();
+
+    expect(collect($response->json('components'))->flatMap(fn (array $c): array => hataNotifyDispatches($c['effects'] ?? [])))->toBeEmpty()
+        ->and(collect(session(Notification::SESSION_KEY))->pluck('notification.title')->all())->toBe(['One', 'Moved']);
+});
+
+it('sends both toasts when the same id is sent twice, each with its own token', function () {
+    $component = Livewire::test(ToastSender::class)->call('notifyTwiceWithOneId');
+
+    $dispatch = hataNotifyDispatches($component->effects)[0];
+
+    expect(collect($dispatch['params']['notifications'])->pluck('id')->all())->toBe(['same', 'same'])
+        ->and(array_unique($dispatch['params']['tokens']))->toHaveCount(2);
+});
+
+it('stamps a peeked list and drops what was peeked over a minute ago', function () {
+    $this->withSession([Notification::SESSION_KEY => [queuedToast(Notification::make('p1')->title('Kept'))]])
+        ->withHeaders(['X-Livewire-Navigate' => '1'])
+        ->get('/_toast-flash')
+        ->assertSee('Kept');
+
+    expect(session(Notification::SESSION_KEY)[0]['peekedAt'])->toBe(now()->getTimestamp());
+
+    // a second navigate within the minute still shows it (the page it was shown on may have been a dropped prefetch)
+    $this->travel(30)->seconds();
+    $this->withHeaders(['X-Livewire-Navigate' => '1'])->get('/_toast-flash')->assertSee('Kept');
+
+    $this->travel(31)->seconds();
+    $this->get('/_toast-flash')->assertDontSee('Kept');
+
+    expect(session()->has(Notification::SESSION_KEY))->toBeFalse();
+});
+
+it('keeps the first peek time, and a fresh entry beside a stale one', function () {
+    $this->withSession([Notification::SESSION_KEY => [
+        queuedToast(Notification::make('old')->title('Old one'), now()->getTimestamp() - 120),
+        queuedToast(Notification::make('new')->title('New one')),
+    ]])
+        ->get('/_toast-flash')
+        ->assertDontSee('Old one')
+        ->assertSee('New one');
+});
+
 it('adds nothing to a Livewire request that sent no toast', function () {
     $component = Livewire::test(ToastSender::class)->call('$refresh');
 
@@ -82,7 +146,7 @@ it('adds nothing to a Livewire request that sent no toast', function () {
 });
 
 it('prints the flash element on a full page render and pulls the list', function () {
-    $this->withSession([Notification::SESSION_KEY => [Notification::make('f1')->title('From the session')->warning()->toArray()]])
+    $this->withSession([Notification::SESSION_KEY => [queuedToast(Notification::make('f1')->title('From the session')->warning())]])
         ->get('/_toast-flash')
         ->assertOk()
         ->assertSee('data-test="hata-notifications-flash"', false)
@@ -103,7 +167,7 @@ it('carries a toast through a plain HTTP redirect to the next page', function ()
 });
 
 it('shows but does not pull the list on a wire:navigate request, which may be a prefetch', function () {
-    $this->withSession([Notification::SESSION_KEY => [Notification::make('p1')->title('Kept')->toArray()]])
+    $this->withSession([Notification::SESSION_KEY => [queuedToast(Notification::make('p1')->title('Kept'))]])
         ->withHeaders(['X-Livewire-Navigate' => '1'])
         ->get('/_toast-flash')
         ->assertOk()
@@ -112,7 +176,7 @@ it('shows but does not pull the list on a wire:navigate request, which may be a 
 });
 
 it('escapes the text in the flash element', function () {
-    $this->withSession([Notification::SESSION_KEY => [Notification::make()->title('<script>alert(1)</script>')->toArray()]])
+    $this->withSession([Notification::SESSION_KEY => [queuedToast(Notification::make()->title('<script>alert(1)</script>'))]])
         ->get('/_toast-flash')
         ->assertOk()
         ->assertDontSee('<script>alert(1)</script>', false);
@@ -120,8 +184,9 @@ it('escapes the text in the flash element', function () {
 
 it('drops a stored toast that no longer passes the checks', function () {
     $this->withSession([Notification::SESSION_KEY => [
-        ['id' => 'bad', 'title' => 'Bad', 'icon' => '<svg onload=x>'],
-        Notification::make('good')->title('Good')->toArray(),
+        ['token' => 'bad', 'notification' => ['id' => 'bad', 'title' => 'Bad', 'icon' => '<svg onload=x>']],
+        'not an entry',
+        queuedToast(Notification::make('good')->title('Good')),
     ]])
         ->get('/_toast-flash')
         ->assertOk()
@@ -135,7 +200,8 @@ it('draws Hata\'s toast stack in the admin layout', function () {
     $this->get(route('admin.dashboard'))
         ->assertOk()
         ->assertSee('data-test="hata-toasts"', false)
-        ->assertSee('x-data="hataToasts', false);
+        ->assertSee('x-data="hataToasts"', false)
+        ->assertSee('data-icon="outline:check-circle"><svg', false);
 });
 
 it('draws the stack in the sign-in layout', function () {
@@ -158,7 +224,7 @@ it('asserts a toast through the Livewire testable macro, in the dispatch or in t
 
 it('sends the icons of the notification and its actions, and skips a name Flux does not have', function () {
     $detail = app(ToastDelivery::class)->detail([
-        Notification::make()->title('x')->icon('no-such-icon-anywhere')->actions([Action::make('a')->icon('arrow-down-tray')])->toArray(),
+        queuedToast(Notification::make()->title('x')->icon('no-such-icon-anywhere')->actions([Action::make('a')->icon('arrow-down-tray')])),
     ]);
 
     expect($detail['icons'])->toHaveKey('micro:arrow-down-tray')

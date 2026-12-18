@@ -19,10 +19,13 @@ use LogicException;
  */
 class Notification implements Arrayable
 {
-    /** The session list a toast waits in until a response delivers it. */
+    /** The session list a toast waits in until a response delivers it: `{token, notification, peekedAt?}` entries. */
     public const string SESSION_KEY = 'hata.notifications';
 
-    /** The browser event that shows toasts: `detail` is `{notifications: [...], icons?: {...}}`. */
+    /**
+     * The browser event that shows toasts: `detail` is `{notifications: [...], tokens?: [...], icons?: {...}}`; `tokens`
+     * (the server's sends) run parallel to `notifications`.
+     */
     public const string EVENT = 'hata-notify';
 
     public const int DEFAULT_DURATION = 6000;
@@ -172,7 +175,8 @@ class Notification implements Arrayable
             throw new LogicException('A notification needs a title or a body.');
         }
 
-        session()->push(self::SESSION_KEY, $array);
+        // every send has its own delivery token: the browser skips a token it has shown, never a repeated id
+        session()->push(self::SESSION_KEY, ['token' => (string) Str::ulid(), 'notification' => $array]);
 
         if (app()->runningUnitTests()) {
             app(SentNotifications::class)->record($array);

@@ -31,14 +31,14 @@
         ></p>
 
         <div x-show="notification.actions.length > 0" class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-            <template x-for="action in notification.actions" :key="action.name">
+            <template x-for="(action, index) in notification.actions" :key="index">
                 <span class="contents">
                     <template x-if="action.url">
                         <a
                             :href="action.url"
                             :target="action.shouldOpenUrlInNewTab ? '_blank' : null"
                             :rel="action.shouldOpenUrlInNewTab ? 'noopener noreferrer' : null"
-                            x-on:click="runAction(notification, action, $event)"
+                            x-on:click="runAction(notification, action)"
                             class="inline-flex items-center gap-1.5 font-medium whitespace-nowrap transition-colors"
                             :class="actionClass(action)"
                             data-test="hata-notification-action"
@@ -50,7 +50,7 @@
                     <template x-if="! action.url">
                         <button
                             type="button"
-                            x-on:click="runAction(notification, action, $event)"
+                            x-on:click="runAction(notification, action)"
                             class="inline-flex items-center gap-1.5 font-medium whitespace-nowrap transition-colors"
                             :class="actionClass(action)"
                             data-test="hata-notification-action"

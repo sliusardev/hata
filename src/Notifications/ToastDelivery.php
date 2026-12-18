@@ -8,7 +8,8 @@ use Livewire\Features\SupportEvents\Event;
 use Throwable;
 
 /**
- * Takes the toasts waiting in the session (`Notification::SESSION_KEY`) to the browser, as one `hata-notify` event:
+ * Takes the toasts waiting in the session (`Notification::SESSION_KEY`, entries `{token, notification, peekedAt?}`)
+ * to the browser, as one `hata-notify` event:
  *
  * - at the end of a Livewire update request (`intoLivewireResponse()`, Livewire's `response` hook): once per HTTP
  *   request however many components it batched, also when a component redirects with `navigate: true` (the stack is
@@ -17,38 +18,53 @@ use Throwable;
  * - on a full page render (`forPage()`, the `<x-hata::notifications.flash>` element of the layouts). A `wire:navigate`
  *   request shows the list but leaves it in the session: Livewire sends its hover and mousedown prefetches with the
  *   same `X-Livewire-Navigate` header as the navigation itself, so the server cannot tell a page that will be shown
- *   from one that may be dropped. The stack skips an id it has already shown, so the later pull draws nothing twice.
+ *   from one that may be dropped. A peeked entry is stamped (`peekedAt`) and dropped a minute later; the stack skips a
+ *   delivery token it has already shown, so the later pull draws nothing twice.
  *
  * The event carries the icons its notifications and actions name, drawn here by Flux (`icons`: `variant:name` to SVG),
- * since the browser cannot draw a Flux icon by its name.
+ * since the browser cannot draw a Flux icon by its name. The four status icons are in the stack's own markup.
  */
 class ToastDelivery
 {
+    /** Seconds a peeked entry stays in the session: long enough for the navigation it was peeked for. */
+    public const int PEEK_SECONDS = 60;
+
     /** @var array<string, ?string> */
     private array $icons = [];
 
     /**
-     * The list in the session, taken out of it, each one checked again (one that no longer passes is dropped).
+     * The list in the session, taken out of it.
      *
-     * @return list<array<string, mixed>>
+     * @return list<array{token: string, notification: array<string, mixed>, peekedAt?: int}>
      */
     public function pull(): array
     {
-        return $this->checked(session()->pull(Notification::SESSION_KEY, []));
+        $entries = $this->entries();
+
+        session()->forget(Notification::SESSION_KEY);
+
+        return $entries;
     }
 
     /**
-     * @return list<array<string, mixed>>
+     * The list in the session, left there with each entry stamped as peeked (the first time only).
+     *
+     * @return list<array{token: string, notification: array<string, mixed>, peekedAt?: int}>
      */
     public function peek(): array
     {
-        return $this->checked(session()->get(Notification::SESSION_KEY, []));
+        $now = now()->getTimestamp();
+        $entries = array_map(fn (array $entry): array => ['peekedAt' => $now, ...$entry], $this->entries());
+
+        $entries === [] ? session()->forget(Notification::SESSION_KEY) : session()->put(Notification::SESSION_KEY, $entries);
+
+        return $entries;
     }
 
     /**
      * The event's detail for a full page render, or null when there is nothing to show.
      *
-     * @return array{notifications: list<array<string, mixed>>, icons: array<string, string>}|null
+     * @return array{notifications: list<array<string, mixed>>, tokens: list<string>, icons: array<string, string>}|null
      */
     public function forPage(Request $request): ?array
     {
@@ -56,9 +72,9 @@ class ToastDelivery
             return null;
         }
 
-        $notifications = $request->hasHeader('X-Livewire-Navigate') ? $this->peek() : $this->pull();
+        $entries = $request->hasHeader('X-Livewire-Navigate') ? $this->peek() : $this->pull();
 
-        return $notifications === [] ? null : $this->detail($notifications);
+        return $entries === [] ? null : $this->detail($entries);
     }
 
     /**
@@ -94,49 +110,80 @@ class ToastDelivery
             return $payload;
         }
 
-        $notifications = $this->pull();
+        $entries = $this->pull();
 
-        if ($notifications !== []) {
-            $payload['components'][$last]['effects']['dispatches'][] = (new Event(Notification::EVENT, $this->detail($notifications)))->serialize();
+        if ($entries !== []) {
+            $payload['components'][$last]['effects']['dispatches'][] = (new Event(Notification::EVENT, $this->detail($entries)))->serialize();
         }
 
         return $payload;
     }
 
     /**
-     * The icons of the four statuses, which the stack holds from its first render (for `Hata.notify()` in JS).
-     *
-     * @return array<string, string>
+     * @param  list<array{token: string, notification: array<string, mixed>, peekedAt?: int}>  $entries
+     * @return array{notifications: list<array<string, mixed>>, tokens: list<string>, icons: array<string, string>}
      */
-    public function statusIcons(): array
-    {
-        return $this->iconsFor(array_map(fn (string $icon): string => 'outline:'.$icon, array_values(Notification::STATUSES)));
-    }
-
-    /**
-     * @param  list<array<string, mixed>>  $notifications
-     * @return array{notifications: list<array<string, mixed>>, icons: array<string, string>}
-     */
-    public function detail(array $notifications): array
+    public function detail(array $entries): array
     {
         $keys = [];
 
-        foreach ($notifications as $notification) {
-            if (is_string($notification['icon'] ?? null)) {
-                $keys[] = 'outline:'.$notification['icon'];
+        foreach ($entries as $entry) {
+            if (is_string($entry['notification']['icon'] ?? null)) {
+                $keys[] = 'outline:'.$entry['notification']['icon'];
             }
 
-            foreach ($notification['actions'] ?? [] as $action) {
+            foreach ($entry['notification']['actions'] ?? [] as $action) {
                 if (is_string($action['icon'] ?? null)) {
                     $keys[] = 'micro:'.$action['icon'];
                 }
             }
         }
 
-        return ['notifications' => $notifications, 'icons' => $this->iconsFor(array_values(array_unique($keys)))];
+        return [
+            'notifications' => array_column($entries, 'notification'),
+            'tokens' => array_column($entries, 'token'),
+            'icons' => $this->iconsFor(array_values(array_unique($keys))),
+        ];
     }
 
     /**
+     * The entries in the session that are still to be shown, each notification checked again: one that no longer
+     * passes is dropped and reported, and one peeked over `PEEK_SECONDS` ago is dropped.
+     *
+     * @return list<array{token: string, notification: array<string, mixed>, peekedAt?: int}>
+     */
+    private function entries(): array
+    {
+        $list = session()->get(Notification::SESSION_KEY, []);
+        $oldest = now()->getTimestamp() - self::PEEK_SECONDS;
+        $entries = [];
+
+        foreach (is_array($list) ? $list : [] as $entry) {
+            if (! is_array($entry) || ! is_string($entry['token'] ?? null) || ! is_array($entry['notification'] ?? null)) {
+                continue;
+            }
+
+            if (isset($entry['peekedAt']) && (int) $entry['peekedAt'] < $oldest) {
+                continue;
+            }
+
+            try {
+                $entries[] = [
+                    'token' => $entry['token'],
+                    'notification' => Notification::fromArray($entry['notification'])->toArray(),
+                    ...(isset($entry['peekedAt']) ? ['peekedAt' => (int) $entry['peekedAt']] : []),
+                ];
+            } catch (Throwable $e) {
+                report($e);
+            }
+        }
+
+        return $entries;
+    }
+
+    /**
+     * Memoized for the life of the process (an Octane or queue worker keeps them; under FPM it is one request).
+     *
      * @param  list<string>  $keys  `variant:name`
      * @return array<string, string>
      */
@@ -162,23 +209,5 @@ class ToastDelivery
         }
 
         return $icons;
-    }
-
-    /**
-     * @return list<array<string, mixed>>
-     */
-    private function checked(mixed $list): array
-    {
-        $notifications = [];
-
-        foreach (is_array($list) ? $list : [] as $notification) {
-            try {
-                $notifications[] = Notification::fromArray(is_array($notification) ? $notification : [])->toArray();
-            } catch (Throwable $e) {
-                report($e);
-            }
-        }
-
-        return $notifications;
     }
 }

@@ -52,7 +52,11 @@ class LivewireAssertions
      */
     private function notifications(Testable $testable): array
     {
-        $notifications = array_values((array) session()->get(Notification::SESSION_KEY, []));
+        $notifications = [];
+
+        foreach ((array) session()->get(Notification::SESSION_KEY, []) as $entry) {
+            $notifications[] = is_array($entry) ? ($entry['notification'] ?? null) : null;
+        }
         $effects = $testable->__get('effects');
 
         foreach (is_array($effects) && is_array($effects['dispatches'] ?? null) ? $effects['dispatches'] : [] as $dispatch) {

@@ -284,7 +284,7 @@ class HataServiceProvider extends ServiceProvider
         $this->app->singleton(FormExtensions::class);
         $this->app->singleton(PageWidgets::class);
         $this->app->singleton(ThemeRepository::class);
-        // Keeps the Flux icons it has drawn into SVG for the toasts (constant, so shared across requests).
+        // Keeps the Flux icons it has drawn into SVG for a toast, for the life of the process.
         $this->app->singleton(ToastDelivery::class);
         $this->app->singleton(SentNotifications::class);
         $this->app->scoped(Themes::class);

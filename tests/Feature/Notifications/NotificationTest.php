@@ -114,8 +114,24 @@ it('sends a toast onto the session list', function () {
     Notification::make('a')->title('First')->send();
     Notification::make('b')->body('Second')->danger()->send();
 
-    expect(collect(session(Notification::SESSION_KEY))->pluck('id')->all())->toBe(['a', 'b'])
-        ->and(session(Notification::SESSION_KEY)[1]['status'])->toBe('danger');
+    $list = session(Notification::SESSION_KEY);
+
+    expect(collect($list)->pluck('notification.id')->all())->toBe(['a', 'b'])
+        ->and($list[1]['notification']['status'])->toBe('danger')
+        ->and($list[0]['token'])->toBeString()->not->toBe($list[1]['token']);
+});
+
+it('gives every send its own delivery token, so the same id sent twice is two toasts', function () {
+    $notification = Notification::make('export-ready')->title('Export ready');
+
+    $notification->send();
+    $notification->send();
+
+    $list = session(Notification::SESSION_KEY);
+
+    expect($list)->toHaveCount(2)
+        ->and(collect($list)->pluck('notification.id')->unique()->all())->toBe(['export-ready'])
+        ->and($list[0]['token'])->not->toBe($list[1]['token']);
 });
 
 it('asserts what was sent in the test, by any, by title or by the whole notification', function () {

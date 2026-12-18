@@ -22,6 +22,12 @@ class ToastSender extends Component
         $this->redirect('/somewhere', navigate: $navigate);
     }
 
+    public function notifyTwiceWithOneId(): void
+    {
+        Notification::make('same')->title('Again')->send();
+        Notification::make('same')->title('Again')->send();
+    }
+
     public function render(): string
     {
         return '<div>sender</div>';
