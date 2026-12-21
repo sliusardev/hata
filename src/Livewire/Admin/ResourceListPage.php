@@ -479,7 +479,7 @@ abstract class ResourceListPage extends Component implements HasActions, HasPage
             default => [[], []],
         };
 
-        return ActionList::compile($base, $map, $placement, [$this->listContext()->target], "the resource [{$resource->key()}]", "hata_resources.{$resource->key()}.actions", known: ResourceListActions::NAMES[$placement] ?? [])->all();
+        return ActionList::compile($base, $map, $placement, [$this->listContext()->target], "the resource [{$resource->key()}]", "hata_resources.{$resource->key()}.actions", optional: $placement === 'record' ? ResourceListActions::OPTIONAL : [], known: ResourceListActions::NAMES[$placement] ?? [])->all();
     }
 
     /**

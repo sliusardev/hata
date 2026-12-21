@@ -11,6 +11,7 @@ use Hata\Actions\Concerns\InteractsWithActions;
 use Hata\Actions\Contracts\HasActions;
 use Hata\Actions\DeleteAction;
 use Hata\Actions\ForceDeleteAction;
+use Hata\Actions\ReplicateAction;
 use Hata\Actions\Resources\SaveRecord;
 use Hata\Actions\Resources\UnlinkTranslation;
 use Hata\Actions\RestoreAction;
@@ -1421,8 +1422,9 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
     }
 
     /**
-     * The title row's actions: on the edit page Hata's `viewOnSite`, `delete`, and for a record in the trash `restore`
-     * and `forceDelete` (the same ready actions as the list's rows, each where it allows the record), then the
+     * The title row's actions: on the edit page Hata's `viewOnSite`, `replicate` (off until the map turns it on),
+     * `delete`, and for a record in the trash `restore` and `forceDelete` (the same ready actions as the list's rows,
+     * each where it allows the record), then the
      * resource's `getHeaderActions('edit')` map (`'create'` on the create page), then a module's
      * `Hata::headerActions('resources.<key>', page: …)`.
      *
@@ -1453,7 +1455,7 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
 
         $page = $this->recordId === null ? 'create' : 'edit';
 
-        return ActionList::compile($page === 'edit' ? $this->editHeaderActions() : [], $resource->getHeaderActions($page), 'header', [$resource->target()], "the resource [{$resource->key()}]", "hata_resources.{$resource->key()}.actions", page: $page, known: ResourceListActions::HEADER_NAMES[$page])->all();
+        return ActionList::compile($page === 'edit' ? $this->editHeaderActions() : [], $resource->getHeaderActions($page), 'header', [$resource->target()], "the resource [{$resource->key()}]", "hata_resources.{$resource->key()}.actions", page: $page, optional: ResourceListActions::OPTIONAL, known: ResourceListActions::HEADER_NAMES[$page])->all();
     }
 
     /**
@@ -1476,6 +1478,9 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
             ->tooltip(null)
             ->guard(null)
             ->extraAttributes(['data-test' => 'view-record']);
+
+        // off until the resource's map turns it on (`ResourceListActions::OPTIONAL`)
+        $actions['replicate'] = ReplicateAction::make()->resource($resource)->button();
 
         $actions['delete'] = DeleteAction::make()->resource($resource)
             ->button()

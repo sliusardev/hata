@@ -11,6 +11,7 @@ return [
     'delete' => 'Видалити',
     'restore' => 'Відновити',
     'forceDelete' => 'Видалити назавжди',
+    'replicate' => 'Дублювати',
     'emptyTrash' => 'Очистити кошик',
     'create' => 'Створити',
     'save' => 'Зберегти',
