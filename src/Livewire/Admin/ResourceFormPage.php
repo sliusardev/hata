@@ -1468,7 +1468,7 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
 
         // "View on site" for a public record, "Preview" for one only an editor may open, by the form's rule
         // (`viewOnSite()`, ViewOnSite::forForm()); the language-off note beside it is the form's
-        // View on site, Replicate and Delete stand in the header's "⋮" on every width (`inMenu()`; a resource's
+        // View on site, Replicate, Delete and Delete for good stand in the header's "⋮" on every width (`inMenu()`; a resource's
         // `getHeaderActions('edit')` brings one back as a button: `'delete' => fn ($action) => $action->inMenu(false)`)
         $actions['viewOnSite'] = ViewOnSiteAction::make()->resource($resource)
             ->button()
@@ -1495,6 +1495,7 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
             // as the list's rows: Delete for good, then Restore
             $actions['forceDelete'] = ForceDeleteAction::make()->resource($resource)
                 ->button()
+                ->inMenu()
                 ->extraAttributes(['data-test' => 'force-delete-record'])
                 ->successRedirectUrl(fn (): string => $this->leaving($resource->getUrl('index', ['tab' => 'trash'])));
 
