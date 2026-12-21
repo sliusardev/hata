@@ -1,0 +1,30 @@
+<?php
+
+namespace App\Hata\Actions;
+
+use Hata\Actions\BulkAction;
+use Illuminate\Database\Eloquent\Collection;
+
+/**
+ * The bulk action `{{ key }}` on the records selected in a list: list it in a resource's `bulkActions()` as
+ * `{{ class }}::make()`, and change it there with the same methods as in setUp().
+ * Closures take what they name: `$records`, `$data` (the modal's form), `$user`, `$livewire`. Anyone who sees the
+ * list may run it until `->authorize()` says otherwise: a permission ('orders.edit') or a closure.
+ */
+class {{ class }} extends BulkAction
+{
+    public static function getDefaultName(): ?string
+    {
+        return '{{ key }}';
+    }
+
+    protected function setUp(): void
+    {
+        $this->icon('bolt')
+            ->requiresConfirmation()
+            ->action(function (Collection $records, array $data): void {
+                //
+            })
+            ->successNotificationTitle('Done');
+    }
+}

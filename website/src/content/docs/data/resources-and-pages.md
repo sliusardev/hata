@@ -336,6 +336,11 @@ public function recordActions(): array
 }
 ```
 
+An action used in more than one place is a class of its own: `php artisan hata:action ChangeStatus` writes
+`app/Hata/Actions/ChangeStatusAction.php` (`--bulk` for a `BulkAction`), configured in its `setUp()` and named by
+`getDefaultName()`, so `ChangeStatusAction::make()` goes into any of the lists above and is changed there with the same
+methods.
+
 Test them with `->callAction('duplicate', record: $item, data: ['name' => 'Copy'])` and
 `->assertActionHidden('delete', record: $item)`.
 

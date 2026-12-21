@@ -14,6 +14,7 @@ use Hata\Console\Commands\CheckContentAddresses;
 use Hata\Console\Commands\CreateAdmin;
 use Hata\Console\Commands\InstallCommand;
 use Hata\Console\Commands\LinkThemes;
+use Hata\Console\Commands\MakeAction;
 use Hata\Console\Commands\MakeCluster;
 use Hata\Console\Commands\MakeContentType;
 use Hata\Console\Commands\MakeHomeType;
@@ -424,6 +425,7 @@ class HataServiceProvider extends ServiceProvider
             CreateAdmin::class,
             InstallCommand::class,
             LinkThemes::class,
+            MakeAction::class,
             MakeContentType::class,
             MakeHomeType::class,
             MakeWidget::class,
