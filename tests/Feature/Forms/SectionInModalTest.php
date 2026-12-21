@@ -18,12 +18,14 @@ use Hata\Resources\Resources;
 use Hata\Support\Admin\Forms\FormCard;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Settings\SiteSettings;
+use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Tests\Fixtures\Content\BannersBlockType;
 use Tests\Fixtures\Forms\PersonalExtension;
+use Tests\Fixtures\Pages\ModalSectionsPage;
 use Tests\Fixtures\Resources\Machine;
 use Tests\Fixtures\Resources\Product;
 use Tests\Fixtures\Resources\ProductResource;
@@ -56,6 +58,22 @@ class ModalCardsPage extends Page
     public function save(): void
     {
         $this->form->getState();
+    }
+}
+
+/**
+ * The same form under a view of the page's own.
+ */
+class OwnViewModalPage extends ModalSectionsPage
+{
+    public function key(): string
+    {
+        return 'own-view-modal';
+    }
+
+    public function render(): View
+    {
+        return view()->file(dirname(__DIR__, 2).'/fixtures/views/pages/own-view-form.blade.php');
     }
 }
 
@@ -401,17 +419,80 @@ it('refuses inModal() in a tab', function () {
         ->toThrow(InvalidArgumentException::class, 'The tab [Main] holds no inModal() section: [Specs]');
 });
 
-it('refuses inModal() in every form but a resource\'s', function (FormPlace $place) {
+it('refuses inModal() in every form but a resource\'s and a page\'s', function (FormPlace $place) {
     expect(fn () => Form::make([Section::make('Specs')->inModal()->schema([TextInput::make('model')])], $place))
         ->toThrow(InvalidArgumentException::class, "The section [Specs] of a {$place->value} form uses inModal()");
 })->with([
-    'a page' => FormPlace::Page,
     'a theme\'s settings' => FormPlace::ThemeSettings,
     'a relation manager' => FormPlace::RelationManager,
     'a relation pivot' => FormPlace::RelationPivot,
     'an action' => FormPlace::Action,
     'dashboard filters' => FormPlace::DashboardFilters,
 ]);
+
+it('opens a page\'s inModal() sections from the page header, also under a view of its own', function (string $page, string $save) {
+    test()->actingAs(User::factory()->withPermissions(['admin.access'])->create());
+    Hata::pages()->add($page);
+
+    $html = Livewire::test($page)->html();
+    preg_match('/<form id="page-form".*?<\/form>/s', $html, $form);
+    $flyout = modalFlyout($html, 'section-1');
+
+    expect(strpos($html, 'data-test="side-button-section-bank"'))->toBeLessThan(strpos($html, $save))
+        ->and(modalTag($html, 'side-button-section-bank'))->toContain('aria-haspopup="dialog"')
+        // by the width: a button and, on a phone, an item of "⋮"
+        ->and($html)->toContain('data-test="menu-side-section-bank"')
+        // inMenu(): only an item; inMenu(false): only a button
+        ->toContain('data-test="menu-side-section-notes"')
+        ->not->toContain('data-test="side-button-section-notes"')
+        ->toContain('data-test="side-button-section-contacts"')
+        ->not->toContain('data-test="menu-side-section-contacts"')
+        // every field hidden: neither a button nor a flyout
+        ->not->toContain('section-hidden')
+        ->not->toContain('data-test="side-modal-section-0"')
+        // no side column left, each field drawn once, in its flyout, inside the form
+        ->not->toContain('data-test="form-side"')
+        ->and(substr_count($html, 'wire:model="data.iban"'))->toBe(1)
+        ->and($flyout)->toContain('wire:model="data.iban"')
+        ->and(modalTag($flyout, 'form-section-bank'))->not->toContain('data-collapsible')
+        ->and($form[0] ?? '')->toContain('data-test="side-modal-section-1"')
+        ->toContain('data-test="side-modal-section-2"')
+        ->toContain('data-test="side-modal-section-3"');
+})->with([
+    'the default view' => [ModalSectionsPage::class, 'data-test="save-page"'],
+    'its own view' => [OwnViewModalPage::class, 'form="page-form"'],
+]);
+
+it('saves a page\'s inModal() fields with its Save, and opens the flyout again on their error', function () {
+    test()->actingAs(User::factory()->withPermissions(['admin.access'])->create());
+    Hata::pages()->add(ModalSectionsPage::class);
+
+    $page = Livewire::test(ModalSectionsPage::class)->set('data.name', 'Hata')->call('save')->assertHasErrors('data.iban');
+
+    expect(modalReopens($page->html(), 'section-1'))->toBeTrue()
+        ->and(modalReopens($page->html(), 'section-2'))->toBeFalse();
+
+    $page->set('data.iban', 'UA1')->set('data.note', 'Later')->call('save')->assertHasNoErrors();
+
+    expect($page->get('saved'))->toMatchArray(['name' => 'Hata', 'iban' => 'UA1', 'note' => 'Later']);
+});
+
+it('opens the Profile page\'s flyout again on every refused save with the same error', function () {
+    test()->actingAs(User::factory()->withPermissions(['admin.access'])->create());
+    $class = new class extends ProfilePage
+    {
+        public function form(): array
+        {
+            return [Section::make('More')->inModal()->schema([TextInput::make('name')->required()])];
+        }
+    };
+
+    $page = Livewire::test($class::class)->set('data.name', '')->call('save')->assertHasErrors('data.name');
+    expect(modalReopens($page->html(), 'section-0', 1))->toBeTrue();
+
+    $page->call('save')->assertHasErrors('data.name');
+    expect(modalReopens($page->html(), 'section-0', 2))->toBeTrue();
+});
 
 it('draws a modal form card as a side card on a page\'s form, the profile page and registration', function () {
     test()->actingAs(User::factory()->withPermissions(['admin.access'])->create());

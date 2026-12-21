@@ -26,6 +26,9 @@
     action through `mountAction`, so the one actions modal serves both); one always in "⋮" only as its item, with its
     own data-test. The width toggle, which changes nothing on a phone, is hidden there.
 
+    On a page with a form (`Hata\Pages\Page`) the header itself offers the form's sections sent `inModal()`, before the
+    slot's actions and first in "⋮", so a page's own view draws them with no call.
+
     `heading`, `description`, `back-url` with `back-label`, `width-toggle`.
 --}}
 @props([
@@ -52,6 +55,12 @@
     $slotMenu = isset($menu) && $menu->isNotEmpty();
     $slotAuto = $slotMenu ? (int) $menu->attributes->get('auto', 0) : 0;
     $slotAlways = $slotMenu ? (int) $menu->attributes->get('always', 0) : 0;
+    // a page's form sections opened in a flyout (`Section::inModal()`); the record form passes its own through the slots
+    $sectionDialogs = $actionScreen instanceof \Hata\Pages\Page && $actionScreen->hasForm() ? $actionScreen->sectionDialogs() : [];
+    $dialogCounts = array_count_values(array_column($sectionDialogs, 'place')) + ['button' => 0, 'menu' => 0, 'auto' => 0];
+    $slotButtons += $dialogCounts['button'];
+    $slotAuto += $dialogCounts['auto'];
+    $slotAlways += $dialogCounts['menu'];
     $menuAlways = $placeCounts['menu'] + $slotAlways;
     $menuAuto = $placeCounts['auto'] + $slotAuto;
     // below `sm` the `auto` items fold into "⋮", unless the header holds a single item
@@ -83,7 +92,7 @@
         @endif
     </div>
 
-    @if ($widthToggle || $headerActions !== [] || (isset($actions) && $actions->isNotEmpty()))
+    @if ($widthToggle || $headerActions !== [] || $sectionDialogs !== [] || (isset($actions) && $actions->isNotEmpty()))
         <div class="group/header-actions flex flex-wrap items-center gap-2" @if ($folds) data-collapsed @else data-expanded @endif data-test="page-header-actions">
             @if ($widthToggle)
                 <x-hata::admin.content-width-toggle class="max-sm:hidden" />
@@ -99,12 +108,14 @@
                     @endif
                 </div>
             @endforeach
+            @include('hata::partials.admin.forms.section-dialog-buttons', ['sections' => $sectionDialogs])
             {{ $actions ?? '' }}
             @if ($showsMore)
                 {{-- the page's menu items, then the actions: those always in "⋮", and below `sm` the folded ones (each mounting the same action as its button); a merged group's actions set apart --}}
                 <flux:dropdown position="bottom" align="end" @class(['sm:hidden' => $menuAlways === 0]) data-test="header-more">
                     <flux:button variant="ghost" icon="ellipsis-vertical" :aria-label="__('hata::common.actions.more')" data-test="header-more-button" />
                     <flux:menu>
+                        @include('hata::partials.admin.forms.section-dialog-items', ['sections' => $sectionDialogs])
                         {{ $menu ?? '' }}
                         @if ($lineEverywhere || $lineOnPhone)
                             {{-- Flux's separator does not merge a class into its own (a second class attribute the browser drops), so a phone-only line is wrapped --}}

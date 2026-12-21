@@ -1128,7 +1128,7 @@ leaves both columns: `Form::layout()` puts it in a third bucket, `modal` (`Form:
 | `collapsible(bool $on = true)` | the heading becomes a button (`aria-expanded`, a chevron) that folds the card in the browser (Alpine and its collapse plugin, no request; the fields stay in the page, so their values and the leave-page warning stay) (Filament's name) |
 | `collapsed(bool $on = true)` | starts the card folded; makes it collapsible (Filament's name) |
 | `icon(?string $icon)` | a Flux icon (micro) before the heading, and on the header button of an `inModal()` section (Filament's name; v0.32.0) |
-| `inModal(bool $on = true)` | takes the card out of the form's flow: the page header offers it (a button before Save, labelled with its heading and icon) and opens it in a flyout drawn inside the record form (v0.32.0; "A section in a dialog" below) |
+| `inModal(bool $on = true)` | takes the card out of the form's flow: the page header offers it (a button before Save, labelled with its heading and icon) and opens it in a flyout drawn inside the form (v0.32.0, a page's v0.32.1; "A section in a dialog" below) |
 | `inMenu(bool $on = true)` | where the page header offers an `inModal()` card: `inMenu()` always as an item of the header's "⋮" menu, `inMenu(false)` always as a button; not called, a button from `sm` up and an item of "⋮" on a phone. Calling it implies `inModal()` (v0.32.0) |
 | `persistCollapsed(bool $on = true)` | keeps the open or folded state in `localStorage` under `hata.collapsed.<form target>.section.<heading key>@<place>` (the form's `FormContext::$target`: `resources.<key>`, `content.<type>`, `pages.<key>`, …, and the section's place in the form; `InteractsWithForm::collapseStoreKey()`); makes it collapsible (Filament's name). The key is per form, not per record or panel: an editor's preference, the same on every record of the form |
 
@@ -1274,9 +1274,15 @@ Section::make('hata_resources.equipment.sections.purchase')->icon('banknotes')->
 Section::make('hata_resources.equipment.sections.internal')->inMenu()->schema([...]),  // always an item of "⋮"
 ```
 
-**Refusals** (`InvalidArgumentException`, naming the section): only a resource's or a content type's form has a page
-header to open a dialog from (`ResourceFormPage`), so `Form::make()` refuses an `inModal()` section in every other
-place: a Hata page's form, theme settings, a relation manager's own form and its pivot form, an action's form, a
+**On a Hata page** (v0.32.1) it works the same, inside `<form id="page-form">`: the shared page header
+(`<x-hata::admin.page-header>`) itself offers the sections of the page's form, before the slot's actions, so a page
+with a view of its own needs no call; a view without that header has nothing to open them from. Both forms read one
+list, `InteractsWithForm::sectionDialogs()`, and share the partials `forms/section-dialog-buttons`,
+`section-dialog-items` and `section-dialogs`.
+
+**Refusals** (`InvalidArgumentException`, naming the section): only a resource's, a content type's or a page's form has
+a header to open a dialog from, so `Form::make()` refuses an `inModal()` section in every other
+place: theme settings, a relation manager's own form and its pivot form, an action's form, a
 dashboard's filters form. `Tab::schema()` refuses one inside a tab (only a section at the top of the form opens in a
 dialog). A related resource whose form has an `inModal()` section is edited on its own pages from a relation manager,
 not in a slide-over (`RelationManagerMode::needsPages()`, [resources](resources.md), "Modes").
@@ -1307,7 +1313,7 @@ holds nothing sent `aside()`, a field's `aside()` inside a container is ignored.
 
 As resources: a Hata page's form has the main column with its fields and sections in the order `form()` lists them,
 and the side column, drawn only when it holds something, with the fields and sections sent there with `aside()`
-(`inModal()` is refused there, above). A
+(a section sent `inModal()` opens from the page header, above). A
 `Section` is a card with its heading; the fields between sections share a card. There are no form cards, related
 lists or Delete. The header's Save and the sticky bar's submit the form ([hata-pages](hata-pages.md), "A page with a
 form").

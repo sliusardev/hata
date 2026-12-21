@@ -12,6 +12,7 @@ use Tests\Fixtures\Content\LandingType;
 use Tests\Fixtures\Pages\BrokenChartDashboard;
 use Tests\Fixtures\Pages\ChartsDashboard;
 use Tests\Fixtures\Pages\LiveFiltersDashboard;
+use Tests\Fixtures\Pages\ModalSectionsPage;
 use Tests\Fixtures\Pages\ToastsPage;
 use Tests\Fixtures\Resources\BrowserMachineResource;
 use Tests\Fixtures\Widgets\BrokenChartWidget;
@@ -44,8 +45,8 @@ abstract class BrowserTestCase extends TestCase
         // machines with a folded section and the tags manager
         $app['config']->set('hata.resources', [...(array) $app['config']->get('hata.resources'), BrowserMachineResource::class]);
         // second dashboards (their own keys, so the admin's stays Hata's): a filter and a lazy widget; a chart; a broken chart;
-        // a page that sends toasts
-        $app['config']->set('hata.pages', [...(array) $app['config']->get('hata.pages'), LiveFiltersDashboard::class, ChartsDashboard::class, BrokenChartDashboard::class, ToastsPage::class]);
+        // a page that sends toasts; a page with sections in dialogs
+        $app['config']->set('hata.pages', [...(array) $app['config']->get('hata.pages'), LiveFiltersDashboard::class, ChartsDashboard::class, BrokenChartDashboard::class, ToastsPage::class, ModalSectionsPage::class]);
         $app->booted(function (): void {
             // fixture components live outside the host's Livewire namespace: named here, so updates find them
             HelloWidget::register();
@@ -57,6 +58,7 @@ abstract class BrowserTestCase extends TestCase
             Livewire::component('test-broken-chart-dashboard', BrokenChartDashboard::class);
             Livewire::component('test-broken-chart-widget', BrokenChartWidget::class);
             Livewire::component('test-toasts-page', ToastsPage::class);
+            Livewire::component('test-modal-sections-page', ModalSectionsPage::class);
         });
     }
 

@@ -1,8 +1,8 @@
 {{--
-    A card of the record form in a flyout, opened by its button in the page header, before Save
+    A card of the record form, or a section of a page's form, in a flyout, opened by its button in the page header, before Save
     (partials/admin/resources/form): a side card a resource sends there (`publicationPlacement()`, `languagePlacement()`
     or `addressPlacement()` on `modal`), a Section sent `inModal()`, or a module's form card in the `modal` area.
-    Drawn inside `<form id="record-form">` and the `adminForm` scope, so the card's fields are the form's: its Save
+    Drawn inside the form (`record-form`, `page-form`) and the `adminForm` scope, so the card's fields are the form's: its Save
     saves them, Enter and Ctrl/Cmd+S submit it, the leave-page warning counts them; "Done" only closes the flyout,
     and closing keeps what was typed (`data-record-side` marks it so for Ctrl/Cmd+S, which another open dialog blocks).
     Opening and closing make no request. After a refused save with an error of the

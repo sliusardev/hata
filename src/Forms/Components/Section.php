@@ -15,8 +15,8 @@ use InvalidArgumentException;
  * the browser; its fields stay in the form. `columns()` lays its fields out in a grid, each one column wide unless its
  * `columnSpan()` says otherwise. `collapsible()`, `collapsed()` and `persistCollapsed()` (Filament's names) let the heading
  * fold the card in the browser. `icon()` draws a Flux icon before the heading. `inModal()` takes the card out of the form's
- * flow: a button in the page header (or an item of its "⋮": `inMenu()`) opens it in a flyout drawn inside the record form (a resource's or a content
- * type's form only, at its top level: `Form::make()` and `Tab::schema()` refuse it elsewhere).
+ * flow: a button in the page header (or an item of its "⋮": `inMenu()`) opens it in a flyout drawn inside the form (a resource's, a content
+ * type's or a page's form only, at its top level: `Form::make()` and `Tab::schema()` refuse it elsewhere).
  */
 class Section implements Container
 {
@@ -172,10 +172,10 @@ class Section implements Container
 
     /**
      * Takes the card out of the form's flow: a button in the page header, before Save, labelled with its heading (and
-     * icon), opens it in a flyout drawn inside the record form, so the form's Save saves its fields and the flyout's
+     * icon), opens it in a flyout drawn inside the form, so the form's Save saves its fields and the flyout's
      * Done only closes it; a refused save with an error in it opens it again. It is never folded there
-     * (`collapsible()` is ignored in the flyout), and with `aside()` it leaves the side column too. A resource's or a
-     * content type's section only, at the top of its form: a page's, a theme's, a dialog's or a tab's form refuses it.
+     * (`collapsible()` is ignored in the flyout), and with `aside()` it leaves the side column too. A resource's, a
+     * content type's or a page's section only, at the top of its form: a theme's, a dialog's or a tab's form refuses it.
      */
     public function inModal(bool $condition = true): static
     {
