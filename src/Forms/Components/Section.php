@@ -15,7 +15,7 @@ use InvalidArgumentException;
  * the browser; its fields stay in the form. `columns()` lays its fields out in a grid, each one column wide unless its
  * `columnSpan()` says otherwise. `collapsible()`, `collapsed()` and `persistCollapsed()` (Filament's names) let the heading
  * fold the card in the browser. `icon()` draws a Flux icon before the heading. `inModal()` takes the card out of the form's
- * flow: a button in the page header opens it in a flyout drawn inside the record form (a resource's or a content
+ * flow: a button in the page header (or an item of its "⋮": `inMenu()`) opens it in a flyout drawn inside the record form (a resource's or a content
  * type's form only, at its top level: `Form::make()` and `Tab::schema()` refuse it elsewhere).
  */
 class Section implements Container
@@ -60,6 +60,12 @@ class Section implements Container
      * Whether the card is drawn in a flyout opened from the page header (`inModal()`) instead of in its column.
      */
     public bool $isInModal = false;
+
+    /**
+     * Where the page header offers an `inModal()` card: true always in its "⋮" menu, false always a button, null by
+     * the width (`inMenu()`).
+     */
+    public ?bool $inMenu = null;
 
     final public function __construct(public readonly string $labelKey) {}
 
@@ -174,6 +180,19 @@ class Section implements Container
     public function inModal(bool $condition = true): static
     {
         $this->isInModal = $condition;
+
+        return $this;
+    }
+
+    /**
+     * Where the page header offers the card's flyout (it sends the card to one: `inModal()`): `inMenu()` always as an
+     * item of the header's "⋮" menu, `inMenu(false)` always as a button; not called, a button from `sm` up and an
+     * item of "⋮" on a phone.
+     */
+    public function inMenu(bool $condition = true): static
+    {
+        $this->inMenu = $condition;
+        $this->isInModal = true;
 
         return $this;
     }

@@ -1468,8 +1468,11 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
 
         // "View on site" for a public record, "Preview" for one only an editor may open, by the form's rule
         // (`viewOnSite()`, ViewOnSite::forForm()); the language-off note beside it is the form's
+        // View on site, Replicate and Delete stand in the header's "⋮" on every width (`inMenu()`; a resource's
+        // `getHeaderActions('edit')` brings one back as a button: `'delete' => fn ($action) => $action->inMenu(false)`)
         $actions['viewOnSite'] = ViewOnSiteAction::make()->resource($resource)
             ->button()
+            ->inMenu()
             ->iconPosition('after')
             ->label(fn (): string => $this->viewOnSite?->public ? 'hata::content.form.view' : 'hata::content.form.preview')
             ->url(fn (): ?string => $this->viewOnSite?->url, shouldOpenInNewTab: true)
@@ -1480,10 +1483,11 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
             ->extraAttributes(['data-test' => 'view-record']);
 
         // off until the resource's map turns it on (`ResourceListActions::OPTIONAL`)
-        $actions['replicate'] = ReplicateAction::make()->resource($resource)->button();
+        $actions['replicate'] = ReplicateAction::make()->resource($resource)->button()->inMenu();
 
         $actions['delete'] = DeleteAction::make()->resource($resource)
             ->button()
+            ->inMenu()
             ->extraAttributes(['data-test' => 'delete-record'])
             ->successRedirectUrl(fn (): string => $this->leaving($this->returnAddress()?->url() ?? $resource->getUrl()));
 

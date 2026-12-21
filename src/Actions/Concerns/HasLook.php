@@ -39,6 +39,11 @@ trait HasLook
     protected string $iconPosition = 'before';
 
     /**
+     * In a page header: true always in the "⋮" menu, false always a button, null by the width (`inMenu()`).
+     */
+    protected ?bool $inMenu = null;
+
+    /**
      * @var array<string, mixed>
      */
     protected array $extraAttributes = [];
@@ -92,6 +97,26 @@ trait HasLook
         $this->view = 'iconButton';
 
         return $this;
+    }
+
+    /**
+     * Where a page header draws the action: `inMenu()` always as an item of the header's "⋮" menu, `inMenu(false)`
+     * always as a button; not called, a button from `sm` up and an item of "⋮" on a phone (a `primary` one stays a
+     * button). Only the page header reads it; elsewhere the action is drawn as its place draws it.
+     */
+    public function inMenu(bool $condition = true): static
+    {
+        $this->inMenu = $condition;
+
+        return $this;
+    }
+
+    /**
+     * True: always in the header's "⋮"; false: always a button; null: by the width.
+     */
+    public function getInMenu(): ?bool
+    {
+        return $this->inMenu;
     }
 
     public function outlined(bool $condition = true): static

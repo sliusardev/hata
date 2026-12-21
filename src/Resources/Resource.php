@@ -1040,9 +1040,10 @@ abstract class Resource
      * right under the title field (`recordTitleAttribute()`; in a card of its own at the top of the main column when
      * the form has no title there), `'aside'`, the Address card in the side column after the Publication and
      * language cards, or `'modal'`, the same card in a flyout opened from a header button before Save (the button
-     * shows the slug).
+     * shows the slug; on a phone an item of the header's "⋮"), or `'menu'`, the same flyout opened from an item of the
+     * header's "⋮" on every width.
      *
-     * @return 'title'|'aside'|'modal'
+     * @return 'title'|'aside'|'modal'|'menu'
      */
     public function addressPlacement(): string
     {
@@ -1052,10 +1053,11 @@ abstract class Resource
     /**
      * Where the form draws the Publication card, on a resource whose form publishes (`publishesInForm()`): `'aside'`
      * (the default), first in the side column, or `'modal'`, in a flyout opened from a header button before Save (the
-     * button shows the state, and the header's Draft/Scheduled badge is left out). The flyout is part of the record
-     * form: the form's Save saves it, "Done" only closes it.
+     * button shows the state, and the header's Draft/Scheduled badge is left out; on a phone an item of the header's
+     * "⋮"), or `'menu'`, the same flyout opened from an item of the header's "⋮" on every width. The flyout is part of
+     * the record form: the form's Save saves it, "Done" only closes it.
      *
-     * @return 'aside'|'modal'
+     * @return 'aside'|'modal'|'menu'
      */
     public function publicationPlacement(): string
     {
@@ -1065,10 +1067,11 @@ abstract class Resource
     /**
      * Where the form draws the language card, on a translatable resource of a multilingual site: `'aside'` (the
      * default), in the side column, or `'modal'`, in a flyout opened from a header button before Save (the button
-     * shows the record's language; the header's translation chips stay). The flyout is part of the record form: the
-     * form's Save saves it, "Done" only closes it.
+     * shows the record's language; the header's translation chips stay; on a phone an item of the header's "⋮"), or
+     * `'menu'`, the same flyout opened from an item of the header's "⋮" on every width. The flyout is part of the
+     * record form: the form's Save saves it, "Done" only closes it.
      *
-     * @return 'aside'|'modal'
+     * @return 'aside'|'modal'|'menu'
      */
     public function languagePlacement(): string
     {

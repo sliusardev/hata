@@ -7,7 +7,8 @@ use InvalidArgumentException;
 /**
  * Several actions drawn as one dropdown (Filament's `ActionGroup`): `ActionGroup::make([...])->label('More')->icon(…)`;
  * `dropdown(false)` draws them inline, set apart by a divider. Each action keeps its own name, checks and modal: the
- * runner finds it by its name inside the group.
+ * runner finds it by its name inside the group. In a page header a group drawn as the "⋮" icon (not `button()`, not
+ * `dropdown(false)`) is no menu of its own: its actions join the header's one "⋮" menu, set apart (`mergesIntoHeaderMenu()`).
  */
 class ActionGroup
 {
@@ -161,6 +162,15 @@ class ActionGroup
     public function getDropdownPlacement(): string
     {
         return $this->dropdownPlacement;
+    }
+
+    /**
+     * Whether a page header draws the group's actions in its own "⋮" menu (the group's default look) instead of as
+     * the group.
+     */
+    public function mergesIntoHeaderMenu(): bool
+    {
+        return $this->isDropdown && $this->view !== 'button';
     }
 
     public function isDropdown(): bool

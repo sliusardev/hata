@@ -13,14 +13,18 @@
     (`getHeaderActions()` and a module's `Hata::headerActions()`) stand before the slot's, and the actions' modal is
     drawn under the header.
 
-    Below `sm` (a phone) the actions fold: what is primary stays a button (the slot's, which a page counts with
-    `<x-slot:actions :primary="0|1">`, 1 by default when it holds anything: its Save; and a header action or group
-    coloured `primary`), and every other header action goes into one "⋮" menu (the row menus' look, decision 35), with
-    the items of `<x-slot:menu :count="n">` (a page's own buttons, such as the record form's dialog buttons, which hide
-    themselves with `max-sm:group-data-collapsed/header-actions:hidden`) before them. Each action is drawn once more as
-    a menu item that mounts the same action (`mountAction`), so the actions' one modal serves both; the buttons are
-    hidden below `sm`, the menu from `sm` up. With a single action in all there is no "⋮". The width toggle, which
-    changes nothing on a phone, is hidden there. From `sm` up nothing changes.
+    Each item of the actions is a button, an item of one "⋮" menu (the row menus' look, decision 35), or by the
+    width: a button from `sm` up and an item of "⋮" on a phone. A header action chooses with `inMenu()` (always in
+    "⋮") or `inMenu(false)` (always a button); not choosing, it goes by the width, unless it is `primary` (a button).
+    A header `ActionGroup` in its "⋮" look joins the one menu, its actions set apart; a `button()` group stays a
+    group. The slot's items are the page's own: `<x-slot:actions :primary="0|1">` counts its buttons that never fold
+    (1 by default when it holds anything: its Save), and `<x-slot:menu :auto="n" :always="m">` holds its menu items,
+    first in the menu: an item that goes by the width carries `sm:hidden group-data-expanded/header-actions:hidden`
+    and its button `max-sm:group-data-collapsed/header-actions:hidden` (the record form's dialog buttons). The "⋮"
+    shows on every width when anything is always in it, else only on a phone when something folds; nothing folds when
+    the header holds a single item. A folded action is drawn twice (its button and its item, each mounting the same
+    action through `mountAction`, so the one actions modal serves both); one always in "⋮" only as its item, with its
+    own data-test. The width toggle, which changes nothing on a phone, is hidden there.
 
     `heading`, `description`, `back-url` with `back-label`, `width-toggle`.
 --}}
@@ -36,11 +40,27 @@
     $clusterTitle = app(\Hata\Pages\ClusterNavigation::class)->title();
     $actionScreen = app('livewire')->current();
     $headerActions = $actionScreen !== null && method_exists($actionScreen, 'visibleActionsIn') ? $actionScreen->visibleActionsIn('header', ['placement' => 'header']) : [];
-    // below `sm`: the primary actions stay buttons, the others fold into "⋮" with the page's `menu` items
-    $isPrimary = fn ($headerAction): bool => $headerAction->getColor() === 'primary' && ($headerAction instanceof \Hata\Actions\Action || $headerAction->getView() === 'button');
-    $primaryCount = count(array_filter($headerActions, $isPrimary)) + (isset($actions) && $actions->isNotEmpty() ? (int) $actions->attributes->get('primary', 1) : 0);
-    $menuCount = count($headerActions) - count(array_filter($headerActions, $isPrimary)) + (isset($menu) && $menu->isNotEmpty() ? (int) $menu->attributes->get('count', 1) : 0);
-    $folds = $menuCount > 0 && $primaryCount + $menuCount > 1;
+    // each header action: `button` (never folds), `menu` (always in "⋮") or `auto` (a button from `sm` up, an item of "⋮" below)
+    $placeOf = fn ($headerAction): string => match (true) {
+        $headerAction instanceof \Hata\Actions\ActionGroup => $headerAction->mergesIntoHeaderMenu() ? 'menu' : ($headerAction->getColor() === 'primary' && $headerAction->getView() === 'button' ? 'button' : 'auto'),
+        $headerAction->getInMenu() !== null => $headerAction->getInMenu() ? 'menu' : 'button',
+        default => $headerAction->getColor() === 'primary' ? 'button' : 'auto',
+    };
+    $places = array_map($placeOf, $headerActions);
+    $placeCounts = array_count_values($places) + ['button' => 0, 'menu' => 0, 'auto' => 0];
+    $slotButtons = isset($actions) && $actions->isNotEmpty() ? (int) $actions->attributes->get('primary', 1) : 0;
+    $slotMenu = isset($menu) && $menu->isNotEmpty();
+    $slotAuto = $slotMenu ? (int) $menu->attributes->get('auto', 0) : 0;
+    $slotAlways = $slotMenu ? (int) $menu->attributes->get('always', 0) : 0;
+    $menuAlways = $placeCounts['menu'] + $slotAlways;
+    $menuAuto = $placeCounts['auto'] + $slotAuto;
+    // below `sm` the `auto` items fold into "⋮", unless the header holds a single item
+    $folds = $menuAuto > 0 && $placeCounts['button'] + $slotButtons + $menuAuto + $menuAlways > 1;
+    $showsMore = $menuAlways > 0 || $folds;
+    // the line between the page's items and the actions: where both show
+    $actionsInMenu = $placeCounts['menu'] + ($folds ? $placeCounts['auto'] : 0);
+    $lineEverywhere = $slotAlways > 0 && $placeCounts['menu'] > 0;
+    $lineOnPhone = $folds && $slotAuto + $slotAlways > 0 && $actionsInMenu > 0;
 @endphp
 
 <div {{ $attributes->class(['flex flex-wrap justify-between gap-4', 'items-end' => $backUrl !== null, 'items-start' => $backUrl === null]) }} data-test="page-header">
@@ -64,13 +84,14 @@
     </div>
 
     @if ($widthToggle || $headerActions !== [] || (isset($actions) && $actions->isNotEmpty()))
-        <div class="group/header-actions flex flex-wrap items-center gap-2" @if ($folds) data-collapsed @endif data-test="page-header-actions">
+        <div class="group/header-actions flex flex-wrap items-center gap-2" @if ($folds) data-collapsed @else data-expanded @endif data-test="page-header-actions">
             @if ($widthToggle)
                 <x-hata::admin.content-width-toggle class="max-sm:hidden" />
             @endif
             @foreach ($headerActions as $headerAction)
+                @continue($places[$loop->index] === 'menu')
                 {{-- an action folded into "⋮" below `sm` keeps its button from `sm` up (the wrapper adds no box) --}}
-                <div @class(['contents', 'max-sm:hidden' => $folds && ! $isPrimary($headerAction)])>
+                <div @class(['contents', 'max-sm:hidden' => $folds && $places[$loop->index] === 'auto'])>
                     @if ($headerAction instanceof \Hata\Actions\ActionGroup)
                         <x-hata::actions.group :group="$headerAction" :context="['placement' => 'header']" size="base" wire:key="header-group-{{ $loop->index }}" />
                     @else
@@ -79,25 +100,37 @@
                 </div>
             @endforeach
             {{ $actions ?? '' }}
-            @if ($folds)
-                {{-- below `sm`: the page's menu items, then every header action but the primary ones, each item mounting the same action as its button; a group's actions set apart --}}
-                @php
-                    $menuItemsBefore = isset($menu) && $menu->isNotEmpty();
-                @endphp
-                <flux:dropdown position="bottom" align="end" class="sm:hidden" data-test="header-more">
+            @if ($showsMore)
+                {{-- the page's menu items, then the actions: those always in "⋮", and below `sm` the folded ones (each mounting the same action as its button); a merged group's actions set apart --}}
+                <flux:dropdown position="bottom" align="end" @class(['sm:hidden' => $menuAlways === 0]) data-test="header-more">
                     <flux:button variant="ghost" icon="ellipsis-vertical" :aria-label="__('hata::common.actions.more')" data-test="header-more-button" />
                     <flux:menu>
                         {{ $menu ?? '' }}
-                        @foreach (array_values(array_filter($headerActions, fn ($headerAction): bool => ! $isPrimary($headerAction))) as $headerAction)
-                            @if ($menuItemsBefore && ($loop->first || $headerAction instanceof \Hata\Actions\ActionGroup))
+                        @if ($lineEverywhere || $lineOnPhone)
+                            <flux:menu.separator @class(['sm:hidden' => ! $lineEverywhere]) />
+                        @endif
+                        @php
+                            $actionDrawn = false;
+                        @endphp
+                        @foreach ($headerActions as $headerAction)
+                            @php
+                                $menuPlace = $places[$loop->index];
+                            @endphp
+                            @continue($menuPlace === 'button' || ($menuPlace === 'auto' && ! $folds))
+                            @if ($headerAction instanceof \Hata\Actions\ActionGroup && $menuPlace === 'menu' && $actionDrawn)
                                 <flux:menu.separator />
                             @endif
-                            @foreach ($headerAction instanceof \Hata\Actions\ActionGroup ? $headerAction->getActions() : [$headerAction] as $menuAction)
-                                <x-hata::actions.button :action="$menuAction" :context="['placement' => 'header']" as="menu-item" wire:key="header-menu-action-{{ $menuAction->getName() }}" data-test="header-menu-action-{{ $menuAction->getName() }}" />
-                            @endforeach
                             @php
-                                $menuItemsBefore = true;
+                                $actionDrawn = true;
                             @endphp
+                            @foreach ($headerAction instanceof \Hata\Actions\ActionGroup ? $headerAction->getActions() : [$headerAction] as $menuAction)
+                                @if ($menuPlace === 'menu')
+                                    {{-- drawn only here: its own data-test (a merged group's action keeps the group's `action-<name>`) --}}
+                                    <x-hata::actions.button :action="$menuAction" :context="['placement' => 'header']" as="menu-item" wire:key="header-menu-action-{{ $menuAction->getName() }}" data-test="{{ $menuAction->getExtraAttributes()['data-test'] ?? ($headerAction instanceof \Hata\Actions\ActionGroup ? 'action-' : 'header-action-').$menuAction->getName() }}" />
+                                @else
+                                    <x-hata::actions.button :action="$menuAction" :context="['placement' => 'header']" as="menu-item" class="sm:hidden" wire:key="header-menu-action-{{ $menuAction->getName() }}" data-test="header-menu-action-{{ $menuAction->getName() }}" />
+                                @endif
+                            @endforeach
                         @endforeach
                     </flux:menu>
                 </flux:dropdown>
