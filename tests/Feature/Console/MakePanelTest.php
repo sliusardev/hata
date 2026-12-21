@@ -5,6 +5,7 @@ use Hata\Hata;
 use Hata\Panels\AdminPanelProvider;
 use Hata\Panels\Panel;
 use Hata\Panels\PanelProvider;
+use Hata\Support\Install\HostPaths;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
@@ -20,9 +21,11 @@ beforeEach(function () {
     File::ensureDirectoryExists($this->root.'/app');
     File::ensureDirectoryExists($this->root.'/config');
     File::copy(Hata::path('config/hata.php'), $this->root.'/config/hata.php');
+    File::copy(dirname(__DIR__, 2).'/fixtures/host/vite.config.js', $this->root.'/vite.config.js');
 
     $this->app->useAppPath($this->root.'/app');
     $this->app->useConfigPath($this->root.'/config');
+    $this->app->instance(HostPaths::class, HostPaths::under($this->root));
 });
 
 afterEach(function () {
@@ -44,6 +47,7 @@ it('writes the provider and lists it in the config after the admin', function ()
         ->toContain("->path('partners')")
         ->toContain('->resources([])')
         ->toContain('->pages([])')
+        ->toContain("->viteTheme('resources/css/panels/partners.css')")
         ->toContain('return true;');
 
     require $classFile;
@@ -53,7 +57,8 @@ it('writes the provider and lists it in the config after the admin', function ()
 
     expect($provider)->toBeInstanceOf(PanelProvider::class)
         ->and($panel->getId())->toBe('partners')
-        ->and($panel->getPath())->toBe('partners');
+        ->and($panel->getPath())->toBe('partners')
+        ->and($panel->getViteTheme())->toBe(['entries' => ['resources/css/panels/partners.css'], 'buildDirectory' => 'build']);
 
     $config = require $this->root.'/config/hata.php';
 
@@ -142,4 +147,35 @@ it('prints the lines with the admin and fails when the config cannot be edited',
         ->assertFailed();
 
     expect(File::get($file))->toBe("<?php\n\nreturn ['panels' => [\\Hata\\Panels\\AdminPanelProvider::class]];\n");
+});
+
+it('writes the panel\'s CSS and its Vite input, and reminds to build', function () {
+    $this->artisan('hata:panel', ['name' => 'Partners'])
+        ->expectsOutputToContain('resources/css/panels/partners.css')
+        ->expectsOutputToContain('npm run build')
+        ->assertSuccessful();
+
+    expect(File::get($this->root.'/resources/css/panels/partners.css'))->toBe(File::get(Hata::path('stubs/panel-css.stub')))
+        ->and(File::get($this->root.'/vite.config.js'))->toContain("input: ['resources/css/app.css', 'resources/js/app.js', 'resources/css/panels/partners.css'],");
+});
+
+it('never overwrites the site\'s own panel CSS', function () {
+    File::ensureDirectoryExists($this->root.'/resources/css/panels');
+    File::put($this->root.'/resources/css/panels/partners.css', '/* mine */');
+
+    $this->artisan('hata:panel', ['name' => 'Partners'])->assertSuccessful();
+
+    expect(File::get($this->root.'/resources/css/panels/partners.css'))->toBe('/* mine */')
+        ->and(File::get($this->root.'/vite.config.js'))->toContain("'resources/css/panels/partners.css'");
+});
+
+it('prints the Vite line to add by hand when it cannot read the config, and still creates the panel', function () {
+    File::put($this->root.'/vite.config.js', "export default { plugins: [laravel({ input: entries })] };\n");
+
+    $this->artisan('hata:panel', ['name' => 'Partners'])
+        ->expectsOutputToContain("'resources/css/panels/partners.css',")
+        ->assertSuccessful();
+
+    expect(File::get($this->root.'/vite.config.js'))->toBe("export default { plugins: [laravel({ input: entries })] };\n")
+        ->and($this->root.'/resources/css/panels/partners.css')->toBeFile();
 });

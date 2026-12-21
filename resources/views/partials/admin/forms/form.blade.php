@@ -54,7 +54,7 @@
                     @endif
                     @include('hata::partials.admin.forms.fields', ['form' => $form, 'column' => $column, 'groups' => $groups, 'images' => $images, 'locale' => $locale, 'record' => $record, 'context' => $context, 'card' => $card])
                     @if ($formCards !== [])
-                        @foreach ($column === 'side' ? ['side-top', 'side'] : ($hasSide ? ['main'] : ['main', 'side-top', 'side']) as $cardArea)
+                        @foreach ($column === 'side' ? ['side-top', 'side', 'modal'] : ($hasSide ? ['main'] : ['main', 'side-top', 'side', 'modal']) as $cardArea)
                             @include('hata::partials.admin.forms.cards', ['cards' => $formCards, 'area' => $cardArea, 'frame' => $card, 'values' => $this->extensions, 'livewire' => true, 'readOnly' => $readOnly, 'record' => $cardRecord, 'context' => $context])
                         @endforeach
                     @endif

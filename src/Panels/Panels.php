@@ -152,7 +152,7 @@ final class Panels
 
     /**
      * Boots the panel the first time it is used (`CurrentPanel::set()`, or its menu, topbar, dashboard or assets read
-     * through the `Panel`): its `widgets()` join its dashboard, the `booting()` callbacks run, then its provider's
+     * through the `Panel`): its `widgets()` join its dashboard and its `viteTheme()` its assets, the `booting()` callbacks run, then its provider's
      * `boot()`. Once per panel; a panel not built by `Panels` (made by hand) is left alone.
      */
     public function boot(Panel $panel): void
@@ -168,6 +168,10 @@ final class Panels
 
         foreach ($panel->getWidgets() as $widget) {
             $dashboard->add($widget);
+        }
+
+        if (($theme = $panel->getViteTheme()) !== null) {
+            $this->assets($id)->add($theme['buildDirectory'], $theme['entries']);
         }
 
         foreach ($this->booting as $callback) {
@@ -259,6 +263,21 @@ final class Panels
         }
 
         return null;
+    }
+
+    /**
+     * Whether a panel is always light (`darkMode(false)`): only then does the head add the script that keeps the stored
+     * appearance off that panel's pages, so a site without one prints nothing more.
+     */
+    public function hasLightOnlyPanel(): bool
+    {
+        foreach ($this->all() as $panel) {
+            if (! $panel->hasDarkMode()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

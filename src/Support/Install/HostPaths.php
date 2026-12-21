@@ -74,6 +74,14 @@ final readonly class HostPaths
     }
 
     /**
+     * A panel's own CSS file (`hata:panel`), beside the admin's: `resources/css/panels/<id>.css`.
+     */
+    public function panelCss(string $id): string
+    {
+        return dirname($this->adminCss).'/panels/'.$id.'.css';
+    }
+
+    /**
      * A path relative to the application, for the report.
      */
     public function relative(string $path): string

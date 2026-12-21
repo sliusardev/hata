@@ -38,8 +38,8 @@
                 placeholder="email@example.com"
             />
 
-            {{-- The registered form cards (site and module fields), plain fields in this form; one column, so the side cards come after the main ones. --}}
-            @foreach (['main', 'side-top', 'side'] as $cardArea)
+            {{-- The registered form cards (site and module fields), plain fields in this form; one column, so the side (and modal) cards come after the main ones. --}}
+            @foreach (['main', 'side-top', 'side', 'modal'] as $cardArea)
                 @include('hata::partials.admin.forms.cards', ['cards' => $formCards, 'area' => $cardArea, 'frame' => '', 'values' => $formValues, 'livewire' => false, 'readOnly' => false, 'bare' => true, 'record' => null, 'context' => $registerContext])
             @endforeach
 

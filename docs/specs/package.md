@@ -103,6 +103,44 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.32.0 (Replicate, a panel's own look, dialogs and the header's "⋮")
+
+Nothing to migrate and nothing stored changes shape. Republish the assets (`php artisan vendor:publish
+--tag=hata-assets --force`): the JS (the record form) and the CSS changed. Decision 124; the reference is
+[resources](resources.md) ("Replicate", "Side cards in a dialog", "The header's "⋮" menu"), [forms](forms.md) ("A
+section in a dialog"), [admin-extensions](admin-extensions.md) (Actions, Form cards), [hata-pages](hata-pages.md)
+and [panels](panels.md) ("A panel's own look").
+
+New:
+
+- `Hata\Actions\ReplicateAction` (`replicate`): off by default in a resource's rows and edit header, on with
+  `'replicate' => true` in `recordActions()` / `getHeaderActions('edit')`; `relationships()`, `excludeAttributes()`,
+  `beforeReplicaSaved()`.
+- `Panel::viteTheme()`, `font()`, `favicon()`, `darkMode()`; `hata:panel` also writes `resources/css/panels/<id>.css`
+  (`stubs/panel-css.stub`) and its Vite input. A panel made earlier adds them by hand ([panels](panels.md)).
+- `Resource::publicationPlacement()` and `languagePlacement()` (`'aside'`, `'modal'`, `'menu'`);
+  `addressPlacement()` gains `'modal'` and `'menu'`.
+- `Section::icon()`, `Section::inModal()`, `Section::inMenu()`; `Form::layout()` / `groups()` gain the `modal` bucket.
+- `FormCard` area `modal` (a heading required) and its `inMenu:` argument (`FormCard::info()` too).
+- `Action::inMenu(bool $condition = true)` / `getInMenu()` for a page header; `ActionGroup::mergesIntoHeaderMenu()`.
+
+Behaviour changes:
+
+- **The record page's built-ins are in "⋮".** On a resource's edit page View on site, Replicate, Delete and Delete
+  for good stand in the header's "⋮" menu on every width; Save and Restore stay buttons. Bring one back with
+  `getHeaderActions('edit')` → `['delete' => fn (DeleteAction $action) => $action->inMenu(false)]`, or
+  `Hata::headerActions('resources.<key>', page: 'edit')->modify(…)`. A test that clicked `delete-record` finds it as an
+  item of `header-more`.
+- **Every page header folds on a phone.** Below `sm` a header action that does not choose (`inMenu()` not called, not
+  `primary`) becomes an item of "⋮"; the width toggle is hidden there. From `sm` up nothing changes for such an action.
+- **A header `ActionGroup` in its "⋮" look** joins the header's one "⋮" instead of drawing a dropdown of its own; a
+  `button()` group is unchanged.
+- **The page header's slots.** `<x-slot:actions :primary="n">` counts the slot's buttons that never fold (1 by
+  default when the slot holds anything), and a new slot `<x-slot:menu :auto="n" :always="m">` holds a page's own
+  "⋮" items. A site's own view that put more than a Save in `actions` passes `:primary` so the header counts right.
+- `RelationManagerMode::needsPages()` is true for a related resource whose form has `inModal()` sections.
+- `HostFiles::addAdminCssToVite()` is now `addViteInput(string $viteConfig, string $entry)` (no alias).
+
 ### What changed for v0.31.0 (the media library on the Page API)
 
 Nothing to migrate and nothing stored changes shape; no assets changed. The media library, its optimize page and its

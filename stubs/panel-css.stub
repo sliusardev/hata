@@ -1,0 +1,16 @@
+/*
+ * This panel's own CSS, after Hata's: the classes your admin code uses (app/Hata, resources/views/hata) that Hata's
+ * built CSS lacks, and the panel's own look. Hata's CSS already brings Tailwind's base, theme and its own utilities, so
+ * the utilities here sit in the components layer, below Hata's, and Tailwind's theme and Hata's tokens (bg-accent,
+ * bg-sidebar) are references (no CSS of their own). Change the look with plain rules below, such as
+ * `:root { --color-accent: #0f766e; }`. Built by this site's Vite and added to the panel by viteTheme() in its provider.
+ */
+@import 'tailwindcss/theme' theme(reference);
+@import '../../../vendor/sliusardev/hata/resources/theme-tokens.css' theme(reference);
+@import 'tailwindcss/utilities' layer(components) source(none);
+
+@source '../../../app/Hata';
+@source '../../views/hata';
+@source '../../views/vendor/hata';
+
+@custom-variant dark (&:where(.dark, .dark *));

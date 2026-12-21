@@ -25,6 +25,15 @@ final class CurrentPanel
         return $this->panel;
     }
 
+    /**
+     * Whether the request is on the own pages of a panel that is always light (`darkMode(false)`): outside the panels
+     * (the account pages, sign-in) the user's own appearance always applies.
+     */
+    public function isLightOnly(): bool
+    {
+        return $this->panel !== null && ! $this->panel->hasDarkMode();
+    }
+
     public function clear(): void
     {
         $this->panel = null;

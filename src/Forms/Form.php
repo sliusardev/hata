@@ -73,7 +73,7 @@ class Form implements Htmlable
     protected ?array $fields = null;
 
     /**
-     * @var array{main: list<Field|Container>, side: list<Field|Container>}|null
+     * @var array{main: list<Field|Container>, side: list<Field|Container>, modal: list<Field|Container>}|null
      */
     protected ?array $layout = null;
 
@@ -172,6 +172,13 @@ class Form implements Htmlable
 
             if ($problem !== null) {
                 throw new InvalidArgumentException("The field [{$field->name}] of ".($owner ?? "a {$place->value} form")." {$problem}");
+            }
+        }
+
+        foreach (Schema::containers($form->components) as $section) {
+            // only a resource's form page has a header to open a dialog from (Hata\Livewire\Admin\ResourceFormPage)
+            if ($section instanceof Section && $section->isInModal()) {
+                throw new InvalidArgumentException("The section [{$section->labelKey}] of ".($owner ?? "a {$place->value} form").' uses inModal(): only a resource\'s or a content type\'s section opens in a dialog from the page header. Remove inModal().');
             }
         }
 
@@ -284,23 +291,24 @@ class Form implements Htmlable
     }
 
     /**
-     * The fields, sections and tabs of the main column and the fields and sections of the side one (`aside()`), in
-     * order; a tab without the fields the form does not keep, and without the tabs or sections left empty.
+     * The fields, sections and tabs of the main column, the fields and sections of the side one (`aside()`) and the
+     * sections opened in a dialog (`inModal()`, `modal`), in order; a tab without the fields the form does not keep, and without the tabs or sections left empty.
      *
-     * @return array{main: list<Field|Container>, side: list<Field|Container>}
+     * @return array{main: list<Field|Container>, side: list<Field|Container>, modal: list<Field|Container>}
      */
     public function layout(): array
     {
         $this->bind();
 
-        return $this->layout ?? ['main' => [], 'side' => []];
+        return $this->layout ?? ['main' => [], 'side' => [], 'modal' => []];
     }
 
     /**
      * The cards of one column, in order (`Schema::groups()`): each container is one, drawn through its own view, and
-     * the fields between containers share a card without a heading.
+     * the fields between containers share a card without a heading. `modal` holds the `inModal()` sections, each
+     * drawn in a flyout opened from the page header.
      *
-     * @param  'main'|'side'  $column
+     * @param  'main'|'side'|'modal'  $column
      * @return list<array{container: Container|null, fields: list<Field>}>
      */
     public function groups(string $column): array
@@ -1328,7 +1336,7 @@ class Form implements Htmlable
      * by `$check`; a container keeps what is left of its children, and one that held something but keeps nothing is
      * dropped (bottom-up, `Schema::narrow()`). A container drawn without some of what it held is a copy, the declared
      * one stays as it is; a kept tab keeps its declared id. A top-level component sent `aside()` goes to the side
-     * column.
+     * column, a section sent `inModal()` to `modal` (aside or not).
      *
      * @param  (Closure(Field): bool)|null  $keep
      * @param  (Closure(Field): void)|null  $check
@@ -1338,7 +1346,7 @@ class Form implements Htmlable
         $keep ??= fn (Field $field): bool => true;
         $check ??= function (Field $field): void {};
         $fields = [];
-        $layout = ['main' => [], 'side' => []];
+        $layout = ['main' => [], 'side' => [], 'modal' => []];
 
         foreach ($this->components as $item) {
             $kept = Schema::narrow($item, $keep, $check);
@@ -1348,7 +1356,7 @@ class Form implements Htmlable
             }
 
             $fields = [...$fields, ...Schema::fields([$kept])];
-            $layout[Schema::isAside($kept) ? 'side' : 'main'][] = $kept;
+            $layout[$kept instanceof Section && $kept->isInModal() ? 'modal' : (Schema::isAside($kept) ? 'side' : 'main')][] = $kept;
         }
 
         $this->fields = $fields;

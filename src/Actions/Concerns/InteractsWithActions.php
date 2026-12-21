@@ -993,7 +993,12 @@ trait InteractsWithActions
             return null;
         } catch (ValidationException $exception) {
             if ($action->hasForm() && $action->hasModal()) {
-                $this->putActionErrors($index, $exception);
+                // the form's errors on its fields; one no field of it shows (a unique column, a language) as a toast, the dialog staying open
+                $refused = $this->putActionErrors($index, $exception, $action->getForm($this, $this->mountedActionRoot($index)));
+
+                if ($refused !== null) {
+                    Notification::refused($refused)->send();
+                }
 
                 return null;
             }
@@ -1054,16 +1059,30 @@ trait InteractsWithActions
 
     /**
      * Puts the errors a `ValidationException` of the action names on its form's fields (`mountedActionsData.<n>.<field>`).
+     * Given the form, an error whose key is no field of it (`<name>`, or deeper: `<name>.0.city`, `<name>.en`) is not
+     * put, as nothing would show it: the first such message is returned (null when every error is the form's).
      */
-    private function putActionErrors(int $index, ValidationException $exception): void
+    private function putActionErrors(int $index, ValidationException $exception, ?Form $form = null): ?string
     {
         $root = $this->mountedActionRoot($index).'.';
+        $names = $form === null ? null : array_map(fn (Field $field): string => $field->name, $form->valueFields());
+        $refused = null;
 
         foreach ($exception->errors() as $key => $messages) {
+            $at = str_starts_with($key, $root) ? substr($key, strlen($root)) : $key;
+
+            if ($names !== null && ! collect($names)->contains(fn (string $name): bool => $at === $name || str_starts_with($at, $name.'.'))) {
+                $refused ??= is_string($messages[0] ?? null) ? $messages[0] : null;
+
+                continue;
+            }
+
             foreach ($messages as $message) {
-                $this->addError(str_starts_with($key, $root) ? $key : $root.$key, $message);
+                $this->addError($root.$at, $message);
             }
         }
+
+        return $refused;
     }
 
     private function forgetActionErrors(int $index): void

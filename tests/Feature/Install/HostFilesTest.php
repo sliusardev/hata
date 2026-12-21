@@ -480,6 +480,41 @@ describe('addAdminCss', function () {
     });
 });
 
+describe('addPanelCss', function () {
+    it('writes the panel stub once and never over a file of the site\'s own', function () {
+        $path = test()->hostDirectory.'/resources/css/panels/partners.css';
+
+        expect(app(HostFiles::class)->addPanelCss($path)->status)->toBe(HostFileStatus::Changed)
+            ->and(File::get($path))->toBe(File::get(Hata\Hata::path('stubs/panel-css.stub')));
+
+        File::put($path, '/* mine */');
+
+        expect(app(HostFiles::class)->addPanelCss($path)->status)->toBe(HostFileStatus::AlreadyDone)
+            ->and(File::get($path))->toBe('/* mine */');
+    });
+
+    it('reaches from resources/css/panels the same files the admin stub reaches from resources/css', function () {
+        $resolve = function (string $stub, string $folder): array {
+            preg_match_all("~@(?:import|source) '(\\.\\.[^']+)'~", File::get(Hata\Hata::path("stubs/{$stub}")), $matches);
+
+            return array_map(function (string $relative) use ($folder): string {
+                $parts = explode('/', $folder);
+
+                foreach (explode('/', $relative) as $segment) {
+                    $segment === '..' ? array_pop($parts) : $parts[] = $segment;
+                }
+
+                return implode('/', $parts);
+            }, $matches[1]);
+        };
+
+        $admin = $resolve('admin-css.stub', 'resources/css');
+
+        expect($admin)->toContain('vendor/sliusardev/hata/resources/theme-tokens.css', 'app/Hata', 'resources/views/hata', 'resources/views/vendor/hata')
+            ->and($resolve('panel-css.stub', 'resources/css/panels'))->toBe($admin);
+    });
+});
+
 it('references Hata\'s theme tokens from a file the package archive ships', function () {
     preg_match("~@import '\\.\\./\\.\\./vendor/sliusardev/hata/([^']+)' theme\\(reference\\);~", File::get(Hata\Hata::path('stubs/admin-css.stub')), $import);
     $file = $import[1] ?? '';
@@ -492,12 +527,28 @@ it('references Hata\'s theme tokens from a file the package archive ships', func
         ->and(implode("\n", $attributes))->toEndWith('export-ignore: unspecified');
 });
 
-describe('addAdminCssToVite', function () {
+describe('addViteInput', function () {
+    it('adds any entry, a panel\'s CSS beside the admin\'s, once', function () {
+        $path = hostFile('vite.config.js');
+        $skeleton = File::get($path);
+        app(HostFiles::class)->addViteInput($path, HostFiles::ADMIN_CSS);
+
+        expectEditedOnceInto($path, fn (string $file) => app(HostFiles::class)->addViteInput($file, 'resources/css/panels/partners.css'), str_replace(
+            "input: ['resources/css/app.css', 'resources/js/app.js'],",
+            "input: ['resources/css/app.css', 'resources/js/app.js', 'resources/css/admin.css', 'resources/css/panels/partners.css'],",
+            $skeleton,
+        ));
+
+        $missing = app(HostFiles::class)->addViteInput(test()->hostDirectory.'/none.js', 'resources/css/panels/partners.css');
+
+        expect($missing->status)->toBe(HostFileStatus::Unrecognized)->and($missing->lines)->toContain("'resources/css/panels/partners.css',");
+    });
+
     it('adds the entry to the input list of the skeleton, in its quotes and layout', function (string $input, string $expected) {
         $path = hostFile('vite.config.js', fn (string $source) => str_replace("input: ['resources/css/app.css', 'resources/js/app.js'],", $input, $source));
         $skeleton = File::get($path);
 
-        expectEditedOnceInto($path, fn (string $file) => app(HostFiles::class)->addAdminCssToVite($file), str_replace($input, $expected, $skeleton));
+        expectEditedOnceInto($path, fn (string $file) => app(HostFiles::class)->addViteInput($file, HostFiles::ADMIN_CSS), str_replace($input, $expected, $skeleton));
     })->with([
         'one line' => [
             "input: ['resources/css/app.css', 'resources/js/app.js'],",
@@ -518,7 +569,7 @@ describe('addAdminCssToVite', function () {
     ]);
 
     it('leaves a config it cannot read for certain untouched, with the line to add', function (Closure $rewrite) {
-        expectLeftUntouched(hostFile('vite.config.js', $rewrite), fn (string $file) => app(HostFiles::class)->addAdminCssToVite($file), "'resources/css/admin.css'");
+        expectLeftUntouched(hostFile('vite.config.js', $rewrite), fn (string $file) => app(HostFiles::class)->addViteInput($file, HostFiles::ADMIN_CSS), "'resources/css/admin.css'");
     })->with([
         'input from a variable' => [fn (string $source) => str_replace("input: ['resources/css/app.css', 'resources/js/app.js'],", 'input: entries,', $source)],
         'a single string' => [fn (string $source) => str_replace("input: ['resources/css/app.css', 'resources/js/app.js'],", "input: 'resources/js/app.js',", $source)],
@@ -527,7 +578,7 @@ describe('addAdminCssToVite', function () {
     ]);
 
     it('reports a missing config with the line to add', function () {
-        $result = app(HostFiles::class)->addAdminCssToVite(test()->hostDirectory.'/vite.config.js');
+        $result = app(HostFiles::class)->addViteInput(test()->hostDirectory.'/vite.config.js', HostFiles::ADMIN_CSS);
 
         expect($result->status)->toBe(HostFileStatus::Unrecognized)->and($result->lines)->toContain("'resources/css/admin.css'");
     });
@@ -535,7 +586,7 @@ describe('addAdminCssToVite', function () {
     it('does not take the path inside a comment for the entry, and adds the entry', function (string $comment) {
         $path = hostFile('vite.config.js', fn (string $source) => $comment."\n".$source);
 
-        expect(app(HostFiles::class)->addAdminCssToVite($path)->status)->toBe(HostFileStatus::Changed)
+        expect(app(HostFiles::class)->addViteInput($path, HostFiles::ADMIN_CSS)->status)->toBe(HostFileStatus::Changed)
             ->and(File::get($path))->toStartWith($comment."\n")
             ->toContain("input: ['resources/css/app.css', 'resources/js/app.js', 'resources/css/admin.css'],");
     })->with([

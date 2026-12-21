@@ -486,6 +486,23 @@ Why it looks like this:
   views elsewhere need an `@source` line of their own.
 - `dark:` follows the admin's light and dark switch.
 
+**A panel of your own** gets the same file for itself: `php artisan hata:panel Partners` writes
+`resources/css/panels/partners.css`, adds it to `vite.config.js` and registers it with `->viteTheme(...)` in the
+panel's provider, so its classes and its look (`:root { --color-accent: #0f766e; }`) apply on that panel only. The
+provider can also give the panel its own font, favicon, and keep it always light:
+
+```php
+return $panel
+    ->id('partners')
+    ->viteTheme('resources/css/panels/partners.css')
+    ->font('Inter')                     // from Bunny Fonts; font('Inter', '/fonts/inter.css') for your own file
+    ->favicon(asset('partners.svg'))
+    ->darkMode(false);
+```
+
+A panel made before v0.32.0 adds the CSS file (a copy of Hata's `stubs/panel-css.stub`), its Vite input and the
+`viteTheme()` line by hand.
+
 ## What it costs
 
 - The dashboard's own request runs no query of Hata's; every lazy widget then loads in one bundled request.

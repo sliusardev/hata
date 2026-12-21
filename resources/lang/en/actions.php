@@ -11,6 +11,7 @@ return [
     'delete' => 'Delete',
     'restore' => 'Restore',
     'forceDelete' => 'Delete for good',
+    'replicate' => 'Replicate',
     'emptyTrash' => 'Empty the trash',
     'create' => 'Create',
     'save' => 'Save',

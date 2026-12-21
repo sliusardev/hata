@@ -122,7 +122,8 @@ on the model (below).
 | `targets()` | every target the resource's list, form and registries answer to, its own first: `[target(), 'resources.*']` by default |
 | `isAvailable()` | whether the resource's pages are open: false hides its menu item and answers 404 on its pages and actions (a content type switched off in Site settings); true by default, read in memory |
 | `treeRelation()` | the relation that files the records in a tree, or null for a flat resource: by default the `nestedIn()` relation of the registered public address |
-| `addressPlacement()` | where the form draws the record's address: `'title'` (default), a full-width field right under the title in the main column; `'aside'`, the Address card in the side column ("The form", "The address") |
+| `addressPlacement()` | where the form draws the record's address: `'title'` (default), a full-width field right under the title in the main column; `'aside'`, the Address card in the side column; `'modal'`, the same card in a flyout opened from a header button (an item of "⋮" on a phone); `'menu'`, the same flyout opened from an item of the header's "⋮" on every width (v0.32.0) ("The form", "The address", "Side cards in a dialog") |
+| `publicationPlacement()`, `languagePlacement()` | where the form draws the Publication card (a form that publishes) and the language card (a translatable resource on a multilingual site): `'aside'` (default), in the side column; `'modal'` or `'menu'`, as for the address (v0.32.0; "Side cards in a dialog") |
 | `hasPublicPages()` | whether the resource was registered with a public address: its saves and Address card go through `ResourcePaths` ("Public pages: slugs, paths and redirects") |
 | `publicAddress()` | how the records are addressed on the public site (`Hata\Resources\PublicAddress`), or null: no public pages (the default) |
 | `addressScope(Builder $query)`, `ownsRecord(Model $record)` | for several public resources on one model: narrow a query of the table to this resource's records (nothing by default), and tell whether a record is this one's (true by default); both overridden, and agreeing, or a second public resource of the model is refused ("Public pages: declaring") |
@@ -588,8 +589,8 @@ Where the manager creates and edits its records (`RelationManager::mode()`, `Rel
 alone:
 
 1. the manager declares `form()`: **modal**, with that form;
-2. else, with a related resource: **pages** when it is translatable, publishes, has a public address, its form has tabs
-   or fields sent `aside()`, or holds what only its form page saves (a relationship `Repeater`, `MenuItems`, form cards
+2. else, with a related resource: **pages** when it is translatable, publishes, has a public address, its form has tabs,
+   fields sent `aside()` or sections sent `inModal()` (v0.32.0: the slide-over has no page header to open them from), or holds what only its form page saves (a relationship `Repeater`, `MenuItems`, form cards
    on its target), and for a group (each record is its member's); else **modal** with the related resource's form;
 3. else **none**: no create and no edit (attach and detach still work; their select needs `$recordTitleAttribute`, a
    `LogicException` at first use without it).
@@ -887,12 +888,13 @@ through its member; a site may use one in its own map (`DeleteAction::make()` re
 | record | `view` | "View" (eye icon): the same page, read-only, for a user who may `view` the record but not `edit` it (`can()` decides per record: a stronger user, the super-admin role); not on a read-only resource, whose `edit` is already "View" |
 | record | `viewOnSite` | "View on site", in a new tab ("View on site" below) |
 | record | `publish`, `unpublish` | on a `Publishable` model whose form sets the publication, for a user who may `edit` |
+| record | `replicate` | off until the map turns it on (`'replicate' => true`, `ResourceListActions::OPTIONAL`); a copy of the record ("Replicate" below; v0.32.0) |
 | record | `delete` | confirmed in a modal that names the record (and on a tree how many records go with it); a record that may not go (`deletionDenial()`, a role in use) shows why, without a submit; not in the trash |
 | record | `restore`, `forceDelete` | in the Trash tab only |
 | bulk | `delete`, `publish`, `unpublish`; trash: `restore`, `forceDelete` | each selected record the user may act on; the toast counts the done and the kept ones |
 | toolbar | `emptyTrash` | in the Trash tab without a search, while it holds something the user may delete |
 | header (`index`) | `create` | a primary button to the create page (labelled by `createLabel()`), for a user who may `create`; not on a group's list, which keeps its members' own create control (`createMembers()`) |
-| header (`edit`) | `viewOnSite`, `delete`; trash: `restore`, `forceDelete` | the record page's title row ("Header actions" under the form) |
+| header (`edit`) | `viewOnSite`, `replicate` (off until turned on), `delete`; trash: `restore`, `forceDelete` | the record page's title row ("Header actions" under the form); since v0.32.0 each but Restore stands in the header's "⋮" ("The header's "⋮" menu") |
 | form | `save`, `cancel` | the bar under the record form: `SaveAction` submits the form (labelled as the header's Save: Publish, Schedule, Save draft on a publishing form), `CancelAction` (`data-test="cancel-record"`) links back to the list, or to the parent's page when a relation manager opened the form |
 
 The title row of each of the resource's pages is `getHeaderActions(string $page)` (`index`, `create`, `edit`), an
@@ -941,6 +943,43 @@ module's own action never shows on a trash tab (only Hata's restore, delete for 
 read of the record). A record deleted or moved out of
 the tab since the list was drawn answers any record action with a danger toast, "This record no longer exists.",
 never an error page.
+
+**Replicate** (v0.32.0, `Hata\Actions\ReplicateAction`, name `replicate`, Filament's names, but `relationships()`,
+which is Hata's own). A copy of a record to
+start a similar one. Off by default in the rows and in the edit page's header; on with `'replicate' => true` in
+`recordActions()` and in `getHeaderActions('edit')` (each map turns on its own placement), and a closure configures it
+(`'replicate' => fn (ReplicateAction $action) => $action->relationships(['managers'])`, which turns it on too). It asks
+first ("Replicate the record?", naming the original), then saves the copy through `SaveRecord` in one transaction, as a new record, and opens the
+copy's edit page (`successRedirectUrl()`, given `$replica`).
+
+- **What is copied:** the original's edit-form state (the fill the edit page does: every field, a relationship
+  `Repeater`'s rows without their ids, media fields as references to the same library files, never a copied file),
+  saved as the create form saves it; the model's columns outside the form (its `replicate()` attributes); and the
+  stored values of the fields the create form does not take for this user (disabled or hidden on create, by a
+  closure, the operation or a permission: `SaveRecord` would leave them at their default or null), taken from the
+  original: a column whose every field is so, whole; a field of a JSON column the create form also writes, its key
+  alone (`specs->color`, when the original holds it). The last two go through `SaveRecord`'s `$fixed`, so the save
+  neither validates nor writes such a field from the data (`FormContext::$fixed`). The title is copied
+  unchanged (Filament's); a site that wants "(copy)" uses `beforeReplicaSaved()` or `fillForm()`.
+- **Not copied** (neither from the form nor from the columns): the key, timestamps, the translation group (the copy
+  starts its own, in the original's language, with no translations), the slug and path of a resource with public pages
+  (made anew from the title and unique, decision 110), the publication where the form sets it (a draft without a
+  date), the trash column, the author of a `HasAuthor` model (`author_id`: the copy's author is the user who copies,
+  as for any new record), the model's `$hidden` attributes (`getHidden()`: a password hash, a remember token, 2FA
+  secrets; a form field of one starts empty), and what `excludeAttributes([...])` names (a column or a form field).
+  Address redirects and search index rows are the new record's own (written by the save).
+- **A refused copy** (a unique field, the original's language switched off, a required field left empty): without
+  `schema()` a danger toast of the first message, the dialog closed; with `schema()` an error of one of its fields
+  shows on it and any other (a field the dialog does not ask for, `locale`, `children.*`) is a danger toast of its
+  first message, the dialog staying open (the runner's rule for every action with a form, [admin-extensions](admin-extensions.md)).
+- **Relations the form does not hold** are copied when `relationships([...])` lists them: a has-many's rows replicated,
+  a many-to-many's pivot rows re-attached as they are. A relation the form holds (a relationship `Repeater`,
+  `CheckboxList`, terms) comes with the form; listing it is a `LogicException` naming it.
+- **Hooks:** `beforeReplicaSaved(fn (Model $replica, array $data) => …)` changes the unsaved replica and, returning an
+  array, the data; `schema()` with `fillForm()` asks for values in the dialog, which go over the copied state.
+- **Who:** a user who may `create` on the record's resource and see the record (the list's own query, as every action
+  re-reads it); Hata has no `replicate` permission (a 403 without `create`). Never on a trash tab or for a trashed
+  record. Lines `hata::actions.replicate`, `hata::resources.actions.replicate_heading|replicate_confirm`.
 
 **Empty state.** `emptyStateHeading(): ?string`, `emptyStateDescription(): ?string` and `emptyStateIcon(): ?string`
 (Filament's names) give the list's empty state while the resource has no record yet: a text or a translation key
@@ -1047,7 +1086,9 @@ are `hata::forms.*`.
   lists (edit page only), then the form cards of the area `main`. The side column, drawn only when it has something:
   the Publication card, the form cards of the area `side-top` (a block's Placement), the language card, the Address
   card when `addressPlacement()` is `aside` (each below), the fields and sections sent there with `aside()`, and the form
-  cards of the area `side`.
+  cards of the area `side`. What a resource sends to a dialog (v0.32.0: a side card on `modal`/`menu`, a `Section`
+  sent `inModal()`, a form card of the area `modal`) leaves both columns and is offered from the page header ("Side
+  cards in a dialog" below); with nothing left in the side column the form takes the narrow single-column width.
 - **Header actions** (v0.30.0): the edit page's title row holds Hata's ready actions `viewOnSite`
   (`ViewOnSiteAction`, `data-test="view-record"`, "View on site" below), `delete` (`DeleteAction`, `delete-record`;
   its dialog names the record, on a tree how many go with it, and a `deletionDenial()` shows why without a submit;
@@ -1060,6 +1101,71 @@ are `hata::forms.*`.
   refusal reads the record again and stays. On a trashed record's page only Hata's trash actions show: a resource's
   own header action without `belongsToTrash()` is hidden there, as on the Trash tab. Each call checks again what
   opening the page checked (`view`, or `create` on the create page), and a context naming another record is a 404.
+  `replicate` (`ReplicateAction`, off until `getHeaderActions('edit')` turns it on, "Replicate" above) stands between
+  View on site and Delete. Since v0.32.0 the built-in View on site, Replicate, Delete and Delete for good stand in the
+  header's "⋮" menu on every width, and Save and Restore (a primary action) stay buttons ("The header's "⋮" menu"
+  below).
+- **Side cards in a dialog** (v0.32.0; the owner's reason: take rarely needed things out of the editor's sight). A
+  resource sends a built-in side card to a flyout with `publicationPlacement()`, `languagePlacement()` (each `'aside'`
+  by default, or `'modal'`, `'menu'`) and `addressPlacement()` (`'title'` by default, `'aside'`, `'modal'`, `'menu'`);
+  content types inherit them (decision 108). A `Section` does the same with `inModal()` ([forms](forms.md), "A section
+  in a dialog"), a module's form card with the area `modal` ([admin-extensions](admin-extensions.md), "Form cards").
+  The header offers each before Save, in the order Publication, Language, Address, then the sections, then the form
+  cards, each showing its summary without a request: Publication the state with its colour dot (Draft, Scheduled,
+  Published, following the card's values in the browser, `adminForm.publicationSummary()`; on the create page what
+  Save would do), Language the record's language code (the translation chips under the title stay: they move between
+  translations, the button opens the card), Address the slug (truncated; "No address yet" before a title), a section
+  or card its heading and icon. With Publication in a dialog the header's Draft/Scheduled badge is left out (the
+  button says it). `'modal'` (and a section or card without `inMenu`) is a button from `sm` up and an item of the
+  header's "⋮" on a phone ("Card: summary", `resources.form.side_modal.menu_item`); `'menu'` (`Section::inMenu()`,
+  `FormCard(..., inMenu: true)`) is an item of "⋮" on every width; `Section::inMenu(false)` and `inMenu: false` keep a
+  button on every width. The flyout (`partials/admin/resources/side-modal`, a Flux `flyout` modal, 26rem, a section's
+  40rem) is drawn **inside `<form id="record-form">` and the `adminForm` scope**, so the card's fields are the form's:
+  the form's Save saves them (one save path; Enter and Ctrl/Cmd+S submit it; the leave-page warning counts them, and
+  an open flyout of the form's own does not block it), "Done" only closes it, and closing keeps what was typed. A save
+  refused with an error of the card (`publication.*`, `locale`, `address.*`, a section's fields) opens its flyout
+  again, each failed save anew (keyed by `formErrorRound`), and `scrollToError()` reaches the field in it. Read-only
+  and in the trash the button still opens the card, read-only. In the flyout a card is drawn without its frame and
+  never folds, its heading the flyout's. The language card's own dialogs (translation picker, unlink) open from inside
+  the flyout. Cost: none; the card is rendered as before, only elsewhere, and opening or closing makes no request.
+
+  ```php
+  public function publicationPlacement(): string { return 'modal'; }   // a header button "● Draft"
+  public function languagePlacement(): string { return 'menu'; }       // an item of "⋮" on every width
+  ```
+- **The header's "⋮" menu** (v0.32.0; the owner's call: too many header buttons look ugly, so each item chooses in
+  code). The shared page header (`<x-hata::admin.page-header>`, also a Hata page's and a list's, [hata-pages](hata-pages.md))
+  draws each item as a button, as an item of one "⋮" menu (the rows' look, decision 35), or by the width:
+  `Action::inMenu()` always in "⋮", `inMenu(false)` always a button, not called a button from `sm` up and an item of
+  "⋮" on a phone, except a `primary` action, which stays a button. Save never folds. A header `ActionGroup` in its
+  default "⋮" look is no second menu: its actions join the one "⋮", set apart by a line (`mergesIntoHeaderMenu()`); a
+  `button()` group stays a group. The "⋮" shows on every width when anything is always in it, else only on a phone when
+  something folds; with a single item in the header nothing folds. The menu's order: the page's own items (the
+  dialogs above), a line, the folded actions (phone only), a phone-only line, then the actions always in "⋮" (Hata's
+  Delete and Delete for good last). A folded action is drawn twice, as its button and its item, both mounting the same
+  action (`mountAction`), so the one actions modal serves both and nothing is asked of the server to fold; an action
+  always in "⋮" is drawn once, as its item. Below `sm` the width toggle (which changes nothing there) is hidden. A
+  built-in goes back to a button through the override map, or through a module's registry:
+
+  ```php
+  public function getHeaderActions(string $page): array
+  {
+      return $page === 'edit' ? ['delete' => fn (DeleteAction $action) => $action->inMenu(false)] : [];
+  }
+  // a module: Hata::headerActions('resources.machines', page: 'edit')->modify('viewOnSite', fn (Action $action) => $action->inMenu(false));
+  ```
+
+  **Markers** (for tests): the actions container `page-header-actions` (with `data-collapsed`/`data-expanded`, which the
+  items' classes read), the menu `header-more` and its button `header-more-button`, a header action's button
+  `header-action-<name>` (or its own `data-test`: `view-record`, `delete-record`, `force-delete-record`,
+  `restore-record`), the same marker on an item always in "⋮", `header-menu-action-<name>` on a folded action's item,
+  `action-<name>` on an item of a merged group; the dialogs' buttons `side-button-publication` (with
+  `side-button-publication-<state>`), `side-button-language`, `side-button-address`, `side-button-section-<heading
+  slug>`, `side-button-card-<key>`, their items `menu-side-publication|language|address`, `menu-side-section-<heading
+  slug>`, `menu-side-card-<key>`, the flyouts `side-modal-<publication|language|address|section-<n>|card-<key>>`
+  (`<n>` the section's place among the form's `inModal()` sections, shown or not) and their `side-modal-done`; every
+  flyout's `<ui-modal>` carries `data-record-side`, which lets Ctrl/Cmd+S save while it is open (any other open dialog
+  blocks it).
   **Folding.** The side cards fold under their headings (`<x-hata::admin.collapsible-card>`, Alpine, no request), each
   kept folded or open in the browser under `hata.collapsed.<target>.publication|language|address` (per form, shared by
   every record: a preference) and opening when an error of it appears (`publication.*`, `locale`, `address.*`): the Publication card and the Address card start open,
@@ -2421,4 +2527,9 @@ pages, the generator and the reindex command, and the trash (`TrashTest`: trash,
 `Leaflet` fixture whose table has no unique index, delete for good, in use, empty, prune). The list's tabs are
 `tests/Feature/Tables/ListTabsTest` (the built-in tabs as tabs, the map's `false`, closures and added tabs, the one count
 query, `$automaticTabs`, the default tab out of the address, an unknown tab, a module's tabs, `Tab::trash()` under
-another key). The suite runs on SQLite, MySQL and PostgreSQL.
+another key). v0.32.0: `tests/Feature/Resources/SideCardsInDialogTest` (the placements `modal` and `menu`, the summaries,
+Save saving the flyout, reopening on each refused save, the built-ins in "⋮" and one brought back by the map, modal
+form cards and `inMenu`), `tests/Feature/Actions/HeaderMenuTest` (folding by the width, `inMenu()`/`inMenu(false)`, a
+primary action, the menu's order and lines, merged groups, the slots' counts), `tests/Feature/Actions/ReplicateActionTest`,
+`tests/Feature/Forms/SectionInModalTest` ([forms](forms.md)) and `RelationManagers/PagesModeTest` (`inModal()` sends a
+related resource to its pages). The suite runs on SQLite, MySQL and PostgreSQL.

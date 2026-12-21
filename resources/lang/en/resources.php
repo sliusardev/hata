@@ -57,6 +57,12 @@ return [
         'save_publish' => 'Publish',
         'save_schedule' => 'Schedule',
         'save_draft' => 'Save draft',
+        'side_modal' => [
+            'done' => 'Done',
+            'no_address' => 'No address yet',
+            'open' => 'Open “:card”',
+            'menu_item' => ':card: :summary',
+        ],
         'address' => [
             'title' => 'Address',
             'slug' => 'Address part',
@@ -117,6 +123,8 @@ return [
         'unpublish' => 'Unpublish',
         'restore' => 'Restore',
         'force_delete' => 'Delete for good',
+        'replicate_heading' => 'Replicate the record?',
+        'replicate_confirm' => 'A new record will be made from “:title”. Its address is made anew, and a publishing record starts as a draft.',
     ],
 
     'messages' => [
@@ -129,6 +137,7 @@ return [
         'refused_many' => ':count picked record was not deleted: it is in use, or your role may not delete it.|:count picked records were not deleted: they are in use, or your role may not delete them.',
         'published' => '“:title” is published.',
         'unpublished' => '“:title” is unpublished.',
+        'replicated' => '“:title” replicated: this is the copy.',
         'published_many' => ':count record published.|:count records published.',
         'unpublished_many' => ':count record unpublished.|:count records unpublished.',
         'status_refused_many' => ':count picked record was not changed: it is in the trash, or your role may not edit it.|:count picked records were not changed: they are in the trash, or your role may not edit them.',

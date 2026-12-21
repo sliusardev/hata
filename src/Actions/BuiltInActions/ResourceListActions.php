@@ -13,6 +13,7 @@ use Hata\Actions\ForceDeleteAction;
 use Hata\Actions\ForceDeleteBulkAction;
 use Hata\Actions\PublishAction;
 use Hata\Actions\PublishBulkAction;
+use Hata\Actions\ReplicateAction;
 use Hata\Actions\RestoreAction;
 use Hata\Actions\RestoreBulkAction;
 use Hata\Actions\UnpublishAction;
@@ -29,7 +30,8 @@ use Hata\Support\Resources\ViewOnSite;
  * `toolbarActions()`) and a module's registries change (`ActionList::compile()`).
  *
  * Record: `edit` (a read-only resource's reads "View"), `view` (a record the user may view, not edit: its page
- * read-only), `viewOnSite` (a new tab to its public page), `publish`, `unpublish` (a publishing resource's), `delete`
+ * read-only), `viewOnSite` (a new tab to its public page), `publish`, `unpublish` (a publishing resource's),
+ * `replicate` (off until the map turns it on, `OPTIONAL`), `delete`
  * (asks first, into the trash on a resource with one; its modal says why a record may not be deleted, with no
  * Submit), and in the Trash tab `restore` and `forceDelete`. Bulk: `delete`, `publish`, `unpublish`, and in the trash
  * `restore`, `forceDelete`. Toolbar: `emptyTrash` (`ResourceListPage`'s own, with its counts). Each built-in shows
@@ -44,7 +46,7 @@ final class ResourceListActions
      * publishing, trash, public pages), so its maps may name any of these.
      */
     public const array NAMES = [
-        'record' => ['edit', 'view', 'viewOnSite', 'publish', 'unpublish', 'delete', 'restore', 'forceDelete'],
+        'record' => ['edit', 'view', 'viewOnSite', 'publish', 'unpublish', 'replicate', 'delete', 'restore', 'forceDelete'],
         'bulk' => ['delete', 'publish', 'unpublish', 'restore', 'forceDelete'],
         'toolbar' => ['emptyTrash'],
         'form' => ['save', 'cancel'],
@@ -54,10 +56,16 @@ final class ResourceListActions
      * The built-ins of each of the resource's pages' title rows (`getHeaderActions($page)`): a page's map may name
      * only its own.
      */
+    /**
+     * The built-ins that are off until a resource's map turns them on (`'replicate' => true`), in the rows and the
+     * edit page's header.
+     */
+    public const array OPTIONAL = ['replicate'];
+
     public const array HEADER_NAMES = [
         'index' => ['create'],
         'create' => [],
-        'edit' => ['viewOnSite', 'delete', 'restore', 'forceDelete'],
+        'edit' => ['viewOnSite', 'replicate', 'delete', 'restore', 'forceDelete'],
     ];
 
     /**
@@ -114,6 +122,11 @@ final class ResourceListActions
         if ($resource->publishes() && $resource->publishesInForm()) {
             $actions['publish'] = PublishAction::make()->resource($resource);
             $actions['unpublish'] = UnpublishAction::make()->resource($resource);
+        }
+
+        // off until the resource's map turns it on (`OPTIONAL`)
+        if ($resource->isGroup() || $resource->hasPage('edit')) {
+            $actions['replicate'] = ReplicateAction::make()->resource($resource);
         }
 
         $actions['delete'] = DeleteAction::make()->resource($resource);

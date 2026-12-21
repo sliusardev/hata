@@ -13,7 +13,7 @@ use Hata\Support\Admin\Forms\FormCards;
  *
  * 1. the manager declares `form()` → `Modal`, with that form;
  * 2. else, with a related resource: `Pages` (its own create and edit pages, `?return=` back to the parent) when it is
- *    translatable, publishes, has a public address, its form has tabs or fields sent `aside()`, or holds what only its
+ *    translatable, publishes, has a public address, its form has tabs, fields sent `aside()` or sections sent `inModal()`, or holds what only its
  *    form page saves (a relationship `Repeater`, `MenuItems`, form cards on its target); else `Modal` with its form;
  * 3. else `None`: no create and no edit (attach and detach still work).
  *
@@ -59,7 +59,7 @@ enum RelationManagerMode: string
 
         $form = ResourceForm::for($related);
 
-        if ($form->tabPaths() !== [] || $form->layout()['side'] !== [] || $form->inlineChildren() !== []) {
+        if ($form->tabPaths() !== [] || $form->layout()['side'] !== [] || $form->layout()['modal'] !== [] || $form->inlineChildren() !== []) {
             return true;
         }
 

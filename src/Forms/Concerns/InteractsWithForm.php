@@ -405,9 +405,9 @@ trait InteractsWithForm
     }
 
     /**
-     * The cards of one column of the form (`Form::groups()`).
+     * The cards of one column of the form (`Form::groups()`), or of its flyouts (`modal`: the `inModal()` sections).
      *
-     * @param  'main'|'side'  $column
+     * @param  'main'|'side'|'modal'  $column
      * @return list<array{container: Container|null, fields: list<Field>}>
      */
     public function formGroups(string $column): array

@@ -17,7 +17,7 @@ class DealerResource extends Resource
     /**
      * What `addressPlacement()` answers, for the tests of the form's address.
      *
-     * @var 'title'|'aside'
+     * @var 'title'|'aside'|'modal'|'menu'
      */
     public static string $placement = 'title';
 

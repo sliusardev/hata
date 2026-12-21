@@ -594,6 +594,11 @@ state in the singleton's life (a manifest rebuilt is asked again). `Hata::assets
 $buildDirectory, array $entries, ?string $hotFile = null, ?string $manifestFilename = null)` is unchanged; with no
 hot file it follows Laravel's default `public/hot`, which is right for the site's own `build` entry.
 
+**Per panel** (v0.32.0): `hata:panel` writes the same recipe for a new panel to `resources/css/panels/<id>.css`
+(`stubs/panel-css.stub`, its paths from that folder), adds it to Vite with the same edit (`HostFiles::addViteInput()`,
+which the admin's step 2 now calls too) and registers it with the panel's `viteTheme()` instead of `Hata::assets()`
+([panels](panels.md), "A panel's own look"). Its classes and its own look apply on that panel only.
+
 ## Known limits
 
 - One dashboard class serves every panel unless a panel lists its own replacement; a panel cannot serve a second

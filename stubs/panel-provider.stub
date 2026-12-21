@@ -8,7 +8,8 @@ use Hata\Panels\PanelProvider;
 
 /**
  * The panel [{{ key }}] at /{{ key }}: its own brand, menu, dashboard, resources and pages, behind the site's sign-in.
- * Listed in config/hata.php → panels; the first panel a user may enter is where they land after signing in.
+ * Listed in config/hata.php → panels; the first panel a user may enter is where they land after signing in. Its own
+ * CSS is {{ css }}, built by the site's Vite; font(), favicon() and darkMode(false) change its look further.
  */
 class {{ class }} extends PanelProvider
 {
@@ -18,6 +19,7 @@ class {{ class }} extends PanelProvider
             ->id('{{ key }}')
             ->path('{{ key }}')
             ->brandName('{{ title }}')
+            ->viteTheme('{{ css }}')
             ->resources([])
             ->pages([]);
     }

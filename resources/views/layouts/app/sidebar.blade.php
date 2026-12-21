@@ -7,7 +7,7 @@
 ])
 
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="dark">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" {!! app(\Hata\Panels\CurrentPanel::class)->isLightOnly() ? 'data-hata-light' : 'class="dark"' !!}>
     <head>
         @include('hata::partials.head')
     </head>

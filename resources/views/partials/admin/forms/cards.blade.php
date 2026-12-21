@@ -3,14 +3,16 @@
 
     Receives:
     - $cards     the cards the form shows (FormCards::for()), in order;
-    - $area      the area drawn here: top, main, side-top or side;
+    - $area      the area drawn here: top, main, side-top, side or modal;
     - $frame     the card frame's classes, the form's own;
     - $values    every card's values, by card key (on registration the old input, so a select can mark its option);
     - $livewire  whether the inputs bind with wire:model (else they are posted by name, with the old input);
     - $readOnly  whether the form is read-only: the card's inputs are disabled;
     - $bare      whether to draw the card without a frame (the profile and registration forms, whose fields are bare);
     - $record    the form's record, null on a create form;
-    - $context   the form's FormContext.
+    - $context   the form's FormContext;
+    - $inModal   whether the card is drawn in its flyout (a `modal` card on a record form, partials/admin/resources/side-modal):
+                 no frame and no folding, its heading the flyout's.
 
     A card with a `heading` is drawn by <x-hata::admin.collapsible-card>: Hata's heading (its icon and description), which
     folds the card unless `collapsible: false` (on a Livewire form only), kept folded or open in the browser, opening
@@ -25,7 +27,7 @@
     @php
         $cardKey = $formCard->key;
         $cardHeading = $formCard->heading !== null ? Hata\Support\Translation\VendorTranslations::label($formCard->heading) : null;
-        $cardFolds = $cardHeading !== null && $formCard->collapsible && $livewire && ! ($bare ?? false);
+        $cardFolds = $cardHeading !== null && $formCard->collapsible && $livewire && ! ($bare ?? false) && ! ($inModal ?? false);
         // the card's error keys: a folded card holding one opens
         $cardErrors = $cardFolds ? array_values(array_filter($errors->keys(), fn (string $errorKey): bool => str_starts_with($errorKey, "extensions.{$cardKey}."))) : [];
     @endphp
@@ -37,7 +39,7 @@
             :collapsible="$cardFolds"
             :store-key="$cardFolds ? $this->collapseStoreKey('card.'.$cardKey) : null"
             :error-keys="$cardErrors"
-            :class="($bare ?? false) ? '' : $frame.' p-5'"
+            :class="($bare ?? false) || ($inModal ?? false) ? '' : $frame.' p-5'"
             :wire:key="$livewire ? 'form-card-'.$cardKey : null"
             :data-test="'form-card-'.$cardKey"
         >

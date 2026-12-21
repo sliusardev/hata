@@ -58,8 +58,10 @@ export default function recordForm({ readonly, leaveModal, values }) {
 
             event.preventDefault();
 
-            // Not while a dialog (a media picker, a confirmation) is open over the form.
-            if (document.querySelector('dialog[open]')) {
+            // Not while a dialog (a media picker, a confirmation, a field's search) is open over the form; a side
+            // flyout of the form's own (`data-record-side`: a side card or section in a dialog, which the form's Save
+            // saves) does not count.
+            if (Array.from(document.querySelectorAll('dialog[open]')).some((dialog) => !(this.$refs.form?.contains(dialog) && dialog.closest('[data-record-side]')))) {
                 return;
             }
 
@@ -251,6 +253,19 @@ export function adminForm({ readonly, leaveModal, editorModels, publishing = nul
 
         publishesNow() {
             return this.$wire.publication?.status === 'published' && String(this.$wire.publication?.published_at ?? '') === '';
+        },
+
+        /**
+         * The state the Publication card's values give (`draft`, `scheduled` or `published`): what the header's
+         * Publication button shows when the card is in a flyout (`publicationPlacement()` `modal`), following the
+         * card without a request.
+         */
+        publicationSummary() {
+            if (this.$wire.publication?.status !== 'published') {
+                return 'draft';
+            }
+
+            return this.isScheduled() ? 'scheduled' : 'published';
         },
 
         saveLabel() {

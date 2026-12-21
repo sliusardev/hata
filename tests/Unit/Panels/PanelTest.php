@@ -56,6 +56,40 @@ it('keeps what the provider configures', function () {
         ->and($defaults->getContentAlignment())->toBeNull();
 });
 
+it('keeps the panel\'s own look', function () {
+    $panel = (new Panel)
+        ->viteTheme('resources/css/panels/partners.css')
+        ->font('IBM Plex Sans')
+        ->favicon('/partners.svg')
+        ->darkMode(false);
+
+    expect($panel->getViteTheme())->toBe(['entries' => ['resources/css/panels/partners.css'], 'buildDirectory' => 'build'])
+        ->and($panel->getFontFamily())->toBe('IBM Plex Sans')
+        ->and($panel->getFontUrl())->toBe('https://fonts.bunny.net/css?family=ibm-plex-sans:400,500,600')
+        ->and($panel->hasBunnyFont())->toBeTrue()
+        ->and($panel->getFavicon())->toBe('/partners.svg')
+        ->and($panel->hasDarkMode())->toBeFalse();
+
+    $panel->viteTheme(['resources/css/a.css', 'resources/js/a.js'], 'partners-build')->font('Inter', '/fonts/inter.css');
+
+    expect($panel->getViteTheme())->toBe(['entries' => ['resources/css/a.css', 'resources/js/a.js'], 'buildDirectory' => 'partners-build'])
+        ->and($panel->getFontUrl())->toBe('/fonts/inter.css')
+        ->and($panel->hasBunnyFont())->toBeFalse()
+        ->and($panel->font(null)->getFontUrl())->toBeNull();
+
+    $defaults = new Panel;
+
+    expect($defaults->getViteTheme())->toBeNull()
+        ->and($defaults->getFontFamily())->toBeNull()
+        ->and($defaults->getFontUrl())->toBeNull()
+        ->and($defaults->getFavicon())->toBeNull()
+        ->and($defaults->hasDarkMode())->toBeTrue();
+});
+
+it('refuses a font family that could break out of the stylesheet', function (string $family) {
+    expect(fn () => (new Panel)->font($family))->toThrow(InvalidArgumentException::class, "The font family [{$family}]");
+})->with(["Inter'; }", 'Inter</style>', '', ' Inter']);
+
 it('refuses what is not supported yet', function (Closure $call) {
     expect(fn () => $call(new Panel))->toThrow(LogicException::class, 'not supported yet');
 })->with([

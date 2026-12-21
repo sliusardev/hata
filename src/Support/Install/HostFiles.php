@@ -259,27 +259,43 @@ final class HostFiles
      */
     public function addAdminCss(string $adminCss): HostFileResult
     {
-        if (is_file($adminCss)) {
+        return $this->addFromStub($adminCss, 'admin-css.stub');
+    }
+
+    /**
+     * A panel's `resources/css/panels/<id>.css`, written from the stub when it is missing (`hata:panel`): the admin CSS
+     * recipe with its paths from that folder, built by the site's Vite and added to the panel by `viteTheme()`. An
+     * existing file is the site's own and is never overwritten.
+     */
+    public function addPanelCss(string $panelCss): HostFileResult
+    {
+        return $this->addFromStub($panelCss, 'panel-css.stub');
+    }
+
+    private function addFromStub(string $file, string $stub): HostFileResult
+    {
+        if (is_file($file)) {
             return HostFileResult::alreadyDone();
         }
 
-        if (! is_dir(dirname($adminCss))) {
-            @mkdir(dirname($adminCss), 0755, true);
+        if (! is_dir(dirname($file))) {
+            @mkdir(dirname($file), 0755, true);
         }
 
-        return @file_put_contents($adminCss, $this->stub('admin-css.stub')) === false
-            ? HostFileResult::unrecognized("Create {$adminCss} from Hata's stubs/admin-css.stub.")
+        return @file_put_contents($file, $this->stub($stub)) === false
+            ? HostFileResult::unrecognized("Create {$file} from Hata's stubs/{$stub}.")
             : HostFileResult::changed();
     }
 
     /**
-     * Adds `resources/css/admin.css` to the `input` list of the one `laravel({ … })` call in `vite.config.js`, in the
-     * list's own quotes and layout (one line, or one entry per line with or without a trailing comma). Only a list of
-     * plain quoted paths, found once, is edited; any other shape is left untouched, with the line to add.
+     * Adds an entry (`resources/css/admin.css`, a panel's `resources/css/panels/<id>.css`) to the `input` list of the
+     * one `laravel({ … })` call in `vite.config.js`, in the list's own quotes and layout (one line, or one entry per
+     * line with or without a trailing comma). Only a list of plain quoted paths, found once, is edited; any other shape
+     * is left untouched, with the line to add.
      */
-    public function addAdminCssToVite(string $viteConfig): HostFileResult
+    public function addViteInput(string $viteConfig, string $entry): HostFileResult
     {
-        $manual = "Add this entry to the input list of laravel({ ... }) in vite.config.js:\n\n    '".self::ADMIN_CSS."',";
+        $manual = "Add this entry to the input list of laravel({ ... }) in vite.config.js:\n\n    '{$entry}',";
         $source = $this->read($viteConfig);
 
         if ($source === null) {
@@ -289,7 +305,7 @@ final class HostFiles
         // comments are no code: a path or an `input:` in one counts for nothing
         $code = $this->withoutComments($source);
 
-        if (preg_match('/([\'"])'.preg_quote(self::ADMIN_CSS, '/').'\1/', $code) === 1) {
+        if (preg_match('/([\'"])'.preg_quote($entry, '/').'\1/', $code) === 1) {
             return HostFileResult::alreadyDone();
         }
 
@@ -302,12 +318,12 @@ final class HostFiles
 
         [$whole, $open, $entries, $trailing, $close] = $match;
         $quote = ltrim($entries)[0];
-        $entry = $quote.self::ADMIN_CSS.$quote;
+        $quotedEntry = $quote.$entry.$quote;
 
         // one entry per line: the new one on its own line, indented as the last; one line: after a comma and a space
         $updated = preg_match('/\n([ \t]*)'.$quoted.'\s*\z/', $entries, $indent) === 1
-            ? $open.$entries.",\n".$indent[1].$entry.$trailing.$close
-            : $open.$entries.', '.$entry.$trailing.$close;
+            ? $open.$entries.",\n".$indent[1].$quotedEntry.$trailing.$close
+            : $open.$entries.', '.$quotedEntry.$trailing.$close;
 
         return $this->write($viteConfig, $source, str_replace($whole, $updated, $source), $manual);
     }
