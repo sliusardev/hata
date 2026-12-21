@@ -487,7 +487,9 @@ runs at its mount; with one, `mountedActions` (locked) holds the stack and `moun
 validated on its own (the page's own form, its errors and unsaved edits are untouched). An extra footer action
 mounts on top; cancelling it returns to the one below with its data kept. A returned string is the success toast
 (escaped); `ProtectedActionException` and a `ValidationException` without a form become a danger toast (a
-`ValidationException` on a form's fields shows on them). A list's checkboxes and bulk bar show only while a bulk
+`ValidationException` on a form's fields shows on them; with a form, an error whose key is no field of it, a
+unique column or a language the form does not ask for, is a danger toast of its first message, the dialog staying
+open with what was typed, since v0.32.0). A list's checkboxes and bulk bar show only while a bulk
 action is visible to the user. Views: `<x-hata::actions.button :action :context />`, `<x-hata::actions.group>`,
 `<x-hata::actions.modal />` (drawn once per component), `partials/admin/lists/record-actions`, `bulk-actions`.
 

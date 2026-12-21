@@ -944,7 +944,8 @@ read of the record). A record deleted or moved out of
 the tab since the list was drawn answers any record action with a danger toast, "This record no longer exists.",
 never an error page.
 
-**Replicate** (v0.32.0, `Hata\Actions\ReplicateAction`, name `replicate`, Filament's names). A copy of a record to
+**Replicate** (v0.32.0, `Hata\Actions\ReplicateAction`, name `replicate`, Filament's names, but `relationships()`,
+which is Hata's own). A copy of a record to
 start a similar one. Off by default in the rows and in the edit page's header; on with `'replicate' => true` in
 `recordActions()` and in `getHeaderActions('edit')` (each map turns on its own placement), and a closure configures it
 (`'replicate' => fn (ReplicateAction $action) => $action->relationships(['managers'])`, which turns it on too). It asks
@@ -952,14 +953,25 @@ first ("Replicate the record?", naming the original), then saves the copy throug
 copy's edit page (`successRedirectUrl()`, given `$replica`).
 
 - **What is copied:** the original's edit-form state (the fill the edit page does: every field, a relationship
-  `Repeater`'s rows without their ids, media fields as references to the same library files, never a copied file), and
-  the model's columns outside the form (its `replicate()` attributes, through `SaveRecord`'s `$fixed`). The title is
-  copied unchanged (Filament's); a site that wants "(copy)" uses `beforeReplicaSaved()` or `fillForm()`.
-- **Not copied:** the key, timestamps, the translation group (the copy starts its own, in the original's language, with
-  no translations), the slug and path of a resource with public pages (made anew from the title and unique, decision
-  110), the publication where the form sets it (a draft without a date), the trash column, and what
-  `excludeAttributes([...])` names (a column or a form field). Address redirects and search index rows are the new
-  record's own (written by the save).
+  `Repeater`'s rows without their ids, media fields as references to the same library files, never a copied file),
+  saved as the create form saves it; the model's columns outside the form (its `replicate()` attributes); and the
+  stored values of the fields the create form does not take for this user (disabled or hidden on create, by a
+  closure, the operation or a permission: `SaveRecord` would leave them at their default or null), taken from the
+  original: a column whose every field is so, whole; a field of a JSON column the create form also writes, its key
+  alone (`specs->color`, when the original holds it). The last two go through `SaveRecord`'s `$fixed`, so the save
+  neither validates nor writes such a field from the data (`FormContext::$fixed`). The title is copied
+  unchanged (Filament's); a site that wants "(copy)" uses `beforeReplicaSaved()` or `fillForm()`.
+- **Not copied** (neither from the form nor from the columns): the key, timestamps, the translation group (the copy
+  starts its own, in the original's language, with no translations), the slug and path of a resource with public pages
+  (made anew from the title and unique, decision 110), the publication where the form sets it (a draft without a
+  date), the trash column, the author of a `HasAuthor` model (`author_id`: the copy's author is the user who copies,
+  as for any new record), the model's `$hidden` attributes (`getHidden()`: a password hash, a remember token, 2FA
+  secrets; a form field of one starts empty), and what `excludeAttributes([...])` names (a column or a form field).
+  Address redirects and search index rows are the new record's own (written by the save).
+- **A refused copy** (a unique field, the original's language switched off, a required field left empty): without
+  `schema()` a danger toast of the first message, the dialog closed; with `schema()` an error of one of its fields
+  shows on it and any other (a field the dialog does not ask for, `locale`, `children.*`) is a danger toast of its
+  first message, the dialog staying open (the runner's rule for every action with a form, [admin-extensions](admin-extensions.md)).
 - **Relations the form does not hold** are copied when `relationships([...])` lists them: a has-many's rows replicated,
   a many-to-many's pivot rows re-attached as they are. A relation the form holds (a relationship `Repeater`,
   `CheckboxList`, terms) comes with the form; listing it is a `LogicException` naming it.

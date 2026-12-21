@@ -6,20 +6,31 @@ use Hata\Actions\Resources\ForceDeleteRecord;
 use Hata\Enums\EntryStatus;
 use Hata\Forms\Components\Repeater;
 use Hata\Forms\Components\TextInput;
+use Hata\Forms\Components\Toggle;
 use Hata\Hata;
+use Hata\Models\BlockPlacement;
 use Hata\Models\Entry;
 use Hata\Models\Media;
 use Hata\Models\MediaUsage;
+use Hata\Resources\Resource;
 use Hata\Resources\Resources;
+use Hata\Support\Admin\Forms\FormContext;
+use Hata\Support\Content\ContentTypes;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Livewire\Livewire;
+use Tests\Fixtures\Content\BannersBlockType;
 use Tests\Fixtures\Resources\Machine;
 use Tests\Fixtures\Resources\MachineResource;
 use Tests\Fixtures\Resources\Note;
 use Tests\Fixtures\Resources\NoteResource;
+use Tests\Fixtures\Resources\Product;
+use Tests\Fixtures\Resources\ProductResource;
 use Tests\Fixtures\Resources\Tag;
 
 /**
@@ -321,4 +332,298 @@ it('copies from the edit page\'s header and opens the copy\'s edit page', functi
 
     $component->assertRedirect(app(Resources::class)->get('copy-notes')->getUrl('edit', ['record' => $copy->id]));
     expect([$copy->title, $copy->body])->toBe(['Plan', 'Steps']);
+});
+
+/**
+ * The machines whose `model` is disabled, `power` hidden on create and `featured` shown only to a user who may
+ * delete: none of them taken from a new record's form.
+ */
+class ReplicateTestLockedMachineResource extends ReplicateTestMachineResource
+{
+    public function key(): string
+    {
+        return 'locked-machines';
+    }
+
+    public function form(): array
+    {
+        return [
+            TextInput::make('name')->required(),
+            TextInput::make('model')->disabled(),
+            TextInput::make('power')->numeric()->hidden(fn (string $operation): bool => $operation === 'create'),
+            Toggle::make('featured')->visible(fn (?FormContext $context): bool => (bool) $context?->actor?->can('locked-machines.delete')),
+        ];
+    }
+}
+
+/**
+ * A gadget with a JSON column of values: `specs.color` disabled, `specs.size` written by the form.
+ *
+ * @property int $id
+ * @property string $name
+ * @property array<string, mixed>|null $specs
+ * @property array<string, mixed>|null $meta
+ */
+class ReplicateTestGadget extends Model
+{
+    protected $table = 'replicate_gadgets';
+
+    protected $guarded = ['id'];
+
+    protected function casts(): array
+    {
+        return ['specs' => 'array', 'meta' => 'array'];
+    }
+}
+
+class ReplicateTestGadgetResource extends Resource
+{
+    public static string $model = ReplicateTestGadget::class;
+
+    public function key(): string
+    {
+        return 'copy-gadgets';
+    }
+
+    public function form(): array
+    {
+        return [
+            TextInput::make('name')->required(),
+            TextInput::make('specs.color')->disabled(),
+            TextInput::make('specs.size'),
+            TextInput::make('meta.code')->hidden(),
+        ];
+    }
+
+    public function table(): array
+    {
+        return [];
+    }
+
+    public function recordActions(): array
+    {
+        return ['replicate' => true];
+    }
+}
+
+/**
+ * The products (a slug unique in its language, a record per language) with Replicate on; a test sets its `schema()`.
+ */
+class ReplicateTestProductResource extends ProductResource
+{
+    /**
+     * @var list<mixed>|null
+     */
+    public static ?array $schema = null;
+
+    public function key(): string
+    {
+        return 'copy-products';
+    }
+
+    public function form(): array
+    {
+        return [
+            TextInput::make('name')->required(),
+            TextInput::make('slug')->required()->unique(),
+        ];
+    }
+
+    public function recordActions(): array
+    {
+        return ['replicate' => fn (ReplicateAction $action) => self::$schema !== null ? $action->schema(self::$schema) : $action];
+    }
+}
+
+/**
+ * The site's users as a plain resource with Replicate on: the hook gives the copy its own email and password.
+ */
+class ReplicateTestStaffResource extends Resource
+{
+    public static string $model = User::class;
+
+    public function key(): string
+    {
+        return 'copy-staff';
+    }
+
+    public function form(): array
+    {
+        return [TextInput::make('name')->required(), TextInput::make('email')->required()];
+    }
+
+    public function table(): array
+    {
+        return [];
+    }
+
+    public function recordActions(): array
+    {
+        return ['replicate' => fn (ReplicateAction $action) => $action->beforeReplicaSaved(function (Model $replica, array $data): array {
+            $replica->setAttribute('password', 'another-secret');
+
+            return [...$data, 'email' => 'copy@example.test'];
+        })];
+    }
+}
+
+it('copies the original\'s values of the fields a new record\'s form does not take: disabled, hidden on create, or not for this user', function () {
+    app(Resources::class)->register(new ReplicateTestLockedMachineResource);
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'locked-machines.view', 'locked-machines.create'])->create());
+    $machine = Model::unguarded(fn (): Machine => Machine::query()->create(['name' => 'Press', 'model' => 'P-1', 'power' => 40, 'featured' => true]));
+
+    Livewire::test('hata::admin.resources.index', ['resource' => 'locked-machines'])
+        ->callAction('replicate', record: $machine->id)
+        ->assertHasNoErrors();
+
+    $copy = Machine::query()->whereKeyNot($machine->id)->sole();
+
+    expect([$copy->name, $copy->model, $copy->power, $copy->featured])->toBe(['Press', 'P-1', 40, true]);
+});
+
+it('copies a disabled or hidden field of a JSON column: its key in a column the form writes, the column whole otherwise', function () {
+    Schema::create('replicate_gadgets', function (Blueprint $table) {
+        $table->id();
+        $table->string('name');
+        $table->json('specs')->nullable();
+        $table->json('meta')->nullable();
+        $table->timestamps();
+    });
+    app(Resources::class)->register(new ReplicateTestGadgetResource);
+    $this->actingAs(User::factory()->withRole('super-admin')->create());
+    $gadget = ReplicateTestGadget::query()->create(['name' => 'Lamp', 'specs' => ['color' => 'red', 'size' => 'L'], 'meta' => ['code' => 'X-1', 'note' => 'kept']]);
+
+    Livewire::test('hata::admin.resources.index', ['resource' => 'copy-gadgets'])
+        ->callAction('replicate', record: $gadget->id)
+        ->assertHasNoErrors();
+
+    $copy = ReplicateTestGadget::query()->whereKeyNot($gadget->id)->sole();
+
+    expect($copy->specs)->toEqualCanonicalizing(['color' => 'red', 'size' => 'L'])
+        ->and($copy->meta)->toEqualCanonicalizing(['code' => 'X-1', 'note' => 'kept']);
+});
+
+it('names the user who copies as the copy\'s author', function () {
+    Hata::recordActions('content.pages')->add(ReplicateAction::make());
+    $writer = User::factory()->withRole('editor')->create();
+    $source = Entry::factory()->create(['title' => 'Notes', 'author_id' => $writer->id]);
+    $actor = User::factory()->withRole('editor')->create();
+    $this->actingAs($actor);
+
+    Livewire::test('hata::admin.resources.index', ['resource' => 'pages'])
+        ->callAction('replicate', record: $source->id)
+        ->assertHasNoErrors();
+
+    expect(Entry::query()->whereKeyNot($source->id)->sole()->author_id)->toBe($actor->id)
+        ->and($source->fresh()?->author_id)->toBe($writer->id);
+});
+
+it('never copies the model\'s hidden attributes: the password hash, the remember token, the 2FA secret', function () {
+    app(Resources::class)->register(new ReplicateTestStaffResource);
+    $this->actingAs(User::factory()->withRole('super-admin')->create());
+    $original = User::factory()->withTwoFactor()->create(['name' => 'Olena', 'email' => 'olena@example.test']);
+
+    Livewire::test('hata::admin.resources.index', ['resource' => 'copy-staff'])
+        ->callAction('replicate', record: $original->id)
+        ->assertHasNoErrors();
+
+    $copy = User::query()->where('email', 'copy@example.test')->sole();
+
+    expect($copy->name)->toBe('Olena')
+        ->and($copy->getAttributes()['remember_token'] ?? null)->toBeNull()
+        ->and($copy->getAttributes()['two_factor_secret'] ?? null)->toBeNull()
+        ->and($copy->getAttributes()['password'])->not->toBe($original->getAttributes()['password'])
+        ->and(Hash::check('another-secret', $copy->getAttributes()['password']))->toBeTrue();
+});
+
+/**
+ * Two languages switched on; a product in `$locale`.
+ */
+function replicateProduct(string $locale = 'en'): Product
+{
+    app(SiteSettings::class)->put([
+        'content_locales' => [['code' => 'en', 'active' => true], ['code' => 'uk', 'active' => true]],
+        'content_default_locale' => 'en',
+    ]);
+    ReplicateTestProductResource::$schema = null;
+    app(Resources::class)->register(new ReplicateTestProductResource);
+    test()->actingAs(User::factory()->withRole('super-admin')->create());
+
+    return Product::query()->create(['name' => 'Drill', 'slug' => 'drill', 'search_index' => 'drill', 'locale' => $locale]);
+}
+
+it('says why a copy is refused, without schema(): a unique field the copy repeats, a language switched off', function () {
+    $product = replicateProduct();
+    $danger = fn (string $text) => fn (array $notification): bool => ($notification['status'] ?? null) === 'danger' && str_contains((string) ($notification['title'] ?? ''), $text);
+
+    // the unique slug, a field the dialog does not ask for (the label is the fixture's untranslated key)
+    Livewire::test('hata::admin.resources.index', ['resource' => 'copy-products'])
+        ->callAction('replicate', record: $product->id)
+        ->assertNotified($danger('fields.slug'))
+        ->assertSet('mountedActions', []);
+
+    $other = Product::query()->create(['name' => 'Saw', 'slug' => 'saw', 'search_index' => 'saw', 'locale' => 'uk']);
+    app(SiteSettings::class)->put(['content_locales' => [['code' => 'en', 'active' => true], ['code' => 'uk', 'active' => false]]]);
+
+    Livewire::test('hata::admin.resources.index', ['resource' => 'copy-products'])
+        ->callAction('replicate', record: $other->id)
+        ->assertNotified($danger((string) __('hata::resources.translations.inactive')));
+
+    expect(Product::query()->count())->toBe(2);
+});
+
+it('says why a copy is refused, with schema(): an error of its own field on it, any other as a toast, the dialog open', function () {
+    $product = replicateProduct();
+    ReplicateTestProductResource::$schema = [TextInput::make('name')->required()];
+
+    $page = Livewire::test('hata::admin.resources.index', ['resource' => 'copy-products'])
+        ->mountAction('replicate', record: $product->id)
+        ->setActionData(['name' => 'Drill II'])
+        ->callMountedAction()
+        ->assertHasNoErrors()
+        ->assertNotified(fn (array $notification): bool => ($notification['status'] ?? null) === 'danger' && str_contains((string) ($notification['title'] ?? ''), 'fields.slug'));
+
+    expect($page->get('mountedActions'))->not->toBe([]);
+
+    // the slug asked for in the dialog: its error stands under it, no toast
+    ReplicateTestProductResource::$schema = [TextInput::make('slug')->required()];
+
+    Livewire::test('hata::admin.resources.index', ['resource' => 'copy-products'])
+        ->mountAction('replicate', record: $product->id)
+        ->callMountedAction()
+        ->assertHasActionErrors(['slug'])
+        ->assertNotNotified();
+
+    // a language switched off: no field of the dialog, a toast
+    $other = Product::query()->create(['name' => 'Saw', 'slug' => 'saw', 'search_index' => 'saw', 'locale' => 'uk']);
+    app(SiteSettings::class)->put(['content_locales' => [['code' => 'en', 'active' => true], ['code' => 'uk', 'active' => false]]]);
+
+    Livewire::test('hata::admin.resources.index', ['resource' => 'copy-products'])
+        ->mountAction('replicate', record: $other->id)
+        ->setActionData(['slug' => 'saw-2'])
+        ->callMountedAction()
+        ->assertHasNoErrors()
+        ->assertNotified(fn (array $notification): bool => ($notification['status'] ?? null) === 'danger' && ($notification['title'] ?? null) === __('hata::resources.translations.inactive'));
+
+    expect(Product::query()->count())->toBe(2);
+});
+
+it('copies a block into a group of its own, without the original\'s placement', function () {
+    app(ContentTypes::class)->register(new BannersBlockType);
+    Hata::headerActions('content.banners', page: 'edit')->add(ReplicateAction::make());
+    $this->actingAs(User::factory()->withRole('super-admin')->create());
+    $banner = Entry::factory()->create(['type' => 'banners', 'title' => 'Sale', 'fields' => ['caption' => 'Up to 50%']]);
+    BlockPlacement::query()->create(['entry_group_id' => $banner->entry_group_id, 'position' => 'footer', 'visibility' => 'all', 'targets' => []]);
+
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'banners', 'record' => $banner->id])
+        ->callAction('replicate')
+        ->assertHasNoErrors();
+
+    $copy = Entry::query()->where('type', 'banners')->whereKeyNot($banner->id)->sole();
+
+    expect($copy->title)->toBe('Sale')
+        ->and($copy->fields['caption'] ?? null)->toBe('Up to 50%')
+        ->and($copy->entry_group_id)->not->toBe($banner->entry_group_id)
+        ->and(BlockPlacement::query()->where('entry_group_id', $copy->entry_group_id)->exists())->toBeFalse()
+        ->and(BlockPlacement::query()->count())->toBe(1);
 });

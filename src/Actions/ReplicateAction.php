@@ -9,9 +9,11 @@ use Hata\Contracts\HataUser;
 use Hata\Enums\EntryStatus;
 use Hata\Forms\Components\CheckboxList;
 use Hata\Forms\Components\Terms;
+use Hata\Resources\Concerns\HasAuthor;
 use Hata\Resources\NewTranslation;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
+use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Evaluator;
 use Hata\Support\Resources\RecordTrash;
@@ -31,11 +33,13 @@ use LogicException;
  * may create on the record's resource; never in a trash, never for a trashed record. Asks first.
  *
  * What is copied: the original's edit-form state (as the edit page fills it: every field, a relationship `Repeater`'s
- * rows without their ids, media fields as references to the same library files), and the model's columns outside the
- * form (the original's `replicate()` attributes, through `SaveRecord`'s `$fixed`). Not copied: the key, timestamps,
- * the translation group (the copy starts its own, in the original's language: no translations), the slug and path
- * of a resource with public pages (made anew from the title, unique, decision 110), the publication where the form
- * sets it (a draft, no date), the trash column, and what `excludeAttributes()` names (its form fields too). Relations
+ * rows without their ids, media fields as references to the same library files), the model's columns outside the
+ * form (the original's `replicate()` attributes), and the values of the fields a new record's form does not take
+ * (disabled or hidden on the create form for this user), both through `SaveRecord`'s `$fixed`. Not copied: the key,
+ * timestamps, the translation group (the copy starts its own, in the original's language: no translations), the slug
+ * and path of a resource with public pages (made anew from the title, unique, decision 110), the publication where the
+ * form sets it (a draft, no date), the trash column, the author (the copy's is the actor), the model's `$hidden`
+ * attributes (form fields too) and what `excludeAttributes()` names (its form fields too). Relations
  * the form does not hold are copied when `relationships()` lists them: a has-many's rows replicated, a many-to-many's
  * pivot rows re-attached as they are.
  */
@@ -139,8 +143,10 @@ class ReplicateAction extends Action
         $this->assertCopiable($form, $record);
 
         $state = $this->formStateOf($owner, $record);
-        $data = self::merged(Arr::except($state['data'], $this->excludedAttributes), $given);
-        $replica = $record->replicate($this->notCopied($owner, $form, $record));
+        // a field of a `$hidden` attribute (a password) starts empty, as on a new record
+        $data = self::merged(Arr::except($state['data'], [...$this->excludedAttributes, ...$record->getHidden()]), $given);
+        $excluded = $this->excluded($owner, $record);
+        $replica = $record->replicate(array_values(array_unique([...$excluded, ...ResourceForm::storageColumns($form->valueFields())])));
 
         if ($this->beforeReplicaSaved !== null) {
             $changed = Evaluator::evaluate($this->beforeReplicaSaved, ['replica' => $replica, 'data' => $data, 'record' => $record, 'user' => $user, 'action' => $this], [Model::class => $replica, HataUser::class => $user, Action::class => $this]);
@@ -152,6 +158,9 @@ class ReplicateAction extends Action
         foreach (array_keys($replica->getAttributes()) as $key) {
             $fixed[$key] = $replica->hasCast($key) ? $replica->getAttribute($key) : $replica->getAttributes()[$key];
         }
+
+        // the form's columns a new record never takes from the form: the original's, as the copy's
+        $fixed = [...$fixed, ...$this->keptFormValues($owner, $form, $record, $user, $excluded)];
 
         $relationships = $this->copiedRelationships;
 
@@ -205,15 +214,20 @@ class ReplicateAction extends Action
     }
 
     /**
-     * What `replicate()` leaves out besides the key and timestamps: the form's columns (they come with the data), the
-     * translation group and language, the slug and path of a public resource, the publication, the trash column and
+     * What the copy never takes from the original, form field or not: the key and timestamps, the translation group and
+     * language, the slug and path of a public resource, the publication, the trash column, the author (a new record's
+     * is the actor), the model's `$hidden` attributes (a password hash, a remember token, 2FA secrets) and
      * `excludeAttributes()`.
      *
      * @return list<string>
      */
-    protected function notCopied(Resource $resource, ResourceForm $form, Model $record): array
+    protected function excluded(Resource $resource, Model $record): array
     {
-        $except = [...ResourceForm::storageColumns($form->valueFields()), ...$this->excludedAttributes];
+        $except = [$record->getKeyName(), ...$record->getHidden(), ...$this->excludedAttributes];
+
+        if ($record->usesTimestamps()) {
+            $except = [...$except, ...array_filter([$record->getCreatedAtColumn(), $record->getUpdatedAtColumn()])];
+        }
 
         if ($resource->isTranslatable()) {
             $except = [...$except, TranslationGroup::column($record), 'locale'];
@@ -231,7 +245,67 @@ class ReplicateAction extends Action
             $except[] = RecordTrash::attribute($record);
         }
 
+        if (in_array(HasAuthor::class, class_uses_recursive($record), true)) {
+            $except[] = 'author_id';
+        }
+
         return array_values(array_unique($except));
+    }
+
+    /**
+     * The original's values of the form's fields that a new record's form does not take (disabled or hidden on the
+     * create form for this user: `SaveRecord` would leave them at their default), for `SaveRecord`'s `$fixed`: a column
+     * whose every field is so, whole (`power`, `specs`); a field of a JSON column the form writes too, its key alone
+     * (`specs->color`, when the original holds it). Never an `excluded()` column; a relationship `CheckboxList` or
+     * terms field holds no column and is left out.
+     *
+     * @param  list<string>  $excluded
+     * @return array<string, mixed>
+     */
+    protected function keptFormValues(Resource $resource, ResourceForm $form, Model $record, HataUser $user, array $excluded): array
+    {
+        $context = new FormContext($resource->target(), $resource->contentType(), $user, true, $resource, $resource->isTranslatable() ? (string) $record->getAttribute('locale') : null);
+        $lists = $form->relationshipLists();
+        $kept = [];
+        $written = [];
+
+        foreach ($form->valueFields() as $field) {
+            if (in_array($field, $lists, true) || in_array(ResourceForm::storageColumn($field), $excluded, true) || in_array($field->name, $excluded, true)) {
+                continue;
+            }
+
+            if ($form->isFieldDisabled($field, null, $context) || $form->isFieldHidden($field, null, $context)) {
+                $kept[] = $field;
+            } else {
+                $written[ResourceForm::storageColumn($field)] = true;
+            }
+        }
+
+        $values = [];
+
+        foreach ($kept as $field) {
+            $column = ResourceForm::storageColumn($field);
+            $key = ResourceForm::storageKey($field);
+
+            if (! isset($written[$column])) {
+                if (array_key_exists($column, $record->getAttributes())) {
+                    $values[$column] = $record->hasCast($column) ? $record->getAttribute($column) : $record->getAttributes()[$column];
+                }
+
+                continue;
+            }
+
+            if ($key !== null) {
+                $json = $record->getAttribute($column);
+                $json = is_string($json) ? json_decode($json, true) : $json;
+
+                if (is_array($json) && Arr::has($json, $key)) {
+                    $values[$column.'->'.str_replace('.', '->', $key)] = Arr::get($json, $key);
+                }
+            }
+        }
+
+        return $values;
     }
 
     /**

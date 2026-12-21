@@ -337,9 +337,11 @@ public function recordActions(): array
 ```
 
 **Replicate** copies a record to start a similar one (Filament's `ReplicateAction`). It is off until you turn it on,
-on the rows and on the edit page's header, each map on its own. The copy takes the form's values and the other
-columns, gets a new address from its title, starts as a draft and without translations, and opens in its edit page;
-relations the form does not hold come along only when you list them:
+on the rows and on the edit page's header, each map on its own. The copy takes the form's values (fields disabled or
+hidden on the create form too) and the other columns, gets a new address from its title, starts as a draft and without
+translations, is authored by you, never takes the model's hidden attributes (a password, a remember token), and opens
+in its edit page. A copy the save refuses (a unique field, a language switched off) shows why in a message. Relations
+the form does not hold come along only when you list them (`relationships()`, Hata's own):
 
 ```php
 public function recordActions(): array
