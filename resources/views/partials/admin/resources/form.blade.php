@@ -98,14 +98,15 @@
     // the sections sent `inModal()` (a section whose every field is hidden is left out) and the module's `modal` cards, each opened from the header too, after those
     $formStatePath = $resourceForm->getStatePath();
     $sectionModals = [];
-    foreach ($this->formGroups('modal') as $modalGroup) {
+    // each named by its place among the inModal() sections, shown or not, so one that comes and goes moves no other's flyout
+    foreach ($this->formGroups('modal') as $modalIndex => $modalGroup) {
         $modalSection = $modalGroup['container'];
         $modalFields = $modalSection->children();
         if ($modalFields !== [] && collect($modalFields)->every(fn ($modalField): bool => $resourceForm->isFieldHidden($modalField, $record, $formContext))) {
             continue;
         }
         $sectionModals[] = [
-            'name' => 'section-'.count($sectionModals),
+            'name' => 'section-'.$modalIndex,
             'heading' => $modalSection->labelText(),
             'icon' => $modalSection->icon,
             'xShow' => $modalSection->xShow($formStatePath),

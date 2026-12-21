@@ -58,9 +58,10 @@ export default function recordForm({ readonly, leaveModal, values }) {
 
             event.preventDefault();
 
-            // Not while a dialog (a media picker, a confirmation) is open over the form; a flyout of the form's own
-            // (a side card in a dialog, which the form's Save saves) does not count.
-            if (Array.from(document.querySelectorAll('dialog[open]')).some((dialog) => !this.$refs.form?.contains(dialog))) {
+            // Not while a dialog (a media picker, a confirmation, a field's search) is open over the form; a side
+            // flyout of the form's own (`data-record-side`: a side card or section in a dialog, which the form's Save
+            // saves) does not count.
+            if (Array.from(document.querySelectorAll('dialog[open]')).some((dialog) => !(this.$refs.form?.contains(dialog) && dialog.closest('[data-record-side]')))) {
                 return;
             }
 

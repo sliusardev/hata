@@ -1256,11 +1256,14 @@ Tabs::make()->tabs([
 #### A section in a dialog (v0.32.0)
 
 `Section::make(...)->inModal()` takes a card the editor rarely needs out of sight (the owner's reason for the side
-cards in a dialog, decision 124). The page header offers it before Save, in the order `form()` lists the sections,
+cards in a dialog, decision 124). The page header offers it before Save, in the order `form()` lists the sections
+(each flyout named `section-<n>`, `<n>` its place among the form's `inModal()` sections, shown or not, so a section
+hidden for one record or user moves no other's name or `wire:key`),
 after Hata's own side cards in a dialog ([resources](resources.md), "Side cards in a dialog"); the flyout is the same
 Flux slide-over as theirs, wider (40rem), drawn **inside `<form id="record-form">`**, so its fields are form state:
-the form's Save saves them (one save path, the same rules and hooks), the flyout's "Done" only closes it, and closing
-keeps what was typed. A save refused with an error of its fields (`data.<name>`, or a relationship `Repeater`'s
+the form's Save saves them (one save path, the same rules and hooks; Ctrl/Cmd+S too while it is open, as it is marked
+`data-record-side`, which no other dialog is: a field's search dialog or a media picker open over the form blocks
+it), the flyout's "Done" only closes it, and closing keeps what was typed. It works the same on a content type's form. A save refused with an error of its fields (`data.<name>`, or a relationship `Repeater`'s
 `children.<name>`) opens the flyout again, and `scrollToError()` reaches the field in it. In the flyout the card never
 folds (`collapsible()` is ignored there), and on a read-only form or a trashed record its fields are disabled as anywhere in the form; `aside()` with `inModal()` leaves the side column too. A collapsible section
 holding a relationship `Repeater` now also opens on that repeater's error (`children.<name>`). Cost: none; opening

@@ -1162,8 +1162,10 @@ are `hata::forms.*`.
   `action-<name>` on an item of a merged group; the dialogs' buttons `side-button-publication` (with
   `side-button-publication-<state>`), `side-button-language`, `side-button-address`, `side-button-section-<heading
   slug>`, `side-button-card-<key>`, their items `menu-side-publication|language|address`, `menu-side-section-<heading
-  slug>`, `menu-side-card-<key>`, the flyouts `side-modal-<publication|language|address|section-<n>|card-<key>>` and
-  their `side-modal-done`.
+  slug>`, `menu-side-card-<key>`, the flyouts `side-modal-<publication|language|address|section-<n>|card-<key>>`
+  (`<n>` the section's place among the form's `inModal()` sections, shown or not) and their `side-modal-done`; every
+  flyout's `<ui-modal>` carries `data-record-side`, which lets Ctrl/Cmd+S save while it is open (any other open dialog
+  blocks it).
   **Folding.** The side cards fold under their headings (`<x-hata::admin.collapsible-card>`, Alpine, no request), each
   kept folded or open in the browser under `hata.collapsed.<target>.publication|language|address` (per form, shared by
   every record: a preference) and opening when an error of it appears (`publication.*`, `locale`, `address.*`): the Publication card and the Address card start open,

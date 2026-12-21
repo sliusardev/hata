@@ -10,16 +10,19 @@ use Hata\Forms\Form;
 use Hata\Forms\FormPlace;
 use Hata\Hata;
 use Hata\Livewire\Account\ProfilePage;
+use Hata\Models\Entry;
 use Hata\Pages\Page;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\Forms\FormCard;
+use Hata\Support\Content\ContentTypes;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
+use Tests\Fixtures\Content\BannersBlockType;
 use Tests\Fixtures\Forms\PersonalExtension;
 use Tests\Fixtures\Resources\Machine;
 use Tests\Fixtures\Resources\Product;
@@ -436,4 +439,76 @@ it('draws a modal form card as a side card on a page\'s form, the profile page a
     $this->get(route('register'))->assertOk()
         ->assertSee('data-test="form-card-personal"', false)
         ->assertSee('name="extensions[personal][birthday]"', false);
+});
+
+it('names each flyout by its place among the inModal() sections, so one that comes and goes moves no other', function () {
+    app(Resources::class)->register(new class extends Resource
+    {
+        public static string $model = Machine::class;
+
+        public function key(): string
+        {
+            return 'shifting-machines';
+        }
+
+        public function form(): array
+        {
+            return [
+                TextInput::make('name')->required(),
+                Section::make('Kept')->inModal()->schema([Toggle::make('featured')->hidden(fn (string $operation): bool => $operation === 'create')]),
+                Section::make('Power')->inModal()->schema([TextInput::make('power')]),
+            ];
+        }
+
+        public function table(): array
+        {
+            return [];
+        }
+    });
+    actingAsModalEditor(key: 'shifting-machines');
+    $machine = modalMachine('Press');
+
+    $create = Livewire::test('hata::admin.resources.create', ['resource' => 'shifting-machines'])->html();
+    $edit = Livewire::test('hata::admin.resources.edit', ['resource' => 'shifting-machines', 'record' => $machine->id])->html();
+
+    expect($create)->not->toContain('data-test="side-modal-section-0"')
+        ->and(modalFlyout($create, 'section-1'))->toContain('wire:model="data.power"')
+        ->and($create)->toContain('wire:key="record-side-section-1"')
+        ->and(modalFlyout($edit, 'section-0'))->toContain('data.featured')
+        ->and(modalFlyout($edit, 'section-1'))->toContain('wire:model="data.power"');
+});
+
+it('marks a side flyout data-record-side for Ctrl/Cmd+S, and no other dialog of the form', function () {
+    registerModalMachines();
+    actingAsModalEditor();
+
+    $html = modalMachineEdit(modalMachine('Press'))->html();
+
+    // the flyout's <ui-modal> only (the form's leave dialog and any other stay unmarked, so they block the shortcut)
+    expect(modalTag($html, 'side-modal-section-0'))->toContain('data-record-side')
+        ->and(preg_match_all('/\sdata-record-side\b/', $html))->toBe(1);
+});
+
+it('opens an inModal() section of a content type\'s fields in a flyout', function () {
+    app(ContentTypes::class)->register(new class extends BannersBlockType
+    {
+        public function key(): string
+        {
+            return 'modal-banners';
+        }
+
+        public function fields(): array
+        {
+            return [Section::make('More')->inModal()->schema([TextInput::make('caption')])];
+        }
+    });
+    test()->actingAs(User::factory()->withRole('super-admin')->create());
+    $banner = Entry::factory()->create(['type' => 'modal-banners', 'title' => 'Sale', 'fields' => ['caption' => 'Up to 50%']]);
+
+    $html = Livewire::test('hata::admin.resources.edit', ['resource' => 'modal-banners', 'record' => $banner->id])->html();
+    $flyout = modalFlyout($html, 'section-0');
+
+    expect($html)->toContain('data-test="side-button-section-more"')
+        ->and($flyout)->toContain('caption')
+        ->and(substr_count($html, 'data.caption'))->toBeLessThanOrEqual(substr_count($flyout, 'data.caption'));
 });
