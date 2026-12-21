@@ -35,7 +35,7 @@ islands, folder tree, details panel, uploads, picker, locks and queues are uncha
 `Hata\Livewire\Admin\Media\MediaLibraryPage` (final; key `media`, view `hata::admin.media.index`, title
 `hata::media.index.title`, menu label `hata::navigation.media` through `navigationLabel()`, icon `photo`, group
 `content`, order 900, permission `media.view`, locked, natural width full); its menu item is `pages.media`, current on
-`admin.pages.media*`, `admin.media.*` (crop) and the two batch pages (`navigationActiveRoutes()`). The batch pages are
+`admin.pages.media`, `admin.pages.media.*`, `admin.media.*` (crop) and the two batch pages (`navigationActiveRoutes()`). The batch pages are
 `MediaOptimizePage` and `MediaMovePage` (final, keys `media-optimize` / `media-move`, views
 `hata::admin.media.{optimize,move}`, permission `media.edit`, natural width 3xl) on
 `Hata\Livewire\Admin\MediaBatchPage extends Page` (generic over its run type), out of the menu

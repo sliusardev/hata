@@ -116,7 +116,7 @@ alias** (no real site yet):
 | route `admin.media.move`, `/admin/media/move` | `admin.pages.media-move`, `/admin/media-move` |
 | menu item `media` (`Hata::menu()->modify('media', …)`) | `pages.media`; the page itself is `Hata::pages()->modify('media', …)` / `remove('media')` |
 | SFCs `hata::admin.media.index`, `.optimize`, `.move` (`Livewire::test('hata::admin.media.index')`) | classes `Hata\Livewire\Admin\Media\MediaLibraryPage`, `MediaOptimizePage`, `MediaMovePage`; views `hata::admin.media.{index,optimize,move}` |
-| a content width chosen in the browser under `hata.content-width.media` | `hata.content-width.pages.media` (an earlier choice is forgotten once) |
+| a content width chosen in the browser under `hata.content-width.media` (the library and both batch pages) | `hata.content-width.pages.media`, `…pages.media-optimize`, `…pages.media-move` (an earlier choice is forgotten once) |
 
 Unchanged: crop (`admin.media.crop`), zip, direct-check and source routes, the `media.*` permissions, the picker.
 New on every `Page`: `navigationLabel()`, `shouldRegisterNavigation()`, `navigationActiveRoutes()`.

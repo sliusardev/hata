@@ -190,9 +190,9 @@ it('sorts the list by size', function () {
 
     Livewire::test(MediaLibraryPage::class)
         ->set('view', 'list')
-        ->call('sort', 'size')
+        ->call('sortFiles', 'size')
         ->assertSeeInOrder(['small.webp', 'medium.webp', 'large.webp'])
-        ->call('sort', 'size')
+        ->call('sortFiles', 'size')
         ->assertSeeInOrder(['large.webp', 'medium.webp', 'small.webp']);
 });
 

@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
+use Livewire\Exceptions\MethodNotFoundException;
 use LogicException;
 use ReflectionMethod;
 use Throwable;
@@ -315,6 +316,11 @@ trait InteractsWithForm
     public function saveAndGo(string $url): void
     {
         if (! method_exists($this, 'save') || ! (new ReflectionMethod($this, 'save'))->isPublic()) {
+            // a component with no form (a page with a view of its own) has no "Save and go": refused as a missing method
+            if ($this->form->fields() === []) {
+                throw new MethodNotFoundException('saveAndGo');
+            }
+
             throw new LogicException('The component ['.static::class.'] has a form but no public save() method.');
         }
 

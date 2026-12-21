@@ -110,12 +110,12 @@ it('refuses another panel\'s page keyed like an admin section for the real reaso
     {
         public function key(): string
         {
-            return 'media';
+            return 'content';
         }
     };
 
     expect(fn () => app(Pages::class)->add($page::class, 'partners'))
-        ->toThrow(InvalidArgumentException::class, 'cannot be registered in the panel [partners]: its key [media] is taken by an admin section, and a page\'s key is the same in every panel.');
+        ->toThrow(InvalidArgumentException::class, 'cannot be registered in the panel [partners]: its key [content] is taken by an admin section, and a page\'s key is the same in every panel.');
 });
 
 it('lists a page only in the panels that list it', function () {

@@ -57,7 +57,7 @@ class HataProvider extends ServiceProvider
 
         // Menu: change an item Hata or a module registered.
         //
-        // Hata::menu()->modify('media', fn (AdminMenuItem $item) => $item->with(order: 5));
+        // Hata::menu()->modify('pages.media', fn (AdminMenuItem $item) => $item->with(order: 5));
 
         // Menu: change or declare a group.
         //

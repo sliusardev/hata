@@ -674,7 +674,7 @@ final class MediaLibraryPage extends Page
         $this->redirect(route('admin.media.zip', ['ids' => $ids]));
     }
 
-    public function sort(string $column, bool $narrow = false): void
+    public function sortFiles(string $column, bool $narrow = false): void
     {
         if (! in_array($column, self::SORTABLE, true)) {
             return;

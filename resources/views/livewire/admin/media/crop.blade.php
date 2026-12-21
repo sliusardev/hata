@@ -252,7 +252,7 @@ new #[Layout('hata::layouts.focus')] #[Title('hata::media.crop.title')] class ex
     /**
      * The library at the file's folder, or the dashboard when a site removed the library page.
      */
-    public function libraryUrl(Media $media): string
+    protected function libraryUrl(Media $media): string
     {
         return Route::has('admin.pages.media')
             ? route('admin.pages.media', ['folder' => $media->folder_id ?? 'none'])

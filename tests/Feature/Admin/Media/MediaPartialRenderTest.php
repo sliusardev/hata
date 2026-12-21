@@ -121,13 +121,13 @@ it('narrows the list view too: opening a row, a checkbox and a sort on the first
         ->and(renderedIslands($component))->toBe(['bulk', 'files'])
         ->and(implode("\n", $component->effects['islandFragments']))->toContain('wire:key="media-pick-'.$media->id.'-on"');
 
-    $component->call('sort', 'name', true)->assertSet('sortBy', 'name');
+    $component->call('sortFiles', 'name', true)->assertSet('sortBy', 'name');
 
     expect($component->effects)->not->toHaveKey('html')
         ->and(renderedIslands($component))->toBe(['files']);
 
     // From page 2 a sort goes back to page 1, and the page links are outside the islands.
-    $component->call('gotoPage', 2)->call('sort', 'size', true)->assertSet('sortBy', 'size');
+    $component->call('gotoPage', 2)->call('sortFiles', 'size', true)->assertSet('sortBy', 'size');
 
     expect($component->effects)->toHaveKey('html');
 });
