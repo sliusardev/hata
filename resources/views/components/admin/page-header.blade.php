@@ -110,16 +110,28 @@
                             <flux:menu.separator @class(['sm:hidden' => ! $lineEverywhere]) />
                         @endif
                         @php
+                            // the folded ones first (the page's own actions, as their buttons stand), then those always in "⋮" (the built-in View on site, Replicate, Delete last)
+                            $menuOrder = array_merge(
+                                $folds ? array_keys(array_filter($places, fn (string $place): bool => $place === 'auto')) : [],
+                                array_keys(array_filter($places, fn (string $place): bool => $place === 'menu')),
+                            );
                             $actionDrawn = false;
+                            $lastPlace = null;
                         @endphp
-                        @foreach ($headerActions as $headerAction)
+                        @foreach ($menuOrder as $menuIndex)
                             @php
-                                $menuPlace = $places[$loop->index];
+                                $headerAction = $headerActions[$menuIndex];
+                                $menuPlace = $places[$menuIndex];
                             @endphp
-                            @continue($menuPlace === 'button' || ($menuPlace === 'auto' && ! $folds))
-                            @if ($headerAction instanceof \Hata\Actions\ActionGroup && $menuPlace === 'menu' && $actionDrawn)
+                            @if ($lastPlace === 'auto' && $menuPlace === 'menu')
+                                {{-- between the folded actions (phone only) and those always here --}}
+                                <flux:menu.separator class="sm:hidden" />
+                            @elseif ($headerAction instanceof \Hata\Actions\ActionGroup && $menuPlace === 'menu' && $actionDrawn)
                                 <flux:menu.separator />
                             @endif
+                            @php
+                                $lastPlace = $menuPlace;
+                            @endphp
                             @php
                                 $actionDrawn = true;
                             @endphp
