@@ -18,6 +18,7 @@ use Hata\Actions\UnpublishBulkAction;
 use Hata\Actions\ViewAction;
 use Hata\Actions\ViewOnSiteAction;
 use Hata\Contracts\HataUser;
+use Hata\Forms\Components\TextInput;
 use Hata\Hata;
 use Hata\Resources\Resources;
 use Illuminate\Database\Eloquent\Model;
@@ -341,4 +342,48 @@ it('rebinds to a copy only the closures bound to the action it copies', function
     $original = Action::make('main')->label($label)->action(fn (): null => null);
 
     expect((clone $original)->getLabel())->toBe('From helper');
+});
+
+it('labels an action\'s form from its owner\'s lines, else the headline of a field\'s name, never a raw key', function () {
+    Hata::recordActions('resources.notes')->add(
+        Action::make('retitle')->schema([TextInput::make('title'), TextInput::make('priority_level')])->action(fn () => null),
+    );
+    $this->actingAs(User::factory()->withRole('super-admin')->create());
+    $note = Note::query()->create(['title' => 'First']);
+
+    $html = notesList()->mountAction('retitle', record: $note->id)->html();
+
+    expect($html)->toContain('>Title<')
+        ->toContain('Priority Level')
+        ->not->toContain('content.fields.');
+});
+
+it('reads the named fields again from the record after a header action, keeping what the editor typed in the others', function () {
+    $resource = new class extends NoteResource
+    {
+        public function key(): string
+        {
+            return 'refreshed-notes';
+        }
+
+        public function getHeaderActions(string $page): array
+        {
+            return $page === 'edit' ? [
+                Action::make('archive')
+                    ->action(fn (Note $record) => $record->update(['body' => 'Archived']))
+                    ->after(fn ($livewire) => $livewire->refreshFormData(['body'])),
+            ] : [];
+        }
+    };
+    app(Resources::class)->register($resource);
+    $this->actingAs(User::factory()->withRole('super-admin')->create());
+    $note = Note::query()->create(['title' => 'First', 'body' => 'Draft']);
+
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'refreshed-notes', 'record' => $note->id])
+        ->set('data.title', 'Typed, not saved')
+        ->callAction('archive')
+        ->assertSet('data.body', 'Archived')
+        ->assertSet('data.title', 'Typed, not saved');
+
+    expect($note->fresh()?->title)->toBe('First');
 });

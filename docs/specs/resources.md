@@ -927,7 +927,7 @@ resource when it registers, naming it (any built-in a resource's list may have i
 resource without a trash is skipped). Built-ins show outside the trash or in it as the table says; a resource's or a
 module's own action never shows on a trash tab (only Hata's restore, delete for good and "Empty the trash" do). A
 `danger` action asks first even without `requiresConfirmation()`. A module uses
-`Hata::recordActions('resources.<key>')`, `bulkActions()` and `toolbarActions()`. An action used in several places is a class of its own (`php artisan hata:action ChangeStatus [--bulk]` writes `app/Hata/Actions/ChangeStatusAction.php`: `getDefaultName()` and `setUp()`, Filament's), listed as `ChangeStatusAction::make()`. A record deleted or moved out of
+`Hata::recordActions('resources.<key>')`, `bulkActions()` and `toolbarActions()`. An action used in several places is a class of its own (`php artisan hata:action ChangeStatus [--bulk]` writes `app/Hata/Actions/ChangeStatusAction.php`: `getDefaultName()` and `setUp()`, Filament's), listed as `ChangeStatusAction::make()`. A header action on the edit page that changes the record reads those fields into the form again with `->after(fn ($livewire) => $livewire->refreshFormData(['status']))` (Filament's): only the named fields, so the editor's unsaved changes in the others stay. A record deleted or moved out of
 the tab since the list was drawn answers any record action with a danger toast, "This record no longer exists.",
 never an error page.
 

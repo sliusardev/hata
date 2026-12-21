@@ -4,9 +4,15 @@ namespace Hata\Actions\Concerns;
 
 use Closure;
 use Hata\Actions\Action;
+use Hata\Forms\Components\Field;
+use Hata\Forms\Components\Placeholder;
 use Hata\Forms\Components\Step;
 use Hata\Forms\Form;
 use Hata\Forms\FormPlace;
+use Hata\Resources\ResourceForm;
+use Hata\Support\Translation\VendorTranslations;
+use Illuminate\Support\Facades\Lang;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Livewire\Component;
 
@@ -51,6 +57,55 @@ trait HasForm
         $this->schema = $components;
 
         return $this;
+    }
+
+    /**
+     * Labels the action's form (`Form::labelsUsing()`): a field's `label()`, else its owner's line beside the action's
+     * own (`hata_resources.<key>.fields.<name>` for an action labelled from `hata_resources.<key>.actions.<name>`,
+     * `hata_pages.<key>.fields.<name>` on a page), else the content lines a field reads anywhere
+     * (`Field::ownLabelKey()`), else the headline of its name, never a raw key. A `Placeholder`'s heading is its
+     * `label()`, else the owner's line, else none.
+     */
+    private function labelled(Form $form): Form
+    {
+        $found = function (string $name): ?string {
+            foreach ($this->labelKeys as $key) {
+                $line = Str::beforeLast($key, '.actions.').'.fields.'.$name;
+
+                if (str_contains($key, '.actions.') && Lang::has($line)) {
+                    return $line;
+                }
+            }
+
+            return null;
+        };
+        $labelKey = function (Field $field) use ($found): ?string {
+            if ($field->labelKey !== null) {
+                return $field->labelKey;
+            }
+
+            $line = $found(ResourceForm::labelName($field)) ?? $field->ownLabelKey();
+
+            return Lang::has($line) ? $line : null;
+        };
+
+        return $form->labelsUsing(
+            function (Field $field) use ($labelKey): string {
+                $line = $labelKey($field);
+
+                return $line !== null ? VendorTranslations::fieldLabel($line) : Str::headline(ResourceForm::labelName($field));
+            },
+            function (Placeholder $field) use ($found): ?string {
+                if ($field->labelKey !== null) {
+                    return $field->heading();
+                }
+
+                $line = $found($field->name);
+
+                return $line !== null ? VendorTranslations::label($line) : null;
+            },
+            fn (Field $field): string => $labelKey($field) ?? $field->ownLabelKey(),
+        );
     }
 
     /**
@@ -150,7 +205,7 @@ trait HasForm
             ->livewire($livewire)
             ->statePath($root);
 
-        return $this->forms[$root] = $form;
+        return $this->forms[$root] = $this->labelled($form);
     }
 
     /**
@@ -160,7 +215,7 @@ trait HasForm
     {
         $components = isset($this->steps[$step]) ? $this->steps[$step]->getComponents($this->evaluate(...)) : null;
 
-        return $components === null ? null : Form::make($components, FormPlace::Action, "the action [{$this->name}]")->livewire($livewire)->statePath($root);
+        return $components === null ? null : $this->labelled(Form::make($components, FormPlace::Action, "the action [{$this->name}]")->livewire($livewire)->statePath($root));
     }
 
     /**

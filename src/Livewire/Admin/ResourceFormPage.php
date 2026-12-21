@@ -941,6 +941,32 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
     }
 
     /**
+     * Reads the named fields of the form again from the saved record (Filament's), after an action changed it: a header
+     * action's `->after(fn ($livewire) => $livewire->refreshFormData(['status']))`. The other fields keep what the
+     * editor typed and has not saved. Dot paths name nested state; nothing on the create page.
+     *
+     * @param  list<string>  $attributes
+     */
+    public function refreshFormData(array $attributes): void
+    {
+        unset($this->record);
+        $record = $this->record;
+
+        if ($record === null) {
+            return;
+        }
+
+        $typed = $this->data;
+        $this->form->fill($record, fn (array $data): array => $this->resource->mutateFormDataBeforeFill($data, $record));
+        $saved = $this->data;
+        $this->data = $typed;
+
+        foreach ($attributes as $attribute) {
+            data_set($this->data, $attribute, data_get($saved, $attribute));
+        }
+    }
+
+    /**
      * Fills the form and its rows, on mount and after a save: the resource's `beforeFill()`, then the form state of
      * the saved record (through `mutateFormDataBeforeFill()`), else a new record's defaults with the translation's
      * copied values, then `afterFill()`, whose state the form takes. The folded
