@@ -11,6 +11,7 @@ use Hata\Support\Media\MemoryGuard;
 use Hata\Notifications\Notification;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
@@ -245,7 +246,17 @@ new #[Layout('hata::layouts.focus')] #[Title('hata::media.crop.title')] class ex
 
     private function redirectToLibrary(Media $media): void
     {
-        $this->redirectRoute('admin.pages.media', ['folder' => $media->folder_id ?? 'none'], navigate: true);
+        $this->redirect($this->libraryUrl($media), navigate: true);
+    }
+
+    /**
+     * The library at the file's folder, or the dashboard when a site removed the library page.
+     */
+    public function libraryUrl(Media $media): string
+    {
+        return Route::has('admin.pages.media')
+            ? route('admin.pages.media', ['folder' => $media->folder_id ?? 'none'])
+            : route('dashboard');
     }
 
     /**
@@ -371,7 +382,7 @@ new #[Layout('hata::layouts.focus')] #[Title('hata::media.crop.title')] class ex
     $result = $this->resultSize;
     $canCopy = auth()->user()->can('create', Hata\Models\Media::class);
     $hasOriginal = filled($media->original_path);
-    $libraryUrl = route('admin.pages.media', ['folder' => $media->folder_id ?? 'none']);
+    $libraryUrl = $this->libraryUrl($media);
 @endphp
 
 <div

@@ -10,7 +10,9 @@
 
 <x-hata::admin.content :width="$this->contentWidth($this->naturalContentWidth())" class="space-y-6" data-test="media-move" :wire:poll.2s.keep-alive="$polling ? 'tick' : null">
     <div class="flex items-center gap-3">
-        <flux:button variant="ghost" icon="arrow-left" :href="route('admin.pages.media')" wire:navigate :aria-label="__('hata::media.batch.back')" :tooltip="__('hata::media.batch.back')" />
+        @if (Route::has('admin.pages.media'))
+            <flux:button variant="ghost" icon="arrow-left" :href="route('admin.pages.media')" wire:navigate :aria-label="__('hata::media.batch.back')" :tooltip="__('hata::media.batch.back')" />
+        @endif
         <div class="min-w-0">
             <flux:heading size="xl" level="1">{{ __('hata::media.move.title') }}</flux:heading>
             <flux:text>{{ __('hata::media.move.description') }}</flux:text>
