@@ -1113,7 +1113,9 @@ Information in a card of its own beside the fields is an information card (`Form
 A resource's form has two columns. The main column draws the form cards of the area `top`, then the fields and
 sections in the order `form()` lists them, then the cards of the area `main`. The side column, drawn only when it holds something, has the fields and sections sent there with
 `aside()`, the cards of the area `side-top` (drawn first, right after the Publication card, as a block's Placement),
-the cards of the area `side`, and Delete ([resources](resources.md), "The form").
+the cards of the area `side`, and Delete ([resources](resources.md), "The form"). A section sent `inModal()` (v0.32.0)
+leaves both columns: `Form::layout()` puts it in a third bucket, `modal` (`Form::groups('modal')`,
+`InteractsWithForm::formGroups('modal')`), and the page header opens it in a flyout ("A section in a dialog" below).
 
 **`Section::make(string $labelKey)`** groups fields in a card with a heading (a translation key or a plain string).
 
@@ -1125,6 +1127,9 @@ the cards of the area `side`, and Delete ([resources](resources.md), "The form")
 | `columns(int\|array $columns)` | a grid of the fields (Filament's name): a number of columns from the `lg` breakpoint up, one below it (a phone stacks them), or a number per breakpoint (`['default' => 1, 'md' => 2]`, breakpoints `default`, `sm`, `md`, `lg`, `xl`, `2xl`, 1 to 12; anything else throws). Without it the fields stack as before |
 | `collapsible(bool $on = true)` | the heading becomes a button (`aria-expanded`, a chevron) that folds the card in the browser (Alpine and its collapse plugin, no request; the fields stay in the page, so their values and the leave-page warning stay) (Filament's name) |
 | `collapsed(bool $on = true)` | starts the card folded; makes it collapsible (Filament's name) |
+| `icon(?string $icon)` | a Flux icon (micro) before the heading, and on the header button of an `inModal()` section (Filament's name; v0.32.0) |
+| `inModal(bool $on = true)` | takes the card out of the form's flow: the page header offers it (a button before Save, labelled with its heading and icon) and opens it in a flyout drawn inside the record form (v0.32.0; "A section in a dialog" below) |
+| `inMenu(bool $on = true)` | where the page header offers an `inModal()` card: `inMenu()` always as an item of the header's "⋮" menu, `inMenu(false)` always as a button; not called, a button from `sm` up and an item of "⋮" on a phone. Calling it implies `inModal()` (v0.32.0) |
 | `persistCollapsed(bool $on = true)` | keeps the open or folded state in `localStorage` under `hata.collapsed.<form target>.section.<heading key>@<place>` (the form's `FormContext::$target`: `resources.<key>`, `content.<type>`, `pages.<key>`, …, and the section's place in the form; `InteractsWithForm::collapseStoreKey()`); makes it collapsible (Filament's name). The key is per form, not per record or panel: an editor's preference, the same on every record of the form |
 
 The kept state is applied before the page is painted by an inline script at the end of the layout
@@ -1248,6 +1253,31 @@ Tabs::make()->tabs([
 ])->persistTabInQueryString(),
 ```
 
+#### A section in a dialog (v0.32.0)
+
+`Section::make(...)->inModal()` takes a card the editor rarely needs out of sight (the owner's reason for the side
+cards in a dialog, decision 124). The page header offers it before Save, in the order `form()` lists the sections,
+after Hata's own side cards in a dialog ([resources](resources.md), "Side cards in a dialog"); the flyout is the same
+Flux slide-over as theirs, wider (40rem), drawn **inside `<form id="record-form">`**, so its fields are form state:
+the form's Save saves them (one save path, the same rules and hooks), the flyout's "Done" only closes it, and closing
+keeps what was typed. A save refused with an error of its fields (`data.<name>`, or a relationship `Repeater`'s
+`children.<name>`) opens the flyout again, and `scrollToError()` reaches the field in it. In the flyout the card never
+folds (`collapsible()` is ignored there), and on a read-only form or a trashed record its fields are disabled as anywhere in the form; `aside()` with `inModal()` leaves the side column too. A collapsible section
+holding a relationship `Repeater` now also opens on that repeater's error (`children.<name>`). Cost: none; opening
+and closing are Alpine and Flux, no request, and the card is rendered as it was, only elsewhere.
+
+```php
+Section::make('hata_resources.equipment.sections.purchase')->icon('banknotes')->inModal()->schema([...]),
+Section::make('hata_resources.equipment.sections.internal')->inMenu()->schema([...]),  // always an item of "⋮"
+```
+
+**Refusals** (`InvalidArgumentException`, naming the section): only a resource's or a content type's form has a page
+header to open a dialog from (`ResourceFormPage`), so `Form::make()` refuses an `inModal()` section in every other
+place: a Hata page's form, theme settings, a relation manager's own form and its pivot form, an action's form, a
+dashboard's filters form. `Tab::schema()` refuses one inside a tab (only a section at the top of the form opens in a
+dialog). A related resource whose form has an `inModal()` section is edited on its own pages from a relation manager,
+not in a slide-over (`RelationManagerMode::needsPages()`, [resources](resources.md), "Modes").
+
 ### Containers (the seam)
 
 `Section`, `Tabs` and `Tab` are containers: they implement `Hata\Forms\Components\Contracts\Container`
@@ -1273,7 +1303,8 @@ holds nothing sent `aside()`, a field's `aside()` inside a container is ignored.
 ### Pages
 
 As resources: a Hata page's form has the main column with its fields and sections in the order `form()` lists them,
-and the side column, drawn only when it holds something, with the fields and sections sent there with `aside()`. A
+and the side column, drawn only when it holds something, with the fields and sections sent there with `aside()`
+(`inModal()` is refused there, above). A
 `Section` is a card with its heading; the fields between sections share a card. There are no form cards, related
 lists or Delete. The header's Save and the sticky bar's submit the form ([hata-pages](hata-pages.md), "A page with a
 form").
@@ -1526,7 +1557,7 @@ Declaring fields is code only: no query, no file read. What a form costs when it
 
 ## Tests
 
-`tests/Feature/Forms` (`RadioTest`, `SliderTest`, `VisibleJsTest`, `FormLayoutTest` for `Section::description()`, `columns()` and `columnSpan()`, `SelectServerSearchTest` for `getSearchResultsUsing()`, `SelectDisabledOptionsTest`, `FormTest`, `RepeaterFieldTest`, `RowsFieldWalksTest`, `RowActionsByPathTest`, `RichTextInRowsTest`, `BuilderFieldTest`, `BuilderRowActionsTest`, `BuilderMediaTest`, `MenuItemsFieldTest`, `PlaceholderFieldTest`, `RichEditorButtonsTest`,
+`tests/Feature/Forms` (`RadioTest`, `SliderTest`, `VisibleJsTest`, `FormLayoutTest` for `Section::description()`, `columns()` and `columnSpan()`, `SectionInModalTest` for `Section::icon()`, `inModal()`, `inMenu()`, the `modal` layout, the refusals, the flyout reopening on an error and modal form cards, `SelectServerSearchTest` for `getSearchResultsUsing()`, `SelectDisabledOptionsTest`, `FormTest`, `RepeaterFieldTest`, `RowsFieldWalksTest`, `RowActionsByPathTest`, `RichTextInRowsTest`, `BuilderFieldTest`, `BuilderRowActionsTest`, `BuilderMediaTest`, `MenuItemsFieldTest`, `PlaceholderFieldTest`, `RichEditorButtonsTest`,
 `GalleryFieldTest`, `FieldMethodsTest` for `default()`, `placeholder()` and `disabled()`, `CheckboxListTest` (fixed
 options on a page, the relationship field on the fixture `Machine::tags()`: save, sync, the disabled-option guard, the
 query count, `saveRelationshipsUsing()` and its refusal, forged requests against disabled options on a page form and

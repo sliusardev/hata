@@ -158,6 +158,7 @@ name to this index, in the same commit.
 121. Notifications: one `Notification` for toasts and the bell, Hata's own toast stack, `type = hata`
 122. Actions: one runner and Filament's `Action` for every button that does something
 123. The media library is a wrapper Page
+124. Replicate and a panel's own look; header items choose button or "⋮", and side cards and sections may open in a dialog
 
 ## Conventions
 

@@ -17,7 +17,9 @@ php artisan hata:panel Partners
 
 The command writes `app/Hata/Panels/PartnersPanelProvider.php` and lists it in `config/hata.php` → `panels`
 (adding the section, the admin first, to a config file without one; when the file cannot be edited it prints the
-lines to add and fails). It refuses an existing file, a taken or reserved id, and a cached config.
+lines to add and fails). It refuses an existing file, a taken or reserved id, and a cached config. Since v0.32.0 it also
+writes the panel's own CSS, `resources/css/panels/<id>.css`, and adds it to `vite.config.js` ("A panel's own look"
+below).
 
 ```php
 namespace App\Hata\Panels;
@@ -39,6 +41,10 @@ class PartnersPanelProvider extends PanelProvider
             ->topNavigation()                 // a bar on top instead of the sidebar
             ->maxContentWidth('7xl')
             ->contentAlignment('center')
+            ->viteTheme('resources/css/panels/partners.css') // the panel's own CSS, built by the site's Vite
+            ->font('Inter')                   // null → Hata's font
+            ->favicon(asset('partners.svg'))  // null → Hata's favicons
+            ->darkMode(false)                 // always light; true by default
             ->databaseNotifications()         // the bell; off by default
             ->databaseNotificationsPolling('30s') // opt-in; by default the bell never polls
             ->resources([OrderResource::class])
@@ -93,6 +99,37 @@ Paths are unique, one segment, not a content language code or prefix variant, no
 route. A refusal names the panel and the path. The admin's path is resolved where Hata's own admin routes load
 (`routes/admin.php`, before the site's routes), as before panels, and not again here, so a site route under it
 (`/admin/export`) still boots. `hata:panel` asks `PanelPath::resolve()` before it writes anything.
+
+## A panel's own look (v0.32.0)
+
+A panel can look like a product of its own (Filament's names; decision 124). Each method costs nothing on a panel that
+does not call it, and the admin may call them too (a site's subclass of `AdminPanelProvider`). The head
+(`partials/head`) reads them from the panel whose chrome is drawn: the current panel, else the admin (sign-in pages, a
+user with no panel).
+
+| Method | What it does |
+|---|---|
+| `viteTheme(string\|array $entries, ?string $buildDirectory = 'build')` | the site's Vite entries for the panel, printed in its head after Hata's CSS. Added to the panel's assets when it boots (`Panels::boot()`), so an entry not built yet is left out with a log warning, as any admin asset (`AdminAssets`, [widgets](widgets.md), "Your own classes in the admin"). `getViteTheme()` |
+| `font(?string $family, ?string $url = null)` | the panel's sans font: Bunny Fonts' stylesheet of the family (400, 500, 600, with a `preconnect`), or the stylesheet at `$url` (self-hosted). Prints the link and `:root { --font-sans: '<family>', … }`, and skips Hata's own font preload (`@hataFonts`) on that panel. A family other than letters, digits, spaces, dots, hyphens and underscores is refused (`InvalidArgumentException`). A font the site builds itself goes in the panel's CSS instead. `getFontFamily()`, `getFontUrl()`, `hasBunnyFont()` |
+| `favicon(?string $url)` | one `<link rel="icon">` instead of Hata's three favicon links. `getFavicon()` |
+| `darkMode(bool $condition = true)` | `false`: the panel's own pages are always light: `<html data-hata-light>` instead of `class="dark"`, and the user's stored appearance is neither applied nor cleared there (a small script, printed only when some panel is light-only, keeps Flux's appearance off such pages, also after `wire:navigate`). The account pages, drawn with the chrome of the user's first panel, always follow the user's own choice, so a user of a light-only panel can still pick Dark there. `hasDarkMode()`, `CurrentPanel::isLightOnly()`, `Panels::hasLightOnlyPanel()` |
+
+**The panel's CSS.** `hata:panel Name`, when it creates a panel, also:
+
+1. writes `resources/css/panels/<id>.css` from `stubs/panel-css.stub`: the admin CSS recipe (Tailwind's theme and
+   Hata's tokens as references, the utilities in the components layer, `source(none)`, [widgets](widgets.md), "Your
+   own classes in the admin") with `@source` lines from that folder (`../../../app/Hata`, `../../views/hata`,
+   `../../views/vendor/hata`); plain rules below it change the look (`:root { --color-accent: #0f766e; }`). An
+   existing file is the site's own and is never overwritten;
+2. adds `'resources/css/panels/<id>.css'` to the `input` list of the one `laravel({ input: [...] })` call in
+   `vite.config.js` (`HostFiles::addViteInput()`, the admin CSS's edit generalized; a config it cannot read safely is
+   left alone and the line to add is printed);
+3. writes `->viteTheme('resources/css/panels/<id>.css')` in the provider (`stubs/panel-provider.stub`);
+4. reports both files and reminds to run `npm run build`.
+
+**A panel made before v0.32.0** gets it by hand: copy `stubs/panel-css.stub` to `resources/css/panels/<id>.css`, add
+that path to the Vite input list, add `->viteTheme('resources/css/panels/<id>.css')` to the provider's `panel()`, and
+run `npm run build`.
 
 ## Definitions are global, appearances are per panel
 
@@ -176,7 +213,8 @@ One layout for every panel (`hata::layouts.app`), drawn from the chrome panel: t
 `/settings`) the first panel the user may enter, else none. Its menu, topbar, assets, brand name and logo (the
 site's when unset; the admin keeps `app.name`), the logo's link (the panel's dashboard), colours (the site's
 scheme when unset), sidebar or top navigation, content width and alignment (between a page's own and
-`hata.panel.*`). No panel: the site's brand, no menu. Nothing is remembered between requests.
+`hata.panel.*`), and its look (`viteTheme()`, `font()`, `favicon()`, `darkMode()`, above; `darkMode(false)` only on
+the panel's own pages). No panel: the site's brand, no menu. Nothing is remembered between requests.
 
 ## Sign-in and landing
 

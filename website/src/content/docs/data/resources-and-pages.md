@@ -321,8 +321,8 @@ page, or `Hata::recordActions()`), in the selection bar (`bulkActions()` with `B
 over Hata's `save` and, on a record form, `cancel`). It links (`url()`) or runs (`action()`), asks
 first with `requiresConfirmation()`, and opens a form in its modal with `schema([...])` (or `steps([...])`); the
 closure gets the record, the selected records or the form's `$data`. In a resource's own `recordActions()` a key
-names one of Hata's built-ins (`edit`, `view`, `viewOnSite`, `publish`, `unpublish`, `delete`, `restore`,
-`forceDelete`) to drop it (`false`) or change it (a closure):
+names one of Hata's built-ins (`edit`, `view`, `viewOnSite`, `publish`, `unpublish`, `replicate`, `delete`, `restore`,
+`forceDelete`) to drop it (`false`), change it (a closure) or turn on one that starts off (`true`):
 
 ```php
 public function recordActions(): array
@@ -333,6 +333,35 @@ public function recordActions(): array
             ->action(fn (Equipment $record, array $data) => $record->replicate()->fill($data)->save()),
         'viewOnSite' => false,
     ];
+}
+```
+
+**Replicate** copies a record to start a similar one (Filament's `ReplicateAction`). It is off until you turn it on,
+on the rows and on the edit page's header, each map on its own. The copy takes the form's values and the other
+columns, gets a new address from its title, starts as a draft and without translations, and opens in its edit page;
+relations the form does not hold come along only when you list them:
+
+```php
+public function recordActions(): array
+{
+    return ['replicate' => fn (ReplicateAction $action) => $action->relationships(['tags'])];
+}
+
+public function getHeaderActions(string $page): array
+{
+    return $page === 'edit' ? ['replicate' => true] : [];
+}
+```
+
+**Button or "⋮" in the page header.** Too many buttons in a page's header look cluttered, so each header action
+chooses: `inMenu()` always puts it in the header's "⋮" menu, `inMenu(false)` keeps it a button, and without either it
+is a button on a wide screen and an item of "⋮" on a phone (a `primary` one and Save stay buttons). On a record's edit
+page Hata's View on site, Replicate, Delete and Delete for good are in "⋮" from the start; bring one back:
+
+```php
+public function getHeaderActions(string $page): array
+{
+    return $page === 'edit' ? ['delete' => fn (DeleteAction $action) => $action->inMenu(false)] : [];
 }
 ```
 

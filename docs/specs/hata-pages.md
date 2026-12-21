@@ -381,7 +381,13 @@ A page that draws more than a table overrides `render()`. The shared pieces are 
 
 - `<x-hata::admin.page-header heading="…" description="…" back-url="…" back-label="…">` with an `actions` slot (and a
   `below` slot under the title, where a resource's form puts its translation chips): the same header as a resource's
-  list and form;
+  list and form. Since v0.32.0 it folds on a phone (each header action a button, an item of one "⋮" or by the width,
+  "Actions" below) and the slots tell it what they hold: `<x-slot:actions :primary="n">` counts the slot's buttons
+  that never fold (1 by default when the slot holds anything: a Save; `0` when it holds none), and
+  `<x-slot:menu :auto="n" :always="m">` holds the page's own `<flux:menu.item>`s, first in the "⋮": `always` ones on
+  every width, `auto` ones only on a phone (each such item carries `sm:hidden group-data-expanded/header-actions:hidden`
+  and its button in `actions` `max-sm:group-data-collapsed/header-actions:hidden`, as the record form's dialog buttons
+  do). The counts decide whether the "⋮" shows and whether anything folds (nothing does with a single item);
 - `{{ $this->table }}`: the page's declared table (`table()`, `filters()`, `recordActions()`, `recordClasses()`,
   and a module's additions under `pages.<key>`) where the view wants it, as `{{ $this->form }}` draws the form: the
   filters, the rows with their inline actions and "⋮" menu, the confirmation dialog, pagination and the empty state.
@@ -577,6 +583,9 @@ class CompanyProfilePage extends Page
   content language, and `getState()` gives the field's value as the map `locale => value` ([forms](forms.md), "A
   value per language"). A `Placeholder` that shows nothing is refused when the form is built; it gets
   `$record = null` and a `FormContext` with the target `pages.<key>`, the signed-in user and `creating` false.
+  `Section::inModal()` and `inMenu()` (v0.32.0) are refused on a page's form (only a resource's record form has a
+  header to open a dialog from, [forms](forms.md), "A section in a dialog"); a module's form card of the area `modal`
+  is drawn as a `side` card there.
 - **The default view** (`hata::partials.admin.page`) draws the header with Save (`type="submit" form="page-form"`),
   then the form (`{{ $this->form }}`), then the table when `table()` has columns. The central area is `7xl` when the
   form has a side column (`aside()`), else `3xl`, unless `maxContentWidth()` says otherwise, as a resource's form.
@@ -899,6 +908,25 @@ public function recordActions(): array
   row's "⋮" menu (a `danger` one in red); with them it is drawn inline before the "⋮"
   (`partials/admin/lists/record-actions`), a group as a dropdown. A url action is a link (`wire:navigate`, unless it
   opens a new tab: `openUrlInNewTab()`, or `url($url, true)`). Header and toolbar actions are buttons by default.
+- **Button or "⋮" in the header** (v0.32.0; the owner's call: many header buttons look ugly). A header action that
+  does not choose is a button from `sm` up and an item of the header's one "⋮" menu on a phone (a `primary` one, and
+  the page's Save, stay buttons); `inMenu()` puts it in "⋮" on every width, `inMenu(false)` keeps it a button on every
+  width. A header `ActionGroup` in its default "⋮" look joins that one menu, set apart; a `button()` group stays a
+  group. The "⋮" shows on every width when anything is always in it, else only on a phone when something folds; with
+  one item nothing folds. Below `sm` the width toggle is hidden. Markers: `header-action-<name>` (a button, or an
+  item always in "⋮"), `header-menu-action-<name>` (a folded action's item), `action-<name>` (a merged group's item),
+  `header-more`, `header-more-button` ([resources](resources.md), "The header's "⋮" menu").
+
+  ```php
+  public function getHeaderActions(): array
+  {
+      return [
+          Action::make('import')->color('primary')->action(fn () => …),          // a button on every width
+          Action::make('export')->action(fn () => …),                             // a button; on a phone in "⋮"
+          Action::make('purge')->color('danger')->inMenu()->action(fn () => …),   // always in "⋮"
+      ];
+  }
+  ```
 - **Compiled per request.** The page's maps go through `ActionList::compile()` with the target `pages.<key>` (lines
   `hata_pages.<key>.actions`), so a module adds, changes or removes a page's actions with `Hata::recordActions()`,
   `Hata::toolbarActions()` and `Hata::headerActions('pages.<key>')`. A mistake (a `BulkAction` among record actions,

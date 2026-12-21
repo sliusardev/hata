@@ -136,6 +136,31 @@ Section::make('hata_resources.equipment.sections.purchase')->collapsed()->persis
 The cards in the side column (Publication, Language and translations, Address) fold the same way out of the box, the
 language card starting folded; a resource returns `false` from `collapsibleSideCards()` to keep them plain.
 
+A card the editor rarely needs can leave the form altogether. `inModal()` puts a section behind a button in the page
+header, before Save, labelled with its heading (and `icon()`); the button opens the card in a panel from the right.
+It is still part of the form: Save saves it, "Done" only closes it, and a save that fails on one of its fields opens it
+again. `inMenu()` offers it in the header's "⋮" menu instead of as a button:
+
+```php
+Section::make('hata_resources.equipment.sections.purchase')->icon('banknotes')->inModal()->schema([...]),
+Section::make('hata_resources.equipment.sections.internal')->inMenu()->schema([...]),
+```
+
+The built-in side cards do the same from the resource, each on its own: `publicationPlacement()` and
+`languagePlacement()` return `'aside'` (the default), `'modal'` (a header button showing the state or the language) or
+`'menu'` (an item of "⋮"); `addressPlacement()` also takes `'modal'` and `'menu'`. With nothing left in the side
+column the form takes the narrow width:
+
+```php
+public function languagePlacement(): string
+{
+    return 'modal';
+}
+```
+
+Only a resource's or a content type's form opens cards in a dialog: a section inside a tab, or on a Hata page's form,
+refuses `inModal()`.
+
 ## 5. Validation
 
 Each field kind brings its own rules (a `TextInput` is a string of at most 255 characters, a `DatePicker` a date, a
