@@ -1209,7 +1209,8 @@ default `'22rem'`, a page's or a resource's `cardWidth()` overriding it; named `
 (the site's resource classes, [resources](resources.md)), `pages` (the site's Hata page classes,
 [hata-pages](hata-pages.md)), `panels` (the panel provider classes, the admin's first, [panels](panels.md)),
 `notifications` (`notifications.prune_read_after_days`, default 30, null keeps read notifications,
-[notifications](notifications.md)) and `themes` (`themes.path`, the themes folder, default `base_path('themes')`).
+[notifications](notifications.md)), `forms` (the public forms: `path`, `max_per_minute`, `queue`, `allow_private_webhooks`,
+`prune`, `retention_months`, [inbox](inbox.md)) and `themes` (`themes.path`, the themes folder, default `base_path('themes')`).
 `Hata\Support\Config\HataConfig::merge()` puts the site's file over the package's defaults: nested maps merge key by
 key (a site's file from an older Hata still gets newer keys), lists (`content.types`, `content.reserved_slugs`, `resources`, `pages`, `panels`)
 replace the default list whole, and `panel.interface_locales` replaces whole (a site can drop `uk`). Data that is not
@@ -1290,7 +1291,7 @@ These are Hata features, not defaults a site can opt out of:
 - `Lang::handleMissingKeysUsing()` for vendor literals (decision 7). Laravel keeps one handler: a site that needs its
   own calls `Hata\Support\Translation\VendorTranslations::translate($key, $replace, $locale)` from it first.
 - Hata's `validation.attributes` (global, in `resources/lang-framework`) also name fields in the site's forms.
-- `Relation::morphMap()` entries `entry`, `entry_group`, `setting` (never `enforceMorphMap()`).
+- `Relation::morphMap()` entries `entry`, `entry_group`, `setting`, `inbox_form`, `inbox_message`, `inbox_channel`, `inbox_delivery` (never `enforceMorphMap()`).
 - `Gate::before`: a `super-admin` passes every ability, the site's too.
 - `permission.models.role` is `Hata\Models\Role`; spatie's tables (with Hata's `label`/`is_system` columns on
   `roles`).

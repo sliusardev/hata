@@ -502,6 +502,31 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Forms
+    |--------------------------------------------------------------------------
+    |
+    | The public forms: an address that takes what any HTML form sends. "path"
+    | is the first segment of the addresses (/f/aB3dE6gH), one segment of
+    | lowercase letters, digits and hyphens. "max_per_minute" is the ceiling of
+    | one form for all its visitors together (each visitor's own limit is set in
+    | the form). "queue" names the queue the deliveries go to (null: the
+    | default one). "allow_private_webhooks" lets a webhook call private and
+    | local addresses: for development only. "prune" deletes messages older
+    | than "retention_months"; both are chosen in Site settings.
+    |
+    */
+
+    'forms' => [
+        'path' => 'f',
+        'max_per_minute' => 120,
+        'queue' => null,
+        'allow_private_webhooks' => false,
+        'prune' => false,
+        'retention_months' => 12,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Users
     |--------------------------------------------------------------------------
     |

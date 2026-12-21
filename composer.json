@@ -42,6 +42,7 @@
             "Hata\\Database\\Seeders\\": "database/seeders/"
         },
         "files": [
+            "src/Inbox/helpers.php",
             "src/Themes/helpers.php"
         ]
     },

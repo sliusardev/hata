@@ -1,0 +1,75 @@
+<?php
+
+namespace Hata\Models;
+
+use Hata\Database\Factories\InboxDeliveryFactory;
+use Hata\Enums\DeliveryStatus;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\UseFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
+
+/**
+ * One message on its way through one channel. The row is the truth about the delivery, not a queued job. `type` and
+ * `target` (for display, no secrets) stay when the channel is deleted.
+ *
+ * @property int $id
+ * @property int $message_id
+ * @property int|null $channel_id
+ * @property string $type
+ * @property string|null $target
+ * @property DeliveryStatus $status
+ * @property int $attempts
+ * @property Carbon|null $next_attempt_at
+ * @property int|null $response_code
+ * @property string|null $error
+ * @property Carbon|null $sent_at
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ */
+#[Fillable(['message_id', 'channel_id', 'type', 'target', 'status', 'attempts', 'next_attempt_at', 'response_code', 'error', 'sent_at'])]
+#[UseFactory(InboxDeliveryFactory::class)]
+class InboxDelivery extends Model
+{
+    /** @use HasFactory<InboxDeliveryFactory> */
+    use HasFactory;
+
+    /**
+     * @var array<string, mixed>
+     */
+    protected $attributes = ['status' => 'pending', 'attempts' => 0];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'message_id' => 'integer',
+            'channel_id' => 'integer',
+            'status' => DeliveryStatus::class,
+            'attempts' => 'integer',
+            'next_attempt_at' => 'datetime',
+            'response_code' => 'integer',
+            'sent_at' => 'datetime',
+        ];
+    }
+
+    /**
+     * @return BelongsTo<InboxMessage, $this>
+     */
+    public function message(): BelongsTo
+    {
+        return $this->belongsTo(InboxMessage::class, 'message_id');
+    }
+
+    /**
+     * @return BelongsTo<InboxChannel, $this>
+     */
+    public function channel(): BelongsTo
+    {
+        return $this->belongsTo(InboxChannel::class, 'channel_id');
+    }
+}

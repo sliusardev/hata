@@ -44,6 +44,7 @@ use Hata\Http\Middleware\ServePanel;
 use Hata\Http\Middleware\SetContentLocale;
 use Hata\Http\Middleware\SetLocale;
 use Hata\Http\Middleware\UseThemeForLivewire;
+use Hata\Inbox\FormAddresses;
 use Hata\Livewire\Account\AppearancePage;
 use Hata\Livewire\Account\LanguagePage;
 use Hata\Livewire\Account\ProfilePage;
@@ -66,6 +67,10 @@ use Hata\Livewire\Admin\ThemesPage;
 use Hata\Models\BlockPlacement;
 use Hata\Models\Entry;
 use Hata\Models\EntryGroup;
+use Hata\Models\InboxChannel;
+use Hata\Models\InboxDelivery;
+use Hata\Models\InboxForm;
+use Hata\Models\InboxMessage;
 use Hata\Models\Role;
 use Hata\Models\Setting;
 use Hata\Notifications\BellRefresh;
@@ -141,6 +146,8 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Exceptions\Handler;
 use Illuminate\Foundation\Http\Kernel;
+use Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull;
+use Illuminate\Foundation\Http\Middleware\TrimStrings;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Session\Middleware\StartSession;
@@ -300,6 +307,7 @@ class HataServiceProvider extends ServiceProvider
         ));
 
         $this->app->scoped(PageMeta::class);
+        $this->app->scoped(FormAddresses::class);
         $this->app->scoped(ClusterNavigation::class);
         $this->app->scoped(HomePage::class);
         $this->app->scoped(PublicRecords::class);
@@ -584,6 +592,10 @@ class HataServiceProvider extends ServiceProvider
             'entry' => Entry::class,
             'entry_group' => EntryGroup::class,
             'setting' => Setting::class,
+            'inbox_form' => InboxForm::class,
+            'inbox_message' => InboxMessage::class,
+            'inbox_channel' => InboxChannel::class,
+            'inbox_delivery' => InboxDelivery::class,
         ]);
     }
 
@@ -874,7 +886,8 @@ class HataServiceProvider extends ServiceProvider
 
     /**
      * `SetLocale` runs on the whole `web` group; `RedirectToLanguagePrefix` and then `LookUpContent` before the
-     * session starts (routes/web.php), so a prefix redirect looks nothing up.
+     * session starts (routes/web.php), so a prefix redirect looks nothing up. What a public form sends is stored as it
+     * was typed, so Laravel's global trimming and emptying of input leave its address alone.
      */
     private function configureMiddleware(): void
     {
@@ -883,6 +896,11 @@ class HataServiceProvider extends ServiceProvider
 
         $kernel->appendMiddlewareToGroup('web', SetLocale::class);
         $kernel->appendMiddlewareToGroup('web', UseThemeForLivewire::class);
+
+        $toForm = fn (Request $request): bool => $request->is(config('hata.forms.path').'/*');
+        TrimStrings::skipWhen($toForm);
+        ConvertEmptyStringsToNull::skipWhen($toForm);
+
         $kernel->addToMiddlewarePriorityBefore(StartSession::class, LookUpContent::class);
         $kernel->addToMiddlewarePriorityBefore([StartSession::class, LookUpContent::class], RedirectToLanguagePrefix::class);
     }
