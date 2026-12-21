@@ -8,17 +8,20 @@ use Hata\Forms\Components\CheckboxList;
 use Hata\Forms\Components\Contracts\Container;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\RowsField;
+use Hata\Forms\Components\Section;
 use Hata\Forms\Components\Select;
 use Hata\Forms\Components\Tabs;
 use Hata\Forms\Form;
 use Hata\Forms\Get;
 use Hata\Forms\RowsPath;
+use Hata\Forms\Schema;
 use Hata\Livewire\Admin\Concerns\HasRows;
 use Hata\Models\Media;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Media\MediaLookup;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
@@ -413,6 +416,71 @@ trait InteractsWithForm
     public function formGroups(string $column): array
     {
         return $this->form->groups($column);
+    }
+
+    /**
+     * The form's sections opened in a flyout from the page header (`Section::inModal()`), in order: its heading and
+     * icon, its browser condition, its place in the header (`menu` always an item of "⋮", `button` always a button,
+     * `auto` by the width), its cards' group and the error keys of its fields (`data.<name>`, and `children.<name>` of
+     * a relationship `Repeater`'s rows). Each is named by its place among them, shown or not, so one that comes and
+     * goes moves no other's flyout; one whose every field is hidden is left out.
+     *
+     * @return list<array{name: string, heading: string, icon: string|null, xShow: string|null, place: 'auto'|'button'|'menu', test: string, group: array{container: Container|null, fields: list<Field>}, errorKeys: list<string>}>
+     */
+    public function sectionDialogs(): array
+    {
+        $dialogs = [];
+        $groups = $this->formGroups('modal');
+
+        if ($groups === []) {
+            return [];
+        }
+
+        $form = $this->form;
+        $path = $form->getStatePath();
+        $record = $this->formRecord();
+        $context = $this->formContext();
+
+        foreach ($groups as $index => $group) {
+            $section = $group['container'];
+
+            if (! $section instanceof Section) {
+                continue;
+            }
+
+            $fields = Schema::fields([$section]);
+
+            if ($fields !== [] && array_all($fields, fn (Field $field): bool => $form->isFieldHidden($field, $record, $context))) {
+                continue;
+            }
+
+            $roots = [];
+
+            foreach ($fields as $field) {
+                $roots[] = "{$path}.{$field->name}";
+                $roots[] = "children.{$field->name}";
+            }
+
+            $dialogs[] = [
+                'name' => "section-{$index}",
+                'heading' => $section->labelText(),
+                'icon' => $section->icon,
+                'xShow' => $section->xShow($path),
+                'place' => match ($section->inMenu) {
+                    null => 'auto',
+                    true => 'menu',
+                    false => 'button',
+                },
+                'test' => Str::slug($section->labelText()),
+                'group' => $group,
+                'errorKeys' => array_values(array_filter(
+                    $this->getErrorBag()->keys(),
+                    fn (string $key): bool => array_any($roots, fn (string $root): bool => $key === $root || str_starts_with($key, $root.'.')),
+                )),
+            ];
+        }
+
+        return $dialogs;
     }
 
     /**

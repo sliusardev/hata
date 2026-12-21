@@ -172,10 +172,10 @@ class Section implements Container
 
     /**
      * Takes the card out of the form's flow: a button in the page header, before Save, labelled with its heading (and
-     * icon), opens it in a flyout drawn inside the record form, so the form's Save saves its fields and the flyout's
+     * icon), opens it in a flyout drawn inside the form, so the form's Save saves its fields and the flyout's
      * Done only closes it; a refused save with an error in it opens it again. It is never folded there
-     * (`collapsible()` is ignored in the flyout), and with `aside()` it leaves the side column too. A resource's or a
-     * content type's section only, at the top of its form: a page's, a theme's, a dialog's or a tab's form refuses it.
+     * (`collapsible()` is ignored in the flyout), and with `aside()` it leaves the side column too. A resource's, a
+     * content type's or a page's section only, at the top of its form: a theme's, a dialog's or a tab's form refuses it.
      */
     public function inModal(bool $condition = true): static
     {

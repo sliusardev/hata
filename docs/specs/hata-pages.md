@@ -583,9 +583,9 @@ class CompanyProfilePage extends Page
   content language, and `getState()` gives the field's value as the map `locale => value` ([forms](forms.md), "A
   value per language"). A `Placeholder` that shows nothing is refused when the form is built; it gets
   `$record = null` and a `FormContext` with the target `pages.<key>`, the signed-in user and `creating` false.
-  `Section::inModal()` and `inMenu()` (v0.32.0) are refused on a page's form (only a resource's record form has a
-  header to open a dialog from, [forms](forms.md), "A section in a dialog"); a module's form card of the area `modal`
-  is drawn as a `side` card there.
+  `Section::inModal()` and `inMenu()` apply (v0.32.1; [forms](forms.md), "A section in a dialog"): the shared page
+  header offers the section, before Save or in "⋮", under a view of the page's own too, and its flyout is drawn inside
+  the form. A module's form card of the area `modal` is still drawn as a `side` card on a page.
 - **The default view** (`hata::partials.admin.page`) draws the header with Save (`type="submit" form="page-form"`),
   then the form (`{{ $this->form }}`), then the table when `table()` has columns. The central area is `7xl` when the
   form has a side column (`aside()`), else `3xl`, unless `maxContentWidth()` says otherwise, as a resource's form.

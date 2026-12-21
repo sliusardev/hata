@@ -97,7 +97,7 @@ class Tab implements Container
             }
 
             if ($component instanceof Section && $component->isInModal()) {
-                throw new InvalidArgumentException("The tab [{$this->labelKey}] holds no inModal() section: [{$component->labelKey}] is drawn in the tab, and only a section at the top of a resource's form opens in a dialog. Remove inModal().");
+                throw new InvalidArgumentException("The tab [{$this->labelKey}] holds no inModal() section: [{$component->labelKey}] is drawn in the tab, and only a section at the top of the form opens in a dialog. Remove inModal().");
             }
         }
 

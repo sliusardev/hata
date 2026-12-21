@@ -103,6 +103,12 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.32.1 (a page's sections in a dialog)
+
+Additive: nothing to migrate, no assets changed. `Section::inModal()` and `inMenu()` work on a Hata page's form too,
+where v0.32.0 refused them; the page header draws their buttons ([forms](forms.md), "A section in a dialog";
+[hata-pages](hata-pages.md)).
+
 ### What changed for v0.32.0 (Replicate, a panel's own look, dialogs and the header's "⋮")
 
 Nothing to migrate and nothing stored changes shape. Republish the assets (`php artisan vendor:publish

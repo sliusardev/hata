@@ -176,9 +176,9 @@ class Form implements Htmlable
         }
 
         foreach (Schema::containers($form->components) as $section) {
-            // only a resource's form page has a header to open a dialog from (Hata\Livewire\Admin\ResourceFormPage)
-            if ($section instanceof Section && $section->isInModal()) {
-                throw new InvalidArgumentException("The section [{$section->labelKey}] of ".($owner ?? "a {$place->value} form").' uses inModal(): only a resource\'s or a content type\'s section opens in a dialog from the page header. Remove inModal().');
+            // only a record's form page and a page have a header to open a dialog from (<x-hata::admin.page-header>)
+            if ($section instanceof Section && $section->isInModal() && ! in_array($place, [FormPlace::Resource, FormPlace::ContentType, FormPlace::Page], true)) {
+                throw new InvalidArgumentException("The section [{$section->labelKey}] of ".($owner ?? "a {$place->value} form").' uses inModal(): only a resource\'s, a content type\'s or a page\'s section opens in a dialog from the page header. Remove inModal().');
             }
         }
 

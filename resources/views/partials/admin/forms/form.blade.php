@@ -10,7 +10,8 @@
     Receives $form, $readOnly (false on a page), $record (null on a page) and $context (the FormContext, target
     `pages.<key>`, or the page's formCardTarget()). A page with a formCardTarget() draws its form cards
     (partials/admin/forms/cards) in the same frame: top before the form's cards, main after them, side in the side
-    column, or after main when the form has none. What the browser does without a request (the unsaved mark, the leave dialog, Ctrl/Cmd+S,
+    column, or after main when the form has none. Its sections sent `inModal()` are drawn in flyouts inside the form,
+    opened from the page header (<x-hata::admin.page-header> draws their buttons). What the browser does without a request (the unsaved mark, the leave dialog, Ctrl/Cmd+S,
     scrolling to the first error) is the Alpine component `adminForm` (resources/js/record-form.js).
 --}}
 @php
@@ -61,6 +62,8 @@
                 </div>
             @endforeach
         </div>
+
+        @include('hata::partials.admin.forms.section-dialogs', ['sections' => $this->sectionDialogs(), 'form' => $form, 'images' => $images, 'locale' => $locale, 'record' => $record, 'context' => $context, 'card' => $card])
 
         @unless ($readOnly)
             @include('hata::partials.admin.forms.save-bar', $formActions !== null ? ['formActions' => $formActions] : [])

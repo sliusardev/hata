@@ -158,8 +158,8 @@ public function languagePlacement(): string
 }
 ```
 
-Only a resource's or a content type's form opens cards in a dialog: a section inside a tab, or on a Hata page's form,
-refuses `inModal()`.
+`inModal()` and `inMenu()` work on a Hata page's form as well. A section inside a tab, in a theme's settings or in an
+action's form refuses them.
 
 ## 5. Validation
 
