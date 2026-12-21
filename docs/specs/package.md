@@ -103,6 +103,24 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.31.0 (the media library on the Page API)
+
+Nothing to migrate and nothing stored changes shape; no assets changed. The media library, its optimize page and its
+move page are Hata's own Pages (decision 123; [media](media.md), [hata-pages](hata-pages.md)). Renamed, **with no
+alias** (no real site yet):
+
+| Before | Now |
+|---|---|
+| route `admin.media.index` (`/admin/media`) | `admin.pages.media` (same address) |
+| route `admin.media.optimize`, `/admin/media/optimize` | `admin.pages.media-optimize`, `/admin/media-optimize` |
+| route `admin.media.move`, `/admin/media/move` | `admin.pages.media-move`, `/admin/media-move` |
+| menu item `media` (`Hata::menu()->modify('media', …)`) | `pages.media`; the page itself is `Hata::pages()->modify('media', …)` / `remove('media')` |
+| SFCs `hata::admin.media.index`, `.optimize`, `.move` (`Livewire::test('hata::admin.media.index')`) | classes `Hata\Livewire\Admin\Media\MediaLibraryPage`, `MediaOptimizePage`, `MediaMovePage`; views `hata::admin.media.{index,optimize,move}` |
+| a content width chosen in the browser under `hata.content-width.media` | `hata.content-width.pages.media` (an earlier choice is forgotten once) |
+
+Unchanged: crop (`admin.media.crop`), zip, direct-check and source routes, the `media.*` permissions, the picker.
+New on every `Page`: `navigationLabel()`, `shouldRegisterNavigation()`, `navigationActiveRoutes()`.
+
 ### What changed for v0.30.0 (actions)
 
 Nothing to migrate and nothing stored changes shape. Republish the assets (`php artisan vendor:publish

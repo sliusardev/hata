@@ -82,6 +82,9 @@ home; both use Filament's names (decision 94). Where a resource names one record
 | `navigationGroup()` = `data` | `navigationGroup()` = `data` |
 | `navigationSort()` = 100 | `navigationSort()` = 100 |
 | `navigationParentItem()` = null | `navigationParentItem()` = null |
+| none | `navigationLabel()` = `title()` (Filament's `getNavigationLabel()`): the menu item's label |
+| none | `shouldRegisterNavigation()` = true (Filament's name): false leaves out the menu item; the route and permission stay |
+| none | `navigationActiveRoutes(): list<string>` = []: further route name patterns on which the menu item is current |
 | `permission(string $action)`: `<key>.<action>` | `permission()`: `<key>.view` by default, another ability, a `Closure(HataUser): bool`, or null for every user of the admin |
 | `static string $model` | `static string $model` (only for a table of a query; with `records()`, unset or a `Hata\Tables\Record` subclass) |
 | `table(): list<Column>` (`TextColumn`, `IconColumn`, …; with `contentGrid()`, `Stack`/`Split` too) | `table(): list<Column>` (none: no table; with `contentGrid()`, `Stack`/`Split` too) |
@@ -147,7 +150,7 @@ own, such as `['password.confirm']`; `[]` by default, read once when the routes 
   default permission whose group already exists (a resource's, a content type's). The route's segment is checked
   once more when the routes register.
 - **Hata's own pages** (`themes`, the Themes page, [themes](themes.md); `maintenance`, the Maintenance page,
-  [maintenance](maintenance.md)) are Pages too, added by HataServiceProvider with `Pages::addOwn()` when the registry
+  [maintenance](maintenance.md); `media`, `media-optimize` and `media-move`, [media](media.md)) are Pages too, added by HataServiceProvider with `Pages::addOwn()` when the registry
   is built, before the config's, so a site's page cannot take their keys (it is refused as "already the page …"). A
   site or a module may `remove()` one or `modify()` its menu entry (order, …), but a `modify()` that changes its
   `permission` throws at once (`InvalidArgumentException`: "The permission of Hata's own page [themes] cannot be
@@ -156,6 +159,9 @@ own, such as `['password.confirm']`; `[]` by default, read once when the routes 
   class keyed like it is refused ("its key [themes] is Hata's own page …"). The registry does not name Hata's
   pages; it keeps what `addOwn()` was given. `addOwn()` is public only because the service provider calls it: it is
   `@internal`, for Hata's own pages alone; a site's or a module's page is added with `add()` (or the config).
+  An own page may hold a key in `RESERVED`, its own section's segment (`media`; `Pages::ownsSection()`), which a
+  site's page is still refused, and an own page never registers a `<key>.view` permission group: Hata's own
+  permissions are declared in `config/internal/permissions.php`.
 - **Dashboards** (`Hata\Pages\Dashboard` subclasses, [widgets](widgets.md)): one that keeps the key `dashboard` is
   not an entry but its panel's dashboard, served at the panel's root (`Pages::dashboardFor($panelId)`;
   `find('dashboard')` is null); `remove('dashboard')`, `modify('dashboard')`, a replacement with a `permission()` or a
@@ -192,8 +198,10 @@ admin.
   `admin.pages.themes.settings` and `admin.pages.themes.preview.stop`, the Maintenance Actions and Logs pages'
   `admin.pages.maintenance-actions.run` and `admin.pages.maintenance-logs.chunk`, registered in `routes/admin.php`, which
   stay when the page is removed). The segment check of a page's key leaves them out.
-- **Menu:** one lazy item per page, key `pages.<key>`, with the page's `title()`, `navigationIcon()`, `navigationGroup()`, `navigationSort()` and `navigationParentItem()`. It shows
-  to a user the page allows, and is current on `admin.pages.<key>` and `admin.pages.<key>.*`.
+- **Menu:** one lazy item per page, key `pages.<key>`, with the page's `navigationLabel()` (its `title()` by default), `navigationIcon()`, `navigationGroup()`, `navigationSort()` and `navigationParentItem()`. It shows
+  to a user the page allows, and is current on `admin.pages.<key>`, `admin.pages.<key>.*` and the patterns of
+  `navigationActiveRoutes()`. A page whose `shouldRegisterNavigation()` is false has no item (a tool opened from
+  another page, such as the media batch pages); in a cluster it still has its tab.
 - **Authorization:** the trait `Hata\Pages\Concerns\GuardsPage` checks `allows()` on every request of the page, its
   first load and each Livewire update (a 403 otherwise), and sets the title from `title()`. Both are Livewire trait
   hooks, so a page's own `boot()` or `rendering()` neither skips nor replaces them. The base declares
