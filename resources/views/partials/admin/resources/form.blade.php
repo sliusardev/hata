@@ -174,9 +174,11 @@
                     @if ($languageOffNote)
                         <flux:text class="max-w-64 text-xs" data-test="language-off-note">{{ __('hata::content.form.language_off') }}</flux:text>
                     @endif
+                    {{-- the card buttons and Save wrap as one group, so a narrow header never leaves Save alone on a line --}}
+                    <div class="flex flex-wrap items-center gap-2">
                     @if ($sideModals)
                         {{-- the side cards in a flyout, each opened by its button showing the card's summary (no request) --}}
-                        <div class="contents" @if ($combined) x-show="$wire.relation === ''" @unless ($formOpen) style="display: none" @endunless @endif data-test="side-buttons">
+                        <div class="flex flex-wrap items-center gap-2" @if ($combined) x-show="$wire.relation === ''" @unless ($formOpen) style="display: none" @endunless @endif data-test="side-buttons">
                             @if ($publicationModal)
                                 @php
                                     $publicationNow = $this->publication;
@@ -224,6 +226,7 @@
                             @endif
                         </flux:button>
                     @endif
+                    </div>
                 </x-slot:actions>
             @endif
         </x-hata::admin.page-header>
