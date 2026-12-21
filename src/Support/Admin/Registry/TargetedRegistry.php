@@ -182,12 +182,15 @@ abstract class TargetedRegistry
      * A fresh registry of the calls aimed at exactly these targets, from the first to the last, none of their wider
      * ones: what a relation manager takes from its related resource (`resources.machines`, never `resources.*`).
      *
+     * `$own` are the entries the list declares itself, added first as in `resolve()`.
+     *
      * @param  list<string>  $links
+     * @param  list<Entry>  $own
      * @return TRegistry
      */
-    public function resolveLinks(array $links): Registry
+    public function resolveLinks(array $links, array $own = []): Registry
     {
-        return $this->build($links, []);
+        return $this->build($links, $own);
     }
 
     /**

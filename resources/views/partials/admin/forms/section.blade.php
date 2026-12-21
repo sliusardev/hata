@@ -30,8 +30,8 @@
         :class="($bare ? 'rounded-lg border border-zinc-200 dark:border-zinc-700' : $card).' p-5'"
         wire:key="{{ $keyPrefix }}-group-{{ $index }}"
         :data-test="'form-section-'.Illuminate\Support\Str::slug($container->labelText())"
-        :x-show="$container->xShow()"
-        :x-cloak="$container->xShow() !== null"
+        :x-show="$container->xShow($form->getStatePath())"
+        :x-cloak="$container->xShow($form->getStatePath()) !== null"
     >
         <div class="{{ $container->gridClasses() }}">
             @foreach ($shownFields as $field)

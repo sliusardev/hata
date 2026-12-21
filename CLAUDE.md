@@ -16,7 +16,7 @@ PHP `^8.4` (local 8.4; CI 8.5), Laravel `^13.48`, Livewire `^4.4.13` (SFC, no Vo
 - `Hata\HataServiceProvider` (auto-discovered) does what a site's providers, `bootstrap/app.php` and `routes/console.php` would: config, routes, middleware, views, translations, Livewire/Blade namespaces, commands, the schedule, the morph map, the admin menu, assets.
 - Livewire SFC pages are `resources/views/livewire/**/name.blade.php` as `hata::…`, plain ASCII names (no ⚡ prefix, decision 74); every full page declares `#[Layout('hata::layouts.app')]`. Logic-heavy pages keep their class in `src/Livewire/Admin`. Blade views and components are `hata::…` / `<x-hata::…>`; a site overrides them in `resources/views/vendor/hata/…` (not SFC pages).
 - Panels (decision 107, spec panels): `Hata\Panels\PanelProvider` classes in `config('hata.panels')`, the admin (`AdminPanelProvider`) first; resource/page definitions are global, each panel lists where they appear and owns its menu, topbar, dashboard and assets; `Hata::panel($id)`, `Hata::currentPanel()`; panel addresses only through `Panel::route()`, records through `recordQuery()`.
-- One entry point for extensions: `Hata\Hata` (`menu()`, `topbar()`, `dashboard()`, `widgets()`, `pages()`, `resources()`, `assets()`, `publicSources()`, the targeted `columns()`/`filters()`/`rowActions()`/`bulkActions()`/`formCards()`), all on `Hata\Support\Admin\Registry\Registry`; spec admin-extensions.
+- One entry point for extensions: `Hata\Hata` (`menu()`, `topbar()`, `dashboard()`, `widgets()`, `pages()`, `resources()`, `assets()`, `publicSources()`, the targeted `columns()`/`filters()`/`recordActions()`/`bulkActions()`/`formCards()`), all on `Hata\Support\Admin\Registry\Registry`; spec admin-extensions.
 - Forms: one core `Hata\Forms\Form` + `InteractsWithForm`, fields in `src/Forms/Components`, applicability by `Field::problemIn(FormPlace)`; used by resources, pages, content/block types and theme settings; spec forms.
 - Tables: `Hata\Tables` (`TableView`, columns, filters, actions) shared by resource lists and pages; specs resources, hata-pages.
 - Public site: plain Blade, never Livewire, `Route::localized()`, the wildcard `ContentRouter` over public sources, its own CSS entry `resources/css/site.css`; themes draw first, built-in views last; specs content, themes, blocks.
@@ -156,6 +156,7 @@ name to this index, in the same commit.
 119. List tabs are an override map over the built-in tabs
 120. Collapsible cards: folded in the browser, kept per form
 121. Notifications: one `Notification` for toasts and the bell, Hata's own toast stack, `type = hata`
+122. Actions: one runner and Filament's `Action` for every button that does something
 
 ## Conventions
 

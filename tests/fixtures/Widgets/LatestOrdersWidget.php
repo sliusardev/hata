@@ -3,7 +3,7 @@
 namespace Tests\Fixtures\Widgets;
 
 use App\Models\Order;
-use Hata\Tables\Actions\Action;
+use Hata\Actions\Action;
 use Hata\Tables\Columns\TextColumn;
 use Hata\Widgets\TableWidget;
 use Illuminate\Database\Eloquent\Builder;

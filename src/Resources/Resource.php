@@ -27,7 +27,6 @@ use Hata\Support\PublicSite\Slugs;
 use Hata\Support\Resources\ResourceSource;
 use Hata\Support\Resources\SharedDifferences;
 use Hata\Support\Seo\PageMeta;
-use Hata\Tables\Actions\Action;
 use Hata\Tables\Columns\Column;
 use Hata\Tables\Columns\Layout\Component;
 use Hata\Tables\Filters\Filter;
@@ -370,14 +369,67 @@ abstract class Resource
     }
 
     /**
-     * The actions on one record of the list (Filament's `recordActions()`), in the "⋮" menu after Hata's own (Edit,
-     * View on site, Publish, Delete, …) unless drawn inline (`button()`, `link()`, `iconButton()`). Labelled by the
-     * site's `hata_resources.<key>.actions.<name>` unless they set one; a name that is one of Hata's own actions is
-     * refused when the resource registers. Their closures run with the resource as `$this`.
+     * The actions on one record of the list (Filament's `recordActions()`), as an override map over Hata's built-ins
+     * (`ResourceListActions::record()`: `edit`, `view`, `viewOnSite`, `publish`, `unpublish`, `delete`, `restore`,
+     * `forceDelete`): `'delete' => false` drops one, `'delete' => fn (Action $action) => $action->modalHeading(…)`
+     * changes it, an unkeyed `Action::make('archive')->…` adds one after them (in the "⋮" menu unless drawn inline,
+     * `button()`, `link()`, `iconButton()`, or grouped, `ActionGroup`). Labelled by the site's
+     * `hata_resources.<key>.actions.<name>` unless they set one. Built for each request on the resource; a module's
+     * `Hata::recordActions('resources.<key>')` applies after them (`ActionList::compile()`).
      *
-     * @return list<Action>
+     * @return array<array-key, mixed>
      */
     public function recordActions(): array
+    {
+        return [];
+    }
+
+    /**
+     * The actions of the list's selection bar (`BulkAction` only), an override map over Hata's built-ins
+     * (`ResourceListActions::bulk()`: `delete`, `publish`, `unpublish`, `restore`, `forceDelete`), as
+     * `recordActions()`; a module's `Hata::bulkActions('resources.<key>')`.
+     *
+     * @return array<array-key, mixed>
+     */
+    public function bulkActions(): array
+    {
+        return [];
+    }
+
+    /**
+     * The actions beside the list's search and filters, an override map over Hata's built-in `emptyTrash` (the Trash
+     * tab's), as `recordActions()`; a module's `Hata::toolbarActions('resources.<key>')`.
+     *
+     * @return array<array-key, mixed>
+     */
+    public function toolbarActions(): array
+    {
+        return [];
+    }
+
+    /**
+     * The actions in the title row of one of the resource's pages (`index`, `create`, `edit`), an override map over
+     * Hata's built-ins as `recordActions()`: on `index` `create` (a button to the create page, for a user who may
+     * create; a group's list keeps its own members' control); on `edit` `viewOnSite`, `delete`, and for a record in
+     * the trash `restore` and `forceDelete`. A module's `Hata::headerActions('resources.<key>', page: …)` applies after
+     * them.
+     *
+     * @return array<array-key, mixed>
+     */
+    public function getHeaderActions(string $page): array
+    {
+        return [];
+    }
+
+    /**
+     * The actions under the record form, beside Save (Filament's `getFormActions()`): an override map over Hata's
+     * `save` (the form's submit) and `cancel` (back to the list, or to the parent's page): `'cancel' => false` drops
+     * one, a closure changes it, an unkeyed `Action::make('saveAndPreview')` adds one (run on the page's record). A
+     * module's `Hata::formActions('resources.<key>')`.
+     *
+     * @return array<array-key, mixed>
+     */
+    public function getFormActions(): array
     {
         return [];
     }

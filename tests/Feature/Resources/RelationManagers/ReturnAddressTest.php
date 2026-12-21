@@ -105,7 +105,7 @@ it('names the parent in the back link, and goes back after creating or deleting,
         ->set('data.name', 'Hammer drill')
         ->call('save')
         ->assertNoRedirect()
-        ->call('delete')
+        ->callAction('delete')
         ->assertRedirect($back);
 
     expect(Machine::query()->find($drill->id))->toBeNull();

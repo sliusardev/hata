@@ -21,8 +21,10 @@ final class Get
      * @param  array<array-key, mixed>  $state
      * @param  array<string, string>  $aliases  first segments read under another key (`StatePath`): a content type's
      *                                          own fields by the names it declares them (`$get('phone')`)
+     * @param  string  $base  the key of the form's state inside `$state` (a mounted action's index in the component's
+     *                        `mountedActionsData`, held whole so no item of it is left a reference)
      */
-    public function __construct(array &$state, private readonly array $aliases = [])
+    public function __construct(array &$state, private readonly array $aliases = [], private readonly string $base = '')
     {
         $this->state = &$state;
     }
@@ -32,12 +34,15 @@ final class Get
      */
     public function __invoke(string $path = ''): mixed
     {
+        $state = $this->base === '' ? $this->state : $this->state[$this->base] ?? [];
+        $state = is_array($state) ? $state : [];
+
         if ($path === '') {
-            return $this->state;
+            return $state;
         }
 
         $path = StatePath::resolve($path, $this->aliases);
 
-        return array_key_exists($path, $this->state) ? $this->state[$path] : data_get($this->state, $path);
+        return array_key_exists($path, $state) ? $state[$path] : data_get($state, $path);
     }
 }

@@ -344,9 +344,11 @@ removed ones deleted.
 - `orderColumn('position')`: the child's column that keeps the rows' order (`sort` when none is named); a drag
   rewrites it.
 - `reorderable(bool $condition = true)` (Filament's name, on by default): the rows drag by their handle (the shared
-  drag, [admin-extensions](admin-extensions.md), "Drag to reorder") and move with up and down, all through
-  `ResourceFormPage::moveChildRow($field, $from, $to)`; `reorderable(false)` draws neither, and the page then moves
-  nothing (a forged call changes nothing). A read-only form draws neither either. Nothing is stored before Save.
+  drag, [admin-extensions](admin-extensions.md), "Drag to reorder") and move with up and down, all through the field's
+  `reorder` row action (`ResourceFormPage::fieldBuiltIns()`: `add`, `delete` and `reorder` in the runner's `field`
+  placement, a row named by its index; changed by the repeater's `addAction()`, `deleteAction()`, `reorderAction()`);
+  `reorderable(false)` draws neither and hides `reorder` (a forged call is a 403). A read-only form has none of them
+  (a 404). Nothing is stored before Save.
 - `maxItems(n)`: the most rows the form takes (100 unless set).
 - A row's sub-fields sit side by side when the row itself is wide enough (about 11rem a field, a container query),
   and one under another below that, in a narrow main column as on a phone.
@@ -381,7 +383,7 @@ public function getRelations(): array
 ```
 
 That is a whole manager when the related model has a resource: its table (columns, filters, record actions) is that
-resource's, and its automatic actions create, edit and delete the related records in a dialog or on the related
+resource's, and its built-in actions create, edit and delete the related records in a slide-over or on the related
 resource's own pages ("Actions", "Modes").
 
 `php artisan hata:relation-manager Equipment parts` writes `app/Hata/Resources/EquipmentResource/RelationManagers/PartsRelationManager.php`
@@ -406,11 +408,11 @@ an own `form()` and `table()` ([package](package.md), "Commands").
 | `modifyQueryUsing(Builder $query): Builder` | narrows the relation's records (the list, its tabs' counts and the tab's count) |
 | `isReadOnly(): bool` | true for `hasManyThrough` |
 | `canViewForRecord(Model $owner, HataUser $user): bool` | whether the tab shows: `view` or `edit` on the parent, and `view` on the related resource when there is one |
-| `form(): array` | the dialog's own form (`FormPlace::RelationManager`); empty takes the related resource's. Declaring it opens every record in the dialog ("Modes") |
+| `form(): array` | the slide-over's own form (`FormPlace::RelationManager`); empty takes the related resource's. Declaring it opens every record in the slide-over ("Modes") |
 | `pivotForm(): array` | a many-to-many relation's pivot fields, beside the form on attach, create and edit (state in `pivot`, errors `pivot.<name>`) |
-| `actions(): array` | the override map of the automatic actions and the actions the manager adds ("Actions") |
+| `getHeaderActions()`, `recordActions()`, `bulkActions(): array` | the override maps of the built-in actions per placement, and the actions the manager adds ("Actions") |
 | `protected static ?string $mode` | `'modal'` or `'pages'` forces the mode; null (the default) lets the rules decide ("Modes") |
-| `protected static bool $automaticActions = true` | false drops every automatic action: only those `actions()` adds remain |
+| `protected static bool $automaticActions = true` | false drops every built-in action: only those the maps add remain |
 
 **`Resource::getRelations(): array`** lists manager classes and `RelationGroup::make($label, [A::class, B::class])->icon()`
 in tab order (a group: one tab, its members a segmented control under it, its badge the sum of their counts).
@@ -428,7 +430,7 @@ created and edited on their resource's pages) nor force it over a related resour
 forces pages has a related resource, and `$mode` is null, `'modal'` or `'pages'` (`'none'` or a typo is refused, naming
 the fix). Each refusal is a `ResourceRegistrationException` naming the manager's relationship and the resource.
 
-**Forms, on the manager's first request** (its `mount()`, before any dialog opens): its own `form()` is built at its
+**Forms, on the manager's first request** (its `mount()`, before any slide-over opens): its own `form()` is built at its
 place (`FormPlace::RelationManager`), and a `pivotForm()` at `FormPlace::RelationPivot`, which refuses rows (`Repeater`,
 `Builder`), files, links, `translatable()`, state hooks and a server search (`getSearchResultsUsing()`: the pivot form
 runs no field code), and a pivot field whose column the relationship does not read (`withPivot()`); a `pivotForm()` on a
@@ -485,62 +487,78 @@ related resource.
 resource's key, both locked. Every request (the first and each update) reads the parent again through its resource's
 `recordQuery()` (404 when it is gone, outside the query, in a resource that is not there, not in the component's panel,
 or that does not list the manager) and checks `canViewForRecord()` (403). It is one of `BrowserCalls::BASES`: the browser
-calls only the table's actions (sort, filters, pages, record and bulk actions), its header actions (`runHeaderAction`,
-`confirmHeaderAction`, `runPendingHeaderAction`) and its dialog's (`save`, `closeActionModal`, the form's calls,
-`searchRelated`).
+calls only the table's actions (sort, filters, pages), the action runner's (`mountAction`, `callMountedAction`,
+`unmountAction`, `mountedActionStep`: header, record and bulk actions, its slide-over's Submit and Cancel included)
+and the form's calls of its slide-over (`searchFormSelect`, `searchRelated`, the rows' and the checkbox lists' calls).
 
 ### Actions
 
-Each manager starts from the automatic actions of its relation (`AutomaticActions`), each with its permission:
+Each manager starts from the built-in actions of its relation (`AutomaticActions`: Hata's ready actions set up for the
+manager), each with its permission:
 
 | Relation | Header | Record | Bulk | Optional (off until the map says `true`) |
 |---|---|---|---|---|
 | hasMany, morphMany | `create` | `edit`, `delete` | `delete` | `associate` (header), `dissociate` (record, bulk) |
 | belongsToMany, morphToMany | `attach`, `create` | `edit`, `detach` | `detach` | `delete` (record, bulk) |
 | hasManyThrough | none | none | none | none |
-| a related model with a trash | | trash tab: `restore`, `force-delete` | the same | |
+| a related model with a trash | | trash tab: `restore`, `forceDelete` | the same | |
 
 Header actions are buttons at the right end of the table's toolbar row, beside the search and the filters (the row is
 drawn for them alone when there is neither; on a narrow screen they wrap under the search), the tab row above holding
-only the tabs; record actions are the rows' (`⋮`) and bulk
-actions the selection bar's, compiled under the manager's target with the related resource's own record and bulk
-actions after them, so a module changes or removes them with `Hata::rowActions('relations.machines.parts')->remove('delete')`
-or adds to every manager with `Hata::rowActions('relations.*')` (header actions are the manager's alone). `delete`
-runs the related resource's `DeleteRecord` (its hooks, its refusals, the trash), `restore` and `force-delete`
+only the tabs (at the full button size, as the search and filters beside them); record actions are the rows' (`⋮`)
+and bulk actions the selection bar's, all on the action runner (`InteractsWithActions`), built by one pipeline as a
+resource's (`ActionList::compile()`: the built-ins, the manager's map, then the registries), with the related
+resource's own unkeyed record and bulk actions after the manager's, so a module changes or removes them with
+`Hata::recordActions('relations.machines.parts')->remove('delete')` or adds to every manager with
+`Hata::recordActions('relations.*')`, and its header with `Hata::headerActions('relations.*')`. `delete`
+runs the related resource's `DeleteRecord` (its hooks, its refusals, the trash), `restore` and `forceDelete`
 `RestoreRecord` and `ForceDeleteRecord`; without a related resource the model's own `delete()`, `restore()` and
 `forceDelete()`, all the selected records in one transaction (a record still in use, an integrity constraint, rolls the
 others back and is named in a danger toast; any other database error stays one). `detach` removes the pivot rows and
 `dissociate` sets the foreign key (and morph type) to null, in one transaction: the records stay; a key that cannot be
 null is refused with "cannot be left without a parent". Every change dispatches `hata-relations-changed`, on which the edit page reads its tab badges again. The
-key of delete for good is `force-delete`, as on a resource's trash tab (action keys hold no capitals).
+name of delete for good is `forceDelete`, as on a resource's trash tab (names are camelCase).
 
-**The `actions()` map** (Filament's actions with Hata's map, as `getTabs()`):
+**The override maps** (Filament's names, as a resource's): `getHeaderActions()`, `recordActions()` and
+`bulkActions()`, one per placement:
 
 ```php
-public function actions(): array
+public function getHeaderActions(): array
 {
     return [
-        'dissociate' => true,                                         // an optional one, on
-        'delete' => false,                                            // an automatic one, off (record and bulk)
-        'create' => fn (Action $action) => $action->label('Add a part'), // changed (an optional one is turned on too)
-        Action::make('import')->header()->action(fn (Model $owner) => ...), // a header action
-        Action::make('stamp')->action(fn (Model $record) => ...),          // a record action
-        BulkAction::make('archive')->action(fn (Collection $records) => ...), // a bulk action
+        'associate' => true,                                                   // an optional one, on
+        'create' => fn (CreateAction $action) => $action->label('Add a part'), // changed
+        Action::make('import')->action(fn (Model $owner) => ...),              // added: its closures get the parent
     ];
+}
+
+public function recordActions(): array
+{
+    return [
+        'dissociate' => true,
+        'delete' => false,                                            // the row's Delete off (the bulk one stays)
+        Action::make('stamp')->action(fn (Model $record) => ...),
+    ];
+}
+
+public function bulkActions(): array
+{
+    return ['dissociate' => true, BulkAction::make('archive')->action(fn (Collection $records) => ...)];
 }
 ```
 
-A closure gets each action of its name whose type its parameter names (`Action` or `BulkAction`; any when untyped) and
-changes it in place or returns the one to use (of the same kind, else refused); on an optional action it turns on the
-record action and its bulk twin alike. A name the manager has no automatic action of, or a value that is none of
-those, is refused (an `InvalidArgumentException` naming the manager). `Action::header()` is valid only in a manager's
-map; a header action's `visible()`, `hidden()` and `authorize()` closures and its `action()` get the parent record, and
-one that `requiresConfirmation()` asks in the manager's dialog. `Hata\Tables\Actions\BulkAction::make($name)` takes
-`label()`, `icon()`, `color('primary'|'danger')` (danger asks first), `requiresConfirmation()`, `action(Closure(Collection,
-HataUser, ListContext))`, `visible(Closure(): bool)` and `authorize(string|Closure(HataUser): bool)`. An automatic
-action keeps its permission in a slot of its own (`guard()`, internal), checked besides the site's `authorize()`: a
-closure that calls `authorize(fn () => true)` narrows, never widens, who may run it, and an action a closure returns
-instead keeps the guard too; Save in the dialog checks again through the same compiled action.
+`true` turns an optional built-in on, `false` drops one, a closure changes one in place or returns another of the same
+class (it turns an optional one on too), an unkeyed `Action` (`BulkAction` in `bulkActions()`) is added after the
+built-ins. A name the placement has no built-in of, a value that is none of those, or an action of the wrong kind
+(`Action::problemIn()`) is refused when the list is first built (an `InvalidArgumentException` naming the manager:
+"The relation manager [...]'s header actions name the action [attach], which is none of the built-in ones"). The
+built-ins are Hata's ready actions (`CreateAction`, `EditAction`, `DeleteAction`, `AttachAction`, `AssociateAction`,
+`DetachAction`, `DissociateAction`, `RestoreAction`, `ForceDeleteAction` and the bulk ones), so a closure typed with
+the class gets it. Each keeps its permission in its guard (`guard()`, internal), checked besides the site's
+`authorize()`: a closure that calls `authorize(fn () => true)` narrows, never widens, who may run it, and an action a
+closure returns instead keeps the guard too. A header action's `visible()`, `hidden()`, `authorize()` and `action()`
+get the parent record (`$record`, or a `Model` parameter); one that `requiresConfirmation()` asks in the action modal
+(`<x-hata::actions.modal />`). `$automaticActions = false` drops every built-in.
 
 **Permissions** (resources' abilities; without a related resource every action needs `edit` on the parent):
 
@@ -549,17 +567,19 @@ instead keeps the guard too; Save in the dialog checks again through the same co
 | see the tab | `view`/`edit` on the parent and `view` on the related | `view`/`edit` on the parent |
 | `create` | `edit` on the parent and `create` on the related | `edit` on the parent |
 | `edit` | `edit` on the related | `edit` on the parent |
-| `delete`, `force-delete` | `delete` on the related | `edit` on the parent |
+| `delete`, `forceDelete` | `delete` on the related | `edit` on the parent |
 | `restore` | `edit` on the related | `edit` on the parent |
 | `attach`, `detach`, `associate`, `dissociate` | `edit` on the parent | `edit` on the parent |
 | a many-to-many's pivot-only edit | `edit` on the parent | `edit` on the parent |
 
-A forged call is refused before anything changes: an action the user does not see here is a 404, one the record does
-not allow a 403, and a record outside the manager's query is "gone" (a danger toast).
+A forged call is refused before anything changes, by the runner at the mount and again at Submit: a name the
+placement does not have, or a record named on a header action, is a 404; an action hidden or not allowed for the record
+(also when the permission went while the slide-over was open) a 403; a record outside the manager's query is "gone" (a
+danger toast, the slide-over closed).
 
 **The trash tab.** A related model with a trash (its resource's `trashes()`, or `SoftDeletes` without a resource) gives
 the manager All and Trash tabs (`TabSet::defaults(trashes: true)`): the trash lists the relation's trashed records, with
-`restore` and `force-delete` (record and bulk), and the other actions are not shown there. The relation's query keeps the
+`restore` and `forceDelete` (record and bulk), and the other actions are not shown there. The relation's query keeps the
 trash as a scope (`RelationQuery` reads the related resource's base without it), so the trash tab can lift it.
 
 ### Modes
@@ -576,9 +596,17 @@ alone:
 
 `protected static ?string $mode = 'modal'|'pages'` forces one ("Checks").
 
-**Modal mode** (`HasActionModal`). A Flux flyout (`variant="flyout"`, free) with the form, the pivot's fields under
-it, Cancel and Save. The form uses the form core (`InteractsWithForm` on the manager: `data`, `$this->form`, a
-`BelongsToSelect` through `ChoosesRelatedRecords` as on the form page), nothing read or bound while it is closed.
+**Modal mode** (`HasRelationDialog`). `create`, `edit`, `attach` and `associate` are slide-over actions
+(`slideOver()`, the runner's modal as a Flux flyout, `relationDialog()`): the heading, the parent ("Of “Bosch”") under
+it, the form (`modalContent()`: `partials/admin/relations/dialog`), the pivot's fields under it, Cancel and Save
+(Attach, Associate). The form uses the form core (`InteractsWithForm` on the manager: `data`, `$this->form`, a
+`BelongsToSelect` through `ChoosesRelatedRecords` as on the form page, rows, pickers and a server search as anywhere),
+filled when the action mounts (`mountUsing()`), nothing read or bound while no slide-over is open, and its state and
+errors gone when it closes (`actionUnmounted()`). The manager knows its dialog by a mark `relationDialog()` sets on the
+action, never by its name: a site's own `Action::make('edit')` (with `'edit' => false`) is an action as any other,
+its own form at `mountedActionsData.0`. The manager's form stays at `data` rather than an action's
+`mountedActionsData.<n>`: it is a resource's form (`unique()`, relationship fields, rows, media), saved by `SaveRecord`
+as on the form page, which an action's own `schema()` (`FormPlace::Action`) refuses.
 
 - **Create and edit** save through `SaveRecord` with the related resource (its hooks, validation, `unique()`), with the
   foreign key, or the morph type and id, of a `hasMany` or `morphMany` set from the parent after
@@ -597,14 +625,15 @@ it, Cancel and Save. The form uses the form core (`InteractsWithForm` on the man
   them is an error on the select. Save locks the parent's row while it reads the choice again and links it, and
   attaches with `syncWithoutDetaching()`, so a second submit of the same choice is refused, never a second pivot row
   (a pivot's unique key that refuses one is the same error).
-- The dialog's action and record are locked (`modalAction`, `modalRecordKey`); Save checks again that the action is
-  one the user may run here and the record is in the manager's query. After a save: a success toast, the flyout closed,
-  the table and the edit page's badges read again.
-- The form and the pivot are validated together, each showing its errors (`data.<name>`, `pivot.<name>`).
+- Which slide-over is open and the record it edits are the runner's locked stack (`mountedActions`); Save (the
+  runner's Submit) finds and checks the action again and reads the record through the manager's query. After a save:
+  a success toast, the slide-over closed, the table and the edit page's badges read again.
+- The form and the pivot are validated together, each showing its errors (`data.<name>`, `pivot.<name>`); an error,
+  or a refusal (`ProtectedActionException`), keeps the slide-over open (`halt()`).
 
 **Pages mode.** `create` links to the related resource's create page and `edit` to its edit page, each with `?return=`
 (the parent's edit page with `?relation=<relationship>`). A many-to-many has no `create` there; with a `pivotForm()` its
-`edit` opens the dialog with the pivot form alone (`edit` on the parent), the row's first-column link still opening the
+`edit` opens the slide-over with the pivot form alone (`edit` on the parent), the row's first-column link still opening the
 related record's page; without one `edit` links to the page. The related page (`ResourceFormPage`)
 reads the return (`ReturnAddress`):
 
@@ -699,7 +728,7 @@ the actions their views call (the table's sort, filters, pages and record and bu
 menu items, related search and the record's dialogs), listed in `Hata\Pages\BrowserCalls::ACTIONS`; any other public
 method of `ResourceListPage`, `ResourceFormPage` and their traits is refused as a missing one
 (`MethodNotFoundException`), the same rule as a Hata page's ([hata-pages](hata-pages.md), "Browser calls").
-`deleteSelected()` is one of them: the bulk bar deletes through `runBulkAction('delete')`.
+`deleteSelected()` is one of them: the bulk bar deletes through the action runner (`mountAction('delete', …)`).
 
 **A tree** (`treeRelation()`: a resource whose public address is `nestedIn()` a parent, and the hierarchical content
 types; **a change since 2026-12-14 for an existing tree resource**, whose list was flat by its `defaultSort()`) is listed in tree order by default on every tab but the Trash (`Hata\Support\Resources\RecordTree::sort()`:
@@ -842,24 +871,47 @@ The default order is the visible sortable column of that key when the table has 
 `Resource::applyDefaultSort($query, $direction)` (by default the model's column of that name; a content type orders by
 `coalesce(published_at, created_at)`, so a `table()` without its `date` column still opens).
 
-**Actions.** Hata's own, registered on `resources.*` and `content.*` (so a site removes or changes them by key; each
-acts on a record through `recordResource($record)`, so a group's list, All blocks, runs them per record through its
-member):
+**Actions (v0.30.0).** A resource's list runs every action on Hata's runner ([admin-extensions](admin-extensions.md),
+"Actions"; the builder, the display and running one are in [hata-pages](hata-pages.md) → Actions). Hata's built-ins
+are the list's base (`Hata\Actions\BuiltInActions\ResourceListActions`), each a ready action class in
+`Hata\Actions` with Filament's name (`EditAction`, `ViewAction`, `DeleteAction`, `DeleteBulkAction`, `RestoreAction`,
+`RestoreBulkAction`, `ForceDeleteAction`, `ForceDeleteBulkAction`, `CreateAction`) or Hata's own (`ViewOnSiteAction`,
+`PublishAction`, `PublishBulkAction`, `UnpublishAction`, `UnpublishBulkAction`, `EmptyTrashAction`): a thin UI over the
+domain service that does the work (`DeleteRecord`, `RestoreRecord`, `PublishRecord`, …), Hata's permission in its
+guard. Each acts on a record through `recordResource($record)`, so a group's list, All blocks, runs them per record
+through its member; a site may use one in its own map (`DeleteAction::make()` reads the list's resource):
 
-| Registry | Key | Order | What |
-|---|---|---|---|
-| row actions | `edit` | 10 | the edit page, for a user who may `view` and `edit` (on a read-only resource: "View", for `view`) |
-| row actions | `show` | 11 | "View" (eye icon): the same page, read-only, for a user who may `view` the record but not `edit` it (`can()` decides per record: a stronger user, the super-admin role); not on a read-only resource, whose `edit` is already "View" |
-| row actions | `view` | 18 | "View on site", in a new tab: a public record's `getPublicUrl()` (or the language-off note), for a resource with public pages or its own `getPublicUrl()`, and a routable content type, only; on a resource that narrows its public query, for a user who may `edit` ("View on site" below) |
-| row actions | `delete` | 20 | confirmed in a dialog that names the record (and on a tree how many records go with it); not in the trash |
-| bulk actions | `delete` | 10 | deletes each selected record the user may delete and that is free; the toast counts the deleted and the kept ones |
+| Placement | Name | What |
+|---|---|---|
+| record | `edit` | the edit page, for a user who may `view` and `edit` (on a read-only resource: "View", eye icon, for `view`) |
+| record | `view` | "View" (eye icon): the same page, read-only, for a user who may `view` the record but not `edit` it (`can()` decides per record: a stronger user, the super-admin role); not on a read-only resource, whose `edit` is already "View" |
+| record | `viewOnSite` | "View on site", in a new tab ("View on site" below) |
+| record | `publish`, `unpublish` | on a `Publishable` model whose form sets the publication, for a user who may `edit` |
+| record | `delete` | confirmed in a modal that names the record (and on a tree how many records go with it); a record that may not go (`deletionDenial()`, a role in use) shows why, without a submit; not in the trash |
+| record | `restore`, `forceDelete` | in the Trash tab only |
+| bulk | `delete`, `publish`, `unpublish`; trash: `restore`, `forceDelete` | each selected record the user may act on; the toast counts the done and the kept ones |
+| toolbar | `emptyTrash` | in the Trash tab without a search, while it holds something the user may delete |
+| header (`index`) | `create` | a primary button to the create page (labelled by `createLabel()`), for a user who may `create`; not on a group's list, which keeps its members' own create control (`createMembers()`) |
+| header (`edit`) | `viewOnSite`, `delete`; trash: `restore`, `forceDelete` | the record page's title row ("Header actions" under the form) |
+| form | `save`, `cancel` | the bar under the record form: `SaveAction` submits the form (labelled as the header's Save: Publish, Schedule, Save draft on a publishing form), `CancelAction` (`data-test="cancel-record"`) links back to the list, or to the parent's page when a relation manager opened the form |
 
-A record that other rows still point at is kept, and the toast says it is in use. A site adds its own actions with
-`Hata::rowActions('resources.<key>')` and `Hata::bulkActions(...)` ([admin-extensions](admin-extensions.md)).
+The title row of each of the resource's pages is `getHeaderActions(string $page)` (`index`, `create`, `edit`), an
+override map as the others; a module's `Hata::headerActions('resources.<key>', page: 'index')`. The bar under the
+record form is `getFormActions()`, an override map over `save` and `cancel` (an added action runs on the page's
+record, null on the create page); a module's `Hata::formActions('resources.<key>')`. A read-only form (a viewer's, a
+trashed record's) has none, and none of them runs there. Save is drawn twice, in the title row and in the bar, from
+the same `save` action, so dropping or changing it changes both. Save is enforced: `save()` and "Save and go" find the
+`save` action in the runner's form list first and refuse with a 403 when the form has none (`'save' => false`, a
+read-only form) or it is hidden, refused (`authorize()`) or disabled. The form's submit (Save, Enter, Ctrl/Cmd+S)
+calls `save()` straight for a plain Save (one request), and mounts a Save with a modal (`requiresConfirmation()`,
+`schema()`) or hooks (`before()`, `after()`) through the runner, whose call runs its hooks around `save()`
+(Filament's); a save refused by validation closes the modal with the errors on the form and runs no `after()`. Such a
+Save offers no "Save and go" in the leave dialog (refused by the server too); a form without a Save to run submits
+nothing. Labels read the resource's line
+`hata_resources.<key>.actions.<name>` first, then Hata's `hata::actions.<name>` (Create: the resource's line, else `createLabel()`).
 
-**Record actions.** A resource declares its own actions on one record in `recordActions()`, as a Hata page does
-(`Hata\Tables\Actions\Action`, Filament's names; the builder, the inline display, running and the gone record are in
-[hata-pages](hata-pages.md) → Record actions):
+A record that other rows still point at is kept, and the toast says it is in use. The resource's own actions and
+changes go in its override maps, Filament's names:
 
 ```php
 public function recordActions(): array
@@ -869,18 +921,26 @@ public function recordActions(): array
             ->action(fn (Model $record): string => app(DuplicateMachine::class)($record)),
         Action::make('manual')->link()->url(fn (Model $record): ?string => $record->manual_url)
             ->visible(fn (Model $record): bool => $record->manual_url !== null)->openUrlInNewTab(),
+        'viewOnSite' => false,                                        // drop a built-in
+        'delete' => fn (Action $action) => $action->modalHeading('Scrap the machine?'),   // change one
     ];
 }
+
+public function bulkActions(): array { return [BulkAction::make('feature')->action(fn (Collection $records) => …)]; }
+public function toolbarActions(): array { return []; }
 ```
 
-They are compiled when the resource registers into `Hata::rowActions('resources.<key>')` with the orders 200, 210, …,
-so in the "⋮" menu they come after Hata's own (Edit, View on site, Publish, Unpublish, Delete; in the trash Restore and
-Delete for good), labelled by the site's `hata_resources.<key>.actions.<name>` unless they set one. A name that is one
-of Hata's own row actions (`Resources::OWN_ROW_ACTIONS`: `edit`, `show`, `view`, `publish`, `unpublish`, `delete`, `restore`,
-`force-delete`) refuses the resource (`ResourceRegistrationException`); Hata's own are changed only through the
-registry. Their closures run with the `Resource` as `$this` (it holds no state). Like every row action they are not
-shown in the trash. A record deleted or moved out of the tab since the list was drawn answers any row action (Hata's
-Delete too) with a danger toast, "This record no longer exists.", never an error page.
+An unkeyed `Action` is added after the built-ins (labelled by the site's `hata_resources.<key>.actions.<name>` unless
+it sets one); a string key must name a built-in, with `false`, `true` or a closure; anything else refuses the
+resource when it registers, naming it (any built-in a resource's list may have is accepted: `'restore' => false` on a
+resource without a trash is skipped). Built-ins show outside the trash or in it as the table says; a resource's or a
+module's own action never shows on a trash tab (only Hata's restore, delete for good and "Empty the trash" do). A
+`danger` action asks first even without `requiresConfirmation()`. A module uses
+`Hata::recordActions('resources.<key>')`, `bulkActions()` and `toolbarActions()`. An action used in several places is a class of its own (`php artisan hata:action ChangeStatus [--bulk]` writes `app/Hata/Actions/ChangeStatusAction.php`: `getDefaultName()` and `setUp()`, Filament's), listed as `ChangeStatusAction::make()`. A header action on the edit page that changes the record reads those fields into the form again with `->after(fn ($livewire) => $livewire->refreshFormData(['status']))` (Filament's): only the named fields, so the editor's unsaved changes in the others stay, and the form's own state
+(folded rows, stored blocks of an unknown kind, the values disabled options keep) is read, never filled again (one
+read of the record). A record deleted or moved out of
+the tab since the list was drawn answers any record action with a danger toast, "This record no longer exists.",
+never an error page.
 
 **Empty state.** `emptyStateHeading(): ?string`, `emptyStateDescription(): ?string` and `emptyStateIcon(): ?string`
 (Filament's names) give the list's empty state while the resource has no record yet: a text or a translation key
@@ -929,7 +989,7 @@ with `AssertsListQueries`.
 
 A resource's records open on the site from the admin as content's do, through one hook, `getPublicUrl(Model $record,
 ?string $locale = null): ?string`, and one rule (`Hata\Support\Resources\ViewOnSite`), drawn by the components content's form and list draw
-too (`<x-hata::admin.view-on-site>` in the header, `<x-hata::admin.view-on-site-item>` in the "⋮" menu; texts
+too (the ready `Hata\Actions\ViewOnSiteAction`: the edit page's header action `viewOnSite` and the row action `viewOnSite` in the "⋮" menu; texts
 `hata::content.form.view|preview|language_off` and `hata::content.list.actions.view`).
 
 - **The address.** `getPublicUrl()` returns, by default, the record's public address when the resource has public
@@ -951,19 +1011,18 @@ too (`<x-hata::admin.view-on-site>` in the header, `<x-hata::admin.view-on-site-
   returns null for what is not public itself. A site that removed the `resources` public source
   (`Hata::publicSources()->remove('resources')`) has no public resource pages: the header offers editors a
   "Preview" and the list no item.
-- **The list's "⋮" menu**: the registered row action `view` (order 18, `data-test="view-record-<key>"`,
-  `wire:key="row-action-view-<key>"`, in a new tab; drawn by `partials/admin/resources/view-on-site-item` through the
-  row action's `view`), for a public record only, decided from the row's own columns
+- **The list's "⋮" menu**: the built-in record action `viewOnSite` (`data-test`/`wire:key`
+  `row-action-viewOnSite-<key>`, in a new tab), for a public record only, decided from the row's own columns
   (`ViewOnSite::rowAllows()`, `ResourceSource::isPublicByColumns()`: published with its date come on a `Publishable`
-  model, else not trashed); in a switched-off language the muted note in its place
-  (`data-test="language-off-note-<key>"`). A narrowed `getPublicEloquentQuery()` is not asked per row (it is on the
+  model, else not trashed); in a switched-off language the item is disabled and its tooltip, the language-off note,
+  is drawn in its place. A narrowed `getPublicEloquentQuery()` is not asked per row (it is on the
   edit page), so on a resource that narrows it the item is offered only to a user who may `edit` the record (it may
   be a record the narrowed query hides, which opens as a preview), as the Address card shows such an address to
   editors only. With the site's own `getPublicUrl()`, every row it gives an address. Not in the trash, and not when
   the `resources` public source is removed. The item draws the action's own label, icon, new tab and url (the url
-  closure calls `getPublicUrl()`, once per row), so a site removes it or changes any of them by key:
-  `Hata::rowActions('resources.<key>')->remove('view')`, or `->modify('view', fn (RowAction $action) =>
-  $action->with(label: 'Open the page', icon: 'globe-alt'))`.
+  closure calls `getPublicUrl()`, once per row), so a site removes it or changes any of them by name:
+  `Hata::recordActions('resources.<key>')->remove('viewOnSite')`, or `->modify('viewOnSite', fn (Action $action) =>
+  $action->label('Open the page')->icon('globe-alt'))`.
 - **Cost.** None for a resource without public pages and without its own `getPublicUrl()`: the row action is not
   visible in its list (decided once per list, in memory, with one look at `Hata::publicSources()`,
   `ViewOnSite::offeredBy()`) and the header asks nothing. In a
@@ -983,12 +1042,24 @@ relationship `Select`'s `exists`, the relationship `Repeater`'s rows, the search
 repeater rows) and draws the shared partials `partials/admin/forms/fields`, `save-bar` and `leave-modal`, whose texts
 are `hata::forms.*`.
 
-- **Layout.** The shared page header (the record's title, a link back to the list, "View on site" (below), Save), then two columns, like the
+- **Layout.** The shared page header (the record's title, a link back to the list, the header actions (below), Save), then two columns, like the
   entry form. The main column: the form cards of the area `top`, the fields in order (in their sections), the related
   lists (edit page only), then the form cards of the area `main`. The side column, drawn only when it has something:
   the Publication card, the form cards of the area `side-top` (a block's Placement), the language card, the Address
-  card when `addressPlacement()` is `aside` (each below), the fields and sections sent there with `aside()`, the form
-  cards of the area `side`, and Delete.
+  card when `addressPlacement()` is `aside` (each below), the fields and sections sent there with `aside()`, and the form
+  cards of the area `side`.
+- **Header actions** (v0.30.0): the edit page's title row holds Hata's ready actions `viewOnSite`
+  (`ViewOnSiteAction`, `data-test="view-record"`, "View on site" below), `delete` (`DeleteAction`, `delete-record`;
+  its dialog names the record, on a tree how many go with it, and a `deletionDenial()` shows why without a submit;
+  then back to the list, or to the parent's page when opened from a relation manager) and, for a record in the trash,
+  `restore` (`restore-record`, then the record's page again) and `forceDelete` (`force-delete-record`, asks first,
+  then the Trash tab), each where it allows the record (a header action is told the list's context, the Trash tab's
+  for a trashed record). Then the resource's `getHeaderActions('edit')` map (`'create'` on the create page), then a
+  module's `Hata::headerActions('resources.<key>', page: 'edit')`; the list's record actions are another placement
+  and do not change these. A header action runs on the runner (`mountAction('delete')`) with the page's record; a
+  refusal reads the record again and stays. On a trashed record's page only Hata's trash actions show: a resource's
+  own header action without `belongsToTrash()` is hidden there, as on the Trash tab. Each call checks again what
+  opening the page checked (`view`, or `create` on the create page), and a context naming another record is a 404.
   **Folding.** The side cards fold under their headings (`<x-hata::admin.collapsible-card>`, Alpine, no request), each
   kept folded or open in the browser under `hata.collapsed.<target>.publication|language|address` (per form, shared by
   every record: a preference) and opening when an error of it appears (`publication.*`, `locale`, `address.*`): the Publication card and the Address card start open,
@@ -1122,7 +1193,7 @@ are `hata::forms.*`.
   holds, the attribute is left as it is, so a time it holds is not cut to midnight.
 - **`DeleteRecord::handle(HataUser $actor, Resource $resource, Model $record)`** authorizes `delete`, then in one
   transaction on the model's connection (as the save's): `beforeDelete()`, the record's media usages, the row, `afterDelete()`. A foreign key that refuses the delete keeps the record
-  and the refusal says it is in use. Delete on the edit page goes through the list's `delete` row action.
+  and the refusal says it is in use. Delete on the edit page is its header action `delete` (the same ready class).
 - **Read-only form.** A user with `view` but not `edit` sees the record read-only, as with content, and every write
   of a read-only form is a 403 (row actions of a relationship `Repeater` too).
 
@@ -1738,19 +1809,20 @@ parents first, so a picked parent brings back (or takes) the records that went w
   publishing resource): the records of `getEloquentQuery()` in the trash (`onlyTrashed()`, spelled out as
   `Hata\Support\Resources\RecordTrash::only()`), the newest trashed first unless a sortable column is chosen; its count
   is one more scalar subquery of `counts()`. Hata's column `removal` (order 60, from `md`): "Will be deleted on
-  <date>" (trashed + `trash_days`, in the display timezone), read from the row. In the "⋮" menu `restore` (10, needs
-  `edit`) and `force-delete` (20, needs `delete`, asks first); in the bulk bar `restore` (10) and `force-delete` (20,
-  asks first). None of Hata's other row or bulk actions are shown there (Edit, Delete, Publish, Unpublish), nor a
-  registered one without a `visibleIn` that says so. A row or bulk action of the tab loads its records through the
-  tab's query, so a live record's id is a 404 there (and the trash's actions are a 404 in the other tabs). The first
-  column links to the record's read-only form. "Empty the trash" (for a user with `delete`, while the tab holds
-  records and nothing is searched; hidden, and a forged call a 404, while searching) asks first, naming how many
+  <date>" (trashed + `trash_days`, in the display timezone), read from the row. In the "⋮" menu `restore` (needs
+  `edit`) and `forceDelete` (needs `delete`, asks first); in the bulk bar `restore` and `forceDelete` (asks first).
+  None of Hata's other built-ins are shown there (Edit, Delete, Publish, Unpublish); a site's or module's own action
+  never shows there, whatever its `visible()` says (a forged call is a 403). A record or bulk action of the tab loads its
+  records through the tab's query, so a live record answers "no longer exists" there (and the trash's actions are
+  refused, 403, in the other tabs). The first
+  column links to the record's read-only form. "Empty the trash" (the toolbar action `emptyTrash`, for a user with `delete`, while the
+  tab holds records and nothing is searched; hidden, and a forged call a 403, while searching) asks first, naming how many
   records the tab holds with its filters (the language included), and deletes exactly those for good, as content's
   empties only the list's languages. An empty Trash tab says "The trash is empty" and how many days a record stays there.
 - **The form of a trashed record** opens (the edit page reads the record with its trash) read-only: an "In the trash"
   badge beside the title, a warning callout with the day it is deleted for good, and in the header Restore and Delete
-  for good (the Trash tab's registered row actions `restore` and `force-delete`, each where it allows the record;
-  Delete for good asks first, then goes back to the Trash tab); Save and Delete are not offered, and a forged save is a
+  for good (the header actions `restore` and `forceDelete`, each where it allows the record; Delete for good asks
+  first, then goes back to the Trash tab); Save and Delete are not offered, and a forged save is a
   403. A trashed record is never offered as a relationship's choice (the default scope).
 - **`Hata\Actions\Resources\RestoreRecord::handle($actor, $resource, $record): void`**: needs `edit`; restores the
   record as it was, in its group. A translatable record whose language a live record of its group now holds is
@@ -1785,7 +1857,7 @@ parents first, so a picked parent brings back (or takes) the records that went w
   there (its members are pruned as resources), and `forResource()` of a group prunes each of its
   `prunableMembers()`; a resource's list also prunes its own (`forResource()`) at most once an hour
   (`Cache::add('resources.prune_trash.<key>', …)`, a content type's list too), after the response is sent, so no cron is required.
-- `RestoreRecord` and `ForceDeleteRecord` are the list handlers of `restore` and `force-delete`
+- `RestoreRecord` and `ForceDeleteRecord` are the list handlers of `restore` and `forceDelete`
   (`__invoke(Model|Collection $records, $actor, ListContext $context): string`, like `DeleteRecord`'s: a bulk run
   counts what it did and what it kept).
 
@@ -1998,9 +2070,8 @@ attributes only) is written there, lowercased, **when the form saves the record*
 ## Extending a resource
 
 A site or module extends a resource's list and form through the registries that exist, with the targets
-`resources.*` (every resource) and `resources.<key>` (one): `Hata::columns()`, `filters()`, `rowActions()` (the
-resource's own `recordActions()` among them, by name),
-`bulkActions()` and `formCards()` ([admin-extensions](admin-extensions.md)). A form card's context has the resource.
+`resources.*` (every resource) and `resources.<key>` (one): `Hata::columns()`, `filters()`, `recordActions()`, `bulkActions()`,
+`toolbarActions()`, `headerActions()` and `formCards()` ([admin-extensions](admin-extensions.md)). A form card's context has the resource.
 An information card (`FormCard::info()`) draws a view of its own in the area `top`, `main` or `side`:
 
 ```php

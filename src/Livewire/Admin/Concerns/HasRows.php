@@ -2,6 +2,8 @@
 
 namespace Hata\Livewire\Admin\Concerns;
 
+use Hata\Actions\Action;
+use Hata\Forms\Components\Builder;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\RowsField;
 use Hata\Forms\Form;
@@ -11,11 +13,12 @@ use Livewire\Attributes\Locked;
 
 /**
  * The row actions of the lists of a Livewire form page (a `Repeater`'s rows, a `Builder`'s blocks, a block's
- * repeater): add an item, remove, move up or down, duplicate, fold or unfold one. The browser names a list by its path
- * from the form's state (`RowsPath`: `offices`, `fields.slides`, `content.2.items`) and an item by its index, never a
- * property path; anything that is not an editable list of the form at its current state, an index outside the list,
- * or a count over the list's limits changes nothing (folding only needs a list that is drawn: a read-only form folds). The actions change only the form's state and the folded items;
- * nothing is stored before the form is saved.
+ * repeater): add an item, remove, move (a drag, up or down), duplicate, fold or unfold one, each an action of the
+ * list's field run by the component's runner (`rowsFieldActions()`). The browser names a list by its path from the state of
+ * the form `rowsForm()` gives (`RowsPath`: `offices`, `fields.slides`, `content.2.items`) and an item by its key, never
+ * a property path; a path that is no list of the form at its current state, or a hidden one, is a 404, and so is an
+ * item the list does not hold; a read-only list only folds. The actions change only the form's state and the folded
+ * items; nothing is stored before the form is saved.
  *
  * The folded items are kept by their key (`RowsField::ROW_KEY`) in `foldedRows`, out of the stored value: a folded
  * item's body is not drawn, so it mounts no editor and no picker. `Form::fill()` folds the items of a `collapsed()`
@@ -60,26 +63,63 @@ trait HasRows
     abstract protected function rowsForm(): Form;
 
     /**
-     * Whether the form's field holding the list refuses changes (a read-only form, a disabled or hidden field).
+     * The row actions of a list (`RowsField::ROW_ACTIONS`), the field's built-ins in the runner's `field` placement
+     * (`['placement' => 'field', 'form' => 'data', 'path' => <the list's path>]`): `add` (`['type' => <block kind>]` for a
+     * builder), `delete`, `clone` and `collapse` (`['item' => <the item's key>]`) and `reorder` (`['item' => …,
+     * 'position' => <its index after>]`: a drag's drop, up and down). A read-only list has only `collapse`; an item the
+     * list does not hold is a 404, and a change past the list's limits changes nothing. Each changes only the form's
+     * state and the folded items: nothing is stored before the form is saved.
+     *
+     * @return array<string, Action>
      */
-    abstract protected function rowsReadOnly(Field $root): bool;
-
-    /**
-     * Whether the form's field holding the list is hidden: its items are not drawn, so not even folded.
-     */
-    abstract protected function rowsHidden(Field $root): bool;
-
-    /**
-     * Adds an item at the end, open: a row, or for a builder a block of the kind `$type`.
-     */
-    public function addRow(string $path, ?string $type = null): void
+    protected function rowsFieldActions(RowsPath $list, bool $readOnly): array
     {
-        $list = $this->editableRows($path);
+        $field = $list->field;
+        $texts = $field instanceof Builder ? 'builder' : 'rows';
+        $collapse = Action::make('collapse')->label('hata::content.form.rows.collapse')->icon('chevron-down')
+            ->visible($field->isCollapsible)
+            ->action(fn (array $arguments) => $this->toggleRowItem($list, $this->rowIndexOf($list, $arguments)));
 
-        if ($list === null) {
-            return;
+        if ($readOnly) {
+            return ['collapse' => $collapse];
         }
 
+        return [
+            'add' => Action::make('add')->label($field instanceof Builder ? $field->addLabel() : 'hata::content.form.rows.add')->icon('plus')
+                ->action(fn (array $arguments) => $this->addRowItem($list, is_string($arguments['type'] ?? null) ? $arguments['type'] : null)),
+            'delete' => Action::make('delete')->label("hata::content.form.{$texts}.remove")->icon('trash')->color('danger')->requiresConfirmation(false)
+                ->action(fn (array $arguments) => $this->removeRowItem($list, $this->rowIndexOf($list, $arguments))),
+            'clone' => Action::make('clone')->label('hata::content.form.rows.duplicate')->icon('document-duplicate')
+                ->visible($field->isCloneable)
+                ->action(fn (array $arguments) => $this->cloneRowItem($list, $this->rowIndexOf($list, $arguments))),
+            'reorder' => Action::make('reorder')->label('hata::content.form.rows.reorder')->icon('arrows-up-down')
+                ->visible($field->isReorderable)
+                ->action(fn (array $arguments) => $this->moveRowItem($list, $this->rowIndexOf($list, $arguments), is_int($arguments['position'] ?? null) ? $arguments['position'] : -1)),
+            'collapse' => $collapse,
+        ];
+    }
+
+    /**
+     * The index of the item the arguments name (`item`: its key, `RowsField::ROW_KEY`), at the list's current state;
+     * a 404 for one the list does not hold.
+     *
+     * @param  array<string, mixed>  $arguments
+     */
+    private function rowIndexOf(RowsPath $list, array $arguments): int
+    {
+        $item = $arguments['item'] ?? null;
+        $index = is_string($item) && $item !== '' ? array_find_key($this->rowItems($list), fn (array $row): bool => ($row[RowsField::ROW_KEY] ?? null) === $item) : null;
+
+        abort_if(! is_int($index), 404);
+
+        return $index;
+    }
+
+    /**
+     * Adds an item at the end, open: a row, or for a builder a block of the kind `$type`; nothing past the limits.
+     */
+    private function addRowItem(RowsPath $list, ?string $type): void
+    {
         $items = $this->rowItems($list);
         $item = $list->field->emptyItem($type);
 
@@ -90,14 +130,9 @@ trait HasRows
         $this->putRows($list, [...$items, $item]);
     }
 
-    public function removeRow(string $path, int $index): void
+    private function removeRowItem(RowsPath $list, int $index): void
     {
-        $list = $this->editableRows($path);
-        $items = $list === null ? [] : $this->rowItems($list);
-
-        if ($list === null || ! array_key_exists($index, $items)) {
-            return;
-        }
+        $items = $this->rowItems($list);
 
         foreach ([$this->rowKey($items[$index]), ...$list->field->nestedKeys([$items[$index]])] as $key) {
             unset($this->foldedRows[$key]);
@@ -109,29 +144,13 @@ trait HasRows
     }
 
     /**
-     * Swaps the item with its neighbour above (-1) or below (1): the up and down buttons.
+     * Moves the item to the place `$to`, the items between shifting by one; nothing for a place outside the list.
      */
-    public function moveRow(string $path, int $index, int $direction): void
+    private function moveRowItem(RowsPath $list, int $from, int $to): void
     {
-        $this->moveRowTo($path, $index, $index + ($direction < 0 ? -1 : 1));
-    }
+        $items = $this->rowItems($list);
 
-    /**
-     * Moves the item `$from` to the place `$to`, the items between shifting by one: a drop of a drag. `$from` is the
-     * item's key (`RowsField::ROW_KEY`, what a drag sends: an item another action moved since the list was drawn is
-     * still the one moved) or its index (the up and down buttons). Nothing for a list that is read-only or not
-     * `reorderable()`, an unknown key, or an index outside the list.
-     */
-    public function moveRowTo(string $path, int|string $from, int $to): void
-    {
-        $list = $this->editableRows($path);
-        $items = $list === null ? [] : $this->rowItems($list);
-
-        if (is_string($from)) {
-            $from = array_find_key($items, fn (array $item): bool => ($item[RowsField::ROW_KEY] ?? null) === $from) ?? -1;
-        }
-
-        if ($list === null || ! $list->field->isReorderable || $from === $to || ! array_key_exists($from, $items) || ! array_key_exists($to, $items)) {
+        if ($from === $to || ! array_key_exists($to, $items)) {
             return;
         }
 
@@ -142,18 +161,11 @@ trait HasRows
     }
 
     /**
-     * Puts a copy of the item right after it, open, with new keys and its nested rows folded; only for a
-     * `cloneable()` list under its limits.
+     * Puts a copy of the item right after it, open, with new keys and its nested rows folded; nothing past the limits.
      */
-    public function cloneRow(string $path, int $index): void
+    private function cloneRowItem(RowsPath $list, int $index): void
     {
-        $list = $this->editableRows($path);
-        $items = $list === null ? [] : $this->rowItems($list);
-
-        if ($list === null || ! $list->field->isCloneable || ! array_key_exists($index, $items)) {
-            return;
-        }
-
+        $items = $this->rowItems($list);
         $copy = $list->field->cloneItem($items[$index]);
 
         if (! $list->field->canAddItem($items, $copy)) {
@@ -170,17 +182,14 @@ trait HasRows
     }
 
     /**
-     * Folds the item to its header, or opens it; only for a `collapsible()` list. Folding is what the editor sees, not
-     * an edit, so a read-only form or a disabled list folds too; a hidden list does not.
+     * Folds the item to its header, or opens it. Folding is what the editor sees, not an edit, so a read-only form or a
+     * disabled list folds too.
      */
-    public function toggleRow(string $path, int $index): void
+    private function toggleRowItem(RowsPath $list, int $index): void
     {
-        $list = $this->resolveRows($path);
-        $list = $list === null || $this->rowsHidden($list->root) ? null : $list;
-        $items = $list === null ? [] : $this->rowItems($list);
-        $key = array_key_exists($index, $items) ? $this->rowKey($items[$index]) : '';
+        $key = $this->rowKey($this->rowItems($list)[$index]);
 
-        if ($list === null || ! $list->field->isCollapsible || $key === '') {
+        if ($key === '') {
             return;
         }
 
@@ -216,8 +225,9 @@ trait HasRows
             return;
         }
 
-        $prefix = Form::STATE_PATH.'.';
-        $state = data_get($this, Form::STATE_PATH);
+        $root = $this->rowsForm()->getStatePath();
+        $prefix = $root.'.';
+        $state = data_get($this, $root);
 
         foreach ($this->rowsForm()->valueFields() as $field) {
             if (! $field instanceof RowsField) {
@@ -235,31 +245,11 @@ trait HasRows
     }
 
     /**
-     * The list the path names when the form may change it, else null.
-     */
-    private function editableRows(string $path): ?RowsPath
-    {
-        $list = $this->resolveRows($path);
-
-        return $list === null || $this->rowsReadOnly($list->root) ? null : $list;
-    }
-
-    /**
-     * The list the path names at the form's current state, else null.
-     */
-    private function resolveRows(string $path): ?RowsPath
-    {
-        $state = data_get($this, Form::STATE_PATH);
-
-        return RowsPath::resolve($this->rowsForm(), is_array($state) ? $state : [], $path);
-    }
-
-    /**
      * @return list<array<array-key, mixed>>
      */
     private function rowItems(RowsPath $list): array
     {
-        return $list->field->items(data_get($this, Form::STATE_PATH.'.'.$list->statePath));
+        return $list->field->items(data_get($this, $this->rowsForm()->getStatePath().'.'.$list->statePath));
     }
 
     /**
@@ -279,6 +269,6 @@ trait HasRows
      */
     private function putRows(RowsPath $list, array $items): void
     {
-        data_set($this, Form::STATE_PATH.'.'.$list->statePath, array_values($items));
+        data_set($this, $this->rowsForm()->getStatePath().'.'.$list->statePath, array_values($items));
     }
 }

@@ -24,8 +24,8 @@ it('offers the users to attach as the select\'s options and attaches the chosen 
     $tag->forceFill(['name' => 'Heavy'])->save();
 
     $manager = Livewire::test(TagUsersRelationManager::class, ['ownerResource' => 'user-tags', 'ownerKey' => $tag->id])
-        ->call('runHeaderAction', 'attach')
-        ->assertSet('modalAction', 'attach');
+        ->mountAction('attach', placement: 'header')
+        ->assertActionMounted('attach');
 
     // a few choices are the select's own options, in the page: no search call needed to see them
     $manager->assertSeeHtml('value="'.$ann->id.'"')->assertSee('Bob');
@@ -33,7 +33,7 @@ it('offers the users to attach as the select\'s options and attaches the chosen 
     expect(array_values($manager->instance()->linkableOptions('')))->toBe(['Admin', 'Ann', 'Bob'])
         ->and(array_values($manager->instance()->linkableOptions('an')))->toBe(['Ann']);
 
-    $manager->set('data.recordId', (string) $ann->id)->call('save')->assertHasNoErrors();
+    $manager->set('data.recordId', (string) $ann->id)->callMountedAction()->assertHasNoErrors();
 
     expect($tag->users()->pluck('name')->all())->toBe(['Ann']);
 });

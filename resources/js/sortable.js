@@ -6,8 +6,8 @@
  * `sortable(options)` is the part a component spreads into its own data (the menu editor does, with levels on); its
  * `sortInit()` and `sortDestroy()` are called from the component's own `init()` and `destroy()`;
  * `sortableRows()` is the component of a flat list, whose drop calls one of the page's actions with the row (its index
- * or its id) and its index after (`moveRowTo`, `moveChildRow`, `moveTo`), the same actions its up and down buttons
- * call; `sortableTree()` is the component of a module's tree, levels on, whose drop calls the page's action with the
+ * or its id) and its index after (`moveTo`), or mounts a runner action with them (a form list's `reorder`), as its up
+ * and down buttons do; `sortableTree()` is the component of a module's tree, levels on, whose drop calls the page's action with the
  * item's id, its new parent's and its place among that parent's children.
  *
  * In the markup: the list `x-ref="list"` holding the rows (`options.row`, its direct children, hidden while dragged by
@@ -147,11 +147,13 @@ export function sortable(options = {}) {
 
 /**
  * A flat list: the drop calls `$wire[action](...args, from, to)`, or with `byId` `$wire[action](...args, id, to)` (the
- * row's `data-id`), for a list whose server side finds the row by its id rather than its place.
+ * row's `data-id`), for a list whose server side finds the row by its id rather than its place. With `mount` it mounts
+ * that action of the component's runner instead: `$wire.mountAction(mount, {item, position: to}, context)`, the item
+ * being the row's id (`byId`) or its index (a form list's `reorder` row action).
  *
- * @param {{action: string, args?: Array, byId?: boolean}} options
+ * @param {{action?: string, args?: Array, byId?: boolean, mount?: string, context?: Object}} options
  */
-export function sortableRows({ action, args = [], byId = false, ...options }) {
+export function sortableRows({ action, args = [], byId = false, mount = null, context = {}, ...options }) {
     return {
         ...sortable(options),
 
@@ -164,7 +166,9 @@ export function sortableRows({ action, args = [], byId = false, ...options }) {
         },
 
         sorted({ id, from, to }) {
-            this.sortSent(this.$wire[action](...args, byId ? id : from, to));
+            const item = byId ? id : from;
+
+            this.sortSent(mount !== null ? this.$wire.mountAction(mount, { item, position: to }, context) : this.$wire[action](...args, item, to));
         },
     };
 }

@@ -1,9 +1,11 @@
 {{--
     The whole form of a Hata page (Hata\Forms\Form::toHtml(), `{{ $this->form }}`), drawn inside a component that uses
-    InteractsWithForm: <form id="page-form" wire:submit="save"> with the cards of the main column and, when the form
+    InteractsWithForm: <form id="page-form"> with the cards of the main column and, when the form
     sends fields there with aside(), of the side one (partials/admin/forms/fields), the sticky Save bar, then the leave
     dialog and, with rich text, the detached image picker (forms/leave-modal). A Save outside the form (the page
-    header's) submits it with form="page-form".
+    header's) submits it with form="page-form". The submit (Save, Enter, Ctrl/Cmd+S) calls what the form's Save allows
+    (`InteractsWithActions::formSubmitCall()`): `save` for a plain one, the runner's mount of `save` for one with a modal
+    or hooks, nothing when the form has no Save to run; the leave dialog offers "Save and go" only for a plain one.
 
     Receives $form, $readOnly (false on a page), $record (null on a page) and $context (the FormContext, target
     `pages.<key>`, or the page's formCardTarget()). A page with a formCardTarget() draws its form cards
@@ -21,6 +23,9 @@
     $locale = $this->formLocale();
     $richText = $form->richTextNames();
     $card = 'rounded-xl border border-zinc-200 bg-white shadow-xs dark:border-zinc-700 dark:bg-zinc-900/40';
+    // a Hata page's form actions, its Save among them; what the form's submit (Save, Enter, Ctrl/Cmd+S) calls
+    $formActions = $this instanceof Hata\Pages\Page && ! $readOnly ? $this->visibleActionsIn('form', ['placement' => 'form']) : null;
+    $submitCall = $formActions !== null ? $this->formSubmitCall($formActions) : 'save';
     $config = [
         'readonly' => $readOnly,
         'leaveModal' => 'leave-page-form',
@@ -39,7 +44,7 @@
     x-on:beforeunload.window="onUnload($event)"
     data-test="page-form-root"
 >
-    <form id="page-form" wire:submit="save" x-ref="form" class="space-y-6" novalidate>
+    <form id="page-form" @if ($submitCall !== null) wire:submit="{{ $submitCall }}" @else x-on:submit.prevent @endif x-ref="form" class="space-y-6" novalidate>
         <div @class(['grid items-start gap-6', 'lg:grid-cols-[minmax(0,1fr)_20rem]' => $hasSide])>
             @foreach (['main' => $mainGroups, 'side' => $sideGroups] as $column => $groups)
                 @continue($column === 'side' && ! $hasSide)
@@ -58,11 +63,11 @@
         </div>
 
         @unless ($readOnly)
-            @include('hata::partials.admin.forms.save-bar')
+            @include('hata::partials.admin.forms.save-bar', $formActions !== null ? ['formActions' => $formActions] : [])
         @endunless
     </form>
 
     @unless ($readOnly)
-        @include('hata::partials.admin.forms.leave-modal', ['richText' => $richText, 'leaveModal' => 'leave-page-form'])
+        @include('hata::partials.admin.forms.leave-modal', ['richText' => $richText, 'leaveModal' => 'leave-page-form', 'savesAndGoes' => $submitCall === 'save'])
     @endunless
 </div>

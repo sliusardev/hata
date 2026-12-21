@@ -1,9 +1,9 @@
 <?php
 
 use App\Models\User;
+use Hata\Actions\Action;
 use Hata\Enums\SystemRole;
 use Hata\Hata;
-use Hata\Widgets\NoticeWidget\NoticeAction;
 use Hata\Widgets\WidgetEntry;
 use Tests\Fixtures\Pages\LiveFiltersDashboard;
 use Tests\Fixtures\Widgets\ServiceNoticeWidget;
@@ -26,7 +26,7 @@ const NOTICE_SHOWN = 'getComputedStyle(document.querySelector("[data-test=notice
 it('hides a dismissed notice and its cell, and keeps it hidden on the next visit, before the page is painted', function () {
     ServiceNoticeWidget::$dismissible = true;
     ServiceNoticeWidget::$tone = 'warning';
-    ServiceNoticeWidget::$links = [NoticeAction::make('Read-More')->url('https://example.com', shouldOpenInNewTab: true)];
+    ServiceNoticeWidget::$links = [Action::make('readMore')->label('Read-More')->url('https://example.com', shouldOpenInNewTab: true)];
     Hata::widgets('pages.reports')->add(WidgetEntry::make(ServiceNoticeWidget::class));
 
     $page = visit(route('admin.pages.reports'))->assertNoJavaScriptErrors()->assertSee('Service-Message');

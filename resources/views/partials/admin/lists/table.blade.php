@@ -1,16 +1,16 @@
 {{--
     The table of a list of records, in a card: the header from the columns (sortable ones call the page's `sortBy`),
-    a row per record with the first column linked, the "⋮" menu of the registered row actions, the checkbox column,
-    select-all and the bulk bar (when `$selectable`), the confirmations of registered actions, pagination, and the
-    empty state when there is no record. Needs the HasListExtensions trait.
+    a row per record with the first column linked, the record actions (inline, then the "⋮" menu), the checkbox
+    column, select-all and the bulk bar of the bulk actions (when `$selectable`), the toolbar actions beside the search
+    and filters, the actions' modal (`<x-hata::actions.modal />`, drawn once per render), pagination, and the empty
+    state when there is no record. Needs the HasListExtensions trait.
 
     Variables: `columns` (list of TableColumn), `records` (a paginator), `context` (the ListContext), `sortBy` and
     `direction` (the active sort), `selectable` (bool), `rowUrl` (Closure(Model): ?string, the first column's link),
     `emptyHeading`, `emptyText`; optional `searchable` (a search field bound to the page's `search`), `rowLabel`
     (Closure(Model): string, names a row's checkbox), `emptyIcon` and `filtered` (the empty state offers to clear the
     search and filters), `rowBelow` (a view under the first column's value: a translatable resource's chips),
-    `emptyTrash` (a resource's Trash tab: "Empty the trash" at the end of the search row, calling
-    the page's `confirmEmptyTrash`), `recordClasses` (Closure(Model): string|array|null, a row's or a card's own
+    `recordClasses` (Closure(Model): string|array|null, a row's or a card's own
     classes), `grid` (a ContentGrid: the records as cards, `partials/admin/lists/grid`, with a select of the sortable
     columns and a direction toggle in the toolbar, both calling `sortBy`), `layout` (the cards' Stack/Split), `depths`
     (a tree's depth per record key: the first column indented) and `treeOrder` ("Tree order" in the toolbar, calling
@@ -21,7 +21,8 @@
 --}}
 @php
     $checkbox = 'hata-checkbox';
-    $hasRowActions = $this->listRowActions !== [];
+    $hasRecordActions = $this->listHasActions('record');
+    $listToolbar = $this->visibleActionsIn('toolbar', $this->listActionContext('toolbar'));
     $grid ??= null;
     $gridSortable = $grid !== null ? array_values(array_filter($columns, fn ($column): bool => $column->sort !== null)) : [];
     $gridSorted = collect($gridSortable)->contains(fn ($column): bool => $column->key === $sortBy);
@@ -34,7 +35,7 @@
         pickAll(on) { $wire.selected = on ? this.pageIds() : [] },
     }" @endif class="space-y-4" data-test="list-table">
     @php($toolbarActions ??= null)
-    @if (($searchable ?? false) || $this->listFilters !== [] || ($emptyTrash ?? false) || $gridSortable !== [] || ($treeOrder ?? false) || $toolbarActions !== null)
+    @if (($searchable ?? false) || $this->listFilters !== [] || $listToolbar !== [] || $gridSortable !== [] || ($treeOrder ?? false) || $toolbarActions !== null)
         <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
             @if ($searchable ?? false)
                 <flux:input
@@ -71,19 +72,25 @@
             @endif
 
             @if ($treeOrder ?? false)
-                <flux:button variant="ghost" size="sm" icon="bars-3-bottom-left" wire:click="resetSort" @class(['sm:ms-auto' => $gridSortable === []]) data-test="tree-order">
+                <flux:button variant="ghost" icon="bars-3-bottom-left" wire:click="resetSort" @class(['sm:ms-auto' => $gridSortable === []]) data-test="tree-order">
                     {{ __('hata::resources.list.tree_order') }}
                 </flux:button>
             @endif
 
-            @if ($emptyTrash ?? false)
-                <flux:button variant="danger" size="sm" icon="trash" wire:click="confirmEmptyTrash" @class(['sm:ms-auto' => $gridSortable === []]) data-test="empty-trash">
-                    {{ __('hata::resources.trash.empty') }}
-                </flux:button>
+            @if ($listToolbar !== [])
+                <div @class(['flex flex-wrap items-center gap-2', 'sm:ms-auto' => $gridSortable === [] && ! ($treeOrder ?? false)]) data-test="list-toolbar">
+                    @foreach ($listToolbar as $toolbarItem)
+                        @if ($toolbarItem instanceof \Hata\Actions\ActionGroup)
+                            <x-hata::actions.group :group="$toolbarItem" :context="$this->listActionContext('toolbar')" size="base" wire:key="toolbar-group-{{ $loop->index }}" />
+                        @else
+                            <x-hata::actions.button :action="$toolbarItem" :context="$this->listActionContext('toolbar')" size="base" wire:key="toolbar-action-{{ $toolbarItem->getName() }}" data-test="toolbar-action-{{ $toolbarItem->getName() }}" />
+                        @endif
+                    @endforeach
+                </div>
             @endif
 
             @if ($toolbarActions !== null)
-                <div @class(['flex flex-wrap items-center gap-2', 'sm:ms-auto' => $gridSortable === [] && ! ($treeOrder ?? false) && ! ($emptyTrash ?? false)]) data-test="list-toolbar-actions">
+                <div @class(['flex flex-wrap items-center gap-2', 'sm:ms-auto' => $gridSortable === [] && ! ($treeOrder ?? false) && $listToolbar === []]) data-test="list-toolbar-actions">
                     {{ $toolbarActions }}
                 </div>
             @endif
@@ -91,9 +98,9 @@
     @endif
 
     @if ($grid !== null && $records->isNotEmpty())
-        @include('hata::partials.admin.lists.grid', ['checkbox' => $checkbox, 'hasRowActions' => $hasRowActions])
+        @include('hata::partials.admin.lists.grid', ['checkbox' => $checkbox, 'hasRecordActions' => $hasRecordActions])
     @else
-        @include('hata::partials.admin.lists.records', ['checkbox' => $checkbox, 'hasRowActions' => $hasRowActions])
+        @include('hata::partials.admin.lists.records', ['checkbox' => $checkbox, 'hasRecordActions' => $hasRecordActions])
     @endif
 
     @if ($selectable && $records->isNotEmpty())
@@ -107,5 +114,5 @@
         </div>
     @endif
 
-    @include('hata::partials.admin.lists.action-confirm')
+    <x-hata::actions.modal />
 </div>

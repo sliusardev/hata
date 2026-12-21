@@ -3,6 +3,7 @@
 namespace Hata\Resources;
 
 use Closure;
+use Hata\Actions\BuiltInActions\ResourceListActions;
 use Hata\Content\BlocksResource;
 use Hata\Content\Types\HomeType;
 use Hata\Exceptions\ResourceRegistrationException;
@@ -19,7 +20,6 @@ use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\Concerns\Translatable;
 use Hata\Resources\RelationManagers\RelationManagerRegistry;
 use Hata\Rules\PublicSlug;
-use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Permissions\PermissionRegistry;
 use Hata\Tables\Columns\Layout\Component as LayoutComponent;
@@ -60,12 +60,6 @@ class Resources
      * The columns of `$table->sluggable()`, which Hata fills: a public resource's form may not declare them.
      */
     public const array ADDRESS_COLUMNS = ['slug', 'path'];
-
-    /**
-     * The keys of Hata's own row actions on every resource's list (`ResourcesServiceProvider`): a resource's
-     * `recordActions()` may not take them. A test checks the list against the registry.
-     */
-    public const array OWN_ROW_ACTIONS = ['edit', 'show', 'view', 'publish', 'unpublish', 'delete', 'restore', 'force-delete'];
 
     /**
      * @var array<string, \Hata\Resources\Resource>
@@ -137,10 +131,9 @@ class Resources
 
     /**
      * Adds the resource, registers its permissions under its key, labelled by the site's `hata_permissions` lines, and
-     * its columns and filters into the list registries under its target (`resources.<key>`, orders 10, 20, …) and its
-     * `recordActions()` into the row actions (orders 200, 210, …, after Hata's own), so a module's entries sit beside
-     * them whichever provider registers the resource. A record action named like one of Hata's own row actions
-     * (`OWN_ROW_ACTIONS`) is refused. Refuses a key that is not
+     * its columns and filters into the list registries under its target (`resources.<key>`, orders 10, 20, …), so a
+     * module's entries sit beside them whichever provider registers the resource (its actions are compiled by its list,
+     * `ResourceListPage::listActions()`). Refuses a key that is not
      * lowercase letters, digits and hyphens, a model that is not an Eloquent model, a model without an
      * auto-incrementing integer key (the list actions and media usages hold integer ids), a key another resource or a
      * permission group (`users`, a content type) already has, a `searchable()` column or field on a model without the
@@ -270,6 +263,9 @@ class Resources
             $this->checkForm($resource, ResourceForm::for($resource)->declared(), $instance, $searchable, $searchHint);
         }
 
+        // its action maps as each list compiles them: a mistake refuses the resource now (as a Hata page's)
+        ResourceListActions::check($resource);
+
         /** @var array<mixed> $pages what a site's `getPages()` may hold, whatever its declared type */
         $pages = $resource->getPages();
 
@@ -281,17 +277,6 @@ class Resources
             if (! is_string($component) || trim($component) === '') {
                 throw ResourceRegistrationException::pageWithoutComponent($resource, (string) $page);
             }
-        }
-
-        $actions = [];
-
-        // Ordered by position, whatever the array's keys (a site may key its actions by name).
-        foreach ($resource->recordActions() as $action) {
-            if (in_array($action->name, self::OWN_ROW_ACTIONS, true)) {
-                throw ResourceRegistrationException::ownRowAction($resource, $action->name);
-            }
-
-            $actions[] = $action->toRowAction($resource, 200 + count($actions) * 10);
         }
 
         $address = $resource->publicAddress();
@@ -325,10 +310,6 @@ class Resources
         // a group owns no permissions: its members' decide
         if ($kind === ResourceKind::Site && ! $resource->isGroup()) {
             $this->permissions->register($key, $resource->readOnly() ? ['view'] : self::ACTIONS, 'hata_permissions');
-        }
-
-        if ($resource->readOnly()) {
-            Hata::rowActions($resource->target())->modify('edit', fn (RowAction $action): RowAction => $action->with(label: 'hata::resources.actions.view', icon: 'eye'));
         }
 
         $compileColumns = function () use ($columns, $resource): array {
@@ -366,10 +347,6 @@ class Resources
             foreach ($compileFilters() as $filter) {
                 Hata::filters($resource->target())->add($filter);
             }
-        }
-
-        foreach ($actions as $action) {
-            Hata::rowActions($resource->target())->add($action);
         }
     }
 

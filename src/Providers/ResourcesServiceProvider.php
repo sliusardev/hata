@@ -2,14 +2,8 @@
 
 namespace Hata\Providers;
 
-use Hata\Actions\Resources\DeleteRecord;
-use Hata\Actions\Resources\ForceDeleteRecord;
-use Hata\Actions\Resources\PublishRecord;
-use Hata\Actions\Resources\RestoreRecord;
-use Hata\Actions\Resources\UnpublishRecord;
 use Hata\Content\BlocksResource;
 use Hata\Contracts\HataUser;
-use Hata\Enums\EntryState;
 use Hata\Enums\EntryStatus;
 use Hata\Hata;
 use Hata\Pages\ClusterEntry;
@@ -26,9 +20,7 @@ use Hata\Resources\RoleResource;
 use Hata\Resources\UserResource;
 use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Admin\AdminMenuItem;
-use Hata\Support\Admin\Lists\BulkAction;
 use Hata\Support\Admin\Lists\ListContext;
-use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Admin\Lists\TableFilter;
 use Hata\Support\Content\ContentTypes;
@@ -41,8 +33,6 @@ use Hata\Support\Resources\ResourcePaths;
 use Hata\Support\Resources\ResourceSource;
 use Hata\Support\Resources\ResourceTranslations;
 use Hata\Support\Resources\RootPathLock;
-use Hata\Support\Resources\ViewOnSite;
-use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
@@ -231,25 +221,20 @@ class ResourcesServiceProvider extends ServiceProvider
         $this->app->make(Resources::class);
 
         $this->registerAdminMenu();
-        $this->registerListActions();
         $this->registerTranslationEntries();
         $this->registerPublishingEntries();
         $this->registerTrashEntries();
     }
 
     /**
-     * The Trash tab of every resource with a trash (a `SoftDeletes` model): the column `removal` (order 60, the day
-     * the record is deleted for good, read from the row), Restore (`restore` 10, needs `edit`) and Delete for good
-     * (`force-delete` 20, needs `delete`, asks first) in the "⋮" menu, and the same two in the bulk bar (`restore` 10,
-     * `force-delete` 20). Shown in the Trash tab only, where Hata's own Edit, Delete, Publish and Unpublish are not.
-     * The actions are a content type's too (`content.*`, where the Blocks list, which is no resource's, shows none of
-     * them); its trashed rows' column is content's own (`removal` on `content.*`, `HataServiceProvider`).
+     * The Trash tab's column `removal` of every resource with a trash (a `SoftDeletes` model; order 60, the day the
+     * record is deleted for good, read from the row); its actions are the list's built-ins
+     * (`ResourceListActions`). A content type's trashed rows' column is content's own (`removal` on `content.*`,
+     * `HataServiceProvider`).
      */
     private function registerTrashEntries(): void
     {
         $inTrash = fn (ListContext $context): bool => $context->isTrash() && ($context->resource?->trashes() ?? false);
-        $allows = fn (string $action): \Closure => fn (HataUser $user, Model $record, ListContext $context): bool => self::owner($context, $record)?->allows($action, $user, $record) ?? false;
-        $mayAll = fn (string $action): \Closure => fn (HataUser $user, ListContext $context): bool => $context->resource?->allows($action, $user) ?? false;
 
         Hata::columns('resources.*')->add(new TableColumn(
             key: 'removal',
@@ -259,73 +244,17 @@ class ResourcesServiceProvider extends ServiceProvider
             order: 60,
             visibleFrom: 'md',
         ));
-
-        Hata::rowActions(self::LIST_TARGETS)
-            ->add(new RowAction(
-                key: 'restore',
-                label: 'hata::resources.actions.restore',
-                icon: 'arrow-uturn-left',
-                handler: RestoreRecord::class,
-                visibleIn: $inTrash,
-                permission: $allows('edit'),
-                order: 10,
-            ))
-            ->add(new RowAction(
-                key: 'force-delete',
-                label: 'hata::resources.actions.force_delete',
-                icon: 'trash',
-                handler: ForceDeleteRecord::class,
-                visibleIn: $inTrash,
-                permission: $allows('delete'),
-                order: 20,
-                danger: true,
-                modalDescription: 'hata::resources.trash.delete_record_confirm',
-            ));
-
-        Hata::bulkActions(self::LIST_TARGETS)
-            ->add(new BulkAction(
-                key: 'restore',
-                label: 'hata::resources.actions.restore',
-                icon: 'arrow-uturn-left',
-                handler: RestoreRecord::class,
-                visibleIn: $inTrash,
-                permission: $mayAll('edit'),
-                order: 10,
-            ))
-            ->add(new BulkAction(
-                key: 'force-delete',
-                label: 'hata::resources.actions.force_delete',
-                icon: 'trash',
-                handler: ForceDeleteRecord::class,
-                visibleIn: $inTrash,
-                permission: $mayAll('delete'),
-                order: 20,
-                danger: true,
-                modalDescription: 'hata::resources.trash.delete_many_confirm',
-            ));
     }
 
     /**
-     * The status badge (column `status`, order 30) and Publish and Unpublish in the "⋮" menu (`publish` 15, `unpublish`
-     * 16) and the bulk bar (`publish` 20, `unpublish` 21) of every publishing resource's list (a `Publishable` model),
-     * none of them in a trash. They need `edit`; in the "⋮" menu Publish is offered for a record that is not published
-     * yet (a draft, or one scheduled for later: publishing dates it now), Unpublish for one that is published or
-     * scheduled. The badge reads the row's own columns: no query. All of them only where editors set the publication
-     * (`publishesInForm()`: not a term's list). The actions are a content type's too (`content.*`), the badge is
-     * content's own there (`status` on `content.*`, `HataServiceProvider`).
+     * The status badge (column `status`, order 30) of every publishing resource's list (a `Publishable` model whose
+     * editors set the publication, `publishesInForm()`), not in a trash; it reads the row's own columns: no query.
+     * Publish and Unpublish are the list's built-in actions (`ResourceListActions`). The badge is content's own on
+     * `content.*` (`HataServiceProvider`).
      */
     private function registerPublishingEntries(): void
     {
         $publishes = fn (ListContext $context): bool => ! $context->isTrash() && $context->resource !== null && $context->resource->publishes() && $context->resource->publishesInForm();
-        // the record's own resource sets the publication (a group's member without it offers neither)
-        $edits = fn (HataUser $user, Model $record, ListContext $context): bool => ($owner = self::owner($context, $record)) !== null
-            && $owner->publishesInForm()
-            && $owner->allows('edit', $user, $record);
-        $state = function (Model $record): ?EntryState {
-            $state = method_exists($record, 'state') ? $record->state() : null;
-
-            return $state instanceof EntryState ? $state : null;
-        };
 
         Hata::columns('resources.*')->add(new TableColumn(
             key: 'status',
@@ -335,50 +264,6 @@ class ResourcesServiceProvider extends ServiceProvider
             order: 30,
             visibleFrom: 'md',
         ));
-
-        Hata::rowActions(self::LIST_TARGETS)
-            ->add(new RowAction(
-                key: 'publish',
-                label: 'hata::resources.actions.publish',
-                icon: 'eye',
-                handler: PublishRecord::class,
-                visibleIn: $publishes,
-                permission: fn (HataUser $user, Model $record, ListContext $context): bool => $edits($user, $record, $context)
-                    && ! in_array($state($record), [null, EntryState::Published], true),
-                order: 15,
-            ))
-            ->add(new RowAction(
-                key: 'unpublish',
-                label: 'hata::resources.actions.unpublish',
-                icon: 'eye-slash',
-                handler: UnpublishRecord::class,
-                visibleIn: $publishes,
-                permission: fn (HataUser $user, Model $record, ListContext $context): bool => $edits($user, $record, $context)
-                    && in_array($state($record), [EntryState::Published, EntryState::Scheduled], true),
-                order: 16,
-            ));
-
-        $mayEdit = fn (HataUser $user, ListContext $context): bool => $context->resource?->allows('edit', $user) ?? false;
-
-        Hata::bulkActions(self::LIST_TARGETS)
-            ->add(new BulkAction(
-                key: 'publish',
-                label: 'hata::resources.actions.publish',
-                icon: 'eye',
-                handler: PublishRecord::class,
-                visibleIn: $publishes,
-                permission: $mayEdit,
-                order: 20,
-            ))
-            ->add(new BulkAction(
-                key: 'unpublish',
-                label: 'hata::resources.actions.unpublish',
-                icon: 'eye-slash',
-                handler: UnpublishRecord::class,
-                visibleIn: $publishes,
-                permission: $mayEdit,
-                order: 21,
-            ));
     }
 
     /**
@@ -535,110 +420,5 @@ class ResourcesServiceProvider extends ServiceProvider
         }
 
         return $items;
-    }
-
-    /**
-     * Hata's own actions of every resource's list: Edit (once the edit page exists), Show (`show`, labelled "View": the
-     * same page, read-only, for a record the user may view but not edit, as `can()` decides per record), View on site (`view`, order 18,
-     * for a resource with public pages or its own `getPublicUrl()`: a public record's address in a new tab, or the
-     * language-off note, ViewOnSite::rowAllows(), from the row's columns; drawn by its view with its own label, icon,
-     * new tab and url, so a site's modify() of them applies) and Delete in the "⋮" menu, and
-     * Delete in the bulk bar (none of them in a Trash tab; Delete moves the record to the trash on a resource with
-     * one, `DeleteRecord`), each for a user the resource allows (`Resource::allows()`); Edit asks for `view` and
-     * `edit`, as its page does. On a read-only resource
-     * Edit is View (relabelled by `Resources::register()`) for a user who may view, and Delete stays registered but
-     * allows nothing, so a forged row delete is a 403 rather than a 404 (a forged bulk delete is a 404: the bulk bar
-     * names only the actions it shows). A site removes or changes them by key under
-     * `resources.*` or `resources.<key>` (a content type's: `content.*`, its group or `content.<key>`); the list runs a
-     * Delete whose handler is still `DeleteRecord` itself, so its dialog can name the record. Every entry that holds a
-     * record asks the record's own resource (`Resource::recordResource()`): on a group's list (`ResourceGroup`) the
-     * record's member decides, and Edit, Show and View on site lead to its pages.
-     */
-    private function registerListActions(): void
-    {
-        $allows = fn (string $action): \Closure => fn (HataUser $user, Model $record, ListContext $context): bool => self::owner($context, $record)?->allows($action, $user, $record) ?? false;
-        // a group's rows link to their members' edit pages (a group has none of its own)
-        $hasEditPage = fn (ListContext $context): bool => ! $context->isTrash() && $context->resource !== null && ($context->resource->isGroup() || $context->resource->hasPage('edit'));
-        $editPageOf = function (ListContext $context, Model $record): ?Resource {
-            $owner = self::owner($context, $record);
-
-            return $owner !== null && ($owner === $context->resource || $owner->hasPage('edit')) ? $owner : null;
-        };
-
-        Hata::rowActions(self::LIST_TARGETS)
-            ->add(RowAction::link(
-                'edit',
-                'hata::resources.actions.edit',
-                'pencil-square',
-                fn (Model $record, ListContext $context): string => (string) self::owner($context, $record)?->getUrl('edit', ['record' => $record->getKey()]),
-                visibleIn: $hasEditPage,
-                // a read-only resource's Edit is its View (relabelled on its own list); a group's read-only member
-                // shows Show ("View") instead
-                permission: fn (HataUser $user, Model $record, ListContext $context): bool => ($owner = $editPageOf($context, $record)) !== null
-                    && $owner->allows('view', $user, $record)
-                    && (($owner === $context->resource && $owner->readOnly()) || $owner->allows('edit', $user, $record)),
-                order: 10,
-            ))
-            // a record the user may view but not edit (a stronger user, the super-admin role) opens read-only
-            ->add(RowAction::link(
-                'show',
-                'hata::resources.actions.view',
-                'eye',
-                fn (Model $record, ListContext $context): string => (string) self::owner($context, $record)?->getUrl('edit', ['record' => $record->getKey()]),
-                visibleIn: $hasEditPage,
-                permission: fn (HataUser $user, Model $record, ListContext $context): bool => ($owner = $editPageOf($context, $record)) !== null
-                    && ! ($owner === $context->resource && $owner->readOnly())
-                    && $owner->allows('view', $user, $record)
-                    && ! $owner->allows('edit', $user, $record),
-                order: 11,
-            ))
-            ->add(RowAction::link(
-                'view',
-                'hata::content.list.actions.view',
-                'arrow-top-right-on-square',
-                fn (Model $record, ListContext $context): string => (string) self::owner($context, $record)?->getPublicUrl($record),
-                visibleIn: fn (ListContext $context): bool => ! $context->isTrash() && $context->resource !== null && ($context->resource instanceof ResourceGroup
-                    ? array_any($context->resource->members(), ViewOnSite::offeredBy(...))
-                    : ViewOnSite::offeredBy($context->resource)),
-                permission: fn (HataUser $user, Model $record, ListContext $context): bool => ($owner = self::owner($context, $record)) !== null
-                    && ($owner === $context->resource || ViewOnSite::offeredBy($owner))
-                    && ViewOnSite::rowAllows($owner, $record, $user),
-                order: 18,
-                newTab: true,
-            )->view('hata::partials.admin.resources.view-on-site-item'))
-            ->add(new RowAction(
-                key: 'delete',
-                label: 'hata::resources.actions.delete',
-                icon: 'trash',
-                handler: DeleteRecord::class,
-                visibleIn: fn (ListContext $context): bool => ! $context->isTrash() && $context->resource !== null,
-                permission: $allows('delete'),
-                order: 20,
-                danger: true,
-            ));
-
-        Hata::bulkActions(self::LIST_TARGETS)->add(new BulkAction(
-            key: 'delete',
-            label: 'hata::resources.actions.delete',
-            icon: 'trash',
-            handler: DeleteRecord::class,
-            visibleIn: fn (ListContext $context): bool => ! $context->isTrash() && $context->resource !== null,
-            permission: fn (HataUser $user, ListContext $context): bool => $context->resource?->allows('delete', $user) ?? false,
-            order: 10,
-            danger: true,
-        ));
-    }
-
-    /**
-     * The resource that owns the row's record (`Resource::recordResource()`: the list's resource, or a group's member),
-     * or null when none does (a group without the record's member). A method call, no query.
-     */
-    private static function owner(ListContext $context, Model $record): ?Resource
-    {
-        try {
-            return $context->resource?->recordResource($record);
-        } catch (AuthorizationException) {
-            return null;
-        }
     }
 }

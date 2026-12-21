@@ -8,7 +8,8 @@ namespace Hata\Forms;
  * component may carry aliases for the first segment. A content type's own fields carry them (`['phone' => 'fields',
  * 'price' => 'shared']`): the type names its fields as it declares them (`$get('phone')`) while the form keeps them in
  * the JSON column that stores them (`data.fields.phone`). A name without an alias (`title`, `fields.phone`) reads the
- * root as before. Code only.
+ * root as before. The state lives under the form's root (`Form::getStatePath()`: `data`, or an action's
+ * `mountedActionsData.0`). Code only.
  */
 final class StatePath
 {
@@ -46,16 +47,35 @@ final class StatePath
     }
 
     /**
-     * The JavaScript `$get`: the value at the path in `$wire.data` (one property read per segment, no request).
+     * The JavaScript `$get`: the value at the path in the form's state on `$wire` (one property read per segment, no
+     * request). `$root` is the component property the form binds to (`Form::getStatePath()`): `data`, or an action's
+     * `mountedActionsData.0`.
      *
      * @param  array<string, string>  $aliases
      */
-    public static function jsGet(array $aliases): string
+    public static function jsGet(array $aliases, string $root = Form::STATE_PATH): string
     {
-        if ($aliases === []) {
-            return "(path) => String(path).split('.').reduce((value, key) => value?.[key], \$wire.data)";
+        $keys = $aliases === [] ? "String(path).split('.')" : '('.self::jsKeys($aliases).')(path)';
+
+        return '(path) => '.$keys.'.reduce((value, key) => value?.[key], '.self::jsRoot($root).')';
+    }
+
+    /**
+     * The JavaScript expression of the form's state on `$wire`: `$wire.data`, `$wire.mountedActionsData?.[0]`. The root
+     * is code's (a property name and indexes), never the browser's.
+     */
+    public static function jsRoot(string $root = Form::STATE_PATH): string
+    {
+        $expression = '$wire';
+
+        foreach (explode('.', $root) as $index => $segment) {
+            $expression .= match (true) {
+                ctype_digit($segment) => '?.['.$segment.']',
+                $index === 0 && preg_match('/\A[A-Za-z_][A-Za-z0-9_]*\z/', $segment) === 1 => '.'.$segment,
+                default => '?.['.json_encode($segment, JSON_THROW_ON_ERROR | JSON_HEX_QUOT | JSON_HEX_APOS).']',
+            };
         }
 
-        return '(path) => ('.self::jsKeys($aliases).')(path).reduce((value, key) => value?.[key], $wire.data)';
+        return $expression;
     }
 }

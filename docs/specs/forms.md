@@ -23,6 +23,7 @@ introduction is the guide page "Forms and fields" on the documentation site.
 | A relation manager's dialog (v0.28.0) | `RelationManager::form()` ([resources](resources.md), "Relation managers", "Modes"): the dialog's own form (`FormPlace::RelationManager`, `Field::problemInRelationManager()`), and `pivotForm()`, a second form with state path `pivot` beside it; without `form()` the dialog draws the related resource's form (the resource's place) | the fields a Hata page's form accepts but a relationship `Repeater` (saved by a resource's form page), `MenuItems`, `Link` and `aside()` (the dialog has no side column) | the related record's attributes (written with `forceFill` through the relation, with the tie to the parent); the pivot's fields are the pivot row's columns |
 | A relation manager's pivot form (v0.28.0) | `RelationManager::pivotForm()` ([resources](resources.md), "Relation managers"): state path `pivot`, beside the dialog's form, checked on the manager's first request | the fields of the dialog's own form but rows (`Repeater`, `Builder`), media, `translatable()`, state hooks and `Select::getSearchResultsUsing()` (it runs no field code), and a field whose column the relationship's `withPivot()` does not read (`FormPlace::RelationPivot`, `Field::problemInPivot()`) | the pivot row's columns |
 | A dashboard's filters (v0.27.0) | `Dashboard::filtersForm()` ([widgets](widgets.md), "Filters"): a second form of the page, state path `filters` (`Form::statePath()`, `getStatePath()`; `data` for every other form), every field made `live()` | the fields a Hata page's form accepts but media (`MediaFile`, `Gallery`), rows (`Repeater`, `Builder`, `MenuItems`), `Link`, rich text, `translatable()`, `aside()`, `visibleJs()`/`hiddenJs()`, `afterStateUpdatedJs()` and state hooks other than `live()` (`FormPlace::DashboardFilters`, `Field::problemInFilters()`) | nowhere: the page's `$filters`, kept in the session per panel and dashboard; each widget reads `$pageFilters` |
+| An action's form (v0.30.0) | `Action::schema([...])` or `steps([Step::make('…')->schema([...]), …])` ([admin-extensions](admin-extensions.md), "Actions"): a second form of the component, state path `mountedActionsData.<n>` (`Form::statePath()`; `StatePath::jsGet()` and friends, `Get`/`Set`, `afterStateUpdated` and the validation keys follow it), validated on its own, one step at a time with steps (Next validates the current step only); `fillForm()` fills it, the lifecycle hooks run around it | the fields a Hata page's form accepts but rows (`Repeater`, `Builder`), links to content records (`Link`, `MenuItems`), `aside()` (`FormPlace::Action`, `Field::problemInAction()`) and `disableOptionWhen()` (a disabled option keeps its value by the page form's kept values); a `Select`'s server search (`getSearchResultsUsing()`) and a `CheckboxList`'s `bulkToggleable()` work there, on any component with actions (a list, a table widget too): the dropdown and the buttons send the form's state root (`mountedActionsData.<n>`), and the runner finds the field in that action's form (`InteractsWithActions::searchFormSelect()`, `toggleCheckboxListOptions()`; a root that is no mounted action's, or a hidden field, is a 404) | nowhere: the action's closure gets the validated `$data`. A field's label: its `label()`, else the owner's line beside the action's (`hata_resources.<key>.fields.<name>` for an action of that resource, `hata_pages.<key>.fields.<name>` on a page), else the content lines (`hata_content.fields.<name>`, Hata's `content.fields.<name>`), else the headline of its name, never a raw key |
 
 A wrong field is refused where it is declared, never on a later request. Which methods apply in which place is one
 rule, `Field::problemIn(FormPlace $place)` (the table "Where each method applies" below; decision 97): it gives the end
@@ -98,6 +99,7 @@ of a one-line sentence naming the method and the fix, and each place refuses on 
 | relationship `Select`/`Repeater`/`CheckboxList` | yes (a `CheckboxList` neither `shared()` nor `searchable()`) | refused | refused | refused |
 | `Link`, `MenuItems`, a `Repeater` with a `Link`, a `Builder` with a `Link` in a block | refused | yes | refused (the settings page cannot edit them) | refused |
 | `Builder` | yes (a JSON column, `array` cast) | yes (also a block type's) | refused | yes |
+| `suffixAction()`, `hintAction()` (field actions) | yes | yes | refused | yes (and an action's form, a relation manager's form; refused in a dashboard's filters, a pivot form and a row) |
 
 `disabled()` is refused in content types and theme settings for now: a content record's fields are copied between
 translations and a theme setting has no record, so each needs its own rule for keeping a disabled field's stored
@@ -198,6 +200,8 @@ Every field extends `Hata\Forms\Components\Field`. These methods return the fiel
 | `searchable(): static` | the value is kept in the record's `search_index`, so the admin list's search finds the record by it. On every field but `Select`: a `Select`'s `searchable()` is its dropdown's search, and this meaning is `Select::searchableInList()` (decision 98) | resource (the model needs `Searchable`), content type; refused elsewhere and in a repeater's row |
 | `shared(): static` | one value for every language of a record group: stored in `entries.shared` of every record of the group for a content type, in the column of every row of the group for a resource | content type; resource whose model is `Translatable` ([resources](resources.md), "Translations, publishing and trash"), never on a `Repeater` or a relationship `Select` to a `Translatable` model; refused elsewhere |
 | `translatable(): static` | one value per content language (`locale => value`): one input per content language, `required()` in the default language only, the default language's value as the fallback | theme settings and page forms; refused in a resource and a content type, and on a field holding rows (`Repeater`, `MenuItems`: their row actions work on the one value at `data.<name>`) |
+| `hintAction(Action $action): static`, `hintActions(array)` | Filament's name: an action (`Hata\Actions\Action`) drawn on the label's line, at its end (above the control when the label is hidden; before the language tabs of a `translatable()` field); a quiet link unless it chose its look ("Field actions") | resource, content type, page form, an action's form, a relation manager's form; refused in a theme's settings, a dashboard's filters, a pivot form and a row |
+| `suffixAction(Action $action): static`, `suffixActions(array)` | Filament's name: an action drawn inside the input, at its end; an icon alone (`iconButton()`) when it has an icon and chose no look | `TextInput` only (text and number; another kind refuses it: use `hintAction()`); where `hintAction()` applies |
 | `aside(): static` | the field goes to the side column of the form | resource, content type and page form; refused in a theme's settings and a repeater's row; inside a `Section` it is ignored (send the section aside) |
 
 ```php
@@ -363,6 +367,32 @@ Validation messages name an item's field the same way (`Form::attributeLabels($s
 
 `label(false)` draws no visible label: the field's own label (the one it would have without `label()`) goes to screen readers only (`aria-label`). For a field alone in a section that already names it (the users' roles, the roles' permissions). Validation messages keep naming the field by that label.
 
+### Field actions
+
+`suffixAction()` and `hintAction()` put an action on a field (Filament's names; v0.30.0). It is a full
+`Hata\Actions\Action` run by the component's action runner ([admin-extensions](admin-extensions.md), "Actions"): a
+confirmation, a form and a modal work as anywhere; without a modal it runs in the one request of its click. Its context
+is `['placement' => 'field', 'form' => 'data'|'mountedActionsData.<n>', 'path' => <the field's name>]`: `form` is the
+bound form the field is in, the page's own or a mounted action's (a field action inside an action's modal mounts on
+top of it and leaves it open with its data). Its closures get, besides the action's own (`$record` is the form's record,
+null on a create page and a page form; `$livewire`, `$data`, `$arguments`, `$user`), `$get` and `$set` over that
+form's state (`Hata\Forms\Get`/`Set`, as a state hook's), `$state` (the field's value) and `$component` (the field, also
+by its class):
+
+```php
+TextInput::make('slug')
+    ->suffixAction(Action::make('generate')->icon('sparkles')->tooltip('hata_resources.posts.actions.generate')
+        ->action(fn (Get $get, Set $set) => $set('slug', Str::slug($get('title')))))
+    ->hintAction(Action::make('preview')->url(fn (?Model $record) => $record?->url(), shouldOpenInNewTab: true));
+```
+
+A field action changes the form's state only (nothing is saved before Save); the page's record and lists are not read
+again after it, and what its closure returns is never a toast's title (a toast comes from `successNotificationTitle()`).
+The runner finds the field again on every call, at the form's current state: a path that names no field of that form
+(or another field's action), a hidden field, a read-only one (a read-only form, a `disabled()` field), or a context
+naming a record or a table is a 404; an action `hidden()` or not authorized for the form's record a 403; nothing
+changes.
+
 ## Fields
 
 ### TextInput
@@ -433,7 +463,7 @@ A choice among fixed options.
 |---|---|
 | `options(array $options)` | `value => label`; a label is a translation key or a plain string; an integer key (a record's id) is compared as its digits, and a stored int fills the field as that string |
 | `disableOptionWhen(Closure $callback, ?string $message = null)` | draws the options the closure says yes to disabled (told by name `$value`, a string, `$label`, `$record`, `$context`, `$operation`, as `CheckboxList`'s); the form refuses a disabled option with "This option is not available." (`hata::forms.option_unavailable`), or the translation key `$message` (Hata's own argument), unless it is the value the form started with (the saved record's, a page form's `fill()`, kept in the locked `formStored`), so a value set earlier stays savable. Not with `relationship()` (a `LogicException`) nor `translatable()` |
-| `getSearchResultsUsing(Closure $callback)` | the dropdown searches on the server (Filament's name): the closure gets by name `$search` (the typed text, trimmed, at most 100 characters), `$record`, `$context`, `$operation` and returns `value => label`; the first `Select::SEARCH_RESULTS_LIMIT` (50) are shown. Needs `getOptionLabelUsing()`; not with `disableOptionWhen()`, `translatable()` or `relationship()` (below) |
+| `getSearchResultsUsing(Closure $callback)` | the dropdown searches on the server (Filament's name; `searchFormSelect(name, search, form)` with the form's state root, the page's `data` or a mounted action's): the closure gets by name `$search` (the typed text, trimmed, at most 100 characters), `$record`, `$context`, `$operation` and returns `value => label`; the first `Select::SEARCH_RESULTS_LIMIT` (50) are shown. Needs `getOptionLabelUsing()`; not with `disableOptionWhen()`, `translatable()` or `relationship()` (below) |
 | `getOptionLabelUsing(Closure $callback)` | the label of a value `options()` does not hold (Filament's name): told by name `$value` (a string), `$record`, `$context`, `$operation`; null means the value may not be chosen, and the form refuses it (`validation.in`; when validating, `$record` and `$context` are null) |
 | `searchable(bool $condition = true)` | a search field in the dropdown that filters the options as one types; `false` keeps the plain native select; unset, a select of more than 7 options gets one on its own (below) |
 | `searchableInList()` | the value is kept in the record's search index, so the admin list's search finds the record by it (what `searchable()` means on other fields) |
@@ -553,7 +583,7 @@ Several of a list of options, one checkbox each (`Hata\Forms\Components\Checkbox
 | `disableOptionWhen(Closure $callback)` | disables the options the closure says yes to, told by name `$value` (a string), `$label`, `$record` (null on create), `$context` (the actor is `$context->actor`) and `$operation`; a disabled option is drawn disabled and keeps its stored state whatever the request sends (below) |
 | `descriptions(array\|Closure $descriptions)` | a line under an option, `value => text` (a translation key or plain text), or a closure giving them (`$record`, `$context`, `$operation`): for one, why an option is disabled |
 | `columns(int\|array $columns)` | a grid: a number of columns from the `lg` breakpoint up (Filament's), or per breakpoint (`['default' => 1, 'sm' => 2, 'xl' => 3]`, breakpoints `default`, `sm`, `md`, `lg`, `xl`, `2xl`, 1 to 12; anything else throws) |
-| `bulkToggleable(bool $condition = true)` | "Select all" and "Clear all" (`hata::forms.checkbox_list.all`, `.none`) above the options (two or more), or above each group's: a request to `toggleCheckboxListOptions()` of the form's component (`InteractsWithForm`, so a resource's and a page's form; a content record's form keeps Flux's own "Select all" in the browser), which checks or unchecks only the options that are not disabled; a disabled option keeps its state |
+| `bulkToggleable(bool $condition = true)` | "Select all" and "Clear all" (`hata::forms.checkbox_list.all`, `.none`) above the options (two or more), or above each group's: a request to `toggleCheckboxListOptions()` of the form's component (`InteractsWithActions`, with the form's state root: the page's `data` or a mounted action's `mountedActionsData.<n>`), which checks or unchecks only the options that are not disabled; a disabled option keeps its state |
 | `saveRelationshipsUsing(Closure $callback)` | resource only. A relationship field: saves the relation itself instead of `sync()`, told by name `$record`, `$state` and `$context` (the form's `FormContext`, with the actor; below). A list of fixed options: makes it one saved after the record by the closure (`$state` the checked values as strings), never written to an attribute; its stored state comes from `formatStateUsing()` |
 
 - **Form value** a list of the checked values as strings; **stores** that list (fixed options: in the column, JSON with
@@ -829,6 +859,7 @@ a FAQ). It stands on the row core `Hata\Forms\Components\RowsField`, which it sh
 | `collapsible(bool $on = true)` | a row folds to its header; **on by default** (Filament: off), since a folded row mounts none of its inputs |
 | `collapsed(bool $on = true)` | the rows start folded when the form opens (a new row opens) |
 | `cloneable(bool $on = true)` | a row's menu offers Duplicate: a copy right after it |
+| `addAction(Closure)`, `deleteAction(Closure)`, `cloneAction(Closure)`, `reorderAction(Closure)`, `collapseAction(Closure)` | Filament's names: change the list's row action of that name (`add`, `delete`, `clone`, `reorder`, `collapse`), each a `Hata\Actions\Action` run by the component's runner in the `field` placement, one request a click, as an owner's override map changes a built-in: `->addAction(fn (Action $action) => $action->label('hata_content.fields.slides.add'))`, `->deleteAction(fn (Action $action) => $action->requiresConfirmation())`, `->collapseAction(fn (Action $action) => $action->hidden())`. The views draw each as the runner shows it (its label and icon; a hidden one not at all, and a forged call to it is a 403). A `Builder` and a relationship `Repeater` (which has `add`, `delete` and `reorder`) take them too |
 | `reorderable(bool $on = true)` | the rows change places (Filament's name): **on by default**, a drag by the row's handle and its up and down buttons; `false` draws neither and the page moves nothing ("Reordering rows" below) |
 | `itemLabel(string\|Closure $label)` | the row's header: a text, or a closure given the row's state (`fn (?array $state): string`; a closure that gives no text, `''`, `false` or `null`, is passed over); without it "Row n" and the row's first non-empty `TextInput`/`Textarea` value ("Row 2 · Roofs"), else its first non-empty `RichEditor` value without its tags |
 | `relationship(?string $name = null)` | resource only: the rows of a `hasMany` relation (below) |
@@ -853,7 +884,11 @@ a FAQ). It stands on the row core `Hata\Forms\Components\RowsField`, which it sh
   a new or duplicated row opens; a save that fails opens the rows holding its errors, and a row holding an error is
   marked in its header. A save that stays on the page keeps every row's key and fold, so open editors stay mounted;
   a new translation's copy starts folded as the source's form does. A read-only form (and a disabled list) folds and
-  unfolds as an editable one, with the same rows folded at first; its other row actions are refused.
+  unfolds as an editable one, with the same rows folded at first; its other row actions are refused. A row action is
+  drawn as any action (its label, icon, colour and tooltip; disabled when `disabled()`): Add, Duplicate and Remove
+  through `<x-hata::actions.button>` with the item as its argument, a disabled `reorder` as disabled arrows and no
+  drag, a disabled `collapse` as a disabled fold chevron. A header action's `refreshFormData([...])` reads the named
+  fields again without touching the rows' folds or their stored blocks of an unknown kind.
 - **Media** in rows (pickers and the images of a row's rich text) is recorded and cleaned like the sub-field's own.
   The form mounts the editors' image picker for a repeater with rich text (`Form::richTextNames()`); the leave-page
   warning compares a row's editor with the rest of the state and leaves out only the form's own editors
@@ -992,18 +1027,17 @@ default for all of them (`RowsField::$isReorderable`, `HasManyRepeater::$isReord
   what it is (`aria-roledescription`, "movable item") and how (`aria-describedby`, the list's instructions), and the
   list's live region (`role="status"`) says each step: "Moving “Roofs”. Position 3 of 5.", "Moved to position 3 of
   5.", "Move cancelled." ([admin-extensions](admin-extensions.md), "Drag to reorder").
-- **The move is the server's.** The browser never reorders the rows: the drop calls the same action the up and down
-  buttons call, `moveRowTo($path, $from, $to)` of `HasRows` (a plain list or a builder, by the list's path, also inside
-  a block: `content.2.items`; `moveRow($path, $index, -1|1)` is one step of it) or
-  `ResourceFormPage::moveChildRow($field, $from, $to)` (a relationship `Repeater`), the rows between shifting by one.
-  A drag of a `Repeater` or `Builder` sends the row's key (`_key`, the row's `data-id`) as `$from`, so the row it
-  names moves even when another action moved it since the list was drawn; the buttons send its index. Until the
-  server answers a drop, the list starts no new drag (`sortSent()`), and a drop on a list that Livewire redrew during
-  the drag is dropped. Nothing is stored before Save. A Hata page's form allows `moveRowTo` among its browser calls
-  (`BrowserCalls`).
-- **Refused quietly.** `reorderable(false)` draws no handle and no up and down buttons, and its list's moves change
-  nothing, a forged call included (as Filament refuses the action); so does a read-only form, a disabled or hidden
-  field, an index outside the list, an unknown key, or the same place. A list of a single row draws neither and loads
+- **The move is the server's.** The browser never reorders the rows: the drop mounts the same action the up and down
+  buttons mount, the list field's `reorder` row action (`mountAction('reorder', {item, position}, {placement: 'field',
+  form: 'data', path})`; a plain list or a builder by the list's path, also inside a block: `content.2.items`; a
+  relationship `Repeater` by its field's name), the rows between shifting by one. A drag of a `Repeater` or `Builder`
+  sends the row's key (`_key`, the row's `data-id`) as `item`, so the row it names moves even when another action moved
+  it since the list was drawn; a relationship `Repeater`'s rows are named by their index (a new row has no id). Until
+  the server answers a drop, the list starts no new drag (`sortSent()`), and a drop on a list that Livewire redrew
+  during the drag is dropped. Nothing is stored before Save.
+- **Refused.** `reorderable(false)` draws no handle and no up and down buttons, and hides its `reorder` action: a
+  forged call is a 403 (as Filament refuses the action); a read-only form, a disabled or hidden field, or an item the
+  list does not hold is a 404; a place outside the list or the same place changes nothing. A list of a single row draws neither and loads
   no drag; it is keyed by whether it reorders, so adding a second row draws it anew, draggable. Each list decides for itself: a block's list may move while the
   builder does not, and the reverse.
 - **Cost.** No query: the move is a change of the page's state. The script is a lazy chunk (`sortable-core.js`),
@@ -1019,7 +1053,7 @@ parent in one transaction. It returns the internal `Relationships\HasManyRepeate
 |---|---|
 | `schema(array $fields)` | the row fields: `TextInput`, `Textarea`, `DatePicker`, `Toggle`, `Select` (not a relationship one) and `ColorPicker` only (`HasManyRepeater::SUB_FIELDS`); none named `id` or like the order column |
 | `orderColumn(string $column = 'sort')` | the child's column that keeps the rows' order; a drag rewrites it |
-| `reorderable(bool $condition = true)` | the rows change places by a drag or up and down (on by default); `false` draws neither and `moveChildRow()` moves nothing |
+| `reorderable(bool $condition = true)` | the rows change places by a drag or up and down (on by default); `false` draws neither and hides the `reorder` row action (a forged call is a 403) |
 | `maxItems(int $rows)` | the most rows (100 unless set, or the value given before `relationship()`) |
 
 Related records that have a form of their own (a resource) are listed under the parent by a relation manager, not by a

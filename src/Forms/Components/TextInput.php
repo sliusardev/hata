@@ -256,4 +256,9 @@ class TextInput extends Field
     {
         return $this->isNumeric ? 'number' : 'text';
     }
+
+    protected function hasSuffixSlot(): bool
+    {
+        return true;
+    }
 }

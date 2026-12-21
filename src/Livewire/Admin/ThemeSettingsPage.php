@@ -2,6 +2,10 @@
 
 namespace Hata\Livewire\Admin;
 
+use Hata\Actions\Action;
+use Hata\Actions\ActionGroup;
+use Hata\Actions\Concerns\InteractsWithActions;
+use Hata\Actions\Contracts\HasActions;
 use Hata\Contracts\HataUser;
 use Hata\Forms\Concerns\InteractsWithForm;
 use Hata\Forms\Form;
@@ -34,9 +38,10 @@ use Livewire\Component;
  * @property-read ThemeManifest $theme
  * @property-read Form $form
  */
-abstract class ThemeSettingsPage extends Component implements HasPageWidgets
+abstract class ThemeSettingsPage extends Component implements HasActions, HasPageWidgets
 {
     use DrawsPageWidgets;
+    use InteractsWithActions;
     use InteractsWithForm;
 
     #[Locked]
@@ -45,6 +50,25 @@ abstract class ThemeSettingsPage extends Component implements HasPageWidgets
     public function boot(): void
     {
         Gate::authorize('themes.manage');
+    }
+
+    /**
+     * The settings run no actions of their own: only their lists' row actions (`field`).
+     *
+     * @param  array<string, mixed>  $context
+     * @return list<Action|ActionGroup>
+     */
+    protected function placementActions(string $placement, array $context): array
+    {
+        return [];
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected function actionPlacements(): array
+    {
+        return ['field'];
     }
 
     public function mount(string $key): void

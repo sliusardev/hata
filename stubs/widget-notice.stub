@@ -2,8 +2,8 @@
 
 namespace App\Hata\Widgets;
 
+use Hata\Actions\Action;
 use Hata\Widgets\NoticeWidget;
-use Hata\Widgets\NoticeWidget\NoticeAction;
 
 class {{ class }} extends NoticeWidget
 {
@@ -16,7 +16,7 @@ class {{ class }} extends NoticeWidget
     protected bool $isDismissible = true;
 
     /**
-     * @return list<NoticeAction>
+     * @return list<Action>
      */
     public function getActions(): array
     {

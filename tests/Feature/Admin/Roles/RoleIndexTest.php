@@ -92,13 +92,13 @@ test('the role name links to the role page; Edit where the actor may edit it, el
     rolesList()
         ->assertSeeHtml('href="'.route('admin.roles.edit', $editor).'"')
         ->assertSeeHtml('data-test="row-action-edit-'.$editor->id.'"')
-        ->assertSeeHtml('data-test="row-action-show-'.$superAdmin->id.'"')
+        ->assertSeeHtml('data-test="row-action-view-'.$superAdmin->id.'"')
         ->assertDontSeeHtml('data-test="row-action-edit-'.$superAdmin->id.'"');
 
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'roles.view'])->create());
 
     rolesList()
-        ->assertSeeHtml('data-test="row-action-show-'.$editor->id.'"')
+        ->assertSeeHtml('data-test="row-action-view-'.$editor->id.'"')
         ->assertDontSeeHtml('data-test="row-action-edit-'.$editor->id.'"');
 });
 
@@ -117,10 +117,10 @@ test('it deletes an unused custom role from the list', function () {
     $custom = Role::create(['name' => 'moderator', 'label' => 'Moderator', 'guard_name' => 'web']);
 
     rolesList()
-        ->call('confirmRowAction', 'delete', $custom->id)
+        ->mountAction('delete', record: $custom->id)
         ->assertSee(__('hata::resources.actions.delete_confirm', ['title' => 'Moderator']))
-        ->assertSeeHtml('wire:click="deleteRecord(')
-        ->call('deleteRecord', $custom->id)
+        ->assertSeeHtml('data-test="action-modal-submit"')
+        ->callMountedAction()
         ->assertNotified();
 
     $this->assertModelMissing($custom);
@@ -133,11 +133,11 @@ test('the delete dialog of a role in use says how many users have it, offers no 
     $reason = __('hata::roles.delete.in_use', ['name' => 'Moderator', 'users' => trans_choice('hata::users.count', 3)]);
 
     rolesList()
-        ->call('confirmRowAction', 'delete', $custom->id)
+        ->mountAction('delete', record: $custom->id)
         ->assertSee($reason)
-        ->assertDontSeeHtml('wire:click="deleteRecord(')
-        ->call('deleteRecord', $custom->id)
-        ->assertNotified();
+        ->assertDontSeeHtml('data-test="action-modal-submit"')
+        ->callMountedAction()
+        ->assertForbidden();
 
     $this->assertModelExists($custom);
 });
@@ -146,7 +146,7 @@ test('a forged delete of a system role is refused', function () {
     $this->actingAs(User::factory()->withRole('super-admin')->create());
     $editor = Role::findByName('editor');
 
-    rolesList()->call('deleteRecord', $editor->id)->assertForbidden();
+    rolesList()->callAction('delete', record: $editor->id)->assertForbidden();
 
     $this->assertModelExists($editor);
 });

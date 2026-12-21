@@ -191,10 +191,10 @@ it('adds, moves and removes rows in the form, and saves them in their order', fu
         ->assertSeeHtml('data-test="repeater-fields.slides"')
         ->set('data.title', 'Home slider')
         ->set('address.slug', 'home-slider')
-        ->call('addRow', 'fields.slides')
-        ->call('addRow', 'fields.slides')
-        ->call('addRow', 'fields.slides')
-        ->call('addRow', 'fields.slides');
+        ->rowAction('add', 'fields.slides')
+        ->rowAction('add', 'fields.slides')
+        ->rowAction('add', 'fields.slides')
+        ->rowAction('add', 'fields.slides');
 
     expect($form->get('data.fields.slides'))->toHaveCount(3);
 
@@ -203,15 +203,17 @@ it('adds, moves and removes rows in the form, and saves them in their order', fu
         ->set('data.fields.slides.1.image', $image->id)
         ->set('data.fields.slides.2.title', 'Third')
         ->assertSeeHtml('data-test="repeater-fields.slides-row-2"')
-        ->call('moveRow', 'fields.slides', 1, -1)
-        ->call('moveRow', 'fields.slides', 0, -1)
-        ->call('moveRow', 'fields.slides', 2, 1)
-        ->call('removeRow', 'fields.slides', 2)
-        ->call('removeRow', 'fields.slides', 7)
-        ->call('addRow', 'fields.title')
+        ->rowAction('reorder', 'fields.slides', 1, ['position' => 0])
+        ->rowAction('reorder', 'fields.slides', 0, ['position' => -1])
+        ->rowAction('reorder', 'fields.slides', 2, ['position' => 3])
+        ->rowAction('delete', 'fields.slides', 2)
         ->assertDontSeeHtml('data-test="repeater-fields.slides-row-2"')
         ->call('save')
         ->assertHasNoErrors();
+
+    // an item the list does not hold, a field that is no list: refused
+    $form->rowAction('delete', 'fields.slides', 7)->assertNotFound();
+    Livewire::withQueryParams(['locale' => 'en'])->test('hata::admin.resources.create', ['resource' => 'carousels'])->rowAction('add', 'fields.title')->assertNotFound();
 
     expect(keysSorted(Entry::query()->where('type', 'carousels')->firstOrFail()->fields['slides']))->toBe(keysSorted([
         ['image' => $image->id, 'title' => 'Second', 'text' => null],
@@ -225,7 +227,7 @@ it('shows a row\'s errors under its sub-fields and leaves the rows alone in a re
     Livewire::withQueryParams(['locale' => 'en'])->test('hata::admin.resources.create', ['resource' => 'carousels'])
         ->set('data.title', 'Home slider')
         ->set('address.slug', 'home-slider')
-        ->call('addRow', 'fields.slides')
+        ->rowAction('add', 'fields.slides')
         ->call('save')
         ->assertHasErrors('data.fields.slides.0.title');
 
@@ -233,9 +235,10 @@ it('shows a row\'s errors under its sub-fields and leaves the rows alone in a re
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'carousels.view'])->create());
 
     $view = Livewire::test('hata::admin.resources.edit', ['resource' => 'carousels', 'record' => $entry->id])
-        ->assertDontSeeHtml('data-test="repeater-fields.slides-add"')
-        ->call('addRow', 'fields.slides')
-        ->call('removeRow', 'fields.slides', 0);
+        ->assertDontSeeHtml('data-test="repeater-fields.slides-add"');
 
     expect($view->get('data.fields.slides'))->toHaveCount(1);
+
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'carousels', 'record' => $entry->id])->rowAction('add', 'fields.slides')->assertNotFound();
+    $view->rowAction('delete', 'fields.slides', 0)->assertNotFound();
 });

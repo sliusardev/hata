@@ -382,16 +382,20 @@ folded rows (those whose key is gone are dropped): an open block stays open and 
 form (or a disabled list) folds and unfolds like an editable one, with the same rows folded at first; every other
 action is refused there.
 
-The actions are `addRow($path, ?string $type = null)` (`$type`: a builder's block kind), `moveRow($path, $index, -1|1)`, `moveRowTo($path, $from, $to)` (a drop of a drag, `$from` the item's `_key` or its index; `moveRow` is one step of it), `removeRow($path, $index)`, `cloneRow($path,
-$index)` and `toggleRow($path, $index)` of `Hata\Livewire\Admin\Concerns\HasRows` (used through `InteractsWithForm`,
-so by `ResourceFormPage`, Hata pages and the account pages). `$path` names a list of the form from its state
-(`Hata\Forms\RowsPath`): a list field's name (`fields.slides`), or `<name>.<index>.<sub-field>` for a list inside an
-item (a `Builder`'s block); the browser never sends a property path. A path that is no list of the form at its state,
-an index outside the rows, a full list (`maxItems()`, a block kind's `Block::maxItems()`), a kind the builder does
-not declare (or none), a move in a list that is not `reorderable()`, a duplicate of a list that is not `cloneable()` or of a block of an unknown kind, a fold of one
-that is not `collapsible()` or is hidden, or any other action in a read-only form, a disabled or hidden field, changes
-nothing. Nothing is stored
-before Save.
+The row actions are the list field's actions in the runner's `field` placement (v0.30.0; [forms](forms.md), "Field
+actions"), each one request a click, with the context `['placement' => 'field', 'form' => 'data', 'path' => $path]`:
+`add` (`['type' => <kind>]` for a builder), `delete`, `clone` and `collapse` (`['item' => <the item's _key>]`) and
+`reorder` (`['item' => …, 'position' => <its index after>]`: a drop of a drag, up and down), built by
+`Hata\Livewire\Admin\Concerns\HasRows::rowsFieldActions()` (used through `InteractsWithForm`, so by `ResourceFormPage`, Hata
+pages, the account pages and a theme's settings) and changed by `addAction()`, `deleteAction()`, `cloneAction()`,
+`reorderAction()` and `collapseAction()` ([forms](forms.md), "Repeater"). `$path` names a list of the form from its
+state (`Hata\Forms\RowsPath`): a list field's name (`fields.slides`), or `<name>.<index>.<sub-field>` for a list inside
+an item (a `Builder`'s block); the browser never sends a property path. A path that is no list of the form at its
+state, a hidden list, an item the list does not hold, or any action but `collapse` in a read-only form or a disabled
+field is a 404; a move in a list that is not `reorderable()`, a duplicate of a list that is not `cloneable()` or a fold
+of one that is not `collapsible()` a 403 (the action is hidden); a full list (`maxItems()`, a block kind's
+`Block::maxItems()`), a kind the builder does not declare (or none), a duplicate of a block of an unknown kind or a
+place outside the list changes nothing. Nothing is stored before Save.
 
 Every media sub-field of every row mounts a media picker of its own; their files are read together:
 `ResourceFormPage` registers the record's image and every media field's ids (repeater rows included) with the
@@ -408,8 +412,8 @@ block is allowed here (a content type's form has the record picker). In the form
 includes `fields/rows.blade.php`): each block a card with its kind's icon, its label and its first text value ("Hero ·
 Welcome"; rich text without its tags when the block has no plain text; or "Cards · 3 rows" for a block whose only content is its list), up, down and the "⋮" menu; the Add button
 is a dropdown of the kinds (icon and label; a kind at its `maxItems()`, or every kind once the builder is full,
-disabled), `addRow('<field>', '<kind>')`. A block's repeater is drawn by the same view inside the block, one level
-lighter, at the path `<field>.<index>.<repeater>` (`addRow('fields.content.2.items')`); its rows start folded whenever
+disabled), `add` with `['type' => '<kind>']`. A block's repeater is drawn by the same view inside the block, one level
+lighter, at the path `<field>.<index>.<repeater>` (`fields.content.2.items`); its rows start folded whenever
 the form fills (`Form::fill()`, `nestedKeys()`) and a duplicated block's rows start folded, so a block of twenty
 answers mounts no editor until a row is opened. A block of an unknown kind is a muted card ("Unknown block (pricing)",
 with a line saying its values are kept) with only up, down and Remove; Save writes it back from the server's copy of
@@ -1078,9 +1082,9 @@ type's key) and `record` (the id); every link is `ContentType::getUrl()` / `Entr
 - **Form cards**: `Hata::formCards('content.<type>')` (and `content.*`, `@blocks`, `@taxonomies`, `@records`), saved in
   `SaveRecord`'s transaction ([admin-extensions](admin-extensions.md)).
 - **Read-only**: a viewer with `view` only, or a trashed record (Restore and Delete for good, the resources'
-  `restore` and `force-delete` row actions); Delete moves a record and its subpages to the trash (`DeleteRecord`),
-  after a dialog naming how many subpages go with it.
-- **Header**: "View on site" or "Preview" (`<x-hata::admin.view-on-site>`), never for a block.
+  `restore` and `forceDelete` header actions); Delete moves a record and its subpages to the trash (`DeleteRecord`),
+  after a modal naming how many subpages go with it.
+- **Header**: "View on site" or "Preview" (the header action `viewOnSite`), never for a block.
 - **Cost**: opening the edit form of a page is at most 12 queries (`ContentFormQueriesTest`; 10 now), whatever the
   number of translations or of pages offered as parent.
 

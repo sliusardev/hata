@@ -5,6 +5,8 @@ use Hata\Content\Types\HomeType;
 use Hata\Contracts\HataUser;
 use Hata\Database\Seeders\RoleSeeder;
 use Hata\Enums\SystemRole;
+use Hata\Forms\Components\RowsField;
+use Hata\Forms\RowsPath;
 use Hata\Models\Entry;
 use Hata\Models\Media;
 use Hata\Resources\NewTranslation;
@@ -21,6 +23,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Facade;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
+use Livewire\Features\SupportTesting\Testable;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\Fixtures\BrowserTestCase;
 use Tests\Fixtures\CustomAdminPathTestCase;
@@ -28,6 +31,24 @@ use Tests\Fixtures\PanelsTestCase;
 use Tests\Fixtures\RecordingDisk;
 use Tests\Fixtures\SeoRoutesOffTestCase;
 use Tests\TestCase;
+
+/*
+ * A list's row action (`add`, `delete`, `clone`, `reorder`, `collapse`) as its buttons mount it: the runner's
+ * `field` placement at the list's path in the page form. An int `$item` names the item at that index now (its key; a
+ * relationship Repeater's rows are named by their index), a string its key.
+ */
+Testable::macro('rowAction', function (string $name, string $path, int|string|null $item = null, array $arguments = []): Testable {
+    /** @var Testable $this */
+    if ($item !== null) {
+        $component = $this->instance();
+        $list = RowsPath::resolve($component->form, $component->data, $path);
+        $arguments['item'] = is_string($item) || $list === null
+            ? $item
+            : ($list->field->items(data_get($component->data, $list->statePath))[$item][RowsField::ROW_KEY] ?? 'no-item-'.$item);
+    }
+
+    return $this->call('mountAction', $name, $arguments, ['placement' => 'field', 'form' => 'data', 'path' => $path]);
+});
 
 require_once __DIR__.'/fixtures/RecordingDisk.php';
 require_once __DIR__.'/fixtures/ProductsType.php';

@@ -103,6 +103,49 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.30.0 (actions)
+
+Nothing to migrate and nothing stored changes shape. Republish the assets (`php artisan vendor:publish
+--tag=hata-assets --force`): the JS (the rows' drag) and the CSS changed. Decision 122; the reference is
+[admin-extensions](admin-extensions.md) ("Actions"), [resources](resources.md), [hata-pages](hata-pages.md) and
+[forms](forms.md) (field actions, the rows' actions).
+
+Renamed or removed, **with no alias** (no real site yet):
+
+| Before | Now |
+|---|---|
+| `Hata\Tables\Actions\Action`, `BulkAction` (a resource's, a page's, a manager's actions) | `Hata\Actions\Action`, `Hata\Actions\BulkAction` (Filament's API; one runner in every placement) |
+| `Hata::rowActions($targets)` with `RowAction::link()`/`RowAction::handler(…, HandlerClass::class)` | `Hata::recordActions($targets)->add(Action::make('…')->url(…)` or `->action(fn (Model $record) => …))`; also `Hata::toolbarActions()`, `headerActions()`, `formActions()` |
+| `Hata::bulkActions()` with `Support\Admin\Lists\BulkAction` | `Hata::bulkActions()` with `Hata\Actions\BulkAction` (`fn (Collection $records) => …`) |
+| `RowAction::view()` (an item drawn by a view of one's own) | gone; an item is drawn from its label, icon, color and look |
+| a resource's own `recordActions()` refusing Hata's names | an override map: a key names a built-in (`'delete' => false`, `'delete' => fn (DeleteAction $action) => …`), an unkeyed action is added; also `bulkActions()`, `toolbarActions()`, `getHeaderActions(string $page)`, `getFormActions()` |
+| built-in keys `show` (read view), `view` (View on site), `force-delete` | `view`, `viewOnSite`, `forceDelete` (Filament's camelCase; every action name is `^[a-z][a-zA-Z0-9]*$`) |
+| `Resources::OWN_ROW_ACTIONS` | the ready classes in `Hata\Actions` (`CreateAction`, `EditAction`, `ViewAction`, `ViewOnSiteAction`, `PublishAction`, `UnpublishAction`, `DeleteAction`, `RestoreAction`, `ForceDeleteAction`, the bulk twins, `EmptyTrashAction`, `SaveAction`, `CancelAction`, `AttachAction`, `DetachAction`, `AssociateAction`, `DissociateAction`) |
+| the list's and the record page's confirm dialogs and their methods (`confirmRowAction`, `runRowAction`, `confirmDelete`, `delete`, `restore`, `forceDelete`, …) | `mountAction()` / `callMountedAction()` on the runner (`Hata\Actions\Concerns\InteractsWithActions`); one modal, stacked for a footer action |
+| `RelationManager::actions()` (one map) and the manager's own dialog | `getHeaderActions()`, `recordActions()`, `bulkActions()` (Filament's names, override maps); create, edit, attach and associate are slide-over actions |
+| `NoticeWidget::getActions()` returning `NoticeAction`s | `Hata\Actions\Action`s with `url()` |
+| `HasRows`' public `addRow()`, `removeRow()`, `moveRow()`, `moveRowTo()`, `cloneRow()`, `toggleRow()` (and a relationship Repeater's `addChildRow()`, …) | the list field's `add`, `delete`, `clone`, `reorder` and `collapse` actions, changed by `addAction()`, `deleteAction()`, `cloneAction()`, `reorderAction()`, `collapseAction()` |
+| a theme's own drag markup calling `moveRowTo` | `sortableRows({ mount: 'reorder', context, byId })` (`$wire.mountAction('reorder', {item, position}, context)`) |
+| a hidden or out-of-context action answering 404 | 403 for a hidden, disabled or refused action; 404 stays for an unknown name, path or record |
+| a form's Save only drawn (`'save' => false` hid the button, `save()` still saved) | Save enforced: `save()` and "Save and go" answer 403 without a Save to run; a Save with a modal or hooks is mounted through the runner |
+| `InteractsWithForm::searchFormSelect($name, $search)`, `toggleCheckboxListOptions($name, …)` (the page's form only) | on the runner (`InteractsWithActions`), with the form's state root as their last argument (`data` or `mountedActionsData.<n>`); an action's form may use `getSearchResultsUsing()` and `bulkToggleable()` |
+
+New:
+
+- **Actions** in every placement: a page's header, a record's row, the selection bar, the toolbar, under a form, a
+  field (`suffixAction()`, `hintAction()`), a list field's rows and a modal's footer. Modals with a form
+  (`schema()`, `steps()`, `fillForm()`), `requiresConfirmation()`, `slideOver()`, lifecycle hooks, `halt()`/`cancel()`,
+  success and failure notifications, `authorize()` re-checked on every call.
+- **Custom action classes**: `getDefaultName()` and `setUp()`; `php artisan hata:action Name [--bulk]` writes one.
+- A field of an action's form reads its label from the owner's lines (`hata_resources.<key>.fields.<name>`), else the
+  headline of its name.
+- `ResourceFormPage::refreshFormData(['status'])` (Filament's): reads named fields back into the edit form after an
+  action changed the record.
+- **Testing helpers** on Livewire's testable: `mountAction()`, `callAction()`, `setActionData()`,
+  `callMountedAction()`, `assertActionVisible()`/`Hidden()`/`Exists()`/`DoesNotExist()`, `assertActionHalted()`,
+  `assertActionMounted()`, `assertHasActionErrors()`, `assertActionDataSet()`.
+- Not in this release (later, on the same design): `ExportAction`, `ReplicateAction`.
+
 ### What changed for v0.28.0 (relation managers, list tabs, collapsible cards)
 
 Nothing to migrate and nothing stored changes shape. Republish the assets (`php artisan vendor:publish
@@ -161,7 +204,7 @@ New ([widgets](widgets.md)):
   `$tableFilters`.
 - **Ready widgets**: `StatsOverviewWidget` with `Stat` (server-drawn sparkline), `ChartWidget` (Chart.js 4.5.1, a
   lazy chunk; `Hata\Support\RawJs`), `TableWidget` (on the shared table; `Hata::columns('widgets.<key>')`,
-  `Hata::rowActions('widgets.<key>')`), `NoticeWidget` with `NoticeAction` (Hata's own).
+  `Hata::recordActions('widgets.<key>')`), `NoticeWidget` with url actions (Hata's own; `NoticeAction` until v0.30.0).
 - **Widgets on every admin screen**: header and footer widgets on Hata pages (`Page::getHeaderWidgets()`, …), on a
   resource's list, create and edit pages (`Resource::getHeaderWidgets()`, `getCreateHeaderWidgets()`,
   `getRecordHeaderWidgets()` and their footer twins), on content and block types, settings, account, maintenance,
@@ -199,7 +242,7 @@ reorder"):
 - **`Page::permission()` may return a `Closure(HataUser): bool`**, which decides alone (a super admin too).
 - **Drag to reorder** everywhere an order is kept: `Repeater`, `Builder` and relationship `Repeater` rows drag by a
   handle (`reorderable()`, on by default, Filament's name; `reorderable(false)` draws neither the handle nor up and
-  down), the Positions page drags its blocks, the menu editor runs on the same core. `HasRows::moveRowTo()`,
+  down), the Positions page drags its blocks, the menu editor runs on the same core. `HasRows`' move to a place (the `reorder` row action since v0.30.0),
   `ReorderBlockPlacements::moveTo()`. A module's flat list uses the Alpine data `sortableRows`, its tree
   `sortableTree` (drop: `action(id, parent, position)`), with the partials `hata::partials.admin.sortable.templates`
   and `.handle`.
@@ -487,7 +530,7 @@ Breaking for code that touched the old settings page; a site that only installs 
   `partials/admin/lists/columns/users/*` are gone; a site that overrode one of those views moves to a subclass of
   `UserResource` named in `config/hata.php` → `users.resource`.
 - The extension target `users` is now `resources.users` (`Hata::columns('resources.users')`, and the same for
-  `filters()`, `rowActions()`, `bulkActions()` and `formCards()`); `users` is refused as a target. Entries on
+  `filters()`, `rowActions` (now `recordActions()`), `bulkActions()` and `formCards()`); `users` is refused as a target. Entries on
   `resources.*` reach the users list and form too, and the users list has Hata's bulk Delete.
 - The user form's fields are `data.*` (was `form.*`); create redirects to the new user's edit page, edit stays.
 - A user the actor may view but not edit (no `users.edit`, a super admin seen by a non-super-admin, or a user with a
@@ -526,7 +569,7 @@ permission `maintenance.run` locked (decision 54). Decision 101.
 **New.** A page's table takes records from an array (`records()`, each shown record wrapped in the unsaved model
 `Hata\Tables\Record`), any page or resource table is drawn by `{{ $this->table }}`, switches to a card grid with
 `contentGrid()` (`Stack`/`Split` arrange a card) and declares record actions with `recordActions()`
-(`Hata\Tables\Actions\Action`) and row classes with `recordClasses()`; see [hata-pages](hata-pages.md) and
+(the record actions of that release; `Hata\Actions\Action` since 0.30.0) and row classes with `recordClasses()`; see [hata-pages](hata-pages.md) and
 [resources](resources.md). The config gets `panel.card_width` (default `'22rem'`), the card width of a fixed-width grid
 (`contentGrid('cards')`); a site's older `config/hata.php` gets it from the defaults, nothing to change.
 
@@ -1009,7 +1052,7 @@ All backward compatible: nothing to run and nothing to change on a site.
 
 ### What changed for v0.5.0 (admin extension points, release 2)
 
-- New targeted registries (`docs/specs/admin-extensions.md`): `Hata::columns()`, `filters()`, `rowActions()`, `bulkActions()` and `formCards()`, aimed at `users`, `profile`, `register`, `content.*`, `content.@records`, `content.@taxonomies` or `content.<type key>`. The `HataProvider` stub has a commented example of each (the file is the site's and is not rewritten: copy the examples from `vendor/sliusardev/hata/stubs/hata-provider.stub`).
+- New targeted registries (`docs/specs/admin-extensions.md`): `Hata::columns()`, `filters()`, `rowActions` (now `recordActions()`), `bulkActions()` and `formCards()`, aimed at `users`, `profile`, `register`, `content.*`, `content.@records`, `content.@taxonomies` or `content.<type key>`. The `HataProvider` stub has a commented example of each (the file is the site's and is not rewritten: copy the examples from `vendor/sliusardev/hata/stubs/hata-provider.stub`).
 - The lists' columns are registry entries now (`users`: email, roles, locale, created_at; `content.*`: taxonomies, records, status, author, date, removal). A site that overrode nothing is unaffected; a site that overrode a list's Blade view in `resources/views/vendor/hata/` stops receiving its fixes (as before) and must look at the new `partials/admin/lists/` markup. The users list gained a "Clear filters" button in its no-results state.
 - `ContentType::supports()` now also answers `excerpt` and `seo`, and `without()` is the way to switch parts of the form off (`body`, `image`, `publication`, `author`, `excerpt`, `seo`); a switched-off part keeps its stored value and is not printed on the public pages (a type without `image` or `body` shows neither, nor a share image of its own). A type subclass that overrides `supports()` should move to `without()`.
 - `Registry::allows()` and `entriesFor()` take an optional context (the list's or form's), passed to a permission closure as its last argument; a class of a site or module that extends `Registry` and overrides `allows()` adds the parameter `?object $context = null`.
@@ -1145,6 +1188,7 @@ Every command Hata ships is `hata:<thing>` (decision 91; no aliases).
 | `hata:resource {name} [--model=] [--migration]` | writes a resource ([resources](resources.md)) |
 | `hata:relation-manager {resource} {relationship} [--attach] [--form] [--force]` | writes a relation manager into `app/Hata/Resources/<Resource>/RelationManagers/<Relationship>RelationManager.php` and adds it to the resource's `getRelations()` (a new method when there is none; a method that is not a plain `return [...]` list is left alone and the line to add printed); `--attach` adds a `pivotForm()`, `--form` an own `form()` and `table()`; refuses an existing class without `--force` and a resource not in `app/Hata/Resources` (one in a subfolder of it is not supported), and, when the resource's class loads through the site's autoloader, a relation the model lacks, one of a kind no manager takes, or `--attach` on one that is not many-to-many ([resources](resources.md), "Relation managers") |
 | `hata:page {name} [--cluster=]` | writes a Hata page, with `--cluster` a tab of that cluster ([hata-pages](hata-pages.md)) |
+| `hata:action {name} [--bulk]` | writes an action class into `app/Hata/Actions` (`<Name>Action`, with `--bulk` `<Name>BulkAction`), named by `getDefaultName()` (the name in camel case) and configured in `setUp()`, and prints where to list it; refuses a name that is no class name and an existing file ([resources](resources.md)) |
 | `hata:cluster {name}` | writes a cluster of Hata pages (and resources) into `app/Hata/Clusters`; refuses the keys `pages`, `clusters` and `blocks` ([hata-pages](hata-pages.md)) |
 | `hata:widget {name} [--stats\|--chart\|--table\|--notice] [--resource=]` | writes a widget into `app/Hata/Widgets` (a plain one with its view in `resources/views/hata/widgets`, or a ready kind) and prints the line that lists it on the dashboard or, with `--resource`, over that resource's list ([widgets](widgets.md)) |
 | `hata:theme {key} [--name=]` | writes a starter theme ([themes](themes.md)) |
@@ -1280,7 +1324,7 @@ register through it.
   `Hata::resources()` and `Hata::assets()`. Every registry has `add`, `remove`, `modify`, `has` and `find`, and
   `php artisan hata:admin` lists what they hold (`docs/specs/admin-extensions.md`). Aimed at a target
   (`content.*`, `content.posts`, `profile`, `register`, `resources.*`, `resources.<key>`, `resources.users`): `Hata::columns()`,
-  `filters()`, `rowActions()`, `bulkActions()` and `formCards()` (with `FormCard::info()` for a card that only shows a
+  `filters()`, `rowActions` (now `recordActions()`), `bulkActions()` and `formCards()` (with `FormCard::info()` for a card that only shows a
   view, in the area `top`, `main` or `side`); a content type switches parts of its form off with `without()`.
 - **The site's folders and files under "hata".** What Hata writes into a site, or a site writes for Hata, is named
   under "hata" (decision 91): the classes in `app/Hata/{ContentTypes,Resources,Pages,Widgets}`, the provider

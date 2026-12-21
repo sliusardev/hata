@@ -3,9 +3,13 @@
 namespace Hata\Livewire\Admin;
 
 use Closure;
-use Hata\Actions\Resources\DeleteRecord;
+use Hata\Actions\Action;
+use Hata\Actions\ActionGroup;
+use Hata\Actions\ActionList;
+use Hata\Actions\BuiltInActions\ResourceListActions;
+use Hata\Actions\Contracts\HasActions;
+use Hata\Actions\EmptyTrashAction;
 use Hata\Actions\Resources\EmptyRecordTrash;
-use Hata\Actions\Resources\ForceDeleteRecord;
 use Hata\Actions\Resources\PruneRecordTrash;
 use Hata\Content\ContentType;
 use Hata\Contracts\HataUser;
@@ -19,9 +23,7 @@ use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceGroup;
 use Hata\Resources\Resources;
-use Hata\Support\Admin\Lists\BulkAction;
 use Hata\Support\Admin\Lists\ListContext;
-use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Admin\PageWidgets;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Resources\RecordTrash;
@@ -63,7 +65,7 @@ use Throwable;
  * On a publishing resource (a `Publishable` model whose editors set the publication, `publishesInForm()`) the built-in
  * tabs All, Published, Drafts and Scheduled, Hata's column `status` and its row and bulk actions `publish` and
  * `unpublish`. On a resource with a trash (a `SoftDeletes` model) the tab Trash at the end (`Tab::trash()`, the newest
- * trashed first), where Hata's column `removal`, its row and bulk `restore` and `force-delete` and "Empty the trash"
+ * trashed first), where Hata's column `removal`, its row and bulk `restore` and `forceDelete` and "Empty the trash"
  * (`EmptyRecordTrash`) are; Delete then moves a record to the trash, and the list prunes the resource's trash at most
  * once an hour, after the response (`PruneRecordTrash::forResource()`). A list with one tab draws no tab bar and
  * counts nothing.
@@ -81,18 +83,14 @@ use Throwable;
  * @property-read bool $searchable
  * @property-read bool $hasAnyRecords
  * @property-read array<string, bool> $abilities
- * @property-read Model|null $deletingRecord
- * @property-read int $deletingDescendants
  * @property-read TableView $table
  * @property-read list<\Hata\Resources\Resource> $createMembers
  */
-abstract class ResourceListPage extends Component implements HasPageWidgets
+abstract class ResourceListPage extends Component implements HasActions, HasPageWidgets
 {
     use DrawsPageWidgets;
     use HasListExtensions {
-        confirmRowAction as protected confirmRegisteredRowAction;
         updatedFilters as protected updatedRegisteredFilters;
-        bulkActionTexts as protected registeredBulkActionTexts;
     }
     use HasListTabs;
     use InteractsWithPanel;
@@ -124,16 +122,6 @@ abstract class ResourceListPage extends Component implements HasPageWidgets
      * The sort key of a tree's order (no column's).
      */
     public const string TREE_SORT = 'tree';
-
-    /**
-     * The record the delete dialog asks about.
-     */
-    #[Locked]
-    public int|string|null $deletingId = null;
-
-    public bool $showDeleteModal = false;
-
-    public bool $showEmptyTrashModal = false;
 
     public function mount(string $resource): void
     {
@@ -467,138 +455,75 @@ abstract class ResourceListPage extends Component implements HasPageWidgets
     }
 
     /**
-     * The record the delete dialog names.
+     * A record's actions name it by the resource's title.
      */
-    #[Computed]
-    public function deletingRecord(): ?Model
-    {
-        return $this->deletingId === null ? null : $this->recordQuery()->find($this->deletingId);
-    }
-
-    /**
-     * How many records below the one the delete dialog asks about go to the trash with it (a tree resource's; one
-     * query, only while the dialog is open).
-     */
-    #[Computed]
-    public function deletingDescendants(): int
-    {
-        $record = $this->showDeleteModal ? $this->deletingRecord : null;
-
-        return $record === null || ! $this->resource->trashes() ? 0 : count(RecordTree::for($this->resource)?->descendantKeys($record) ?? []);
-    }
-
-    /**
-     * Hata's own Delete for good says how many trashed records below the record go with it (a tree resource's).
-     */
-    protected function rowActionDescription(RowAction $action, Model $record, string $description): string
-    {
-        $tree = $action->key === 'force-delete' && $action->handler === ForceDeleteRecord::class ? RecordTree::for($this->resource) : null;
-        $below = $tree === null ? 0 : count($tree->descendantKeys($record));
-
-        return $below > 0 ? $description.' '.trans_choice('hata::resources.trash.with_descendants', $below) : $description;
-    }
-
-    /**
-     * Hata's own Delete opens the page's dialog, which names the record; any other action is the registry's.
-     */
-    public function confirmRowAction(string $key, int|string $id): void
-    {
-        if (! $this->isOwnDelete($key)) {
-            $this->confirmRegisteredRowAction($key, $id);
-
-            return;
-        }
-
-        $this->authorizeList();
-        $record = $this->findListRecord($id);
-
-        if ($record === null || ! $this->ownedInList($record)) {
-            $this->recordGone();
-
-            return;
-        }
-
-        abort_unless($this->resource->allows('delete', $this->listUser(), $record), 403);
-
-        $this->deletingId = $id;
-        $this->showDeleteModal = true;
-        unset($this->deletingRecord, $this->deletingDescendants);
-    }
-
-    /**
-     * A row action's question names the record by the resource's title.
-     */
-    protected function listRecordTitle(Model $record): string
+    public function listRecordTitle(Model $record): string
     {
         return $this->resource->getRecordTitle($record);
     }
 
     /**
-     * Hata's own bulk Delete on a resource with a trash moves the records there, and its dialog says so.
+     * The list's actions: Hata's built-ins (`ResourceListActions`; the toolbar's `emptyTrash`, the page's own), the
+     * resource's override map (`recordActions()`, `bulkActions()`, `toolbarActions()`), then a module's registries of
+     * the list's target (and a content type's `content.*`, its group's and `content.<key>`).
      *
-     * @return array{heading: string, description: string, confirm: string}
+     * @return list<Action|ActionGroup>
      */
-    protected function bulkActionTexts(BulkAction $action, int $count): array
+    protected function listActions(string $placement): array
     {
-        if ($action->key !== 'delete' || ! $this->resource->trashes() || $action->modalDescription !== null) {
-            return $this->registeredBulkActionTexts($action, $count);
-        }
+        $resource = $this->resource;
+        [$base, $map] = match ($placement) {
+            'record' => [ResourceListActions::record($resource), $resource->recordActions()],
+            'bulk' => [ResourceListActions::bulk($resource), $resource->bulkActions()],
+            'toolbar' => [$resource->trashes() ? ['emptyTrash' => $this->emptyTrashAction()] : [], $resource->toolbarActions()],
+            default => [[], []],
+        };
 
-        return [
-            'heading' => trans_choice('hata::resources.trash.move_many_heading', $count),
-            'description' => trans_choice('hata::resources.trash.move_many_confirm', (int) config('hata.content.trash_days')),
-            'confirm' => (string) __('hata::resources.trash.move'),
-        ];
+        return ActionList::compile($base, $map, $placement, [$this->listContext()->target], "the resource [{$resource->key()}]", "hata_resources.{$resource->key()}.actions", known: ResourceListActions::NAMES[$placement] ?? [])->all();
     }
 
     /**
-     * Deletes one record of the list, as the delete dialog confirms it, through the row action `delete` as the
-     * registries hold it: 404 when it is removed, 403 when it (or the resource) does not allow the record, a danger
-     * toast when the record is gone or other records still refer to it.
+     * The title row's actions: Hata's `create`, then the resource's `getHeaderActions('index')` map, then a module's
+     * `Hata::headerActions('resources.<key>', page: 'index')`.
+     *
+     * @param  array<string, mixed>  $context
+     * @return list<Action|ActionGroup>
      */
-    public function deleteRecord(int|string $id): void
+    protected function otherPlacementActions(string $placement, array $context): array
     {
-        $this->authorizeList();
-        $action = $this->rowActionNamed('delete');
-        $record = $this->recordFor($action, $id);
-
-        if ($record === null) {
-            $this->closeDeleteModal();
-
-            return;
+        if ($placement !== 'header') {
+            return [];
         }
 
-        $context = $this->listContext();
-        $user = $this->listUser();
-        $handler = (string) $action->handler;
+        $resource = $this->resource;
 
-        $this->runHandler(fn (): mixed => app($handler)($record, $user, $context));
-
-        $this->closeDeleteModal();
-        $this->forgetList();
+        return ActionList::compile(ResourceListActions::indexHeader($resource), $resource->getHeaderActions('index'), 'header', [$this->listContext()->target], "the resource [{$resource->key()}]", "hata_resources.{$resource->key()}.actions", page: 'index', known: ResourceListActions::HEADER_NAMES['index'])->all();
     }
 
     /**
-     * Deletes the selected records of the list's view through the bulk action `delete` (403 when the user may not
-     * delete the resource's records).
+     * "Empty the trash" in the Trash tab's toolbar: deletes for good what the tab holds with its filters
+     * (`EmptyRecordTrash`), asking first with the count; for a user with `delete` (on a group's list, on a member it
+     * lists), while the tab holds records and nothing is searched (the search narrows the rows shown, not what is
+     * emptied).
      */
-    public function deleteSelected(): void
+    private function emptyTrashAction(): Action
     {
-        $this->authorizeList();
+        return EmptyTrashAction::make()
+            ->visible(fn (): bool => $this->inTrashTab() && trim($this->search) === '' && ($this->counts[$this->openTabKey()] ?? $this->trashCount()) > 0)
+            ->guard(fn (): bool => $this->resource->allows('delete', $this->listUser()) && $this->emptiesSomething())
+            ->modalDescription(function (): string {
+                $text = trans_choice('hata::resources.trash.empty_confirm', $this->trashCount());
+                $resource = $this->resource;
+                $scope = $resource instanceof ResourceGroup ? $resource->emptyTrashScope($this->listContext()) : null;
 
-        abort_unless($this->resource->allows('delete', $this->listUser()), 403);
+                return $scope !== null ? $text.' '.$scope : $text;
+            })
+            ->action(function (EmptyRecordTrash $emptyTrash): void {
+                $removed = $emptyTrash->handle($this->listUser(), $this->resource, fn (Builder $query) => $this->inEmptiedTrash($query));
+                $this->selected = [];
 
-        $this->runBulkAction('delete');
-    }
-
-    /**
-     * Forgets the record when the delete dialog closes (Cancel included).
-     */
-    public function updatedShowDeleteModal(bool $open): void
-    {
-        if (! $open) {
-            $this->closeDeleteModal();
-        }
+                Notification::make()->title(trans_choice('hata::resources.trash.deleted_many', $removed))->success()->send();
+            });
     }
 
     /**
@@ -632,16 +557,6 @@ abstract class ResourceListPage extends Component implements HasPageWidgets
     }
 
     /**
-     * Whether the Trash tab offers "Empty the trash": for a user with `delete` (on a group's list, on a member it lists:
-     * `ResourceGroup::emptiedMembers()`), while the tab holds records with its filters and nothing is searched (the
-     * search narrows the rows shown, not what is emptied).
-     */
-    public function canEmptyTrash(): bool
-    {
-        return $this->inTrashTab() && $this->abilities['delete'] && $this->emptiesSomething() && trim($this->search) === '' && ($this->counts[$this->openTabKey()] ?? $this->trashCount()) > 0;
-    }
-
-    /**
      * Whether "Empty the trash" reaches any member: always for a resource, for a group while a member it lists may be
      * emptied by the user. No query.
      */
@@ -650,40 +565,6 @@ abstract class ResourceListPage extends Component implements HasPageWidgets
         $resource = $this->resource;
 
         return ! $resource instanceof ResourceGroup || $resource->emptiedMembers($this->listUser(), $this->filters) !== [];
-    }
-
-    /**
-     * Asks before the trash is emptied (403 without `delete`, 404 without a trash).
-     */
-    public function confirmEmptyTrash(): void
-    {
-        $this->authorizeList();
-
-        // Not while searching: the search narrows the rows shown, not what is emptied (the button is hidden then).
-        abort_unless($this->resource->trashes() && $this->inTrashTab() && trim($this->search) === '', 404);
-        abort_unless($this->resource->allows('delete', $this->listUser()) && $this->emptiesSomething(), 403);
-
-        $this->showEmptyTrashModal = true;
-    }
-
-    /**
-     * Deletes for good every record in the resource's trash (`EmptyRecordTrash`).
-     */
-    public function emptyTrash(EmptyRecordTrash $emptyTrash): void
-    {
-        $this->authorizeList();
-
-        // Not while searching: the search narrows the rows shown, not what is emptied (the button is hidden then).
-        abort_unless($this->resource->trashes() && $this->inTrashTab() && trim($this->search) === '', 404);
-        abort_unless($this->resource->allows('delete', $this->listUser()) && $this->emptiesSomething(), 403);
-
-        $removed = $emptyTrash->handle($this->listUser(), $this->resource, fn (Builder $query) => $this->inEmptiedTrash($query));
-
-        $this->showEmptyTrashModal = false;
-        $this->selected = [];
-        $this->forgetList();
-
-        Notification::make()->title(trans_choice('hata::resources.trash.deleted_many', $removed))->success()->send();
     }
 
     /**
@@ -775,7 +656,7 @@ abstract class ResourceListPage extends Component implements HasPageWidgets
 
     protected function forgetList(): void
     {
-        unset($this->records, $this->hasAnyRecords, $this->deletingRecord, $this->deletingDescendants, $this->counts);
+        unset($this->records, $this->hasAnyRecords, $this->counts);
 
         // The action emptied the page the list was on: show the last one that still has rows.
         if ($this->getPage() > 1 && $this->records->isEmpty()) {
@@ -857,13 +738,12 @@ abstract class ResourceListPage extends Component implements HasPageWidgets
             emptyHeading: (string) $emptyHeading,
             emptyText: (string) $emptyText,
             emptyIcon: $emptyIcon,
-            selectable: $this->listBulkActions !== [],
+            selectable: $this->listHasActions('bulk'),
             searchable: $this->searchable,
             rowUrl: $this->rowUrl(),
             rowLabel: $resource->getRecordTitle(...),
             rowBelow: $this->showsTranslations() ? 'hata::partials.admin.resources.translations-cell' : null,
             filtered: $filtered,
-            emptyTrash: $this->canEmptyTrash(),
             recordClasses: $resource->recordClasses(),
             grid: ContentGrid::for($resource),
             layout: app(Resources::class)->layout($resource->key()),
@@ -907,20 +787,6 @@ abstract class ResourceListPage extends Component implements HasPageWidgets
         return fn (Model $record): ?string => $exists && $resource->allows('view', $user, $record)
             ? $resource->getUrl('edit', ['record' => $record->getKey()])
             : null;
-    }
-
-    /**
-     * Whether the row action of this key is Hata's own Delete (a site may have given it another handler).
-     */
-    private function isOwnDelete(string $key): bool
-    {
-        foreach ($this->listRowActions as $action) {
-            if ($action->key === $key) {
-                return $action->handler === DeleteRecord::class;
-            }
-        }
-
-        return false;
     }
 
     /**
@@ -975,13 +841,6 @@ abstract class ResourceListPage extends Component implements HasPageWidgets
                 report($exception);
             }
         });
-    }
-
-    private function closeDeleteModal(): void
-    {
-        $this->showDeleteModal = false;
-        $this->deletingId = null;
-        unset($this->deletingRecord);
     }
 
     private function listUser(): HataUser

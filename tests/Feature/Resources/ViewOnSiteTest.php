@@ -1,11 +1,11 @@
 <?php
 
 use App\Models\User;
+use Hata\Actions\Action;
 use Hata\Enums\EntryStatus;
 use Hata\Hata;
 use Hata\Livewire\Admin\ResourceFormPage;
 use Hata\Resources\Resources;
-use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Blade;
@@ -82,7 +82,7 @@ it('offers "View on site" in the header and the row menu for a public record of 
         ->assertDontSeeHtml('data-test="language-off-note"');
 
     viewOnSiteList('catalog-sections')
-        ->assertSeeHtml('data-test="view-record-'.$pumps->id.'"')
+        ->assertSeeHtml('data-test="row-action-viewOnSite-'.$pumps->id.'"')
         ->assertSeeHtml('href="'.$url.'"')
         ->assertSee(__('hata::content.list.actions.view'));
 });
@@ -95,11 +95,11 @@ it('offers a "Preview" of a draft to an editor, and nothing to a user who may on
         ->assertSeeHtml('data-test="view-record"')
         ->assertSee(__('hata::content.form.preview'));
     // The row menu offers public records only, as content's does.
-    viewOnSiteList('catalog-sections')->assertDontSeeHtml('data-test="view-record-'.$draft->id.'"');
+    viewOnSiteList('catalog-sections')->assertDontSeeHtml('data-test="row-action-viewOnSite-'.$draft->id.'"');
 
     viewOnSiteUser('catalog-sections', ['view']);
     viewOnSiteEdit('catalog-sections', $draft->id)->assertDontSeeHtml('data-test="view-record"');
-    viewOnSiteList('catalog-sections')->assertDontSeeHtml('data-test="view-record-'.$draft->id.'"');
+    viewOnSiteList('catalog-sections')->assertDontSeeHtml('data-test="row-action-viewOnSite-'.$draft->id.'"');
 });
 
 it('shows a public record to a user who may only view', function () {
@@ -124,9 +124,12 @@ it('shows the language-off note for a record in a switched-off language, a previ
         ->assertSeeHtml('data-test="view-record"')
         ->assertSee(__('hata::content.form.preview'));
 
-    viewOnSiteList('catalog-sections')
-        ->assertSeeHtml('data-test="language-off-note-'.$nasosy->id.'"')
-        ->assertDontSeeHtml('data-test="view-record-'.$nasosy->id.'"');
+    // the row's item says why it leads nowhere, in place of the link
+    $list = viewOnSiteList('catalog-sections');
+    $item = Str::before(Str::after($list->html(), 'data-test="row-action-viewOnSite-'.$nasosy->id.'"'), '</p>');
+
+    expect($item)->toContain(__('hata::content.form.language_off'));
+    $list->assertDontSeeHtml('href="'.app(Resources::class)->get('catalog-sections')->getPublicUrl($nasosy).'"');
 
     // A user who may only view gets the note, without the preview.
     viewOnSiteUser('catalog-sections', ['view']);
@@ -148,7 +151,7 @@ it('offers nothing, and runs no query for it, for a resource without an address'
     $leaflet = viewOnSiteLeaflet('Spring');
 
     viewOnSiteEdit('leaflets', $leaflet->id)->assertDontSeeHtml('data-test="view-record"');
-    viewOnSiteList('leaflets')->assertDontSeeHtml('data-test="view-record-'.$leaflet->id.'"');
+    viewOnSiteList('leaflets')->assertDontSeeHtml('data-test="row-action-viewOnSite-'.$leaflet->id.'"');
 
     $page = viewOnSiteEdit('leaflets', $leaflet->id)->instance();
     unset($page->viewOnSite);
@@ -167,7 +170,7 @@ it('offers nothing, and runs no query for it, for a resource without an address'
         return count(DB::getQueryLog());
     };
     $with = $count();
-    Hata::rowActions('resources.*')->remove('view');
+    Hata::recordActions('resources.*')->remove('viewOnSite');
 
     expect($count())->toBe($with);
 });
@@ -182,7 +185,7 @@ it('offers the address an overridden getPublicUrl() returns, as "View on site"',
         ->assertSee(__('hata::content.form.view'));
 
     viewOnSiteList('routed-leaflets')
-        ->assertSeeHtml('data-test="view-record-'.$leaflet->id.'"')
+        ->assertSeeHtml('data-test="row-action-viewOnSite-'.$leaflet->id.'"')
         ->assertSeeHtml('href="'.url('/leaflet-pages/'.$leaflet->id).'"');
 });
 
@@ -226,20 +229,18 @@ it('draws the header button and the Address card of the default public query wit
 it('draws the row item with the label, icon, new tab and url a site modified', function () {
     viewOnSiteUser('catalog-sections');
     $pumps = viewOnSiteSection('pumps');
-    Hata::rowActions('resources.*')->modify('view', fn (RowAction $action): RowAction => $action->with(
-        label: 'Open the page',
-        icon: 'globe-alt',
-        newTab: false,
-        url: fn ($record): string => 'https://example.test/sections/'.$record->getKey(),
-    ));
+    Hata::recordActions('resources.*')->modify('viewOnSite', fn (Action $action) => $action
+        ->label('Open the page')
+        ->icon('globe-alt')
+        ->url(fn ($record): string => 'https://example.test/sections/'.$record->getKey(), false));
 
     $html = viewOnSiteList('catalog-sections')->html();
-    $item = Str::between($html, 'data-test="view-record-'.$pumps->id.'"', '</a>');
-    $tag = Str::afterLast(Str::before($html, 'data-test="view-record-'.$pumps->id.'"'), '<a ');
+    $item = Str::between($html, 'data-test="row-action-viewOnSite-'.$pumps->id.'"', '</a>');
+    $tag = Str::afterLast(Str::before($html, 'data-test="row-action-viewOnSite-'.$pumps->id.'"'), '<a ');
 
     expect($item)->toContain('Open the page')->not->toContain(__('hata::content.list.actions.view'))
         ->and($tag)->toContain('href="https://example.test/sections/'.$pumps->id.'"')->not->toContain('target="_blank"')
-        ->and($html)->toContain('wire:key="row-action-view-'.$pumps->id.'"')
+        ->and($html)->toContain('wire:key="row-action-viewOnSite-'.$pumps->id.'"')
         // Flux draws the named icon (globe-alt has a meridian path the arrow has not).
         ->and($item.$tag)->toContain(viewOnSiteIconMarkup('globe-alt'))->not->toContain(viewOnSiteIconMarkup('arrow-top-right-on-square'));
 });
@@ -300,15 +301,15 @@ it('previews a record a narrowed public query hides, with one query shared by th
 
     // The list does not ask the narrowed query per row: an editor gets the item (a preview for the hidden one)...
     viewOnSiteList('dealers')
-        ->assertSeeHtml('data-test="view-record-'.$hidden->id.'"')
-        ->assertSeeHtml('data-test="view-record-'.$shown->id.'"');
+        ->assertSeeHtml('data-test="row-action-viewOnSite-'.$hidden->id.'"')
+        ->assertSeeHtml('data-test="row-action-viewOnSite-'.$shown->id.'"');
 
     // ...a user who may only view gets none, as the Address card shows such a user no address.
     viewOnSiteUser('dealers', ['view']);
     viewOnSiteEdit('dealers', $hidden->id)->assertDontSeeHtml('data-test="view-record"');
     viewOnSiteList('dealers')
-        ->assertDontSeeHtml('data-test="view-record-'.$hidden->id.'"')
-        ->assertDontSeeHtml('data-test="view-record-'.$shown->id.'"');
+        ->assertDontSeeHtml('data-test="row-action-viewOnSite-'.$hidden->id.'"')
+        ->assertDontSeeHtml('data-test="row-action-viewOnSite-'.$shown->id.'"');
 });
 
 it('treats every record as not public once a site removed the resources source', function () {
@@ -320,5 +321,5 @@ it('treats every record as not public once a site removed the resources source',
         ->assertSeeHtml('data-test="view-record"')
         ->assertSee(__('hata::content.form.preview'))
         ->assertDontSee(__('hata::content.form.view'));
-    viewOnSiteList('catalog-sections')->assertDontSeeHtml('data-test="view-record-'.$pumps->id.'"');
+    viewOnSiteList('catalog-sections')->assertDontSeeHtml('data-test="row-action-viewOnSite-'.$pumps->id.'"');
 });

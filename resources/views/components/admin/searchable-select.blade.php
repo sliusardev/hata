@@ -5,9 +5,11 @@
     options the select holds. The select keeps its wire:model, its handlers and its look; a transparent button lies
     over it and opens the list. Classes on the wrapper size it where the select sat in a row (a filter's width).
     `:search`: a form field's name makes the list the page's search results for it (Select::getSearchResultsUsing(),
-    one Livewire call per pause in typing, InteractsWithForm::searchFormSelect()) instead of the select's options.
+    one Livewire call per pause in typing, InteractsWithActions::searchFormSelect()) instead of the select's options;
+    `:search-form` is the state root of the form that holds the field (`data`, or a mounted action's
+    `mountedActionsData.<n>`).
 --}}
-@props(['searchable' => null, 'search' => null])
+@props(['searchable' => null, 'search' => null, 'searchForm' => 'data'])
 
 @php
     $searchMode = match ($searchable) {
@@ -25,7 +27,7 @@
 
         {{-- Beside the select, not around it: the select's own expressions are evaluated without this component's names. --}}
         <div
-            x-data="searchableSelect({ searchable: {{ $searchable ? 'true' : 'null' }}, threshold: {{ Hata\Forms\Components\Select::SEARCH_THRESHOLD }}, search: @js($search), texts: { search: @js(__('hata::forms.search')), nothingFound: @js(__('hata::forms.nothing_found')), searching: @js($search !== null ? __('hata::forms.searching') : '') } })"
+            x-data="searchableSelect({ searchable: {{ $searchable ? 'true' : 'null' }}, threshold: {{ Hata\Forms\Components\Select::SEARCH_THRESHOLD }}, search: @js($search), form: @js($searchForm), texts: { search: @js(__('hata::forms.search')), nothingFound: @js(__('hata::forms.nothing_found')), searching: @js($search !== null ? __('hata::forms.searching') : '') } })"
             x-id="['hata-searchable-list']"
             x-on:focusout="onFocusOut($event)"
             wire:ignore

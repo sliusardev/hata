@@ -2,8 +2,8 @@
 
 namespace Tests\Fixtures\Pages;
 
+use Hata\Actions\Action;
 use Hata\Pages\Page;
-use Hata\Tables\Actions\Action;
 use Hata\Tables\Columns\TextColumn;
 use Illuminate\Database\Eloquent\Model;
 

@@ -31,7 +31,7 @@ use Illuminate\Database\QueryException;
  * (`Resource::treeRelation()`) the trashed records below it go for good with it (first, without model events, as the
  * purge deletes them): none is left in the trash under a parent that is gone. The resource's `purging()` hook runs
  * inside the transaction before the rows go (content's: the home page setting, the emptied groups). Also the handler
- * of Hata's row and bulk `force-delete` in a resource's (and a content type's) Trash tab, and the purge
+ * of Hata's row and bulk `forceDelete` in a resource's (and a content type's) Trash tab, and the purge
  * `EmptyRecordTrash` and `PruneRecordTrash` share (`purge()`).
  */
 class ForceDeleteRecord

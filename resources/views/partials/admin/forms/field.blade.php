@@ -9,11 +9,22 @@
     "<label> · <language>" as $fieldLabel, switched by a row of language tabs. A list's view gets the field's label key
     (`Form::labelKeyFor()`) as $labelKey, under which its items' fields are named. `$afterField`
     (`['name' => …, 'view' => …, 'data' => [...]]`) draws a view right after the field of that name, full width (a
-    resource's address under its title).
+    resource's address under its title). `$fieldReadOnly` (a `Closure(Field): bool`, optional) decides whether a field's
+    control is disabled where the component's own `fieldReadOnly()` does not apply (an action's form in its modal).
+    The field's own actions (`suffixAction()`, `hintAction()`) are the runner's (`visibleActionsIn('field', …)`, with
+    `['placement' => 'field', 'form' => <state path>, 'path' => <name>]`): a hint action beside the label, a suffix
+    action passed to the view as $suffixActions (with $fieldActionContext), drawn inside its input.
 --}}
 @if (($shown ?? false) || ! $form->isFieldHidden($field, $record, $context))
     {{-- a `required()` closure answered for this form, so the views read `isRequired` as it applies here --}}
     @php($field = $field->resolvedFor($record, $context))
+    {{-- the field's own actions (`suffixAction()`, `hintAction()`), run by the component's runner with the field's context --}}
+    @php($fieldActionContext = ['placement' => 'field', 'form' => $form->getStatePath(), 'path' => $field->name])
+    @php($fieldActions = $field->hasOwnActions() && method_exists($this, 'visibleActionsIn') ? $this->visibleActionsIn('field', $fieldActionContext) : [])
+    @php($suffixActions = array_values(array_filter($fieldActions, fn ($fieldAction): bool => in_array($fieldAction->getName(), $field->suffixActionNames(), true))))
+    @php($hintActions = array_values(array_filter($fieldActions, fn ($fieldAction): bool => ! in_array($fieldAction->getName(), $field->suffixActionNames(), true))))
+    {{-- a list draws its hint actions in its own header, before its count --}}
+    @php($listHints = $field instanceof Hata\Forms\Components\RowsField || $field instanceof Hata\Forms\Components\Relationships\HasManyRepeater)
     @if ($field->isTranslatable)
         {{-- A value per content language, `data.<name>.<locale>`, each input in its language. With several
              languages they share one label and switch by a row of language tabs (the first with an error
@@ -25,12 +36,19 @@
         @php($panelField = $tabbed ? (clone $field)->label(false) : $field)
         {{-- more than three languages are named by their address prefix (UA, PL, EN), the full name on hover --}}
         @php($shortTabs = count($fieldLanguages) > 3)
-        <div @class(['space-y-2', $field->columnSpanClasses()]) wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}" @if ($tabbed) x-data="{ language: @js(($firstWithError ?? $fieldLanguages[0])->code) }" @endif @if ($field->xShow() !== null) x-show="{{ $field->xShow() }}" x-cloak @endif @if (($fieldInit = $field->xInit($form->getStatePath().'.'.$field->name)) !== null) x-init="{{ $fieldInit }}" @endif>
+        <div @class(['space-y-2', $field->columnSpanClasses()]) wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}" @if ($tabbed) x-data="{ language: @js(($firstWithError ?? $fieldLanguages[0])->code) }" @endif @if (($fieldShow = $field->xShow($form->getStatePath())) !== null) x-show="{{ $fieldShow }}" x-cloak @endif @if (($fieldInit = $field->xInit($form->getStatePath().'.'.$field->name, $form->getStatePath())) !== null) x-init="{{ $fieldInit }}" @endif>
             @if ($tabbed)
                 <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                     @unless ($field->isLabelHidden)
                         <flux:label>{{ $form->labelFor($field) }}</flux:label>
                     @endunless
+                    @if ($hintActions !== [])
+                        <div class="ms-auto flex items-center gap-3" data-test="field-{{ $field->name }}-hint-actions">
+                            @foreach ($hintActions as $hintAction)
+                                <x-hata::actions.button :action="$hintAction" :context="$fieldActionContext" size="xs" data-test="field-action-{{ $hintAction->getName() }}" />
+                            @endforeach
+                        </div>
+                    @endif
                     <div class="inline-flex flex-wrap gap-0.5 rounded-lg bg-zinc-100 p-0.5 dark:bg-white/10" role="tablist" aria-label="{{ $form->labelFor($field) }}" data-test="field-{{ $field->name }}-languages">
                         @foreach ($fieldLanguages as $index => $language)
                             <button
@@ -57,23 +75,34 @@
                     @include($panelField->viewName(), [
                         'field' => $panelField,
                         'model' => $languageModels[$index],
-                        'readOnly' => $this->fieldReadOnly($field),
+                        'readOnly' => isset($fieldReadOnly) ? $fieldReadOnly($field) : $this->fieldReadOnly($field),
                         'images' => $images,
                         'locale' => $language->code,
                         'fieldLabel' => $tabbed ? $form->languageLabel($field, $language) : $form->labelFor($field),
                         'optionLabel' => $optionLabel,
                         'record' => $record,
                         'context' => $context,
+                        'suffixActions' => $suffixActions,
+                        'fieldActionContext' => $fieldActionContext,
                     ])
                 </div>
             @endforeach
         </div>
     @else
-        <div @if ($field->columnSpanClasses() !== '') class="{{ $field->columnSpanClasses() }}" @endif wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}" @if ($field->xShow() !== null) x-show="{{ $field->xShow() }}" x-cloak @endif @if (($fieldInit = $field->xInit($form->getStatePath().'.'.$field->name)) !== null) x-init="{{ $fieldInit }}" @endif>
+        @php($wrapperClasses = trim($field->columnSpanClasses().($hintActions !== [] && ! $listHints ? ' relative' : '')))
+        <div @if ($wrapperClasses !== '') class="{{ $wrapperClasses }}" @endif wire:key="field-{{ $field->name }}" data-test="field-{{ $field->name }}" @if (($fieldShow = $field->xShow($form->getStatePath())) !== null) x-show="{{ $fieldShow }}" x-cloak @endif @if (($fieldInit = $field->xInit($form->getStatePath().'.'.$field->name, $form->getStatePath())) !== null) x-init="{{ $fieldInit }}" @endif>
+            @if ($hintActions !== [] && ! $listHints)
+                {{-- on the label's line, at its end; above the control when the label is hidden (a list draws them in its header) --}}
+                <div @class(['flex items-center justify-end gap-3', 'absolute end-0 top-0' => ! $field->isLabelHidden, 'mb-2' => $field->isLabelHidden]) data-test="field-{{ $field->name }}-hint-actions">
+                    @foreach ($hintActions as $hintAction)
+                        <x-hata::actions.button :action="$hintAction" :context="$fieldActionContext" size="xs" data-test="field-action-{{ $hintAction->getName() }}" />
+                    @endforeach
+                </div>
+            @endif
             @include($field->viewName(), [
                 'field' => $field,
                 'model' => $form->getStatePath().'.'.$field->name,
-                'readOnly' => $this->fieldReadOnly($field),
+                'readOnly' => isset($fieldReadOnly) ? $fieldReadOnly($field) : $this->fieldReadOnly($field),
                 'images' => $images,
                 'locale' => $locale,
                 'fieldLabel' => $field instanceof Hata\Forms\Components\Placeholder ? $form->headingFor($field) : $form->labelFor($field),
@@ -81,6 +110,9 @@
                 'optionLabel' => $optionLabel,
                 'record' => $record,
                 'context' => $context,
+                'suffixActions' => $suffixActions,
+                'hintActions' => $hintActions,
+                'fieldActionContext' => $fieldActionContext,
             ])
         </div>
     @endif

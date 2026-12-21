@@ -2,6 +2,7 @@
 
 namespace Hata\Forms\Components;
 
+use Closure;
 use Hata\Support\Content\BodySanitizer;
 use Hata\Support\Translation\VendorTranslations;
 use Illuminate\Support\Str;
@@ -25,6 +26,11 @@ abstract class RowsField extends Field
      * The form's key of an item. Only in the form's state, never stored.
      */
     public const string ROW_KEY = '_key';
+
+    /**
+     * The names of a list's built-in row actions (`addAction()` …), in the field's action placement.
+     */
+    public const array ROW_ACTIONS = ['add', 'delete', 'clone', 'reorder', 'collapse'];
 
     public int $maxRows = 50;
 
@@ -164,6 +170,73 @@ abstract class RowsField extends Field
     public function reorderable(bool $condition = true): static
     {
         $this->isReorderable = $condition;
+
+        return $this;
+    }
+
+    /**
+     * The changes of the list's row actions, by name (`addAction()` …): each a closure given the action, as an owner's
+     * override map has them (`fn (Action $action) => $action->label('…')`).
+     *
+     * @var array<string, Closure>
+     */
+    public array $rowActionModifiers = [];
+
+    /**
+     * Changes the list's Add action (Filament's name): `->addAction(fn (Action $action) => $action->label('Add a slide'))`.
+     */
+    public function addAction(Closure $callback): static
+    {
+        return $this->modifyListAction('add', $callback);
+    }
+
+    /**
+     * Changes an item's Remove action (Filament's name).
+     */
+    public function deleteAction(Closure $callback): static
+    {
+        return $this->modifyListAction('delete', $callback);
+    }
+
+    /**
+     * Changes an item's Duplicate action (Filament's name; on a `cloneable()` list).
+     */
+    public function cloneAction(Closure $callback): static
+    {
+        return $this->modifyListAction('clone', $callback);
+    }
+
+    /**
+     * Changes the move of an item, its drag and its up and down (Filament's name; on a `reorderable()` list).
+     */
+    public function reorderAction(Closure $callback): static
+    {
+        return $this->modifyListAction('reorder', $callback);
+    }
+
+    /**
+     * Changes an item's fold (Filament's name; on a `collapsible()` list).
+     */
+    public function collapseAction(Closure $callback): static
+    {
+        return $this->modifyListAction('collapse', $callback);
+    }
+
+    /**
+     * The row actions' changes, then the field's own actions.
+     *
+     * @internal the action runner
+     *
+     * @return array<array-key, mixed>
+     */
+    public function actionMap(): array
+    {
+        return [...$this->rowActionModifiers, ...parent::actionMap()];
+    }
+
+    private function modifyListAction(string $name, Closure $callback): static
+    {
+        $this->rowActionModifiers[$name] = $callback;
 
         return $this;
     }

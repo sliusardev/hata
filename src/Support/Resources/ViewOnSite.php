@@ -14,8 +14,8 @@ use ReflectionMethod;
 
 /**
  * "View on site" of a resource's record in the admin, by content's rule: the edit page's header button
- * (`<x-hata::admin.view-on-site>`) and the list's "⋮" item (`<x-hata::admin.view-on-site-item>`, the row action
- * `view`, whose label, icon, new tab and url a site may modify). The address is `Resource::getPublicUrl()`; without
+ * (the header action `viewOnSite`) and the list's "⋮" item (the row action `viewOnSite`, `Hata\Actions\ViewOnSiteAction`,
+ * whose label, icon, new tab and url a site may modify). The address is `Resource::getPublicUrl()`; without
  * one nothing shows.
  *
  * With Hata's own address (the default hook) a record public in a switched-on language is "View on site"; any other

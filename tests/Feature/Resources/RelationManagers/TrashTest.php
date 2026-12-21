@@ -33,12 +33,12 @@ it('gives a related model with a trash its all and trash tabs, restore and delet
 
     $manager->set('activeTab', 'trash')->assertSee('Old')->assertSee('Nut')->assertDontSee('Bolt')->assertDontSee('Gone');
 
-    expect(rmActions($manager))->toBe(['header' => [], 'record' => ['restore', 'force-delete'], 'bulk' => ['restore', 'force-delete']]);
+    expect(rmActions($manager))->toBe(['header' => [], 'record' => ['restore', 'forceDelete'], 'bulk' => ['restore', 'forceDelete']]);
 
-    $manager->call('runRowAction', 'restore', $old->id)
-        ->call('runRowAction', 'force-delete', $nut->id)
+    $manager->callAction('restore', record: $old->id)
+        ->callAction('forceDelete', record: $nut->id)
         // a trashed part of another machine is not in this trash
-        ->call('runRowAction', 'restore', $gone->id);
+        ->callAction('restore', record: $gone->id);
 
     expect(Part::query()->find($old->id))->not->toBeNull()
         ->and(Part::withTrashed()->find($nut->id))->toBeNull()
@@ -53,7 +53,7 @@ it('restores with edit on the related, and deletes for good with delete', functi
     $old->delete();
     $trashed = Part::withTrashed()->findOrFail($old->id);
 
-    expect(rmActions(rmManager(PartsRelationManager::class, $drill)->set('activeTab', 'trash'), $trashed)['record'])->toBe(['force-delete']);
+    expect(rmActions(rmManager(PartsRelationManager::class, $drill)->set('activeTab', 'trash'), $trashed)['record'])->toBe(['forceDelete']);
 
     rmUser(array_values(array_diff(rmAll(), ['parts.delete'])));
 
@@ -72,9 +72,9 @@ it('restores and deletes for good the selected records of its trash, never one o
     rmManager(PartsRelationManager::class, $drill)
         ->set('activeTab', 'trash')
         ->set('selected', [(string) $old->id, (string) $nut->id, (string) $gone->id])
-        ->call('runBulkAction', 'restore')
+        ->callAction('restore', placement: 'bulk')
         ->set('selected', [(string) $bolt->id, (string) $gone->id])
-        ->call('runBulkAction', 'force-delete');
+        ->callAction('forceDelete', placement: 'bulk');
 
     expect(Part::query()->pluck('name')->sort()->values()->all())->toBe(['Nut', 'Old'])
         ->and(Part::withTrashed()->find($bolt->id))->toBeNull()

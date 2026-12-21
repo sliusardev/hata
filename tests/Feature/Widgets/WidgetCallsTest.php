@@ -27,7 +27,7 @@ it('refuses the browser a table widget\'s records and declaration, as Livewire r
     expect(fn () => Livewire::test($widget)->call($method))->toThrow(MethodNotFoundException::class);
 })->with([LatestOrdersWidget::class, PlanetsTableWidget::class])->with([
     'records', 'getTableRecords', 'getEloquentQuery', 'table', 'recordActions', 'newModel', 'recordClass', 'perPage',
-    'tableRecords', 'tableRecordsAll', 'tableSort', 'listColumns', 'listRowActions', 'pendingRowAction', 'getPage',
+    'tableRecords', 'tableRecordsAll', 'tableSort', 'listColumns', 'listFilters', 'actionsIn', 'visibleActionsIn', 'listRecordActions', 'listHasActions', 'listActionContext', 'mountedActionModals', 'claimActionModals', 'findActionRecord', 'mountedActionStack', 'getPage',
     'getHeading', 'render', 'placeholder', 'bootAuthorizesWidget', 'updatedFilters',
 ]);
 
@@ -55,11 +55,11 @@ it('still lets the browser sort, page and run a table widget\'s row actions', fu
         ->call('gotoPage', 2)->assertOk()
         ->call('setPage', 1)->assertOk()
         ->call('resetPage')->assertOk()
-        ->call('confirmRowAction', 'archive', $order->id)->assertOk()
-        ->call('runRowAction', 'archive', $order->id)->assertOk()
+        ->mountAction('archive', record: $order->id)->assertOk()
+        ->callAction('archive', record: $order->id)->assertOk()
         ->call('$refresh')->assertOk();
 
-    // archive asks for no confirmation, so confirmRowAction runs it as runRowAction does
+    // archive asks for no confirmation, so mounting it runs it as callAction does
     expect(LatestOrdersWidget::$archived)->toHaveCount(2);
 });
 

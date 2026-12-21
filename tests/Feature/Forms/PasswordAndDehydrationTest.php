@@ -3,7 +3,6 @@
 use App\Models\User;
 use Hata\Actions\Resources\SaveRecord;
 use Hata\Exceptions\ProtectedActionException;
-use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Repeater;
 use Hata\Forms\Components\Select;
 use Hata\Forms\Components\TextInput;
@@ -224,13 +223,6 @@ it('confirms and dehydrates a page form\'s password, leaving the confirmation ou
     $page->set('data.pin', '1234')->set('data.pin_confirmation', '1234')->call('save')->assertHasNoErrors();
 
     expect($page->get('stored'))->toBe(['pin' => '1234']);
-});
-
-it('calls a closure by the names of its parameters, else by their place', function () {
-    expect(Field::evaluate(fn (string $label, string $value): string => $label.$value, ['value' => 'v', 'label' => 'l']))->toBe('lv')
-        ->and(Field::evaluate(fn ($a, $b): string => $a.$b, ['value' => 'v', 'label' => 'l']))->toBe('vl')
-        ->and(Field::evaluate(fn ($state, $other = 'd'): string => $state.$other, ['state' => 's', 'operation' => 'edit']))->toBe('sd')
-        ->and(Field::evaluate(fn (): string => 'none', ['state' => 's']))->toBe('none');
 });
 
 it('refuses password(), confirmed(), a required() closure and dehydration where they cannot work', function () {

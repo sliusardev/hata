@@ -4,6 +4,8 @@ namespace Hata;
 
 use Closure;
 use Composer\InstalledVersions;
+use Hata\Actions\Registry\ActionRegistries;
+use Hata\Actions\Testing\TestsActions;
 use Hata\Blocks\BlockContext;
 use Hata\Blocks\BlockPositions;
 use Hata\Blocks\Blocks;
@@ -12,6 +14,7 @@ use Hata\Console\Commands\CheckContentAddresses;
 use Hata\Console\Commands\CreateAdmin;
 use Hata\Console\Commands\InstallCommand;
 use Hata\Console\Commands\LinkThemes;
+use Hata\Console\Commands\MakeAction;
 use Hata\Console\Commands\MakeCluster;
 use Hata\Console\Commands\MakeContentType;
 use Hata\Console\Commands\MakeHomeType;
@@ -86,9 +89,7 @@ use Hata\Support\Admin\AdminTopbar;
 use Hata\Support\Admin\DashboardWidgets;
 use Hata\Support\Admin\Forms\FormCards;
 use Hata\Support\Admin\Forms\FormExtensions;
-use Hata\Support\Admin\Lists\BulkActions;
 use Hata\Support\Admin\Lists\ListContext;
-use Hata\Support\Admin\Lists\RowActions;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Admin\Lists\TableFilters;
@@ -280,8 +281,7 @@ class HataServiceProvider extends ServiceProvider
         $this->app->singleton(TableColumns::class);
         $this->app->singleton(TableFilters::class);
         $this->app->singleton(TableTabs::class);
-        $this->app->singleton(RowActions::class);
-        $this->app->singleton(BulkActions::class);
+        $this->app->singleton(ActionRegistries::class);
         $this->app->singleton(FormCards::class);
         $this->app->singleton(FormExtensions::class);
         $this->app->singleton(PageWidgets::class);
@@ -425,6 +425,7 @@ class HataServiceProvider extends ServiceProvider
             CreateAdmin::class,
             InstallCommand::class,
             LinkThemes::class,
+            MakeAction::class,
             MakeContentType::class,
             MakeHomeType::class,
             MakeWidget::class,
@@ -458,6 +459,12 @@ class HataServiceProvider extends ServiceProvider
         Livewire::addPersistentMiddleware(AuthorizeResourcePage::class);
         // The browser calls only the actions of Hata's engine components (pages, resource screens, widgets), never their declaration or records (`BrowserCalls`).
         before('call', fn (mixed $component, mixed $method) => BrowserCalls::guard($component, $method));
+        // A Hata page's own `save()` of its form runs only through the form's Save (`Page::guardFormSave()`).
+        before('call', function (mixed $component, mixed $method): void {
+            if ($method === 'save' && $component instanceof Page) {
+                $component->guardFormSave();
+            }
+        });
         // A screen's header and footer widgets its view did not draw go into its root element (`HasPageWidgets`).
         on('render', fn (mixed $component) => PageWidgetsFallback::listen($component));
         // The toasts sent during an update request go to the browser once, as one `hata-notify` (`ToastDelivery`).
@@ -468,6 +475,7 @@ class HataServiceProvider extends ServiceProvider
 
         if ($this->app->runningUnitTests()) {
             (new LivewireAssertions)->register();
+            (new TestsActions)->register();
         }
     }
 

@@ -4,6 +4,7 @@ namespace Hata\Pages;
 
 use Closure;
 use Countable;
+use Hata\Actions\ActionList;
 use Hata\Hata;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\Registry\Entry;
@@ -27,10 +28,11 @@ use WeakMap;
  * `Hata::pages()->add(ReportsPage::class)` in its provider's `boot()`. Each page gets the route `<admin>/<key>`
  * (registered by routes/admin.php once every provider has booted), a menu item and, with the default
  * `permission()`, the permission group `<key>` with the action `view`, labelled by the site's `hata_permissions` lines.
- * Its `table()` columns, `filters()` and `recordActions()` are compiled into the list registries under `pages.<key>`
- * (as a resource's are under `resources.<key>`; the actions ordered from 200 in declaration order), so a module adds,
- * changes or removes them with `Hata::columns('pages.<key>')`, `Hata::filters(...)` and `Hata::rowActions(...)`, and
- * the page's table reads them from there. A page whose table shows array records
+ * Its `table()` columns and `filters()` are compiled into the list registries under `pages.<key>` (as a resource's
+ * are under `resources.<key>`), so a module adds, changes or removes them with `Hata::columns('pages.<key>')` and
+ * `Hata::filters(...)`, and the page's table reads them from there; its actions (`getHeaderActions()`,
+ * `recordActions()`, `toolbarActions()`) are compiled once here to refuse a mistake early, and per request by the page
+ * itself (`ActionList`), a module's `Hata::recordActions('pages.<key>')` … applied after them. A page whose table shows array records
  * (`records()` declared) is refused when its `$model` is not a `Hata\Tables\Record`, or it has a relation filter, a
  * count or a related column: each needs a query; a page with `table()` columns and neither `$model` nor `records()`
  * is refused too.
@@ -669,10 +671,10 @@ final class Pages extends Registry
             $filters[] = $filter->toTableFilter($instance, ($index + 1) * 10);
         }
 
-        $actions = [];
-
-        foreach (array_values($instance->recordActions()) as $index => $action) {
-            $actions[] = $action->toRowAction($instance, 200 + $index * 10);
+        // the page's actions as each request compiles them (`Page::placementActions()`): a mistake refuses the page now
+        foreach (['record' => $instance->recordActions(), 'toolbar' => $instance->toolbarActions(), 'header' => $instance->getHeaderActions(), 'form' => $instance->getFormActions()] as $placement => $map) {
+            // the form's built-in Save; closures are not run here (they change it per request)
+            ActionList::check($placement === 'form' ? ['save'] : [], $map, $placement, "the page [{$key}]");
         }
 
         parent::add($page instanceof PageEntry ? $page : new PageEntry($key, $class, $instance, $permission, $instance->navigationSort(), $cluster));
@@ -703,10 +705,6 @@ final class Pages extends Registry
 
         foreach ($filters as $filter) {
             Hata::filters($instance->target())->add($filter);
-        }
-
-        foreach ($actions as $action) {
-            Hata::rowActions($instance->target())->add($action);
         }
 
         return $this;

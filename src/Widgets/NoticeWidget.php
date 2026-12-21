@@ -2,8 +2,9 @@
 
 namespace Hata\Widgets;
 
+use Hata\Actions\Action;
+use Hata\Actions\ActionPlace;
 use Hata\Support\Translation\VendorTranslations;
-use Hata\Widgets\NoticeWidget\NoticeAction;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Log;
@@ -12,7 +13,7 @@ use Throwable;
 
 /**
  * A notice in the admin (Hata's own; Filament has none): a callout with a heading, a message, a colour with its icon,
- * links (`NoticeAction`) and, when dismissible, a close button whose choice the browser remembers. A site subclasses
+ * links (`Hata\Actions\Action` with `url()`) and, when dismissible, a close button whose choice the browser remembers. A site subclasses
  * it as the other ready widgets: `$heading`, `$message` (translation keys or text) or `getMessage()` for one built in
  * code (an `Htmlable` goes in as markup, a string is escaped), `$color`, `getActions()`, `$isDismissible`.
  *
@@ -77,9 +78,10 @@ abstract class NoticeWidget extends Widget
     }
 
     /**
-     * The links at the end of the notice.
+     * The links at the end of the notice: actions with `url()` (`Action::make('guide')->label('Read more')->url(…)`),
+     * nothing else (a notice runs nothing on the server).
      *
-     * @return list<NoticeAction>
+     * @return list<Action>
      */
     public function getActions(): array
     {
@@ -130,12 +132,26 @@ abstract class NoticeWidget extends Widget
 
         $heading = $this->getHeading();
         $dismissible = $this->isDismissible();
-        $actions = $this->getActions();
+        $actions = [];
 
-        foreach ($actions as $action) {
-            if (blank($action->getUrl())) {
-                throw new InvalidArgumentException('The notice ['.static::class."] has the link [{$action->getLabel()}] without an address: give it url().");
+        foreach ($this->getActions() as $action) {
+            // a link the site hides (`visible()`, `hidden()`, `authorize()`) is left out before its address is read
+            if ($action->isHidden() || ! $action->isAuthorized()) {
+                continue;
             }
+
+            $name = $action->getName();
+            $problem = match (true) {
+                $action->hasAction() || $action->hasModal() => "has the action [{$name}] that runs something: a notice's action is a link (url()), with nothing to run.",
+                ! $action->hasUrl() || blank($action->getUrl()) => "has the link [{$name}] without an address: give it url().",
+                default => ($inWidget = $action->problemIn(ActionPlace::Widget)) !== null ? "has the action [{$name}] that {$inWidget}" : null,
+            };
+
+            if ($problem !== null) {
+                throw new InvalidArgumentException('The notice ['.static::class."] {$problem}");
+            }
+
+            $actions[] = $action;
         }
 
         return view('hata::partials.admin.widgets.notice', ['notice' => [

@@ -392,18 +392,20 @@ it('adds and moves repeater rows', function () {
     actingAsCompanyUser();
 
     $page = Livewire::test(CompanyPage::class)
-        ->call('addRow', 'offices')
-        ->call('addRow', 'offices')
+        ->rowAction('add', 'offices')
+        ->rowAction('add', 'offices')
         ->set('data.offices.0.city', 'Kyiv')
         ->set('data.offices.1.city', 'Lviv')
-        ->call('moveRow', 'offices', 0, 1);
+        ->rowAction('reorder', 'offices', 0, ['position' => 1]);
 
     expect(array_column($page->get('data.offices'), 'city'))->toBe(['Lviv', 'Kyiv']);
 
-    $page->call('removeRow', 'offices', 0)->call('addRow', 'note');
+    $page->rowAction('delete', 'offices', 0);
 
-    expect(array_column($page->get('data.offices'), 'city'))->toBe(['Kyiv'])
-        ->and($page->get('data'))->not->toHaveKey('note');
+    expect(array_column($page->get('data.offices'), 'city'))->toBe(['Kyiv']);
+
+    // a field that is no list has no row actions
+    Livewire::test(CompanyPage::class)->rowAction('add', 'note')->assertNotFound();
 });
 
 it('reads no form on a page without one', function () {

@@ -6,6 +6,7 @@ use Closure;
 use Hata\Forms\Components\Concerns\ResponsiveColumns;
 use Hata\Forms\FormPlace;
 use Hata\Support\Admin\Forms\FormContext;
+use Hata\Support\Evaluator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -254,7 +255,7 @@ class CheckboxList extends Field
         }
 
         $options = $this->options instanceof Closure
-            ? self::evaluate($this->options, ['record' => $record, 'context' => $context, 'operation' => self::operation($record, $context)])
+            ? Evaluator::evaluate($this->options, ['record' => $record, 'context' => $context, 'operation' => self::operation($record, $context)])
             : $this->options;
         $groups = [];
         $loose = null;
@@ -304,7 +305,7 @@ class CheckboxList extends Field
         $disabled = [];
 
         foreach ($options as $value => $label) {
-            if (self::evaluate($this->disableOptionWhenCallback, ['value' => (string) $value, 'label' => $label, 'record' => $record, 'context' => $context, 'operation' => $operation])) {
+            if (Evaluator::evaluate($this->disableOptionWhenCallback, ['value' => (string) $value, 'label' => $label, 'record' => $record, 'context' => $context, 'operation' => $operation])) {
                 $disabled[] = (string) $value;
             }
         }
@@ -320,7 +321,7 @@ class CheckboxList extends Field
     public function getDescriptions(?Model $record = null, ?FormContext $context = null): array
     {
         $descriptions = $this->descriptions instanceof Closure
-            ? self::evaluate($this->descriptions, ['record' => $record, 'context' => $context, 'operation' => self::operation($record, $context)])
+            ? Evaluator::evaluate($this->descriptions, ['record' => $record, 'context' => $context, 'operation' => self::operation($record, $context)])
             : $this->descriptions;
         $list = [];
 
@@ -458,7 +459,7 @@ class CheckboxList extends Field
                 $context,
             );
 
-            self::evaluate($this->saveRelationshipsCallback, ['record' => $record, 'state' => $checked, 'context' => $context]);
+            Evaluator::evaluate($this->saveRelationshipsCallback, ['record' => $record, 'state' => $checked, 'context' => $context]);
 
             return;
         }
@@ -476,7 +477,7 @@ class CheckboxList extends Field
         $keys = array_map(fn (string $key): int|string => $integer && ctype_digit($key) ? (int) $key : $key, $checked);
 
         if ($this->saveRelationshipsCallback !== null) {
-            self::evaluate($this->saveRelationshipsCallback, ['record' => $record, 'state' => $keys, 'context' => $context]);
+            Evaluator::evaluate($this->saveRelationshipsCallback, ['record' => $record, 'state' => $keys, 'context' => $context]);
         } else {
             $relation->sync($keys);
         }
@@ -569,6 +570,10 @@ class CheckboxList extends Field
             return "uses disableOptionWhen(): only a resource's or a page's field may (a {$noun} has no rule yet for keeping a disabled option's stored state). Remove disableOptionWhen().";
         }
 
+        if ($place === FormPlace::Action && $this->disableOptionWhenCallback !== null) {
+            return "uses disableOptionWhen(): it keeps a disabled option's state by the page's own form (its kept values), not an action's. Remove disableOptionWhen().";
+        }
+
         return parent::problemIn($place);
     }
 
@@ -615,7 +620,7 @@ class CheckboxList extends Field
             $options = [];
 
             foreach ($query->get() as $record) {
-                $options[(string) $record->getAttribute($keyName)] = (string) self::evaluate($this->optionLabelFromRecord, ['record' => $record]);
+                $options[(string) $record->getAttribute($keyName)] = (string) Evaluator::evaluate($this->optionLabelFromRecord, ['record' => $record]);
             }
 
             return $options;

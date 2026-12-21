@@ -881,8 +881,11 @@ class Form implements Htmlable
      */
     public function validateState(array $state, ?Model $record = null): array
     {
-        $validated = Validator::make([$this->statePath => $state], $this->rules($record), [], $this->attributeLabels($state))->validate();
-        $values = $validated[$this->statePath] ?? null;
+        // a root with a dot (an action's `mountedActionsData.0`) is a nested path, as the rules' keys read it
+        $data = [];
+        data_set($data, $this->statePath, $state);
+        $validated = Validator::make($data, $this->rules($record), [], $this->attributeLabels($state))->validate();
+        $values = data_get($validated, $this->statePath);
 
         return $this->dehydrate(is_array($values) ? $values : [], $record);
     }
@@ -978,9 +981,9 @@ class Form implements Htmlable
      * of a component keeps its own (a dashboard's filters form, `filters`). Its rules, labels and errors are keyed
      * under it (`filters.<name>`), and the field views bind their inputs to it.
      */
-    public function statePath(string $path): static
+    public function statePath(string $root): static
     {
-        $this->statePath = $path;
+        $this->statePath = $root;
 
         return $this;
     }
@@ -1025,7 +1028,7 @@ class Form implements Htmlable
     {
         $component = $this->getLivewire();
         $filled = $this->stateFor($state, $mutate);
-        $component->fill([$this->statePath => $filled]);
+        data_set($component, $this->statePath, $filled);
 
         // What a disabled option keeps on the next save of a page form (`keptOptions()`, `keptSelectValue()`), out of the browser's reach.
         if ($this->statePath === self::STATE_PATH && property_exists($component, 'formStored')) {
@@ -1044,11 +1047,12 @@ class Form implements Htmlable
             $component->formStored = $kept;
         }
 
-        if (property_exists($component, 'foldedRows')) {
+        // the folded and kept items are the page form's (`HasRows`): a second form (an action's) leaves them
+        if ($this->statePath === self::STATE_PATH && property_exists($component, 'foldedRows')) {
             $component->foldedRows = $this->foldedRowsOf($filled);
         }
 
-        if (property_exists($component, 'keptRows')) {
+        if ($this->statePath === self::STATE_PATH && property_exists($component, 'keptRows')) {
             $component->keptRows = $this->keptRowsOf($filled);
         }
 
@@ -1228,12 +1232,13 @@ class Form implements Htmlable
      * failure the browser is told to scroll to the first error (`record-form-invalid`) and the `ValidationException`
      * (keyed `data.<name>`) is thrown on, which Livewire puts on the fields and which stops the page's `save()`.
      *
+     * @param  Model|null  $record  the record its rules' closures are given (an action's record)
      * @return array<string, mixed>
      *
      * @throws LogicException when the form is not bound to a component
      * @throws ValidationException
      */
-    public function getState(): array
+    public function getState(?Model $record = null): array
     {
         $component = $this->getLivewire();
         $state = data_get($component, $this->statePath);
@@ -1242,19 +1247,37 @@ class Form implements Htmlable
             $state = $this->withKeptRows($state, $component->keptRows);
         }
 
-        // Each save reports what is wrong now: errors of an earlier attempt that were fixed go away.
-        $component->resetErrorBag();
+        $own = $this->statePath === self::STATE_PATH;
+
+        // Each save reports what is wrong now: errors of an earlier attempt that were fixed go away. A second form (an
+        // action's) clears only its own, so the page form's errors stay as they are.
+        if ($own) {
+            $component->resetErrorBag();
+        } else {
+            // never with no key: Livewire's resetErrorBag([]) clears every error
+            $keys = array_values(array_filter($component->getErrorBag()->keys(), fn (string $key): bool => str_starts_with($key, $this->statePath.'.')));
+
+            if ($keys !== []) {
+                $component->resetErrorBag($keys);
+            }
+        }
 
         try {
-            $stored = $this->validateState(is_array($state) ? $state : []);
+            $stored = $this->validateState(is_array($state) ? $state : [], $record);
         } catch (ValidationException $exception) {
-            $component->dispatch('record-form-invalid');
+            // the page form's: the browser scrolls to the first error (an action's errors show in its modal)
+            if ($own) {
+                $component->dispatch('record-form-invalid');
+            }
 
             throw $exception;
         }
 
-        self::$taken ??= new WeakMap;
-        self::$taken[$component] = true;
+        // only the page form's save tells the browser the form was saved (its leave-page warning)
+        if ($own) {
+            self::$taken ??= new WeakMap;
+            self::$taken[$component] = true;
+        }
 
         return $stored;
     }

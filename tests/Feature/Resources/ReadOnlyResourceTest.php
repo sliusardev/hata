@@ -6,8 +6,6 @@ use Hata\Actions\Resources\SaveRecord;
 use Hata\Contracts\HataUser;
 use Hata\Http\Middleware\AuthorizeResourcePage;
 use Hata\Resources\Resources;
-use Hata\Support\Admin\Lists\ListContext;
-use Hata\Support\Admin\Lists\RowActions;
 use Hata\Support\Permissions\PermissionRegistry;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
@@ -87,7 +85,7 @@ it('offers no Add, no checkbox column and no Delete, even to a super-admin, and 
     actingAsOfficeSuperAdmin();
 
     officeList()
-        ->assertDontSeeHtml('data-test="create-record"')
+        ->assertDontSeeHtml('data-test="header-action-create"')
         ->assertDontSeeHtml('data-test="select-all"')
         ->assertDontSeeHtml('data-test="select-record-1"')
         ->assertDontSeeHtml('data-test="bulk-bar"')
@@ -124,17 +122,17 @@ it('refuses a forged save, save-and-go and delete with 403, even for a super-adm
 
     officeForm(1)->set('data.city', 'Rivne')->call('save')->assertForbidden();
     officeForm(1)->set('data.city', 'Rivne')->call('saveAndGo', '/admin')->assertForbidden();
-    officeForm(1)->call('confirmDelete')->assertForbidden();
-    officeForm(1)->call('delete')->assertForbidden();
+    officeForm(1)->mountAction('delete')->assertForbidden();
+    officeForm(1)->callAction('delete')->assertForbidden();
 
-    officeList()->call('deleteRecord', 1)->assertForbidden();
-    officeList()->call('confirmRowAction', 'delete', 1)->assertForbidden();
-    officeList()->call('runRowAction', 'delete', 1)->assertForbidden();
-    // the browser reaches a bulk delete only through runBulkAction: the method itself is not callable
+    officeList()->callAction('delete', record: 1)->assertForbidden();
+    officeList()->mountAction('delete', record: 1)->assertForbidden();
+    officeList()->callAction('delete', record: 1)->assertForbidden();
+    // the browser reaches a bulk delete only through the action runner: the method itself is not callable
     expect(fn () => officeList()->set('selected', ['1'])->call('deleteSelected'))->toThrow(MethodNotFoundException::class);
-    // The bulk Delete is not shown, so a forged bulk call names no action of the list.
-    officeList()->set('selected', ['1'])->call('confirmBulkAction', 'delete')->assertNotFound();
-    officeList()->set('selected', ['1'])->call('runBulkAction', 'delete')->assertNotFound();
+    // The bulk Delete allows nothing here, so a forged bulk call is refused.
+    officeList()->set('selected', ['1'])->mountAction('delete', placement: 'bulk')->assertForbidden();
+    officeList()->set('selected', ['1'])->callAction('delete', placement: 'bulk')->assertForbidden();
 
     expect(Office::query()->count())->toBe(4)
         ->and(Office::query()->find(1)?->city)->toBe('Lviv');
@@ -153,15 +151,14 @@ it('refuses writes in SaveRecord and DeleteRecord themselves, whatever the user 
 });
 
 it('keeps the delete row action registered for a read-only resource, and lets it allow nothing', function () {
-    $user = actingAsOfficeSuperAdmin();
-    $resource = app(Resources::class)->get('offices');
-    $context = new ListContext($resource->target(), null, resource: $resource);
-    $actions = collect(app(RowActions::class)->for($user, $context))->keyBy('key');
+    actingAsOfficeSuperAdmin();
+    $list = officeList();
+    $office = Office::query()->findOrFail(1);
 
-    expect($actions->has('delete'))->toBeTrue()
-        ->and($actions['delete']->allows($user, Office::query()->findOrFail(1), $context))->toBeFalse()
-        ->and($actions['edit']->allows($user, Office::query()->findOrFail(1), $context))->toBeTrue()
-        ->and($actions['edit']->label)->toBe('hata::resources.actions.view');
+    expect($list->instance()->actionsIn('record', $list->instance()->listActionContext('record'))->find('delete'))->not->toBeNull();
+    $list->assertActionHidden('delete', record: $office)
+        ->assertActionVisible('edit', record: $office);
+    expect($list->instance()->actionsIn('record', $list->instance()->listActionContext('record'))->find('edit')?->getLabel())->toBe(__('hata::actions.view'));
 });
 
 it('answers 403 on the create page, even for a super-admin', function () {
@@ -171,12 +168,10 @@ it('answers 403 on the create page, even for a super-admin', function () {
 });
 
 it('still labels the row action Edit on a resource that is not read-only', function () {
-    $user = actingAsOfficeSuperAdmin();
-    $resource = app(Resources::class)->get('machines');
-    $context = new ListContext($resource->target(), null, resource: $resource);
-    $actions = collect(app(RowActions::class)->for($user, $context))->keyBy('key');
+    actingAsOfficeSuperAdmin();
+    $list = Livewire::test('hata::admin.resources.index', ['resource' => 'machines']);
 
-    expect($actions['edit']->label)->toBe('hata::resources.actions.edit');
+    expect($list->instance()->actionsIn('record', $list->instance()->listActionContext('record'))->find('edit')?->getLabel())->toBe(__('hata::actions.edit'));
 });
 
 it('answers 403 on a replaced create page of a read-only resource, even for a super-admin', function () {

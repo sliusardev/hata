@@ -3,6 +3,11 @@
 namespace Hata\Pages;
 
 use Closure;
+use Hata\Actions\Action;
+use Hata\Actions\ActionGroup;
+use Hata\Actions\ActionList;
+use Hata\Actions\Contracts\HasActions;
+use Hata\Actions\SaveAction;
 use Hata\Contracts\HataUser;
 use Hata\Forms\Components\Contracts\Container;
 use Hata\Forms\Components\Field;
@@ -31,7 +36,6 @@ use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Admin\PageWidgets;
 use Hata\Support\Translation\VendorTranslations;
-use Hata\Tables\Actions\Action;
 use Hata\Tables\Columns\Column;
 use Hata\Tables\Columns\Layout\Component as LayoutComponent;
 use Hata\Tables\Concerns\InteractsWithTable;
@@ -101,7 +105,7 @@ use ReflectionMethod;
  * @property-read TableView $table
  */
 #[Layout('hata::layouts.app')]
-abstract class Page extends Component implements HasPageWidgets
+abstract class Page extends Component implements HasActions, HasPageWidgets
 {
     use DrawsPageWidgets;
     use GuardsPage;
@@ -294,6 +298,22 @@ abstract class Page extends Component implements HasPageWidgets
     }
 
     /**
+     * A page with a form saves only through its Save (`formSaveAction()`): a 403 when the form has none, or it is
+     * hidden, refused or disabled; "Save and go" only a plain one. The page's own `save()` is asked from the browser's
+     * call (`HataServiceProvider`); a page without a form keeps its `save()` as it is.
+     */
+    public function guardFormSave(bool $andGo = false): void
+    {
+        if (! $this->hasForm()) {
+            return;
+        }
+
+        $save = $this->formSaveAction();
+
+        abort_if($andGo && ($save->hasModal() || $save->hasHooks()), 403);
+    }
+
+    /**
      * The filters of the table, drawn as selects above it. A filter's label is the site's `hata_pages.<key>.fields.<name>`
      * unless it sets one.
      *
@@ -306,15 +326,94 @@ abstract class Page extends Component implements HasPageWidgets
 
     /**
      * The actions on one record of the table (Filament's `recordActions()`), in the "⋮" menu unless drawn inline
-     * (`button()`, `link()`, `iconButton()`). Labelled by the site's `hata_pages.<key>.actions.<name>` unless they set
-     * one. Their closures (`action()`, `visible()`, `hidden()`, `url()`, a closure `modalDescription()`) run with
-     * `$this` the live page serving the request, so an action reads and sets the page's state and redirects from it.
+     * (`button()`, `link()`, `iconButton()`) or grouped (`ActionGroup`): `Action::make('approve')->action(fn (Model
+     * $record) => …)`. Labelled by the site's `hata_pages.<key>.actions.<name>` unless they set one. Built on the live
+     * page for each request, so their closures read and set its state; run by the page's runner
+     * (`InteractsWithActions`), which finds the record through the table's own query. A module adds, changes or
+     * removes them with `Hata::recordActions('pages.<key>')`.
      *
-     * @return list<Action>
+     * @return array<array-key, mixed> an override map (`ActionList::compile()`); a page has no built-in one
      */
     public function recordActions(): array
     {
         return [];
+    }
+
+    /**
+     * The actions beside the table's search and filters (Filament's `toolbarActions()`), as `recordActions()` with no
+     * record; a module's `Hata::toolbarActions('pages.<key>')`.
+     *
+     * @return array<array-key, mixed>
+     */
+    public function toolbarActions(): array
+    {
+        return [];
+    }
+
+    /**
+     * The actions in the page's header (Filament's `getHeaderActions()`), before Save; a module's
+     * `Hata::headerActions('pages.<key>')`.
+     *
+     * @return array<array-key, mixed>
+     */
+    public function getHeaderActions(): array
+    {
+        return [];
+    }
+
+    /**
+     * The actions under the page's form, beside Save (Filament's `getFormActions()`): an override map over Hata's
+     * `save` (the form's submit): `'save' => false` drops it, a closure changes it, an unkeyed `Action::make(…)` adds
+     * one. A module's `Hata::formActions('pages.<key>')`. Drawn only when the page has a form.
+     *
+     * @return array<array-key, mixed>
+     */
+    public function getFormActions(): array
+    {
+        return [];
+    }
+
+    /**
+     * @return list<Action|ActionGroup>
+     */
+    protected function listActions(string $placement): array
+    {
+        $map = match ($placement) {
+            'record' => $this->recordActions(),
+            'toolbar' => $this->toolbarActions(),
+            default => null,
+        };
+
+        return $map === null ? [] : $this->compileActions($placement, $map);
+    }
+
+    /**
+     * @param  array<string, mixed>  $context
+     * @return list<Action|ActionGroup>
+     */
+    protected function otherPlacementActions(string $placement, array $context): array
+    {
+        return match ($placement) {
+            'header' => $this->compileActions('header', $this->getHeaderActions()),
+            // a read-only form has no bar, and nothing of it runs
+            'form' => $this->hasForm() && ! $this->formReadOnly() ? $this->compileActions('form', $this->getFormActions(), ['save' => SaveAction::make()], ['save']) : [],
+            default => [],
+        };
+    }
+
+    /**
+     * One placement's actions: the page's map, then a module's registries for `pages.<key>`.
+     *
+     * @param  array<array-key, mixed>  $map
+     * @param  array<string, Action>  $base  Hata's built-ins of the placement
+     * @param  list<string>  $known
+     * @return list<Action|ActionGroup>
+     */
+    private function compileActions(string $placement, array $map, array $base = [], array $known = []): array
+    {
+        $key = $this->key();
+
+        return ActionList::compile($base, $map, $placement, [$this->target()], "the page [{$key}]", "hata_pages.{$key}.actions", known: $known)->all();
     }
 
     /**

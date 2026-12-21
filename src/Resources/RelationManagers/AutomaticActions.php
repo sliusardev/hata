@@ -2,15 +2,30 @@
 
 namespace Hata\Resources\RelationManagers;
 
+use Hata\Actions\Action;
+use Hata\Actions\AssociateAction;
+use Hata\Actions\AttachAction;
+use Hata\Actions\BulkAction;
+use Hata\Actions\CreateAction;
+use Hata\Actions\DeleteAction;
+use Hata\Actions\DeleteBulkAction;
+use Hata\Actions\DetachAction;
+use Hata\Actions\DetachBulkAction;
+use Hata\Actions\DissociateAction;
+use Hata\Actions\DissociateBulkAction;
+use Hata\Actions\EditAction;
+use Hata\Actions\ForceDeleteAction;
+use Hata\Actions\ForceDeleteBulkAction;
+use Hata\Actions\RestoreAction;
+use Hata\Actions\RestoreBulkAction;
 use Hata\Contracts\HataUser;
 use Hata\Support\Admin\Lists\ListContext;
-use Hata\Tables\Actions\Action;
-use Hata\Tables\Actions\BulkAction;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * A relation manager's automatic actions, by the relation's kind (before its `actions()` map changes them):
+ * A relation manager's built-in actions (its base lists), Hata's ready actions set up for the manager, by the
+ * relation's kind, before its `getHeaderActions()`, `recordActions()` and `bulkActions()` maps change them:
  *
  * | Relation | Header | Record | Bulk | Optional (off until the map says `true`) |
  * |---|---|---|---|---|
@@ -18,34 +33,40 @@ use Illuminate\Database\Eloquent\Model;
  * | belongsToMany, morphToMany | `attach`, `create` | `edit`, `detach` | `detach` | `delete` (record, bulk) |
  * | hasManyThrough | none | none | none | none |
  *
- * A related model with a trash adds `restore` and `force-delete` (record and bulk) to the manager's trash tab, where the
- * others do not show. `create` and `edit` open the manager's dialog (`RelationManagerMode::Modal`) or link to the
- * related resource's pages with `?return=` (`Pages`); without a form (`None`) there is neither, but a many-to-many's
- * pivot-only edit. Pages mode on a many-to-many has no `create`, and with a `pivotForm()` its `edit` opens the dialog
- * with the pivot form alone (`edit` on the parent); the row's link still opens the related record's page.
+ * A related model with a trash adds `restore` and `forceDelete` (record and bulk) to the manager's trash tab, where the
+ * others do not show. `create` and `edit` open the manager's slide-over (`RelationManagerMode::Modal`,
+ * `relationDialog()`) or link to the related resource's pages with `?return=` (`Pages`); without a form (`None`) there
+ * is neither, but a many-to-many's pivot-only edit. Pages mode on a many-to-many has no `create`, and with a
+ * `pivotForm()` its `edit` opens the slide-over with the pivot form alone (`edit` on the parent); the row's link still
+ * opens the related record's page.
  *
- * Each action carries its permission (resources' abilities, see the spec's table), checked before a site's closures
- * from the map: with a related resource, `create` needs `edit` on the parent and `create` on the related, `edit`
- * `edit` on the related (a many-to-many's pivot-only edit `edit` on the parent), `delete`/`force-delete` `delete` and
- * `restore` `edit` on the related; `attach`, `detach`, `associate` and `dissociate` need `edit` on the parent. Without a
- * related resource every action needs `edit` on the parent.
+ * Each action carries its permission in its guard (resources' abilities, see the spec's table), which a site's
+ * `authorize()` narrows: with a related resource, `create` needs `edit` on the parent and `create` on the related,
+ * `edit` `edit` on the related (a many-to-many's pivot-only edit `edit` on the parent), `delete`/`forceDelete` `delete`
+ * and `restore` `edit` on the related; `attach`, `detach`, `associate` and `dissociate` need `edit` on the parent.
+ * Without a related resource every action needs `edit` on the parent.
  *
  * @internal
  */
 final class AutomaticActions
 {
     /**
-     * The actions the manager starts from, keyed by name: the optional ones too (the map turns them on), marked in
+     * The base lists of a manager that has none (`$automaticActions = false`, a `hasManyThrough`).
+     */
+    public const array NONE = ['header' => [], 'record' => [], 'bulk' => [], 'optional' => ['header' => [], 'record' => [], 'bulk' => []]];
+
+    /**
+     * The manager's built-ins per placement, keyed by name, the optional ones too (the maps turn them on), named in
      * `optional`.
      *
-     * @return array{header: array<string, Action>, record: array<string, Action>, bulk: array<string, BulkAction>, optional: list<string>}
+     * @return array{header: array<string, Action>, record: array<string, Action>, bulk: array<string, BulkAction>, optional: array{header: list<string>, record: list<string>, bulk: list<string>}}
      */
-    public static function all(RelationManager $manager): array
+    public static function for(RelationManager $manager): array
     {
         $kind = $manager->relationKind();
 
         if ($kind === RelationKind::HasManyThrough) {
-            return ['header' => [], 'record' => [], 'bulk' => [], 'optional' => []];
+            return self::NONE;
         }
 
         $mode = $manager->mode();
@@ -55,7 +76,7 @@ final class AutomaticActions
         $bulk = [];
 
         if ($manyToMany) {
-            $header['attach'] = self::attach($manager);
+            $header['attach'] = AttachAction::make();
         }
 
         if ($mode === RelationManagerMode::Modal || ($mode === RelationManagerMode::Pages && ! $manyToMany)) {
@@ -63,7 +84,7 @@ final class AutomaticActions
         }
 
         if (! $manyToMany) {
-            $header['associate'] = self::associate($manager);
+            $header['associate'] = AssociateAction::make();
         }
 
         if ($mode !== RelationManagerMode::None || ($manyToMany && $manager->pivotForm() !== [])) {
@@ -71,204 +92,108 @@ final class AutomaticActions
         }
 
         if ($manyToMany) {
-            $record['detach'] = self::detach($manager);
+            $record['detach'] = DetachAction::make();
             $record['delete'] = self::delete($manager);
-            $bulk['detach'] = self::bulkDetach($manager);
+            $bulk['detach'] = DetachBulkAction::make();
             $bulk['delete'] = self::bulkDelete($manager);
         } else {
             $record['delete'] = self::delete($manager);
-            $record['dissociate'] = self::dissociate($manager);
+            $record['dissociate'] = DissociateAction::make();
             $bulk['delete'] = self::bulkDelete($manager);
-            $bulk['dissociate'] = self::bulkDissociate($manager);
+            $bulk['dissociate'] = DissociateBulkAction::make();
         }
 
         if ($manager->hasTrash()) {
             $record['restore'] = self::restore($manager);
-            $record['force-delete'] = self::forceDelete($manager);
+            $record['forceDelete'] = self::forceDelete($manager);
             $bulk['restore'] = self::bulkRestore($manager);
-            $bulk['force-delete'] = self::bulkForceDelete($manager);
+            $bulk['forceDelete'] = self::bulkForceDelete($manager);
         }
 
         return [
             'header' => $header,
             'record' => $record,
             'bulk' => $bulk,
-            'optional' => $manyToMany ? ['delete'] : ['associate', 'dissociate'],
+            'optional' => [
+                'header' => $manyToMany ? [] : ['associate'],
+                'record' => $manyToMany ? ['delete'] : ['dissociate'],
+                'bulk' => $manyToMany ? ['delete'] : ['dissociate'],
+            ],
         ];
     }
 
-    /**
-     * Only the actions on by default: `all()` without the optional ones.
-     *
-     * @return array{header: list<Action>, record: list<Action>, bulk: list<BulkAction>}
-     */
-    public static function for(RelationManager $manager): array
+    private static function create(RelationManager $manager, RelationManagerMode $mode): CreateAction
     {
-        $all = self::all($manager);
-        $off = array_flip($all['optional']);
-
-        return [
-            'header' => array_values(array_diff_key($all['header'], $off)),
-            'record' => array_values(array_diff_key($all['record'], $off)),
-            'bulk' => array_values(array_diff_key($all['bulk'], $off)),
-        ];
-    }
-
-    private static function create(RelationManager $manager, RelationManagerMode $mode): Action
-    {
-        $action = Action::make('create')
-            ->header()
-            ->button()
-            ->color('primary')
-            ->icon('plus')
-            ->label('hata::resources.relations.actions.create')
-            ->guard(fn (Model $owner, HataUser $user): bool => $manager->mayOnParent('edit', $user) && $manager->mayOnRelated('create', $user));
+        $action = CreateAction::make()
+            ->label('hata::actions.create')
+            ->guard(static fn (HataUser $user): bool => $manager->mayOnParent('edit', $user) && $manager->mayOnRelated('create', $user));
 
         return $mode === RelationManagerMode::Pages
-            ? $action->url(fn (): string => (string) $manager->relatedPageUrl('create'))
-            : $action->action(fn () => $manager->openActionModal('create'));
+            ? $action->url(static fn (): string => (string) $manager->relatedPageUrl('create'))
+            : $action->relationDialog();
     }
 
-    private static function attach(RelationManager $manager): Action
+    private static function edit(RelationManager $manager, RelationManagerMode $mode): EditAction
     {
-        return Action::make('attach')
-            ->header()
-            ->button()
-            ->icon('link')
-            ->label('hata::resources.relations.actions.attach')
-            ->guard(fn (Model $owner, HataUser $user): bool => $manager->mayOnParent('edit', $user))
-            ->action(fn () => $manager->openActionModal('attach'));
-    }
-
-    private static function associate(RelationManager $manager): Action
-    {
-        return Action::make('associate')
-            ->header()
-            ->button()
-            ->icon('link')
-            ->label('hata::resources.relations.actions.associate')
-            ->guard(fn (Model $owner, HataUser $user): bool => $manager->mayOnParent('edit', $user))
-            ->action(fn () => $manager->openActionModal('associate'));
-    }
-
-    private static function edit(RelationManager $manager, RelationManagerMode $mode): Action
-    {
-        $action = Action::make('edit')
+        $action = EditAction::make()
+            ->label(null)
             ->icon('pencil-square')
-            ->label('hata::resources.actions.edit')
-            ->guard(fn (Model $record, HataUser $user): bool => $manager->mayEdit($record, $user));
+            ->guard(static fn (Model $record, HataUser $user): bool => $manager->mayEdit($record, $user));
 
         return $mode === RelationManagerMode::Pages && ! $manager->editsPivotInPages()
-            ? $action->url(fn (Model $record): string => (string) $manager->relatedPageUrl('edit', $record))
-            : $action->action(fn (Model $record) => $manager->openActionModal('edit', $record));
+            ? $action->url(static fn (Model $record): string => (string) $manager->relatedPageUrl('edit', $record))
+            : $action->relationDialog();
     }
 
-    private static function delete(RelationManager $manager): Action
+    private static function delete(RelationManager $manager): DeleteAction
     {
-        return Action::make('delete')
-            ->icon('trash')
-            ->color('danger')
-            ->label('hata::resources.actions.delete')
-            ->requiresConfirmation()
+        return DeleteAction::make()
             ->modalHeading('hata::resources.actions.delete_heading')
-            ->modalDescription(fn (Model $record): string => (string) __('hata::resources.relations.confirm.delete', ['title' => $manager->recordTitle($record)]))
-            ->guard(fn (Model $record, HataUser $user): bool => $manager->mayOnRelated('delete', $user, $record))
-            ->action(fn (Model $record, HataUser $user, ListContext $context): string => $manager->deleteRecords($record, $user, $context));
+            ->modalDescription(static fn (Model $record): string => (string) __('hata::resources.relations.confirm.delete', ['title' => $manager->recordTitle($record)]))
+            // a record the related resource refuses is refused when the delete runs (a toast)
+            ->modalSubmitAction(true)
+            ->guard(static fn (Model $record, HataUser $user): bool => $manager->mayOnRelated('delete', $user, $record))
+            ->action(static fn (Model $record, HataUser $user, ListContext $context): string => $manager->deleteRecords($record, $user, $context));
     }
 
-    private static function detach(RelationManager $manager): Action
+    private static function restore(RelationManager $manager): RestoreAction
     {
-        return Action::make('detach')
-            ->icon('link-slash')
-            ->label('hata::resources.relations.actions.detach')
-            ->requiresConfirmation()
-            ->modalDescription(fn (Model $record): string => (string) __('hata::resources.relations.confirm.detach', ['title' => $manager->recordTitle($record)]))
-            ->guard(fn (Model $record, HataUser $user): bool => $manager->mayOnParent('edit', $user))
-            ->action(fn (Model $record): string => $manager->detachRecords($record));
+        return RestoreAction::make()
+            ->visible(static fn (?ListContext $context): bool => $context?->isTrash() ?? false)
+            ->guard(static fn (Model $record, HataUser $user): bool => $manager->mayOnRelated('edit', $user, $record))
+            ->action(static fn (Model $record, HataUser $user, ListContext $context): string => $manager->restoreRecords($record, $user, $context));
     }
 
-    private static function dissociate(RelationManager $manager): Action
+    private static function forceDelete(RelationManager $manager): ForceDeleteAction
     {
-        return Action::make('dissociate')
-            ->icon('link-slash')
-            ->label('hata::resources.relations.actions.dissociate')
-            ->requiresConfirmation()
-            ->modalDescription(fn (Model $record): string => (string) __('hata::resources.relations.confirm.dissociate', ['title' => $manager->recordTitle($record)]))
-            ->guard(fn (Model $record, HataUser $user): bool => $manager->mayOnParent('edit', $user))
-            ->action(fn (Model $record): string => $manager->dissociateRecords($record));
+        return ForceDeleteAction::make()
+            ->modalHeading('hata::resources.trash.delete_heading')
+            ->modalDescription(static fn (Model $record): string => (string) __('hata::resources.actions.delete_confirm', ['title' => $manager->recordTitle($record)]))
+            ->visible(static fn (?ListContext $context): bool => $context?->isTrash() ?? false)
+            ->guard(static fn (Model $record, HataUser $user): bool => $manager->mayOnRelated('delete', $user, $record))
+            ->action(static fn (Model $record, HataUser $user, ListContext $context): string => $manager->forceDeleteRecords($record, $user, $context));
     }
 
-    private static function restore(RelationManager $manager): Action
+    private static function bulkDelete(RelationManager $manager): DeleteBulkAction
     {
-        return Action::make('restore')
-            ->icon('arrow-uturn-left')
-            ->label('hata::resources.actions.restore')
-            ->visibleIn(fn (ListContext $context): bool => $context->trash)
-            ->guard(fn (Model $record, HataUser $user): bool => $manager->mayOnRelated('edit', $user, $record))
-            ->action(fn (Model $record, HataUser $user, ListContext $context): string => $manager->restoreRecords($record, $user, $context));
+        return DeleteBulkAction::make()
+            ->guard(static fn (HataUser $user): bool => $manager->mayOnRelated('delete', $user))
+            ->action(static fn (Collection $records, HataUser $user, ListContext $context): string => $manager->deleteRecords($records, $user, $context));
     }
 
-    private static function forceDelete(RelationManager $manager): Action
+    private static function bulkRestore(RelationManager $manager): RestoreBulkAction
     {
-        return Action::make('force-delete')
-            ->icon('trash')
-            ->color('danger')
-            ->label('hata::resources.actions.force_delete')
-            ->requiresConfirmation()
-            ->modalDescription(fn (Model $record): string => (string) __('hata::resources.actions.delete_confirm', ['title' => $manager->recordTitle($record)]))
-            ->visibleIn(fn (ListContext $context): bool => $context->trash)
-            ->guard(fn (Model $record, HataUser $user): bool => $manager->mayOnRelated('delete', $user, $record))
-            ->action(fn (Model $record, HataUser $user, ListContext $context): string => $manager->forceDeleteRecords($record, $user, $context));
+        return RestoreBulkAction::make()
+            ->visible(static fn (?ListContext $context): bool => $context?->isTrash() ?? false)
+            ->guard(static fn (HataUser $user): bool => $manager->mayOnRelated('edit', $user))
+            ->action(static fn (Collection $records, HataUser $user, ListContext $context): string => $manager->restoreRecords($records, $user, $context));
     }
 
-    private static function bulkDelete(RelationManager $manager): BulkAction
+    private static function bulkForceDelete(RelationManager $manager): ForceDeleteBulkAction
     {
-        return BulkAction::make('delete')
-            ->icon('trash')
-            ->color('danger')
-            ->label('hata::resources.actions.delete')
-            ->guard(fn (HataUser $user): bool => $manager->mayOnRelated('delete', $user))
-            ->action(fn (Collection $records, HataUser $user, ListContext $context): string => $manager->deleteRecords($records, $user, $context));
-    }
-
-    private static function bulkDetach(RelationManager $manager): BulkAction
-    {
-        return BulkAction::make('detach')
-            ->icon('link-slash')
-            ->label('hata::resources.relations.actions.detach')
-            ->requiresConfirmation()
-            ->guard(fn (HataUser $user): bool => $manager->mayOnParent('edit', $user))
-            ->action(fn (Collection $records): string => $manager->detachRecords($records));
-    }
-
-    private static function bulkDissociate(RelationManager $manager): BulkAction
-    {
-        return BulkAction::make('dissociate')
-            ->icon('link-slash')
-            ->label('hata::resources.relations.actions.dissociate')
-            ->requiresConfirmation()
-            ->guard(fn (HataUser $user): bool => $manager->mayOnParent('edit', $user))
-            ->action(fn (Collection $records): string => $manager->dissociateRecords($records));
-    }
-
-    private static function bulkRestore(RelationManager $manager): BulkAction
-    {
-        return BulkAction::make('restore')
-            ->icon('arrow-uturn-left')
-            ->label('hata::resources.actions.restore')
-            ->visibleIn(fn (ListContext $context): bool => $context->trash)
-            ->guard(fn (HataUser $user): bool => $manager->mayOnRelated('edit', $user))
-            ->action(fn (Collection $records, HataUser $user, ListContext $context): string => $manager->restoreRecords($records, $user, $context));
-    }
-
-    private static function bulkForceDelete(RelationManager $manager): BulkAction
-    {
-        return BulkAction::make('force-delete')
-            ->icon('trash')
-            ->color('danger')
-            ->label('hata::resources.actions.force_delete')
-            ->visibleIn(fn (ListContext $context): bool => $context->trash)
-            ->guard(fn (HataUser $user): bool => $manager->mayOnRelated('delete', $user))
-            ->action(fn (Collection $records, HataUser $user, ListContext $context): string => $manager->forceDeleteRecords($records, $user, $context));
+        return ForceDeleteBulkAction::make()
+            ->visible(static fn (?ListContext $context): bool => $context?->isTrash() ?? false)
+            ->guard(static fn (HataUser $user): bool => $manager->mayOnRelated('delete', $user))
+            ->action(static fn (Collection $records, HataUser $user, ListContext $context): string => $manager->forceDeleteRecords($records, $user, $context));
     }
 }

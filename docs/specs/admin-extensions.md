@@ -5,7 +5,7 @@
 A site or a module adds, reorders, changes and hides parts of the admin **without editing or overriding a Hata file**, so `composer update` keeps bringing fixes. Hata's own parts are registered through the same API, so a site can reorder or hide any of them by key.
 
 Release 1 (v0.4.0) covers four registries: the sidebar menu, the desktop top bar, the dashboard widgets and the site
-settings sections (since v0.17.0 the settings sections are pages of a cluster, see "Settings pages"). Release 2 (v0.5.0) adds five **targeted** registries (list columns, list filters, row actions, bulk
+settings sections (since v0.17.0 the settings sections are pages of a cluster, see "Settings pages"). Release 2 (v0.5.0) adds five **targeted** registries (list columns, list filters, row actions (record actions since v0.30.0), bulk
 actions and form cards, see "Targets") and the content type's `without()`. Release 3 (v0.9.0) adds the targets
 `resources.*` and `resources.<key>` of the resources ([resources](resources.md)), the registry of Hata pages
 ([hata-pages](hata-pages.md)), information cards and the form area `top`, and one entry point, `Hata::`. Admin assets
@@ -54,8 +54,8 @@ PHPStan and the IDE see the real types): `Hata::menu()`, `Hata::topbar()`, `Hata
 `Hata::pages()` (the Hata pages, settings pages too), `Hata::resources()` (the resources, for a module), `Hata::assets()`,
 `Hata::publicSources()` (the public sources), `Hata::panel($id)`, `Hata::panels()` and `Hata::currentPanel()` (the
 panels, [panels](panels.md)) and, aimed at a target, `Hata::columns($targets)`,
-`Hata::filters($targets)`, `Hata::tabs($targets)` (a list's tabs), `Hata::rowActions($targets)`,
-`Hata::bulkActions($targets)`, `Hata::formCards($targets)` and `Hata::widgets($targets)` (header and footer widgets of any admin screen, [widgets](widgets.md));
+`Hata::filters($targets)`, `Hata::tabs($targets)` (a list's tabs), `Hata::recordActions($targets)`,
+`Hata::bulkActions($targets)`, `Hata::toolbarActions($targets)`, `Hata::headerActions($targets, ?$page)`, `Hata::formActions($targets)` (v0.30.0, "Actions" below), `Hata::formCards($targets)` and `Hata::widgets($targets)` (header and footer widgets of any admin screen, [widgets](widgets.md));
 `Hata::relations('<resource key>')` adds a relation manager (a class or a `RelationGroup`) to any resource's edit page
 with `->add(OrdersRelationManager::class)` and removes one by its relationship with `->remove('orders')`, after the
 resource's own `getRelations()`; the result is checked when the resource is first found ([resources](resources.md),
@@ -206,10 +206,13 @@ position ([blocks](blocks.md), "Positions"). It was built from the menu editor's
   component's own `init()` and `destroy()` call, named apart so a component with its own `init()` keeps both,
   `dragStart($event)`, `dragCancel()`, `sortSent(request)`, which holds every new drag until the drop's `$wire`
   request is answered, and `sorted()`; options `row` (`[data-sort-row]`), `title` (`[data-sort-title]`), `leads`, `levels` (false), `maxDepth`),
-  and `sortableRows({action, args = [], byId = false, ...options})`, the component of a flat list, registered as
-  Alpine data `sortableRows` (`app.js`, with its `init()` and `destroy()`): the drop calls
-  `$wire[action](...args, from, to)`, or with `byId` `$wire[action](...args, id, to)` (the row's `data-id`), through
-  `sortSent()`. Hata's lists: `sortableRows({action: 'moveRowTo', args: [path], byId: true})` (the row's `_key`), `sortableRows({action: 'moveChildRow', args: [relation]})`, `sortableRows({action: 'moveTo', args:
+  and `sortableRows({action, args = [], byId = false, mount, context, ...options})`, the component of a flat list,
+  registered as Alpine data `sortableRows` (`app.js`, with its `init()` and `destroy()`): the drop calls
+  `$wire[action](...args, from, to)`, or with `byId` `$wire[action](...args, id, to)` (the row's `data-id`), or with
+  `mount` mounts that runner action, `$wire.mountAction(mount, {item, position: to}, context)`, through `sortSent()`.
+  Hata's lists: `sortableRows({mount: 'reorder', context: {placement: 'field', form: 'data', path}, byId: true})` (a
+  form list, by the row's `_key`), `sortableRows({mount: 'reorder', context})` (a relationship `Repeater`, by index),
+  `sortableRows({action: 'moveTo', args:
   [position], byId: true})`; the menu editor spreads `sortable({row: '[data-menu-row]', title: '[data-menu-title]',
   leads: '[data-menu-leads]', levels: true, maxDepth})` and loads the core only for an editable tree (`reorders`).
 - **The markup.** Inside the component: the list `x-ref="list"` with the rows as its direct children (`data-sort-row`,
@@ -305,7 +308,7 @@ Hata::pages()->modify('media-settings', fn ($entry) => $entry->with(order: 5)); 
 
 ## Tests
 
-`tests/Feature/Admin/` holds the base and the targeted base (`Registry/`), the menu, the top bar, `Lists/` (columns, filters, row actions, bulk actions, `AssertsListQueries` itself) and `Forms/` (entry and user form cards, `FormExtensions`); the profile and registration cards are in `tests/Feature/Settings/ProfileCardsTest.php` and `tests/Feature/Auth/RegistrationCardsTest.php`, the type's parts in `tests/Feature/Content/ContentTypePartsTest.php`, the list tabs (`Hata::tabs()`) in `tests/Feature/Tables/ListTabsTest.php` and `tests/Feature/Pages/PageTabsTest.php`, the dashboard and Hata's widgets in `tests/Feature/Widgets/`, the information cards in `tests/Feature/Admin/Forms/InfoCardsTest.php`, a resource's extensions in `tests/Feature/Resources/`; the installer's provider step, whose test checks that every class the stub imports exists and that the stub with its examples uncommented is valid PHP, is in `tests/Feature/Install/`. A module tests its own registrations the same way: a mistake in a registration throws in `testing`, and a list's cost is asserted with `AssertsListQueries` (below).
+`tests/Feature/Admin/` holds the base and the targeted base (`Registry/`), the menu, the top bar, `Lists/` (columns, filters, a module's record and bulk actions, `AssertsListQueries` itself) and `Forms/` (entry and user form cards, `FormExtensions`); the profile and registration cards are in `tests/Feature/Settings/ProfileCardsTest.php` and `tests/Feature/Auth/RegistrationCardsTest.php`, the type's parts in `tests/Feature/Content/ContentTypePartsTest.php`, the list tabs (`Hata::tabs()`) in `tests/Feature/Tables/ListTabsTest.php` and `tests/Feature/Pages/PageTabsTest.php`, the dashboard and Hata's widgets in `tests/Feature/Widgets/`, the information cards in `tests/Feature/Admin/Forms/InfoCardsTest.php`, a resource's extensions in `tests/Feature/Resources/`; the installer's provider step, whose test checks that every class the stub imports exists and that the stub with its examples uncommented is valid PHP, is in `tests/Feature/Install/`. A module tests its own registrations the same way: a mistake in a registration throws in `testing`, and a list's cost is asserted with `AssertsListQueries` (below).
 
 ## Targets (release 2)
 
@@ -322,12 +325,12 @@ A **targeted** registry (`Hata\Support\Admin\Registry\TargetedRegistry`) holds e
 | `content.<type key>` | one type (`content.posts`), key `[a-z0-9_-]+` |
 | `resources.*` | every resource's list and form ([resources](resources.md)) |
 | `resources.<key>` | one resource's list and form (`resources.equipment`), key `[a-z0-9-]+`; Hata's users list and user form (create and edit) are `resources.users` (a core resource, [users](users.md)), the roles list and role form `resources.roles` ([roles](roles.md)) |
-| `pages.*` | every Hata page's table ([hata-pages](hata-pages.md)); columns, filters and row actions only: a page's table selects no rows, so `Hata::bulkActions('pages.…')` is a registration mistake |
+| `pages.*` | every Hata page's table ([hata-pages](hata-pages.md)); columns, filters, record and toolbar actions only: a page's table selects no rows, so `Hata::bulkActions('pages.…')` is a registration mistake |
 | `pages.<key>` | one Hata page's table (`pages.reports`), key as a page's (lowercase letters, digits and single hyphens): its `table()` and `filters()` are compiled here when the page registers, so a module adds, changes or removes a page's columns and filters as a resource's |
 | `relations.*` | every relation manager's table ([resources](resources.md), "Relation managers"): columns, filters, tabs, row and bulk actions |
-| `relations.<resource key>.<relationship>` | one manager's table (`relations.categories.equipment`): the related resource's entries (its declared ones and a module's on `resources.<related key>`, never `resources.*` or `content.*`) or the manager's own `table()` and `filters()` are compiled here as its own, and its automatic record and bulk actions (`edit`, `delete`, `detach`, `restore`, `force-delete`, …, after its `actions()` map) before them, so a module adds, changes or removes them by key (`Hata::rowActions('relations.machines.parts')->remove('delete')`). The manager's header actions (`create`, `attach`, …) are its own, not a target's. Not a target of `Hata::formCards()`, `Hata::widgets()` or the public hooks |
+| `relations.<resource key>.<relationship>` | one manager's table (`relations.categories.equipment`): the related resource's entries (its declared ones and a module's on `resources.<related key>`, never `resources.*` or `content.*`) or the manager's own `table()` and `filters()` are compiled here as its own, and its built-in record and bulk actions (`edit`, `delete`, `detach`, `restore`, `forceDelete`, …, after its `recordActions()` and `bulkActions()` maps) before them, so a module adds, changes or removes them by name (`Hata::recordActions('relations.machines.parts')->remove('delete')`, `Hata::bulkActions(…)`); its header actions (`create`, `attach`, `associate`, after its `getHeaderActions()` map) through `Hata::headerActions('relations.machines.parts')` (and `relations.*`). Not a target of `Hata::formCards()`, `Hata::widgets()` or the public hooks |
 
-| `widgets.<key>` | one table widget's table (`widgets.latest-orders`, the widget's `key()`): read by `Hata::columns()` and `Hata::rowActions()` only, every other registry refuses it ([widgets](widgets.md), "TableWidget"; since v0.27.0) |
+| `widgets.<key>` | one table widget's table (`widgets.latest-orders`, the widget's `key()`): read by `Hata::columns()`, `Hata::recordActions()` and `Hata::toolbarActions()` only, every other registry refuses it ([widgets](widgets.md), "TableWidget"; since v0.27.0) |
 
 `Hata::widgets()` (header and footer widgets, [widgets](widgets.md)) takes the targets above but `profile`, `register`
 and `widgets.<key>`, plus the create and edit pages (`resources.<key>.create`, `resources.<key>.record`,
@@ -344,7 +347,7 @@ Any other target is a registration mistake (`LogicException` in `local` and `tes
 |---|---|---|
 | columns | lowercase letters and digits joined by hyphens, underscores or dots | the key is the `?sortBy=` value (`created_at`) |
 | filters | joined by hyphens or underscores, no dots | the key is a Livewire model path (`filters.<key>`) and a `?filter[key]=` value |
-| row actions, bulk actions | joined by hyphens or underscores, no dots | keys travel in `wire:click` calls |
+| record, bulk, toolbar, header, form actions | camelCase letters and digits (`forceDelete`) | names travel in `wire:click` calls |
 | form cards | joined by hyphens or underscores, no dots | the key is a segment of `extensions.<key>.<field>` |
 
 **Labels.** A `label` (and a filter's option labels, an action's `modalDescription`) is a translation key or plain text and passes through `__()`, which returns an unknown key unchanged: a site writes `'Views'`, a module `'shop::lists.views'`.
@@ -353,9 +356,9 @@ Any other target is a registration mistake (`LogicException` in `local` and `tes
 
 Every content list, All blocks and every resource's list, the users list included (all are `hata::admin.resources.index`, `ResourceListPage`) take the four list registries through the trait `Hata\Livewire\Admin\Concerns\HasListExtensions`. A page names its target in `listContext()` (a `ListContext`: `target`; `type`, the one content type, null for users and for All blocks, which holds several; `types`, the content types the list holds in its current view: `[type]` on a content list, the listed block types on All blocks (the one narrowed to with `?filter[type]=`, else every active block type the user may view: `ResourceGroup::listedMembers()`), none for users; the open `tab`'s key and `trash`, whether that tab is a `Tab::trash()` (what `isTrash()` answers, whatever the key; an explicit argument, false by default, which the edit page passes for a trashed record's actions); `resource`, the `Resource` on a resource's list (the group on All blocks; a record's own is `resource->recordResource($record)`), else null; `locale`, the one language a translatable resource's list shows, else null; `isTrash()`, `isTaxonomy()`, and `supports($part)`, whether one of `types` has a form part, which Hata's status and author columns read) and supplies `recordQuery()` and `forgetList()`. A column or filter written for one type (`$context->type->…`) should allow `type` to be null on `content.@blocks`. The first column of each list (the name or title with its link, the tree indent, the language chips and badges) and the "⋮" column are fixed and cannot be registered or removed.
 
-**Building entries.** The four list entries take their required arguments first and then the same tail in the same order: `visibleIn`, `permission`, `order`, then each entry's own options. Give the tail as **named arguments** (`permission: 'posts.edit', order: 45`), as every example here does. A `permission` closure receives the user and, as its last argument, the list's `ListContext` (a row action's closure the record in between): `fn (HataUser $user, ListContext $context): bool`; a closure that takes fewer arguments ignores the rest.
+**Building entries.** The column, filter and form card entries take their required arguments first and then the same tail in the same order: `visibleIn`, `permission`, `order`, then each entry's own options. Give the tail as **named arguments** (`permission: 'posts.edit', order: 45`), as every example here does. A `permission` closure receives the user and, as its last argument, the list's `ListContext` `fn (HataUser $user, ListContext $context): bool`; a closure that takes fewer arguments ignores the rest.
 
-**The list's own access.** Before a registered row or bulk action runs (or opens its dialog), the list checks again what its `mount()` checks (`authorizeList()`: on a resource's list, the users list included, the resource's list access; on a content list that the type is on and `viewAny` for it), so a user who lost the list's permission while the page was open gets a 403 and the handler never runs.
+**The list's own access.** Before any record, bulk or toolbar action runs (or opens its modal), the list checks again what its `mount()` checks (`authorizeList()`: on a resource's list, the users list included, the resource's list access; on a content list that the type is on and `viewAny` for it), so a user who lost the list's permission while the page was open gets a 403 and the handler never runs.
 
 ### Columns
 
@@ -393,13 +396,96 @@ Hata's resource row and bulk actions (Edit, View, View on site, Delete, Publish,
 
 `Hata::filters(…)` (`TableFilters`). A `TableFilter(key, label, options, apply, visibleIn = null, permission = null, order = 100, placeholder = null, applyToCollection = null, persistsOnClear = false, rowsOnly = false)`: `options` is a `Closure(ListContext): array<string, string>` (value => label), called once per render; `apply` is a `Closure(Builder, string)`. A filter is drawn as a native `flux:select` whose empty option names it ("Stock: all", as the taxonomy filters do; `placeholder`, a translation key or plain text, names it otherwise, as Hata's "All languages"), after the list's own filters; a change resets the page and the selection. `permission` is a string ability or a `Closure(HataUser, ListContext): bool`. Each taxonomy adds a filter keyed by its own key to `content.@records` when it registers (`Hata\Content\TermFilter`, `?filter[categories]=<term id>`, order 20): shown on the list of a type it classifies while it is on and `hasListFilter()`; its options are the live terms of the language the list shows (`ListContext::$locale`, the list's valid language filter, null for every language), else of every language of the site with a language code after each on a site of several, in tree order, at most `TermFilter::OPTIONS` (300), one query per render; several narrow to the records filed under all their terms. One rule decides what a registered filter does: **a visible filter holding a value that is one of its options** (`activeListFilters()`). Only such a value reaches `apply`, and only such a value makes the list filtered (the "Clear filters" button of the empty state and, on a content list, the tree indent, which goes flat as with the search, because a filter can hide a row's parent); a forged `?filter[key]=` value, a key no visible filter has, an array or a scalar `?filter=` is ignored, and a filter the user may not see is neither drawn nor applied. Two flags (decision 114; a resource's `Filter::persistsOnClear()` and `rowsOnly()`, [resources](resources.md), "The list"): `persistsOnClear` keeps the value through Clear filters and does not count as filtering (All blocks' Type); `rowsOnly` narrows the rows only, so the tabs' counts and "Empty the trash" ignore it (All blocks' Position). A publishing list's tab counts follow its registered filters but a `rowsOnly` one (its language is the registered filter `locale`), never the search. The page's `filters` property, `listFilters`, `listFilterOptions` and `applyFilters()` come from the trait.
 
-### Row actions
+### Actions (v0.30.0)
 
-`Hata::rowActions(…)` (`RowActions`) adds items to the "⋮" menu after Hata's own and behind a separator (Hata's own items stay; a site adds, never replaces them). Made with `RowAction::link($key, $label, $icon, Closure $url, visibleIn, permission, order, newTab)` or `RowAction::handler($key, $label, $icon, HandlerClass::class, visibleIn, permission, order, danger)`, the tail as named arguments, and `->requiresConfirmation(?string $modalDescription)` on the result (Filament's name; it returns a copy) to ask first. A link's URL closure runs once per row and must not query: eager-load what it needs through a column's `with`. A handler is resolved from the container and called as `__invoke(Model $record, HataUser $user): ?string`; a returned string is shown as a success toast (escaped), null shows none. **To refuse, a handler throws `Hata\Exceptions\ProtectedActionException`; its message is shown as a danger toast** (as Hata's own list actions show one), and so is the first message of a `ValidationException`. The class must have an `__invoke` method, else it is a registration mistake. `requiresConfirmation()` opens the list's one shared dialog first, with its description or else a general "Run this action?" (`hata::common.actions.confirm_run`); the description may name the record with `:title` (its `title` or `name` attribute, else `#<key>`; a resource's list gives its `getRecordTitle()`; read in one query while the dialog is open); `isConfirmationRequired()` tells whether it asks. A description implies the confirmation: `modalDescription('…')`, or `modalDescription:` given to the constructor, asks first without `requiresConfirmation()` (unlike Filament, where the description alone does not; the `confirm:` text it replaced did ask). `danger` draws the item red. `->view('my::row-item')` (Filament's name; `view:` to the constructor) draws the item with a view of one's own instead of Hata's menu item, given `$record`, `$context`, `$action` and `$wireKey` (`row-action-<key>-<record key>`, for the item's `wire:key`), where `allows()` lets the action through; the view reads the action's label, icon, `newTab` and url itself, so `modify()` of them applies (a resource's `view`, "View on site", does, and draws the language-off note in its place). A view name that does not exist is a registration mistake (`view()->exists()`).
+Every action of the admin is a `Hata\Actions\Action` (Filament's API: `make()`, `label()`, `icon()`, `color()`,
+`button()`/`link()`/`iconButton()`, `url()`/`openUrlInNewTab()` or `action()`, `visible()`/`hidden()`/`disabled()`,
+`authorize()`, `requiresConfirmation()`, `modalHeading()`/`modalDescription()`/`modalSubmitActionLabel()`,
+`schema([...])` or `steps([...])` for a form in the modal, `fillForm()`, the lifecycle hooks, `halt()`/`cancel()`,
+`successNotificationTitle()`/`failureNotificationTitle()`, `successRedirectUrl()`; `Hata\Actions\BulkAction` for the
+bulk bar; `Hata\Actions\ActionGroup::make([...])` for a dropdown). Names are camelCase (`^[a-z][a-zA-Z0-9]*$`, they
+travel in `wire:click`): `forceDelete`, `viewOnSite`. Whether an action fits a place is `problemIn(ActionPlace)`: a
+`BulkAction` only in `Bulk`, a notification's action only links or closes, and so on; a misfit is a registration
+mistake (thrown in `local`/`testing`, logged elsewhere) when the list is first compiled. A `danger` action that runs
+(`action()`, not a link) asks first even without `requiresConfirmation()`, as Hata's row and bulk actions always did;
+`requiresConfirmation(false)` runs it at once. **Only Hata's trash actions show on a trash tab** (restore, delete for
+good and "Empty the trash" of a resource's list and of a relation manager, marked internally): a site's or a
+module's action is never drawn or run there, whatever its `visible()` says (a forged call is a 403). The old row
+actions' own `view()` (a custom row-item view) is gone: an action is drawn by Hata's `button`/`link`/`iconButton`
+views.
+An action's form is validated with the action's record (a rule closure's `$record`, as the modal draws it), and
+its fields' `live()`/`afterStateUpdated()` run on every component with the runner (a page, a resource's list, a
+relation manager, a table widget) over `mountedActionsData.<n>`, with that action's record and `$get`/`$set` over its
+state. A mounted action is its own copy, so a row's modal names its own record whatever rows were drawn after it; a copy
+binds to itself the closures bound to the action it copies (a ready action's `setUp()` ones, in a property or a list
+of them such as its hooks), each closure's binding read once (a copy costs about 3 µs, 6 µs for a ready action). A
+step's Next that fails shows on the step's fields and keeps the page form's errors; Enter goes to Next before the last
+step. `cancelParentActions()` on a footer action closes the actions below it when it is closed. Footer actions are
+checked as header ones (`problemIn(ActionPlace::Header)`: never a `BulkAction`, each links, runs or opens a modal). A
+mounted action that became hidden, refused or gone (its record left the view) leaves the stack at the next render.
+`BulkAction::chunkSelectedRecords($size)` calls the closure once per chunk of the selection (`$records` the chunk;
+`before`/`after` once; the last result is the toast); the chunks are cut in memory from the selection, which is
+read in one query and is at most one page of the list: a selection of more than `BulkAction::MAX_RECORDS` (1000) keys
+is refused with a 422 before any query. `halt()` or `cancel()` while the modal is filled (`beforeFormFilled()`,
+`mountUsing()`, `fillForm()`, `afterFormFilled()`) works as at the call: `halt()` leaves it mounted with what was
+filled, `cancel()` closes it (Filament's).
 
-`permission` is checked **per record**: a string ability goes through `Gate::forUser($user)->allows($ability, $record)`, a `Closure(HataUser, Model, ListContext): bool` is called once per row and must not query (use what the columns eager-load). `runRowAction($key, $id)` is the security boundary: the list re-checks its own access (above), the action must be visible in the list's context for the user (else 404), the record is loaded through `findListRecord($id)` (by default `recordQuery()->whereKey($id)->first()`, and nothing at all when the model's key is an integer and the id is not one, `keyFits()`, so a forged text never reaches the database, where PostgreSQL would refuse it with an error; the list's scope: type, language filter and tab, the trash being `onlyTrashed()`; on the users list every user), so an id outside the list's view (a record deleted or moved out of the view since the list was drawn, or a forged id) runs nothing: a danger toast "This record no longer exists." (`hata::common.actions.record_gone`), the dialog closed and the list read again (`recordGone()`, `forgetList()`), never an error page; a record the action refuses is a 403, all before the handler is resolved. A link action cannot be run. **Default `visibleIn`: not in the trash**; give `visibleIn` to show an action there, and its handler then loads from the list's trash query.
+One registry per placement, aimed at the usual targets (`resources.*`, `resources.<key>`, `content.*`,
+`content.<type>`, `pages.<key>`, `relations.*`, `relations.<resource>.<relationship>`, `widgets.<key>` for record
+and toolbar actions):
 
-**Closure actions and inline display.** Besides a handler class, a `RowAction` may carry `action:` (an in-process `Closure(Model, HataUser, ListContext): mixed`, called like a handler; a returned `RedirectResponse` is followed with `wire:navigate`), `visible:`/`hidden:` (`Closure(Model): bool`, checked per record after `permission`, by `allows()`), `display:` (`menu`, the default, or `button`, `link`, `icon`: drawn inline in the row's last cell before the "⋮", `partials/admin/lists/inline-actions`, on the lists drawn by `partials/admin/lists/records`: a resource's (the users list included) and a Hata page's; the content lists draw them as menu items), `color:` (`primary`, `danger`), `modalHeading:`, `modalSubmitActionLabel:` and a closure `modalDescription:` given the record. Exactly one of a url, a handler or an action closure, a display and a color of those named, else a registration mistake. `ownerClass:` names the page class that declared the action: its non-static closures run with `$this` rebound to the live page serving the request (`RowAction::bound()`, which keeps the closure's own scope, so a closure declared on an abstract base page reaches the base's private helpers). These are what a page's or a resource's `recordActions()` (`Hata\Tables\Actions\Action`, Filament's names) compile into, under `pages.<key>`/`resources.<key>` from order 200 ([hata-pages](hata-pages.md) → Record actions, [resources](resources.md)); a module changes or removes them by name like any row action.
+```php
+Hata::recordActions('resources.machines')
+    ->add(Action::make('datasheet')->icon('document')->url(fn (Machine $record): string => '/datasheets/'.$record->id))
+    ->modify('delete', fn (Action $action) => $action->authorize(fn (Machine $record): bool => ! $record->locked))
+    ->remove('viewOnSite');
+Hata::bulkActions('content.posts')->add(BulkAction::make('feature')->requiresConfirmation()->action(fn (Collection $records) => …));
+Hata::toolbarActions('pages.reports')->add(Action::make('import')->schema([...])->action(fn (array $data) => …));
+Hata::headerActions('resources.machines', page: 'edit')->add(Action::make('print')->url(fn (Machine $record) => …));
+```
+
+`add()` takes an action and an order (100 by default: after the owner's built-ins, which are below 100, and before
+the owner's own, from 200); an action of the same name replaces it. `modify()` gets a copy of the action (by its
+parameter's type, or as `$action`), changes it in place or returns another of the same class and name; it reaches
+Hata's built-ins and the owner's own actions by name. `remove()` drops one by name. A call that matches nothing is
+skipped quietly. A list is compiled by `Hata\Actions\ActionList::compile($base, $map, $placement, $targets, $owner)`:
+the owner's base list (Hata's built-ins), then the owner's override map (`recordActions()`, `bulkActions()`,
+`toolbarActions()`, `getHeaderActions()`, `getFormActions()`: an unkeyed `Action` is added; a string key names a built-in, with `false`
+to drop it, `true` to turn an optional one on, or a closure to change it; any other key or value is refused), then
+the registries of the targets, in order; the result is cloned per request. A Hata page's and a resource's maps are
+checked when it registers (`Pages::register()`, `Resources::register()` through `ResourceListActions::check()`, both
+on `ActionList::check()`, which reads the maps without building or copying an action: microseconds a resource, so a
+public request pays nothing for its resources' actions), so a mistake refuses it then, naming it; a resource's map may name any built-in a resource's list may have
+(`ResourceListActions::NAMES`), one it does not have (`restore` without a trash) being skipped.
+
+**The runner.** Every Livewire component that draws actions uses `Hata\Actions\Concerns\InteractsWithActions`:
+the browser calls only `mountAction($name, $arguments, $context)`, `callMountedAction()`, `unmountAction()` and
+`mountedActionStep($step)`. The context names the placement (`header`, `record`, `bulk`, `toolbar`, `form`, `field`,
+`widget`, `modalFooter`) and, for a row, the table and the record key, for a field action the bound form (`data`
+or `mountedActionsData.<n>`) and the field's path (a field's own actions and a list's row actions, compiled by the
+runner from the field: [forms](forms.md), "Field actions"); anything else is a 404. On every call the
+action is found again in the server's own list for that context: an unknown name or a link is a 404; a hidden,
+unauthorized or disabled one is a 403; a row's record is read through the list's own query (`findListRecord()`,
+`keyFits()`), so a record outside the view answers "This record no longer exists." and runs nothing; a bulk action
+gets only the selected keys inside the list's query, and an empty result runs nothing. An action without a modal
+runs at its mount; with one, `mountedActions` (locked) holds the stack and `mountedActionsData.<i>` its form state,
+validated on its own (the page's own form, its errors and unsaved edits are untouched). An extra footer action
+mounts on top; cancelling it returns to the one below with its data kept. A returned string is the success toast
+(escaped); `ProtectedActionException` and a `ValidationException` without a form become a danger toast (a
+`ValidationException` on a form's fields shows on them). A list's checkboxes and bulk bar show only while a bulk
+action is visible to the user. Views: `<x-hata::actions.button :action :context />`, `<x-hata::actions.group>`,
+`<x-hata::actions.modal />` (drawn once per component), `partials/admin/lists/record-actions`, `bulk-actions`.
+
+Tests use the macros of `Hata\Actions\Testing\TestsActions`: `mountAction($name, arguments:, record:, table:)`,
+`callAction($name, data:, record:, records:, arguments:)`, `setActionData()`, `callMountedAction()`,
+`assertActionExists/DoesNotExist/Visible/Hidden()`, `assertActionMounted()`, `assertActionHalted()` (`halt()` ran in
+the last call),
+`assertHasActionErrors()`, `assertActionDataSet()`.
+
+**On the users list a site's bulk action receives whoever was selected, including super admins and the actor.** It
+must apply the protection rules itself with `Hata\Support\Permissions\AccessRules` (decision 21). Hata's own bulk
+Delete there is the resources' one, which checks `UserResource::can('delete')` per selected user and keeps the ones
+it refuses.
 
 ### Tabs
 
@@ -422,17 +508,9 @@ lowercase letters and digits joined by hyphens, underscores or dots (they are `?
 and `hidden()` decide who sees it (its `permission` is always null). A module's tab with `badge()` and no argument is
 counted in the list's one count query; on a page's table of `records()` it is refused, as the page's own.
 
-### Bulk actions
-
-`Hata::bulkActions(…)` (`BulkActions`) adds buttons to the bulk bar after Hata's own: `new BulkAction($key, $label, $icon, HandlerClass::class, visibleIn, permission, order, danger)`, the tail as named arguments, and `->requiresConfirmation(?string $modalDescription)` on it to ask first. The handler is called once as `__invoke(Collection $records, HataUser $actor): ?string`, with the selected records of the list's view (keys read as the model keys them: positive integers, or strings for a ULID or UUID key); it refuses the way a row handler does (`ProtectedActionException`, shown as a danger toast), and a class without `__invoke` is a registration mistake. Differences from row actions: `permission` (a string ability or `Closure(HataUser, ListContext): bool`) is checked **once for the actor** (there is no single record); the records come only through `recordQuery()->whereKey(selected ids)`, so an id outside the view is dropped and an empty result calls no handler; the selection (`$selected`) is page-bound and cleared on page, search, filter, sort and tab changes and after a run; an action with `requiresConfirmation()` or `danger` always asks first (`isConfirmationRequired()`; a `modalDescription` alone asks too; one without a description gets a question that counts the selected records). The confirm step is a UI step, not authorization. Same default `visibleIn` (not in the trash). Not on a Hata page's table (`pages.*`, `pages.<key>`: a registration mistake, and a forged bulk call there is a 404), since it selects no rows.
-
-**On the users list a site's handler receives whoever was selected, including super admins and the actor.** The handler must apply the protection rules itself with `Hata\Support\Permissions\AccessRules` (decision 21); the registry checks only the action's permission. Hata's own bulk Delete there is the resources' one, which checks `UserResource::can('delete')` per selected user and keeps the ones it refuses.
-
-A list gains row checkboxes, a select-page box and the bulk bar only when a bulk action is visible to the user (on a resource's list, Hata's bulk Delete for a user with `<key>.delete`); without one, and without a row action, its HTML is as before, and no list includes the row-actions partial while no row action is registered. Partials: `partials/admin/lists/row-actions` (the menu items; it skips the inline ones where the row draws them, `inlineDrawn`), `inline-actions`, `bulk-actions` and the shared `action-confirm` dialog. Livewire parts: `confirmRowAction`/`runPendingRowAction`/`runRowAction`, `confirmBulkAction`/`runPendingBulkAction`/`runBulkAction`.
-
 ### Cost
 
-A column, filter, row action or bulk action costs **at most one query per page, never one per row**: columns load through `with` once, filter options are called once per render, a row action's `permission` must not query, a bulk handler is called once. Hata's own lists are asserted with `Hata\Testing\AssertsListQueries` (`assertListQueriesStable($seed, $render)`: seeds one record, renders once to warm the caches, counts the queries, seeds up to twenty records, counts again, and fails when the two differ). A query log the test had switched on stays on. A site or module uses the same trait in its tests: register the column under test, then seed **the list's own records** (the rows the column is drawn for), so a query per row shows.
+A column, filter, record action or bulk action costs **at most one query per page, never one per row**: columns load through `with` once, filter options are called once per render, a record action's `visible()`/`authorize()` must not query, a bulk action runs once. Hata's own lists are asserted with `Hata\Testing\AssertsListQueries` (`assertListQueriesStable($seed, $render)`: seeds one record, renders once to warm the caches, counts the queries, seeds up to twenty records, counts again, and fails when the two differ). A query log the test had switched on stays on. A site or module uses the same trait in its tests: register the column under test, then seed **the list's own records** (the rows the column is drawn for), so a query per row shows.
 
 ```php
 uses(AssertsListQueries::class);
@@ -709,27 +787,28 @@ A `ContentType` subclass overrides the protected `without()` to switch parts of 
 
 ## Hata's own entries in the targeted registries
 
-On the content lists Hata registers columns only (the tables above): there the row action, bulk action, filter and form card registries start empty, so a site's first entry is the only one, and Hata's own list actions and form blocks are not entries and cannot be replaced or removed through them.
+On the content lists Hata registers columns only: the filter and form card registries start empty there.
 
-On the resources' lists, the users list included, Hata's own actions are entries, registered on `resources.*` (`ResourcesServiceProvider`), so a site removes or changes them by key for every resource or for one:
+Hata's own list actions are not registry entries since v0.30.0: they are the base list a resource's (and a content
+type's) list compiles first, so a site changes them by name with `modify()`/`remove()` on the registries, or in the
+resource's own override map (`recordActions()`: `'viewOnSite' => false`). Labels come from `hata::actions.<name>`.
+
+| Placement | Name | What |
+|---|---|---|
+| record | `edit` | a link to the edit page, for a user who may `view` and `edit` the record (on a read-only resource it reads "View" and needs `view`), not in a trash |
+| record | `view` | "View": a link to the same page, read-only, for a user who may `view` the record but not `edit` it (not on a read-only resource), not in a trash |
+| record | `viewOnSite` | "View on site" in a new tab (`Resource::getPublicUrl()`), for a public record, only on a resource with public pages or its own `getPublicUrl()`; in a switched-off language it is drawn disabled, its tooltip (the language-off note) in its place; not in a trash ([resources](resources.md), "View on site") |
+| record | `publish` / `unpublish` | `PublishRecord` / `UnpublishRecord` (`SetRecordStatus`), for a user who may `edit`, on a `Publishable` model whose form sets the publication, not in a trash |
+| record | `delete` | `DeleteRecord`, confirmed naming the record (with the count of records under it in a tree); a record that may not go (`deletionDenial()`) shows the reason with no submit; on a `SoftDeletes` model it moves the record to the trash; not in a trash |
+| record | `restore` / `forceDelete` | `RestoreRecord` / `ForceDeleteRecord` (asks first), in the Trash tab only |
+| bulk | `delete`, `publish`, `unpublish` | as the record ones, for each selected record (one refused is kept and counted), not in a trash |
+| bulk | `restore`, `forceDelete` | in the Trash tab only |
+| toolbar | `emptyTrash` | `EmptyRecordTrash`, confirmed, in the Trash tab without a search, while it holds something the user may delete |
 
 | Registry | Target | Key | Order | What |
 |---|---|---|---|---|
-| row actions | `resources.*` | `edit` | 10 | a link to the edit page, for a user who may `view` and `edit` the record (on a read-only resource it reads "View" and needs `view`), not in a trash |
-| row actions | `resources.*` | `show` | 11 | "View": a link to the same page, read-only, for a user who may `view` the record but not `edit` it (not on a read-only resource), not in a trash |
-| row actions | `resources.*` | `view` | 18 | "View on site" in a new tab (`Resource::getPublicUrl()`; drawn by its `view`, the language-off note in a switched-off language), for a public record (to a user who may `edit` when the resource narrows its public query), only on a resource with public pages or its own `getPublicUrl()`; its label, icon, new tab and url may be modified; not in a trash ([resources](resources.md), "View on site") |
-| row actions | `resources.*` | `delete` | 20 | `DeleteRecord`, danger, confirmed in the list's dialog naming the record; on a `SoftDeletes` model it moves the record to the trash; not in a trash |
-| bulk actions | `resources.*` | `delete` | 10 | `DeleteRecord` for each selected record, danger, not in a trash; on a `SoftDeletes` model its dialog says the records go to the trash (`resources.trash.move_many_*`, `ResourceListPage::bulkActionTexts()`) |
-| columns | `resources.*` | `removal` | 60 | the day a trashed record is deleted for good (view `hata::partials.admin.resources.removal-cell`, read from the row), from `md`, in the Trash tab of a `SoftDeletes` model only |
-| row actions | `resources.*` | `restore` | 10 | `RestoreRecord`, for a user who may `edit` the record, in the Trash tab only |
-| row actions | `resources.*` | `force-delete` | 20 | `ForceDeleteRecord`, danger, asks first naming the record (`resources.trash.delete_record_confirm`, `:title` the resource's `getRecordTitle()`), for a user who may `delete` the record, in the Trash tab only |
-| bulk actions | `resources.*` | `restore` | 10 | `RestoreRecord` for each selected record (one the user may not edit, or whose language is taken, is kept and counted), for a user who may `edit`, in the Trash tab only |
-| bulk actions | `resources.*` | `force-delete` | 20 | `ForceDeleteRecord` for each selected record, danger, asks first, for a user who may `delete`, in the Trash tab only |
-| columns | `resources.*` | `status` | 30 | the record's state as a badge (view `hata::partials.admin.resources.status-cell`: Published green, Scheduled blue, Draft grey; read from the row), from `md`, shown only for a `Publishable` model, not in a trash |
-| row actions | `resources.*` | `publish` | 15 | `PublishRecord` (`SetRecordStatus`): live at once, dated now when it had no date or one ahead; for a user who may `edit` the record, offered on a draft or a scheduled record of a `Publishable` model, not in a trash |
-| row actions | `resources.*` | `unpublish` | 16 | `UnpublishRecord` (`SetRecordStatus`): back to a draft, the date kept; as `publish`, offered on a published or scheduled record |
-| bulk actions | `resources.*` | `publish` | 20 | `PublishRecord` for each selected record (one the user may not edit, or trashed, is kept and counted), for a user who may `edit`, on a `Publishable` model's list, not in a trash |
-| bulk actions | `resources.*` | `unpublish` | 21 | `UnpublishRecord`, as `publish` |
-| filters | `resources.*` | `locale` | 5 | the record's language: "All languages" (`placeholder`) or one language, in the address as `filter[locale]`, remembered in the session as the language a new record starts in; shown only for a `Translatable` model on a site with more than one content language |
+| columns | `resources.*` | `removal` | 60 | the day a trashed record is deleted for good, in the Trash tab of a `SoftDeletes` model only |
+| columns | `resources.*` | `status` | 30 | the record's state as a badge, shown only for a `Publishable` model, not in a trash |
+| filters | `resources.*` | `locale` | 5 | the record's language, shown only for a `Translatable` model on a site with more than one content language |
 
-A resource's own `table()` and `filters()` are compiled into entries under `resources.<key>`, keyed by the column's or filter's name, with the orders 10, 20, … in the order the resource declares them, so a module's entry slots between them and a site's `remove()` or `modify()` reaches them. A Hata page's are compiled the same way under `pages.<key>` when the page registers ([hata-pages](hata-pages.md)): `Hata::columns('pages.reports')->add(new TableColumn('origin', 'Origin', fn ($record) => …, order: 15))` draws a column between the page's first and second. A row action's record key is an int or a string (`confirmRowAction(string $key, int|string $id)`, `runRowAction()`; a list finds the record with `findListRecord()`, `recordQuery()` by key by default). A page's and a resource's `recordActions()` are compiled the same way into the row actions of their target, keyed by the action's name, with the orders 200, 210, … (after Hata's own, which on a resource are 10–20; a resource action named like one of them, `Resources::OWN_ROW_ACTIONS`, refuses the resource). A handler on a resource's list receives the `ListContext` as a third argument (`__invoke($records, HataUser $actor, ListContext $context)`), and a link action's URL closure is called with `($record, $context)`.
+A resource's own `table()` and `filters()` are compiled into entries under `resources.<key>`, keyed by the column's or filter's name, with the orders 10, 20, … in the order the resource declares them, so a module's entry slots between them and a site's `remove()` or `modify()` reaches them. A Hata page's are compiled the same way under `pages.<key>` when the page registers ([hata-pages](hata-pages.md)): `Hata::columns('pages.reports')->add(new TableColumn('origin', 'Origin', fn ($record) => …, order: 15))` draws a column between the page's first and second. A record action's record key is an int or a string (a list finds the record with `findListRecord()`, `recordQuery()` by key by default). A page's and a resource's actions are compiled per request by `ActionList::compile()` (above); an action's closures receive `$record`, `$records`, `$data`, `$arguments`, `$livewire`, `$user` and the `ListContext` by name or type.

@@ -1,10 +1,10 @@
 <?php
 
 use App\Models\User;
+use Hata\Actions\Action;
 use Hata\Contracts\HataUser;
 use Hata\Resources\RelationManagers\RelationManager;
 use Hata\Resources\Resources;
-use Hata\Support\Admin\Lists\RowAction;
 use Illuminate\Database\Eloquent\Model;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -109,14 +109,22 @@ function rmActions(Testable $manager, ?Model $record = null): array
 {
     $instance = $manager->instance();
     assert($instance instanceof RelationManager);
-    $user = auth()->user();
-    assert($user instanceof HataUser);
+    $names = fn (array $actions): array => array_values(array_map(fn ($action): string => $action->getName(), $actions));
     $context = (fn () => $this->listContext())->call($instance);
-    $rows = array_values(array_filter($instance->listRowActions, fn (RowAction $action): bool => $record === null || $action->allows($user, $record, $context, $instance)));
+    // with no record: the record actions the manager's view offers at all (their visible() for the tab, not a row's checks)
+    $shown = function (Action $action) use ($instance, $context): bool {
+        try {
+            return ! $action->livewire($instance)->listContext($context)->isHidden();
+        } catch (TypeError) {
+            return true;
+        }
+    };
 
     return [
-        'header' => array_map(fn ($action): string => $action->key, $instance->headerActions()),
-        'record' => array_map(fn ($action): string => $action->key, $rows),
-        'bulk' => array_map(fn ($action): string => $action->key, $instance->listBulkActions),
+        'header' => $names($instance->headerActions()),
+        'record' => $names($record === null
+            ? array_filter($instance->actionsIn('record', $instance->listActionContext('record'))->actions(), $shown)
+            : $instance->visibleActionsIn('record', $instance->listActionContext('record', $record), $record)),
+        'bulk' => $names($instance->visibleActionsIn('bulk', $instance->listActionContext('bulk'))),
     ];
 }

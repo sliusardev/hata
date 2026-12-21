@@ -2,8 +2,8 @@
 
 namespace Tests\Fixtures\Widgets;
 
+use Hata\Actions\Action;
 use Hata\Widgets\NoticeWidget;
-use Hata\Widgets\NoticeWidget\NoticeAction;
 use Illuminate\Contracts\Support\Htmlable;
 
 /**
@@ -18,7 +18,7 @@ class ServiceNoticeWidget extends NoticeWidget
     public static bool $dismissible = false;
 
     /**
-     * @var list<NoticeAction>
+     * @var list<Action>
      */
     public static array $links = [];
 

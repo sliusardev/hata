@@ -13,12 +13,11 @@
     will do (Publish, Schedule, Save draft; `saveLabel()` of `adminForm`).
 
     A record in the trash (a resource with a trash): read-only, with the "In the trash" badge, a callout of the day it
-    is deleted for good, and Restore and Delete for good in the header (the Trash tab's row actions `restore` and
-    `force-delete`, each where it allows the record; Delete for good asks first).
-
-    "View on site" in the header (`<x-hata::admin.view-on-site>`, ResourceFormPage::viewOnSite()) when the resource's
-    `getPublicUrl()` gives the saved record an address, by content's rule: "View on site" for a public record in a
-    switched-on language, else "Preview" for a user who may edit, with the language-off note.
+    is deleted for good. The header's actions are the page's (`ResourceFormPage::placementActions('header')`, drawn by
+    the page header with the actions' modal): View on site, Delete, and in the trash Restore and Delete for good, each
+    a ready action where it allows the record ("View on site" for a public record in a switched-on language, else
+    "Preview" for a user who may edit; for a record in a switched-off language the language-off note is drawn as text
+    beside them).
 
     On a resource whose records have an address (a content type with pages, a resource with `publicAddress()`): the
     address (partials/admin/resources/address-field, its slug in `address.slug`) where `Resource::addressPlacement()`
@@ -59,7 +58,6 @@
     $combined = $this->combinesRelationTabs();
     $openRelation = $relationTabs !== [] ? $this->openRelation() : '';
     $formOpen = ! $combined || $openRelation === '';
-    $canDelete = $this->canDelete;
     $translates = $this->translates();
     $source = $this->source;
     $images = $this->editorImages;
@@ -69,19 +67,25 @@
     $showsBadge = $resource->showsFormBadge();
     $trashed = $this->trashed();
     $recordState = $record !== null && $publishes && ! $trashed ? $record->state() : null;
-    $canRestore = $trashed && $this->canInTrash('restore');
-    $canForceDelete = $trashed && $this->canInTrash('force-delete');
+    // the callout's hint: whether the header offers Restore (the ready action, where it allows the record)
+    $canRestore = $trashed && collect($this->visibleActionsIn('header', ['placement' => 'header']))->contains(fn ($headerAction): bool => $headerAction instanceof \Hata\Actions\Action && $headerAction->getName() === 'restore');
+    // the bar's actions (none on a read-only form); its Save is the header's Save too
+    $formActions = $this->visibleActionsIn('form', ['placement' => 'form']);
+    $saveAction = collect($formActions)->first(fn ($formAction): bool => $formAction instanceof \Hata\Actions\SaveAction);
+    // what the form's submit (Save, Enter, Ctrl/Cmd+S) calls: `save`, the runner's mount of a Save with a modal or hooks, or nothing
+    $submitCall = $this->formSubmitCall($formActions);
     $addressCard = $this->addressCard;
     $addressAside = $addressCard !== null && $resource->addressPlacement() === 'aside';
     $addressTitle = $addressCard !== null && ! $addressAside ? $resource->recordTitleAttribute() : null;
     // under the title when the main column draws it, else in a card of its own at the top of the main column
     $addressTitle = $addressTitle !== null && collect($mainGroups)->contains(fn (array $group): bool => collect($group['fields'])->contains(fn ($groupField): bool => $groupField->name === $addressTitle && ! $resourceForm->isFieldHidden($groupField, $record, $this->formCardContext))) ? $addressTitle : null;
     $addressOwnCard = $addressCard !== null && ! $addressAside && $addressTitle === null;
-    $viewOnSite = $this->viewOnSite;
+    // the note beside the header's "View on site" (its action) for a record in a switched-off language
+    $languageOffNote = $this->viewOnSite?->languageOn === false;
     // opened from a relation manager (`?return=`): back to the parent, and a new record tied to it
     $returnAddress = $this->returnAddress();
     $tied = $returnAddress !== null && $record === null;
-    $hasSide = $sideGroups !== [] || $canDelete || $translates || $publishes || $addressAside || collect($formCards)->contains(fn ($formCard) => in_array($formCard->area, ['side-top', 'side'], true));
+    $hasSide = $sideGroups !== [] || $translates || $publishes || $addressAside || collect($formCards)->contains(fn ($formCard) => in_array($formCard->area, ['side-top', 'side'], true));
     $card = 'rounded-xl border border-zinc-200 bg-white shadow-xs dark:border-zinc-700 dark:bg-zinc-900/40';
     $config = [
         'readonly' => $readOnly,
@@ -149,26 +153,20 @@
                     </div>
                 </x-slot:below>
             @endif
-            @if ($viewOnSite !== null || $canRestore || $canForceDelete || ! $readOnly)
+            @if ($saveAction !== null || $languageOffNote)
                 <x-slot:actions>
-                    @if ($viewOnSite !== null)
-                        <x-hata::admin.view-on-site :url="$viewOnSite->url" :public="$viewOnSite->public" :language-on="$viewOnSite->languageOn" test="view-record" />
+                    @if ($languageOffNote)
+                        <flux:text class="max-w-64 text-xs" data-test="language-off-note">{{ __('hata::content.form.language_off') }}</flux:text>
                     @endif
-                    @if ($canForceDelete)
-                        <flux:button variant="danger" icon="trash" wire:click="confirmForceDelete" data-test="force-delete-record">{{ __('hata::resources.actions.force_delete') }}</flux:button>
-                    @endif
-                    @if ($canRestore)
-                        <flux:button variant="primary" icon="arrow-uturn-left" wire:click="restore" data-test="restore-record">{{ __('hata::resources.actions.restore') }}</flux:button>
-                    @endif
-                    @unless ($readOnly)
-                        <flux:button type="submit" form="record-form" variant="primary" wire:loading.attr="disabled" wire:target="save" data-test="save-record" :x-show="$combined ? '$wire.relation === \'\'' : null" :style="$formOpen ? null : 'display: none'">
+                    @if ($saveAction !== null)
+                        <flux:button type="submit" form="record-form" :variant="$saveAction->getColor() === 'primary' ? 'primary' : 'outline'" :icon="$saveAction->getIcon()" :disabled="$saveAction->isDisabled()" wire:loading.attr="disabled" wire:target="save" data-test="save-record" :x-show="$combined ? '$wire.relation === \'\'' : null" :style="$formOpen ? null : 'display: none'">
                             @if ($publishes)
-                                <span x-text="saveLabel()">{{ __('hata::forms.save') }}</span>
+                                <span x-text="saveLabel()">{{ $saveAction->getLabel() }}</span>
                             @else
-                                {{ __('hata::forms.save') }}
+                                {{ $saveAction->getLabel() }}
                             @endif
                         </flux:button>
-                    @endunless
+                    @endif
                 </x-slot:actions>
             @endif
         </x-hata::admin.page-header>
@@ -186,7 +184,7 @@
         </div>
     @endif
 
-    <form id="record-form" wire:submit="save" x-ref="form" class="space-y-6" novalidate @if ($combined) x-show="$wire.relation === ''" @unless ($formOpen) style="display: none" @endunless data-test="relation-form-panel" @endif>
+    <form id="record-form" @if ($submitCall !== null) wire:submit="{{ $submitCall }}" @else x-on:submit.prevent @endif x-ref="form" class="space-y-6" novalidate @if ($combined) x-show="$wire.relation === ''" @unless ($formOpen) style="display: none" @endunless data-test="relation-form-panel" @endif>
         @if ($translates && $source !== null)
             {{-- A new translation of a record (an empty form, or a copy of it): nothing is stored until Save. --}}
             <flux:callout icon="language" data-test="translation-callout">
@@ -250,18 +248,12 @@
                         @include('hata::partials.admin.forms.cards', ['cards' => $formCards, 'area' => $column, 'frame' => $card, 'values' => $this->extensions, 'livewire' => true, 'readOnly' => $readOnly, 'record' => $record, 'context' => $formContext])
                     @endif
 
-                    @if ($column === 'side' && $canDelete)
-                        <button type="button" wire:click="confirmDelete" class="flex w-full items-center justify-center gap-2 rounded-lg border border-red-200 px-4 py-2 text-sm font-medium text-red-600 transition-colors hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-red-500 dark:border-red-500/30 dark:text-red-400 dark:hover:bg-red-500/10" data-test="delete-record">
-                            <flux:icon.trash variant="micro" />
-                            {{ __('hata::resources.actions.delete') }}
-                        </button>
-                    @endif
                 </div>
             @endforeach
         </div>
 
         @unless ($readOnly)
-            @include('hata::partials.admin.forms.save-bar')
+            @include('hata::partials.admin.forms.save-bar', ['formActions' => $formActions])
         @endunless
     </form>
 
@@ -277,43 +269,6 @@
                 </div>
             @endif
         </section>
-    @endif
-
-    @if ($canDelete)
-        {{-- why the record may not be deleted (`Resource::deletionDenial()`), asked only while the dialog is open --}}
-        @php($deleteDenial = $this->showDeleteModal ? app(\Hata\Actions\Resources\DeleteRecord::class)->denial(auth()->user(), $resource, $record) : null)
-        <x-hata::confirm-modal
-            wire:model.self="showDeleteModal"
-            :heading="$resource->trashes() ? __('hata::resources.trash.move_heading') : __('hata::resources.actions.delete_heading')"
-            :confirm-label="$resource->trashes() ? __('hata::resources.trash.move') : __('hata::resources.actions.delete')"
-            confirm-action="delete"
-            :confirmable="$deleteDenial === null"
-            data-test="delete-record-modal"
-        >
-            @if ($deleteDenial !== null)
-                <span data-test="delete-denial">{{ $deleteDenial }}</span>
-            @else
-                {{ $resource->trashes() ? trans_choice('hata::resources.trash.move_confirm', (int) config('hata.content.trash_days'), ['title' => $resource->getRecordTitle($record)]) : __('hata::resources.actions.delete_confirm', ['title' => $resource->getRecordTitle($record)]) }}
-                @if ($this->showDeleteModal && $resource->trashes() && ($below = $this->recordsBelow()) > 0)
-                    <span data-test="delete-descendants">{{ trans_choice('hata::resources.trash.with_descendants', $below) }}</span>
-                @endif
-            @endif
-        </x-hata::confirm-modal>
-    @endif
-
-    @if ($canForceDelete)
-        <x-hata::confirm-modal
-            wire:model.self="showForceDeleteModal"
-            :heading="__('hata::resources.trash.delete_heading')"
-            :confirm-label="__('hata::resources.actions.force_delete')"
-            confirm-action="forceDelete"
-            data-test="force-delete-record-modal"
-        >
-            {{ __('hata::resources.trash.delete_record_confirm', ['title' => $resource->getRecordTitle($record)]) }}
-            @if ($this->showForceDeleteModal && ($below = $this->recordsBelow()) > 0)
-                <span data-test="delete-descendants">{{ trans_choice('hata::resources.trash.with_descendants', $below) }}</span>
-            @endif
-        </x-hata::confirm-modal>
     @endif
 
     @if ($translates && $record !== null && ! $readOnly)
@@ -338,6 +293,6 @@
     @endif
 
     @unless ($readOnly)
-        @include('hata::partials.admin.forms.leave-modal', ['richText' => $richText, 'leaveModal' => 'leave-record-form'])
+        @include('hata::partials.admin.forms.leave-modal', ['richText' => $richText, 'leaveModal' => 'leave-record-form', 'savesAndGoes' => $submitCall === 'save'])
     @endunless
 </x-hata::admin.content>

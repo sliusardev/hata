@@ -238,11 +238,11 @@ describe('deleting from the list', function () {
         $user = User::factory()->create(['name' => 'To Delete']);
 
         usersList()
-            ->call('confirmRowAction', 'delete', $user->id)
-            ->assertSet('showDeleteModal', true)
+            ->mountAction('delete', record: $user->id)
+            ->assertNotSet('mountedActions', [])
             ->assertSee(__('hata::resources.actions.delete_confirm', ['title' => 'To Delete']))
-            ->call('deleteRecord', $user->id)
-            ->assertSet('showDeleteModal', false)
+            ->callMountedAction()
+            ->assertSet('mountedActions', [])
             ->assertDontSee('To Delete');
 
         $this->assertModelMissing($user);
@@ -253,7 +253,7 @@ describe('deleting from the list', function () {
         $user = User::factory()->create();
 
         usersList()
-            ->call('confirmRowAction', 'delete', $user->id)
+            ->mountAction('delete', record: $user->id)
             ->assertForbidden();
 
         $this->assertModelExists($user);
@@ -278,7 +278,7 @@ describe('deleting from the list', function () {
         usersList()
             ->assertSeeHtml('href="'.route('admin.users.edit', $other).'"')
             ->assertSeeHtml('data-test="row-action-edit-'.$other->id.'"')
-            ->assertSeeHtml('data-test="row-action-show-'.$superAdmin->id.'"')
+            ->assertSeeHtml('data-test="row-action-view-'.$superAdmin->id.'"')
             ->assertDontSeeHtml('data-test="row-action-edit-'.$superAdmin->id.'"');
     });
 
@@ -287,7 +287,7 @@ describe('deleting from the list', function () {
         $this->actingAs($actor);
 
         usersList()
-            ->call('confirmRowAction', 'delete', $actor->id)
+            ->mountAction('delete', record: $actor->id)
             ->assertForbidden();
 
         $this->assertModelExists($actor);
@@ -302,7 +302,7 @@ describe('deleting from the list', function () {
         // the other super admin loses the role after the list counted two
         $other->syncRoles([]);
 
-        $list->call('deleteRecord', $superAdmin->id);
+        $list->callAction('delete', record: $superAdmin->id);
 
         $this->assertModelExists($superAdmin);
     });
@@ -316,7 +316,7 @@ test('the bulk Delete keeps the actor and a super admin an admin may not delete,
 
     usersList()
         ->set('selected', [(string) $admin->id, (string) $super->id, (string) $author->id])
-        ->call('runBulkAction', 'delete')
+        ->callAction('delete', placement: 'bulk')
         ->assertSet('selected', []);
 
     expect(User::query()->whereKey([$admin->id, $super->id])->count())->toBe(2)
@@ -328,7 +328,7 @@ test('a super admin\'s bulk Delete never removes the last super admin', function
     $other = User::factory()->withRole('super-admin')->create();
     $this->actingAs($super);
 
-    usersList()->set('selected', [(string) $other->id, (string) $super->id])->call('runBulkAction', 'delete');
+    usersList()->set('selected', [(string) $other->id, (string) $super->id])->callAction('delete', placement: 'bulk');
 
     expect(User::query()->whereKey($super->id)->exists())->toBeTrue()
         ->and(User::query()->whereKey($other->id)->exists())->toBeFalse();

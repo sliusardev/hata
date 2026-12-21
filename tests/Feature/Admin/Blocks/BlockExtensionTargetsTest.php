@@ -1,12 +1,12 @@
 <?php
 
 use App\Models\User;
+use Hata\Actions\Action;
 use Hata\Content\Types\Blocks\TextBlock;
 use Hata\Enums\SystemRole;
 use Hata\Hata;
 use Hata\Models\Entry;
 use Hata\Support\Admin\Forms\FormCard;
-use Hata\Support\Admin\Lists\RowAction;
 use Hata\Support\Admin\Lists\TableColumn;
 use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Content\ContentTypes;
@@ -33,7 +33,7 @@ beforeEach(function () {
 function extendTarget(string $target, string $key): void
 {
     Hata::columns($target)->add(new TableColumn(key: $key, label: 'Column '.$key, value: fn (): string => 'value-'.$key));
-    Hata::rowActions($target)->add(RowAction::link($key, 'Action '.$key, 'eye', fn (): string => 'https://example.test/'.$key));
+    Hata::recordActions($target)->add(Action::make($key)->label('Action '.$key)->icon('eye')->url(fn (): string => 'https://example.test/'.$key));
     Hata::formCards($target)->add(new FormCard(key: $key, extension: SubtitleExtension::class));
 }
 

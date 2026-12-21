@@ -158,20 +158,27 @@ public function getRelations(): array
 
 Its columns and filters are the equipment resource's, and it comes with its actions: Create at the end of the table's
 search row, Edit and
-Delete on each row (Attach and Detach on a many-to-many). A plain equipment resource opens them in a side dialog, saved
-through the resource's own hooks and validation, the category already set; a translatable or published one, or one
-whose form has tabs, opens its own create and edit pages, which come back to the category's tab after Save. Change the
-actions as Filament does, by name (a closure changes how an action looks or runs; its `authorize()` can narrow who may
-run it, never widen it past the action's own permission):
+Delete on each row (Attach and Detach on a many-to-many). A plain equipment resource opens them in a slide-over,
+saved through the resource's own hooks and validation, the category already set; a translatable or published one, or
+one whose form has tabs, opens its own create and edit pages, which come back to the category's tab after Save. Change
+the actions as on a resource, by name, one map per place: `getHeaderActions()` for the buttons over the table,
+`recordActions()` for a row, `bulkActions()` for the selection bar (a closure changes how an action looks or runs; its
+`authorize()` can narrow who may run it, never widen it past the action's own permission):
 
 ```php
-public function actions(): array
+public function getHeaderActions(): array
 {
     return [
-        'delete' => false,                                                  // no Delete here
+        'create' => fn (CreateAction $action) => $action->label('Add equipment'),
+        Action::make('import')->action(fn (Category $category) => ...),   // gets the category
+    ];
+}
+
+public function recordActions(): array
+{
+    return [
+        'delete' => false,                                                  // no Delete on a row
         'dissociate' => true,                                               // turn an optional one on
-        'create' => fn (Action $action) => $action->label('Add equipment'),
-        Action::make('import')->header()->action(fn (Category $category) => ...),
     ];
 }
 ```
@@ -297,14 +304,64 @@ A resource's list and form take the same extensions as the rest of the admin, ai
 `app/Providers/HataProvider.php`:
 
 ```php
-Hata::rowActions('resources.equipment')->add(RowAction::link(
-    'open', 'Open on site', 'arrow-top-right-on-square',
-    fn ($record) => url('/equipment/'.$record->id),
-    newTab: true,
-));
+use Hata\Actions\Action;
+
+Hata::recordActions('resources.equipment')->add(
+    Action::make('openOnSite')->label('Open on site')->icon('arrow-top-right-on-square')
+        ->url(fn ($record) => url('/equipment/'.$record->id))->openUrlInNewTab(),
+);
+Hata::recordActions('resources.equipment')->modify('delete', fn (Action $action) => $action->modalHeading('Scrap it?'));
 
 Hata::formCards('resources.equipment')->add(FormCard::info('stock', 'admin.cards.stock', area: 'side'));
 ```
+
+The same `Action` runs everywhere in the admin, as Filament's: on a row (`recordActions()` of the resource or of a
+page, or `Hata::recordActions()`), in the selection bar (`bulkActions()` with `BulkAction`), beside the search
+(`toolbarActions()`), in a page's title row (`getHeaderActions()`) and beside Save under a form (`getFormActions()`,
+over Hata's `save` and, on a record form, `cancel`). It links (`url()`) or runs (`action()`), asks
+first with `requiresConfirmation()`, and opens a form in its modal with `schema([...])` (or `steps([...])`); the
+closure gets the record, the selected records or the form's `$data`. In a resource's own `recordActions()` a key
+names one of Hata's built-ins (`edit`, `view`, `viewOnSite`, `publish`, `unpublish`, `delete`, `restore`,
+`forceDelete`) to drop it (`false`) or change it (a closure):
+
+```php
+public function recordActions(): array
+{
+    return [
+        Action::make('duplicate')->icon('document-duplicate')
+            ->schema([TextInput::make('name')->required()])
+            ->action(fn (Equipment $record, array $data) => $record->replicate()->fill($data)->save()),
+        'viewOnSite' => false,
+    ];
+}
+```
+
+Save under a form is enforced like any action: drop it (`'save' => false`), hide it, `authorize()` it or disable it
+and the form no longer saves at all (the server refuses with a 403, Enter and Ctrl/Cmd+S do nothing). Give it
+`requiresConfirmation()` or `before()`/`after()` hooks and the form's submit asks first and runs the hooks around the
+save, as in Filament:
+
+```php
+public function getFormActions(): array
+{
+    return [
+        'save' => fn (Action $action) => $action->requiresConfirmation()
+            ->after(fn () => Log::info('Equipment saved')),
+    ];
+}
+```
+
+A form field in an action's modal works as in a page's form, a `Select` that searches on the server
+(`getSearchResultsUsing()`) and a `CheckboxList` with "Select all" (`bulkToggleable()`) included; `disableOptionWhen()`
+stays a page form's only.
+
+An action used in more than one place is a class of its own: `php artisan hata:action ChangeStatus` writes
+`app/Hata/Actions/ChangeStatusAction.php` (`--bulk` for a `BulkAction`), configured in its `setUp()` and named by
+`getDefaultName()`, so `ChangeStatusAction::make()` goes into any of the lists above and is changed there with the same
+methods.
+
+Test them with `->callAction('duplicate', record: $item, data: ['name' => 'Copy'])` and
+`->assertActionHidden('delete', record: $item)`.
 
 An information card draws a view of your own beside the form's fields, given the record (`$record`, null on a new
 one). Inside the form itself, `Placeholder::make('hint')->content('...')` shows a note among the fields.

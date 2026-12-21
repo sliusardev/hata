@@ -49,6 +49,6 @@ final class FormCards extends TargetedRegistry
      */
     protected function widgetTargetProblem(): string
     {
-        return 'a table widget reads only its columns and row actions.';
+        return 'a table widget reads only its columns, record actions and toolbar actions.';
     }
 }

@@ -47,6 +47,13 @@ class HasManyRepeater extends Field
     public string $relation = '';
 
     /**
+     * The changes of its row actions (`add`, `delete`, `reorder`), from the repeater's `addAction()` …
+     *
+     * @var array<string, Closure>
+     */
+    public array $rowActionModifiers = [];
+
+    /**
      * @var list<Field>
      */
     public array $subFields = [];
@@ -62,6 +69,18 @@ class HasManyRepeater extends Field
     public bool $isReorderable = true;
 
     public int $maxRows = 100;
+
+    /**
+     * The row actions' changes, then the field's own actions.
+     *
+     * @internal the action runner
+     *
+     * @return array<array-key, mixed>
+     */
+    public function actionMap(): array
+    {
+        return [...$this->rowActionModifiers, ...parent::actionMap()];
+    }
 
     /**
      * The repeater as the rows of the model's `hasMany` relation, carrying what was set on it (label, helper text,

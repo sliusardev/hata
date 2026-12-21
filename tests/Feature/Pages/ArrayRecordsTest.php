@@ -2,9 +2,9 @@
 
 use App\Models\User;
 use Carbon\CarbonInterface;
+use Hata\Actions\Action;
 use Hata\Hata;
 use Hata\Pages\Page;
-use Hata\Support\Admin\Lists\RowAction;
 use Hata\Tables\Columns\TextColumn;
 use Hata\Tables\Filters\SelectFilter;
 use Hata\Tables\Record;
@@ -310,19 +310,19 @@ class ArrayRecordsTestRememberAction
 
 it('finds a row action record by key in the whole array, wrapped, and answers a key outside it as gone', function () {
     ArrayRecordsTestRememberAction::$record = null;
-    Hata::rowActions('pages.array-report')->add(RowAction::handler('remember', 'Remember', 'star', ArrayRecordsTestRememberAction::class));
+    Hata::recordActions('pages.array-report')->add(Action::make('remember')->label('Remember')->icon('star')->action(fn (Model $record): string => app(ArrayRecordsTestRememberAction::class)($record)));
 
     // a record that the filter and the page leave out is still the page's
     ArrayReportPage::$perPageCount = 1;
     Livewire::withQueryParams(['filter' => ['kind' => 'theme']])->test(ArrayReportPage::class)
-        ->call('runRowAction', 'remember', 'birch')
+        ->callAction('remember', record: 'birch')
         ->assertOk();
 
     expect(ArrayRecordsTestRememberAction::$record)->toBeInstanceOf(ArrayReportRecord::class)
         ->and(ArrayRecordsTestRememberAction::$record->getKey())->toBe('birch')
         ->and(ArrayRecordsTestRememberAction::$record->stars)->toBe(1);
 
-    Livewire::test(ArrayReportPage::class)->call('runRowAction', 'remember', 'nope')->assertOk()->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
+    Livewire::test(ArrayReportPage::class)->callAction('remember', record: 'nope')->assertOk()->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
 });
 
 it('refuses every query of a record, so nothing reaches a table named after its class', function () {

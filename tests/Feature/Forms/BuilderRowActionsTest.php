@@ -84,7 +84,7 @@ afterEach(function () {
 });
 
 it('adds an open block of the kind asked for, with its fields\' defaults', function () {
-    $page = builderPage()->call('addRow', 'content', 'hero');
+    $page = builderPage()->rowAction('add', 'content', null, ['type' => 'hero']);
     $hero = $page->get('data.content.3');
 
     expect($hero['type'])->toBe('hero')
@@ -99,7 +99,7 @@ it('adds no block without a declared kind, and none past the kind\'s maxItems()'
     $page = builderPage();
     $before = $page->get('data');
 
-    $page->call('addRow', ...$arguments)->assertOk();
+    $page->rowAction('add', ...$arguments)->assertOk();
 
     expect($page->get('data'))->toBe($before);
 })->with([
@@ -108,29 +108,28 @@ it('adds no block without a declared kind, and none past the kind\'s maxItems()'
 ]);
 
 it('stops at a kind\'s maxItems() and at the builder\'s', function () {
-    $page = builderPage()->call('addRow', 'content', 'hero')->call('addRow', 'content', 'hero');
+    $page = builderPage()->rowAction('add', 'content', null, ['type' => 'hero'])->rowAction('add', 'content', null, ['type' => 'hero']);
 
     expect(array_column($page->get('data.content'), 'type'))->toBe(['hero', 'text', 'faq', 'hero']);
 
-    $page->call('addRow', 'content', 'text')->call('addRow', 'content', 'text');
+    $page->rowAction('add', 'content', null, ['type' => 'text'])->rowAction('add', 'content', null, ['type' => 'text']);
 
     expect($page->get('data.content'))->toHaveCount(5);
 });
 
-it('adds a row to a block\'s list by its path, and nothing to a block without one or past the end', function () {
-    $page = builderPage()->call('addRow', 'content.2.items');
+it('adds a row to a block\'s list by its path, and refuses a block without one or past the end', function () {
+    $page = builderPage()->rowAction('add', 'content.2.items');
 
     expect($page->get('data.content.2.data.items'))->toHaveCount(3)
         ->and($page->get('data.content.2.data.items.2'))->toMatchArray(['question' => '', 'answer' => '']);
 
-    $before = $page->get('data');
-    $page->call('addRow', 'content.0.items')->call('addRow', 'content.9.items')->call('addRow', 'content.2.data.items');
-
-    expect($page->get('data'))->toBe($before);
+    foreach (['content.0.items', 'content.9.items', 'content.2.data.items'] as $path) {
+        Livewire::test(BuilderRowActionsPage::class)->rowAction('add', $path)->assertNotFound();
+    }
 });
 
 it('duplicates a block with new keys at both levels, its rows folded', function () {
-    $page = builderPage()->call('cloneRow', 'content', 2);
+    $page = builderPage()->rowAction('clone', 'content', 2);
     [$faq, $copy] = [$page->get('data.content.2'), $page->get('data.content.3')];
     $rowKeys = array_column($copy['data']['items'], '_key');
 
@@ -144,16 +143,16 @@ it('moves and removes a block of an unknown kind, and never duplicates it', func
     $page = builderPage(unknown: true)
         ->assertSeeText(__('hata::content.form.builder.unknown', ['type' => 'pricing']))
         ->assertDontSeeHtml('data-test="builder-content-clone-3"')
-        ->call('cloneRow', 'content', 3);
+        ->rowAction('clone', 'content', 3);
 
     expect($page->get('data.content'))->toHaveCount(4);
 
-    $page->call('moveRow', 'content', 3, -1);
+    $page->rowAction('reorder', 'content', 3, ['position' => 2]);
 
     expect(array_column($page->get('data.content'), 'type'))->toBe(['hero', 'text', 'pricing', 'faq'])
         ->and($page->get('data.content.2.data'))->toBe(['plans' => 3]);
 
-    $page->call('removeRow', 'content', 2);
+    $page->rowAction('delete', 'content', 2);
 
     expect(array_column($page->get('data.content'), 'type'))->toBe(['hero', 'text', 'faq']);
 });
@@ -187,37 +186,37 @@ it('moves a block to the place it was dropped, by its key or its index, on a Hat
     $page = builderPage();
     $faqKey = $page->get('data.content.2._key');
 
-    $page->call('moveRowTo', 'content', $faqKey, 0);
+    $page->rowAction('reorder', 'content', $faqKey, ['position' => 0]);
 
     expect(array_column($page->get('data.content'), 'type'))->toBe(['faq', 'hero', 'text']);
 
-    $page->call('moveRowTo', 'content', 0, 2);
+    $page->rowAction('reorder', 'content', 0, ['position' => 2]);
 
     expect(array_column($page->get('data.content'), 'type'))->toBe(['hero', 'text', 'faq']);
 });
 
 it('moves a row of a list inside a block by the list\'s path', function () {
-    $page = builderPage()->call('moveRowTo', 'content.2.items', 1, 0);
+    $page = builderPage()->rowAction('reorder', 'content.2.items', 1, ['position' => 0]);
 
     expect(array_column($page->get('data.content.2.data.items'), 'question'))->toBe(['Two?', 'One?']);
 
     $key = $page->get('data.content.2.data.items.1._key');
-    $page->call('moveRowTo', 'content.2.items', $key, 0);
+    $page->rowAction('reorder', 'content.2.items', $key, ['position' => 0]);
 
     expect(array_column($page->get('data.content.2.data.items'), 'question'))->toBe(['One?', 'Two?']);
 });
 
 it('lets each level reorder on its own: a block\'s rows move while the builder does not, and the reverse', function () {
+    reorderBuilderPage(outer: false, inner: true)->rowAction('reorder', 'content', 1, ['position' => 0])->assertForbidden();
     $page = reorderBuilderPage(outer: false, inner: true)
-        ->call('moveRowTo', 'content', 1, 0)
-        ->call('moveRowTo', 'content.1.items', 2, 0);
+        ->rowAction('reorder', 'content.1.items', 2, ['position' => 0]);
 
     expect(array_column($page->get('data.content'), 'type'))->toBe(['hero', 'faq'])
         ->and(array_column($page->get('data.content.1.data.items'), 'question'))->toBe(['Three?', 'One?', 'Two?']);
 
+    reorderBuilderPage(outer: true, inner: false)->rowAction('reorder', 'content.1.items', 2, ['position' => 0])->assertForbidden();
     $page = reorderBuilderPage(outer: true, inner: false)
-        ->call('moveRowTo', 'content.1.items', 2, 0)
-        ->call('moveRowTo', 'content', 1, 0);
+        ->rowAction('reorder', 'content', 1, ['position' => 0]);
 
     expect(array_column($page->get('data.content'), 'type'))->toBe(['faq', 'hero'])
         ->and(array_column($page->get('data.content.0.data.items'), 'question'))->toBe(['One?', 'Two?', 'Three?']);

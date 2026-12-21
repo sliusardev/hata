@@ -3,13 +3,13 @@
 namespace Hata\Livewire\Admin;
 
 use Closure;
+use Hata\Actions\Action;
 use Hata\Contracts\HataUser;
 use Hata\Notifications\Notification;
 use Hata\Pages\Page;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Maintenance\ArtisanRunner;
 use Hata\Support\Settings\SiteSettings;
-use Hata\Tables\Actions\Action;
 use Hata\Tables\Columns\ImageColumn;
 use Hata\Tables\Columns\Layout\Split;
 use Hata\Tables\Columns\TextColumn;
@@ -201,7 +201,7 @@ final class ThemesPage extends Page
                 return;
             }
 
-            $this->confirmRowAction('activate', $activate);
+            $this->mountAction('activate', [], $this->listActionContext('record', $card));
         }
     }
 

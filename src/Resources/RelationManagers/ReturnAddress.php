@@ -178,7 +178,7 @@ final readonly class ReturnAddress
         }
 
         foreach ($manager->headerActions() as $action) {
-            if ($action->key === 'create') {
+            if ($action->getName() === 'create') {
                 return true;
             }
         }

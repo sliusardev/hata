@@ -9,6 +9,10 @@
     Under the header, the header widgets of the screen it heads (Hata\Widgets\HasPageWidgets: a page, a resource's
     list or form; drawn once per render, none on any other screen), so a page's own view draws them with no call.
 
+    On a screen that runs actions (Hata\Actions\Concerns\InteractsWithActions), its header actions
+    (`getHeaderActions()` and a module's `Hata::headerActions()`) stand before the slot's, and the actions' modal is
+    drawn under the header.
+
     `heading`, `description`, `back-url` with `back-label`, `width-toggle`.
 --}}
 @props([
@@ -19,7 +23,11 @@
     'widthToggle' => true,
 ])
 
-@php($clusterTitle = app(\Hata\Pages\ClusterNavigation::class)->title())
+@php
+    $clusterTitle = app(\Hata\Pages\ClusterNavigation::class)->title();
+    $actionScreen = app('livewire')->current();
+    $headerActions = $actionScreen !== null && method_exists($actionScreen, 'visibleActionsIn') ? $actionScreen->visibleActionsIn('header', ['placement' => 'header']) : [];
+@endphp
 
 <div {{ $attributes->class(['flex flex-wrap justify-between gap-4', 'items-end' => $backUrl !== null, 'items-start' => $backUrl === null]) }} data-test="page-header">
     <div class="min-w-0">
@@ -41,17 +49,27 @@
         @endif
     </div>
 
-    @if ($widthToggle || (isset($actions) && $actions->isNotEmpty()))
+    @if ($widthToggle || $headerActions !== [] || (isset($actions) && $actions->isNotEmpty()))
         <div class="flex flex-wrap items-center gap-2">
             @if ($widthToggle)
                 <x-hata::admin.content-width-toggle />
             @endif
+            @foreach ($headerActions as $headerAction)
+                @if ($headerAction instanceof \Hata\Actions\ActionGroup)
+                    <x-hata::actions.group :group="$headerAction" :context="['placement' => 'header']" size="base" wire:key="header-group-{{ $loop->index }}" />
+                @else
+                    <x-hata::actions.button :action="$headerAction" :context="['placement' => 'header']" size="base" wire:key="header-action-{{ $headerAction->getName() }}" data-test="{{ $headerAction->getExtraAttributes()['data-test'] ?? 'header-action-'.$headerAction->getName() }}" />
+                @endif
+            @endforeach
             {{ $actions ?? '' }}
         </div>
     @endif
 </div>
 
-@php($widgetScreen = app('livewire')->current())
-@if ($widgetScreen instanceof \Hata\Widgets\HasPageWidgets)
-    {{ $widgetScreen->drawHeaderWidgets() }}
+@if ($actionScreen !== null && method_exists($actionScreen, 'claimActionModals'))
+    <x-hata::actions.modal />
+@endif
+
+@if ($actionScreen instanceof \Hata\Widgets\HasPageWidgets)
+    {{ $actionScreen->drawHeaderWidgets() }}
 @endif

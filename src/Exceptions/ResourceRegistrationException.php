@@ -133,9 +133,4 @@ class ResourceRegistrationException extends InvalidArgumentException
     {
         return new self("The rows of [{$relation}] in the resource [{$resource->key()}] cannot be edited: {$problem}.");
     }
-
-    public static function ownRowAction(Resource $resource, string $name): self
-    {
-        return new self("The record action [{$name}] of the resource [{$resource->key()}] has the name of one of Hata's own row actions (".implode(', ', Resources::OWN_ROW_ACTIONS)."): give it another name, or change Hata's with Hata::rowActions('{$resource->target()}')->modify().");
-    }
 }

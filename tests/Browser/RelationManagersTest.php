@@ -28,19 +28,19 @@ it('attaches a record found by a server search in the manager\'s dialog when the
 
     $page = visit(route('admin.resources.edit', ['resource' => 'browser-machines', 'record' => $machine->id]))->assertNoJavaScriptErrors();
     $page->click('[data-test=relation-action-attach]');
-    $this->waitUntil($page, '!!document.querySelector("[data-test=relation-modal] [data-test=field-recordId] [data-test=searchable-trigger]")');
+    $this->waitUntil($page, '!!document.querySelector("[data-test=relation-dialog] [data-test=field-recordId] [data-test=searchable-trigger]")');
 
     // the select holds no option of its own: the list is the server's answer to what is typed
-    expect($page->script('document.querySelectorAll("[data-test=relation-modal] [data-test=field-recordId] select option[value]:not([value=\"\"])").length'))->toBe(0);
+    expect($page->script('document.querySelectorAll("[data-test=relation-dialog] [data-test=field-recordId] select option[value]:not([value=\"\"])").length'))->toBe(0);
 
-    $page->click('[data-test=relation-modal] [data-test=field-recordId] [data-test=searchable-trigger]');
+    $page->click('[data-test=relation-dialog] [data-test=field-recordId] [data-test=searchable-trigger]');
     $page->type('[data-test=searchable-search]', 'Tag 53');
     $this->waitUntil($page, '[...document.querySelectorAll("[role=option]")].some(o => o.textContent.trim() === "Tag 53")');
     expect($page->script('[...document.querySelectorAll("[role=option]")].map(o => o.textContent.trim())'))->toBe(['Tag 53']);
 
     $page->script('[...document.querySelectorAll("[role=option]")].find(o => o.textContent.trim() === "Tag 53").click()');
-    $page->click('[data-test=relation-modal-save]');
-    $this->waitUntil($page, '!document.querySelector("[data-test=relation-modal] [data-test=field-recordId]")?.checkVisibility()');
+    $page->click('[data-test=action-modal-attach] [data-test=action-modal-submit]');
+    $this->waitUntil($page, '!document.querySelector("[data-test=relation-dialog] [data-test=field-recordId]")?.checkVisibility()');
 
     expect($machine->tags()->pluck('name')->all())->toBe(['Tag 53']);
     $page->assertNoJavaScriptErrors();

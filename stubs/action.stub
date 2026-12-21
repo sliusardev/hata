@@ -1,0 +1,30 @@
+<?php
+
+namespace App\Hata\Actions;
+
+use Hata\Actions\Action;
+use Illuminate\Database\Eloquent\Model;
+
+/**
+ * The action `{{ key }}`: list it in a resource's `recordActions()` (one per row) or `getHeaderActions()` (the title
+ * row of a record's page) as `{{ class }}::make()`, and change it there with the same methods as in setUp().
+ * Closures take what they name: `$record`, `$data` (the modal's form), `$user`, `$arguments`, `$livewire`. Anyone who
+ * sees the page may run it until `->authorize()` says otherwise: a permission ('orders.edit') or a closure.
+ */
+class {{ class }} extends Action
+{
+    public static function getDefaultName(): ?string
+    {
+        return '{{ key }}';
+    }
+
+    protected function setUp(): void
+    {
+        $this->icon('bolt')
+            ->requiresConfirmation()
+            ->action(function (Model $record, array $data): void {
+                //
+            })
+            ->successNotificationTitle('Done');
+    }
+}

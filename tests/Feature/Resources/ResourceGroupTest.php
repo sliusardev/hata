@@ -208,18 +208,16 @@ it('lists every member\'s records, each row linked to and authorized by its own 
     $records = $list->instance()->records->getCollection();
     $context = promoContext();
     $user = auth()->user();
-    $rowActions = fn (Model $record): array => collect($list->instance()->listRowActions)
-        ->filter(fn ($action) => $action->allows($user, $record, $context, $list->instance()))
-        ->map(fn ($action) => $action->key)->values()->all();
+    $recordActions = fn (Model $record): array => array_map(fn ($action): string => $action->getName(), $list->instance()->visibleActionsIn('record', $list->instance()->listActionContext('record', $record), $record));
 
     expect($records)->toHaveCount(2)
-        ->and($rowActions($records->firstWhere('id', $banner->id)))->toContain('edit', 'delete')
-        ->and($rowActions($records->firstWhere('id', $teaser->id)))->toContain('show')->not->toContain('edit', 'delete', 'publish', 'unpublish');
+        ->and($recordActions($records->firstWhere('id', $banner->id)))->toContain('edit', 'delete')
+        ->and($recordActions($records->firstWhere('id', $teaser->id)))->toContain('view')->not->toContain('edit', 'delete', 'publish', 'unpublish');
 
-    promoList()->call('runRowAction', 'unpublish', $teaser->id)->assertForbidden();
-    promoList()->call('confirmRowAction', 'delete', $teaser->id)->assertForbidden();
-    promoList()->call('confirmRowAction', 'delete', $banner->id)->assertSet('showDeleteModal', true)
-        ->call('deleteRecord', $banner->id)
+    promoList()->callAction('unpublish', record: $teaser->id)->assertForbidden();
+    promoList()->mountAction('delete', record: $teaser->id)->assertForbidden();
+    promoList()->mountAction('delete', record: $banner->id)->assertNotSet('mountedActions', [])
+        ->callMountedAction()
         ->assertNotified(__('hata::resources.messages.trashed', ['title' => 'Spring sale']));
 
     expect($banner->fresh()->trashed())->toBeTrue();
@@ -233,7 +231,7 @@ it('treats a record whose member left the group as gone', function () {
     PromoBlocksResource::$types = ['banners'];
 
     try {
-        $list->call('deleteRecord', $teaser->id)
+        $list->callAction('delete', record: $teaser->id)
             ->assertOk()
             ->assertNotified(toastOf('danger'));
     } finally {
@@ -317,7 +315,7 @@ it('empties the group\'s trash from its list', function () {
     $banner->delete();
     $teaser->delete();
 
-    promoList(['tab' => 'trash'])->call('confirmEmptyTrash')->call('emptyTrash')
+    promoList(['tab' => 'trash'])->mountAction('emptyTrash', placement: 'toolbar')->callAction('emptyTrash', placement: 'toolbar')
         ->assertNotified(trans_choice('hata::resources.trash.deleted_many', 2));
 
     expect(Entry::withTrashed()->whereKey([$banner->id, $teaser->id])->count())->toBe(0);
@@ -395,11 +393,11 @@ it('lists only the records of the members the user may view, in its rows, counts
         ->and($list->instance()->counts['trash'])->toBe(0);
 
     // a forged id of a record outside the user's members is gone, never acted on
-    promoList()->call('runRowAction', 'unpublish', $teaser->id)->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
-    promoList()->call('deleteRecord', $teaser->id)->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
-    promoList()->call('confirmRowAction', 'delete', $teaser->id)->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
-    promoList()->set('selected', [(string) $banner->id, (string) $teaser->id])->call('runBulkAction', 'delete');
-    promoList(['tab' => 'trash'])->call('runRowAction', 'force-delete', $trashedTeaser->id)->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
+    promoList()->callAction('unpublish', record: $teaser->id)->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
+    promoList()->callAction('delete', record: $teaser->id)->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
+    promoList()->mountAction('delete', record: $teaser->id)->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
+    promoList()->set('selected', [(string) $banner->id, (string) $teaser->id])->callAction('delete', placement: 'bulk');
+    promoList(['tab' => 'trash'])->callAction('forceDelete', record: $trashedTeaser->id)->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
 
     expect($banner->fresh()->trashed())->toBeTrue()
         ->and($teaser->fresh()->trashed())->toBeFalse()
@@ -416,8 +414,8 @@ it('treats a record whose member left the group as gone, from its dialog and in 
 
     PromoBlocksResource::$types = ['banners'];
 
-    $list->call('confirmRowAction', 'delete', $teaser->id)->assertSet('showDeleteModal', false)->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
-    $bulk->call('runBulkAction', 'delete');
+    $list->mountAction('delete', record: $teaser->id)->assertSet('mountedActions', [])->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
+    $bulk->callAction('delete', placement: 'bulk');
 
     expect($teaser->fresh()->trashed())->toBeFalse()
         ->and($banner->fresh()->trashed())->toBeTrue();
@@ -432,8 +430,7 @@ it('offers Publish only for a record whose member sets the publication, and refu
 
     $list = promoList();
     $context = promoContext();
-    $offers = fn (Model $record, string $key): bool => collect($list->instance()->listRowActions)
-        ->contains(fn ($action) => $action->key === $key && $action->allows($user, $record, $context, $list->instance()));
+    $offers = fn (Model $record, string $key): bool => in_array($key, (fn (Model $record): array => array_map(fn ($action): string => $action->getName(), $list->instance()->visibleActionsIn('record', $list->instance()->listActionContext('record', $record), $record)))($record), true);
 
     expect(promoGroup()->publishesInForm())->toBeTrue()
         ->and($quiet->publishesInForm())->toBeFalse()
@@ -454,11 +451,9 @@ it('shows a read-only member\'s rows with View, never Edit or Delete', function 
 
     $list = promoList();
     $context = promoContext();
-    $keys = collect($list->instance()->listRowActions)
-        ->filter(fn ($action) => $action->allows($user, $notice, $context, $list->instance()))
-        ->map(fn ($action) => $action->key)->values()->all();
+    $keys = (fn (Model $record): array => array_map(fn ($action): string => $action->getName(), $list->instance()->visibleActionsIn('record', $list->instance()->listActionContext('record', $record), $record)))($notice);
 
-    expect($keys)->toContain('show')->not->toContain('edit', 'delete', 'publish', 'unpublish');
+    expect($keys)->toContain('view')->not->toContain('edit', 'delete', 'publish', 'unpublish');
 });
 
 it('draws the translation chips of each row with its member\'s links and titles', function () {
@@ -700,7 +695,7 @@ it('empties no trash for a Type filter naming a member the user may not view', f
     // the promo group has no Type filter: its listed members are every viewable one, which a forged value cannot widen
     expect(array_map(fn (Resource $member): string => $member->key(), promoGroup()->emptiedMembers($user, ['type' => 'teasers'])))->toBe(['banners']);
 
-    promoList(['tab' => 'trash', 'filter' => ['type' => 'teasers']])->call('emptyTrash');
+    promoList(['tab' => 'trash', 'filter' => ['type' => 'teasers']])->callAction('emptyTrash', placement: 'toolbar');
 
     expect(Entry::withTrashed()->find($teaser->id))->not->toBeNull()
         ->and(Entry::withTrashed()->find($banner->id))->toBeNull();

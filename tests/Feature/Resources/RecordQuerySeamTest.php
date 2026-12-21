@@ -31,7 +31,7 @@ it('hides a record from its edit page', function () {
 
 it('hides a record from a delete', function () {
     Livewire::test('hata::admin.resources.index', ['resource' => 'machines'])
-        ->call('runRowAction', 'delete', $this->machine->id);
+        ->callAction('delete', record: $this->machine->id);
 
     expect(Machine::query()->whereKey($this->machine->id)->exists())->toBeTrue();
 });

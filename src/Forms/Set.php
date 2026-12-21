@@ -21,8 +21,10 @@ final class Set
      * @param  array<array-key, mixed>  $state
      * @param  array<string, string>  $aliases  first segments read under another key (`StatePath`): a content type's
      *                                          own fields by the names it declares them (`$get('phone')`)
+     * @param  string  $base  the key of the form's state inside `$state` (a mounted action's index in the component's
+     *                        `mountedActionsData`, held whole so no item of it is left a reference)
      */
-    public function __construct(array &$state, private readonly array $aliases = [])
+    public function __construct(array &$state, private readonly array $aliases = [], private readonly string $base = '')
     {
         $this->state = &$state;
     }
@@ -31,10 +33,18 @@ final class Set
     {
         $path = StatePath::resolve($path, $this->aliases);
 
-        if (array_key_exists($path, $this->state)) {
-            $this->state[$path] = $value;
+        if ($this->base !== '') {
+            // through a local reference that ends with the call: the state's item is not left a reference
+            $state = &$this->state[$this->base];
+            $state = is_array($state) ? $state : [];
         } else {
-            data_set($this->state, $path, $value);
+            $state = &$this->state;
+        }
+
+        if (array_key_exists($path, $state)) {
+            $state[$path] = $value;
+        } else {
+            data_set($state, $path, $value);
         }
 
         return $value;
