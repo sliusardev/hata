@@ -2,6 +2,7 @@
 
 use Hata\Exceptions\ResourceRegistrationException;
 use Hata\Forms\Components\Repeater;
+use Hata\Forms\Components\Section;
 use Hata\Forms\Components\Tab;
 use Hata\Forms\Components\Tabs;
 use Hata\Forms\Components\TextInput;
@@ -146,6 +147,18 @@ it('opens a plain related resource in the dialog, and its pages for each trigger
         public function form(): array
         {
             return [TextInput::make('name'), TextInput::make('sku')->aside()];
+        }
+    },
+    'an inModal section' => fn () => new class extends PartResource
+    {
+        public function key(): string
+        {
+            return 'dialog-parts';
+        }
+
+        public function form(): array
+        {
+            return [TextInput::make('name'), Section::make('Stock')->inModal()->schema([TextInput::make('sku')])];
         }
     },
     'a relationship repeater' => fn () => new MachineResource,

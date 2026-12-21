@@ -107,7 +107,12 @@
                     <flux:menu>
                         {{ $menu ?? '' }}
                         @if ($lineEverywhere || $lineOnPhone)
-                            <flux:menu.separator @class(['sm:hidden' => ! $lineEverywhere]) />
+                            {{-- Flux's separator does not merge a class into its own (a second class attribute the browser drops), so a phone-only line is wrapped --}}
+                            @if ($lineEverywhere)
+                                <flux:menu.separator />
+                            @else
+                                <div class="sm:hidden" data-test="header-more-line-phone"><flux:menu.separator /></div>
+                            @endif
                         @endif
                         @php
                             // the folded ones first (the page's own actions, as their buttons stand), then those always in "⋮" (the built-in View on site, Replicate, Delete last)
@@ -125,7 +130,7 @@
                             @endphp
                             @if ($lastPlace === 'auto' && $menuPlace === 'menu')
                                 {{-- between the folded actions (phone only) and those always here --}}
-                                <flux:menu.separator class="sm:hidden" />
+                                <div class="sm:hidden" data-test="header-more-line-phone"><flux:menu.separator /></div>
                             @elseif ($headerAction instanceof \Hata\Actions\ActionGroup && $menuPlace === 'menu' && $actionDrawn)
                                 <flux:menu.separator />
                             @endif
