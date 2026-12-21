@@ -4,22 +4,25 @@ namespace Hata\Livewire\Admin;
 
 use Hata\Actions\Media\MediaBatchEngine;
 use Hata\Contracts\HataUser;
+use Hata\Pages\Page;
 use Hata\Support\Media\MediaBatchRun;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
-use Livewire\Component;
 
 /**
  * Base for the pages that drive a media run (optimize existing files, move files between disks), decision 48: with a
  * queue the run goes to a self-chaining job and the page only watches; without one the open tab processes batches
  * while it polls. With a queue, the tab takes over after FALLBACK_AFTER seconds without a heartbeat while no batch
- * holds the lock. A class rather than a trait: PHPStan doesn't analyse SFC files (decision 32).
+ * holds the lock. Each is Hata's own page (`media-optimize`, `media-move`), opened from Settings → Media: no menu item
+ * of its own (the Media item stays current on it), the permission `media.edit`, a 3xl central area.
  *
- * @property-read MediaBatchRun|null $run
+ * @template TRun of MediaBatchRun
+ *
+ * @property-read TRun|null $run
  * @property-read bool $queueAvailable
  */
-abstract class MediaBatchPage extends Component
+abstract class MediaBatchPage extends Page
 {
     /**
      * Seconds without a sign of life from the queue before the open tab takes over.
@@ -40,7 +43,7 @@ abstract class MediaBatchPage extends Component
     public bool $showStopModal = false;
 
     /**
-     * @return MediaBatchEngine<covariant MediaBatchRun>
+     * @return MediaBatchEngine<TRun>
      */
     abstract protected function engine(): MediaBatchEngine;
 
@@ -84,6 +87,9 @@ abstract class MediaBatchPage extends Component
         $this->browserFallback = ! $this->queueAvailable;
     }
 
+    /**
+     * @return TRun|null
+     */
     #[Computed]
     public function run(): ?MediaBatchRun
     {
@@ -181,5 +187,33 @@ abstract class MediaBatchPage extends Component
         abort_unless($user instanceof HataUser, 403);
 
         return $user;
+    }
+
+    public function navigationIcon(): string
+    {
+        return 'photo';
+    }
+
+    public function navigationGroup(): string
+    {
+        return 'content';
+    }
+
+    public function permission(): string
+    {
+        return 'media.edit';
+    }
+
+    /**
+     * Opened from Settings → Media, not from the menu.
+     */
+    public function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
+    protected function naturalContentWidth(): string
+    {
+        return '3xl';
     }
 }

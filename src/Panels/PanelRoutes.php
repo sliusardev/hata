@@ -187,7 +187,7 @@ final class PanelRoutes
                 $path = $page->path();
                 $segment = explode('/', $path)[0];
 
-                if (in_array($segment, $taken, true)) {
+                if (in_array($segment, $taken, true) && ! ($panel->isAdmin() && $registry->ownsSection($page))) {
                     throw new InvalidArgumentException($panel->isAdmin()
                         ? "The page [{$page->class}] cannot have its route: its first segment [{$segment}] is the first segment of another admin route."
                         : "The page [{$page->class}] cannot have its route in the panel [{$id}]: its first segment [{$segment}] is the key of a resource of the panel.");

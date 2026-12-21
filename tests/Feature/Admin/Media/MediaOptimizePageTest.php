@@ -6,6 +6,7 @@ use Hata\Actions\Media\OptimizeImage;
 use Hata\Actions\Media\RebuildMediaFile;
 use Hata\Enums\OptimizeOutcome;
 use Hata\Jobs\OptimizeExistingMediaBatch;
+use Hata\Livewire\Admin\Media\MediaOptimizePage;
 use Hata\Models\Media;
 use Hata\Support\Media\OptimizationRun;
 use Hata\Support\Media\OptimizationRunStore;
@@ -38,17 +39,17 @@ function pageCandidate(): Media
 
 it('is closed to guests and to users without media.edit', function () {
     auth()->logout();
-    $this->get(route('admin.media.optimize'))->assertRedirect(route('login'));
+    $this->get(route('admin.pages.media-optimize'))->assertRedirect(route('login'));
 
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'media.view'])->create());
-    $this->get(route('admin.media.optimize'))->assertForbidden();
+    $this->get(route('admin.pages.media-optimize'))->assertForbidden();
 });
 
 it('shows the candidate count and a start button', function () {
     pageCandidate();
     pageCandidate();
 
-    $this->get(route('admin.media.optimize'))
+    $this->get(route('admin.pages.media-optimize'))
         ->assertOk()
         ->assertSee(trans_choice('hata::media.optimize.candidates', 2, ['count' => 2]))
         ->assertSee(__('hata::media.optimize.start'));
@@ -57,7 +58,7 @@ it('shows the candidate count and a start button', function () {
 it('links to the media settings when optimization is off', function () {
     config(['hata.media.optimize.enabled' => false]);
 
-    $this->get(route('admin.media.optimize'))
+    $this->get(route('admin.pages.media-optimize'))
         ->assertOk()
         ->assertSee(__('hata::media.optimize.disabled'))
         ->assertSee(route('admin.pages.media-settings'), escape: false);
@@ -66,7 +67,7 @@ it('links to the media settings when optimization is off', function () {
 it('processes files in the browser when there is no queue', function () {
     $media = pageCandidate();
 
-    Livewire::test('hata::admin.media.optimize')
+    Livewire::test(MediaOptimizePage::class)
         ->call('start')
         ->assertSee(__('hata::media.optimize.status.running'))
         ->call('tick')
@@ -81,7 +82,7 @@ it('dispatches the job and leaves processing to the queue', function () {
     Queue::fake();
     $media = pageCandidate();
 
-    Livewire::test('hata::admin.media.optimize')
+    Livewire::test(MediaOptimizePage::class)
         ->call('start')
         ->call('tick')
         ->assertSet('browserFallback', false)
@@ -98,7 +99,7 @@ it('continues in the browser when the queue does not pick the run up', function 
     Queue::fake();
     $media = pageCandidate();
 
-    $component = Livewire::test('hata::admin.media.optimize')->call('start');
+    $component = Livewire::test(MediaOptimizePage::class)->call('start');
 
     $this->travel(31)->seconds();
 
@@ -114,7 +115,7 @@ it('does not fall back while a queue batch holds the lock', function () {
     Queue::fake();
     $media = pageCandidate();
 
-    $component = Livewire::test('hata::admin.media.optimize')->call('start');
+    $component = Livewire::test(MediaOptimizePage::class)->call('start');
     $this->travel(31)->seconds();
     $lock = Cache::lock(OptimizeExistingMedia::LOCK, 60);
     $lock->get();
@@ -143,7 +144,7 @@ it('explains the fallback while the run is still going', function () {
         }
     });
 
-    $component = Livewire::test('hata::admin.media.optimize')
+    $component = Livewire::test(MediaOptimizePage::class)
         ->call('start')
         ->call('tick')
         ->assertDontSee(__('hata::media.batch.fallback'))
@@ -171,13 +172,13 @@ it('does not force the browser mode on a reload when a queue is available', func
     $run->driver = 'browser';
     app(OptimizationRunStore::class)->save($run);
 
-    Livewire::test('hata::admin.media.optimize')->assertSet('browserFallback', false);
+    Livewire::test(MediaOptimizePage::class)->assertSet('browserFallback', false);
 });
 
 it('shows a toast when optimization is off', function () {
     config(['hata.media.optimize.enabled' => false]);
 
-    Livewire::test('hata::admin.media.optimize')
+    Livewire::test(MediaOptimizePage::class)
         ->call('start')
         ->assertNotified();
 
@@ -190,7 +191,7 @@ it('refuses every action once media.edit is gone', function (string $action) {
     $engine->startWithoutActor();
     $before = app(OptimizationRunStore::class)->get()->toArray();
 
-    $component = Livewire::test('hata::admin.media.optimize');
+    $component = Livewire::test(MediaOptimizePage::class);
     $this->actor->syncPermissions(['admin.access', 'media.view']);
     app(PermissionRegistrar::class)->forgetCachedPermissions();
     $this->actor->refresh();
@@ -203,7 +204,7 @@ it('refuses every action once media.edit is gone', function (string $action) {
 it('pauses and resumes', function () {
     pageCandidate();
 
-    Livewire::test('hata::admin.media.optimize')
+    Livewire::test(MediaOptimizePage::class)
         ->call('start')
         ->call('pause')
         ->assertSee(__('hata::media.batch.resume'))
@@ -211,18 +212,18 @@ it('pauses and resumes', function () {
 
     expect(app(OptimizationRunStore::class)->get()->processed())->toBe(0);
 
-    Livewire::test('hata::admin.media.optimize')
+    Livewire::test(MediaOptimizePage::class)
         ->call('resume')
         ->assertSee(__('hata::media.optimize.status.running'));
 });
 
 it('offers to start over when the settings changed', function () {
     pageCandidate();
-    Livewire::test('hata::admin.media.optimize')->call('start');
+    Livewire::test(MediaOptimizePage::class)->call('start');
 
     config(['hata.media.optimize.quality' => 61]);
 
-    Livewire::test('hata::admin.media.optimize')
+    Livewire::test(MediaOptimizePage::class)
         ->assertSee(__('hata::media.optimize.stale_heading'))
         ->assertSee(__('hata::media.optimize.start_over'))
         ->call('startOver')
@@ -232,7 +233,7 @@ it('offers to start over when the settings changed', function () {
 it('stops the run and clears its progress', function () {
     pageCandidate();
 
-    Livewire::test('hata::admin.media.optimize')->call('start')->call('stop');
+    Livewire::test(MediaOptimizePage::class)->call('start')->call('stop');
 
     expect(app(OptimizationRunStore::class)->get())->toBeNull();
 });
@@ -241,7 +242,7 @@ it('offers a new run after one is done when files were skipped', function () {
     $media = pageCandidate();
     Storage::disk('local')->delete($media->path);
 
-    Livewire::test('hata::admin.media.optimize')
+    Livewire::test(MediaOptimizePage::class)
         ->call('start')
         ->call('tick')
         ->assertSee(__('hata::media.optimize.done_heading'))
@@ -252,13 +253,13 @@ it('does not start without media.edit', function () {
     pageCandidate();
     $viewer = User::factory()->withPermissions(['admin.access', 'media.view'])->create();
 
-    Livewire::actingAs($viewer)->test('hata::admin.media.optimize')->assertForbidden();
+    Livewire::actingAs($viewer)->test(MediaOptimizePage::class)->assertForbidden();
 });
 
 it('asks before stopping', function () {
     pageCandidate();
 
-    Livewire::test('hata::admin.media.optimize')
+    Livewire::test(MediaOptimizePage::class)
         ->call('start')
         ->set('showStopModal', true)
         ->assertSee(__('hata::media.optimize.stop_heading'));
@@ -267,7 +268,7 @@ it('asks before stopping', function () {
 it('polls with keep-alive while running, so a background tab keeps the run going', function () {
     pageCandidate();
 
-    Livewire::test('hata::admin.media.optimize')
+    Livewire::test(MediaOptimizePage::class)
         ->call('start')
         ->assertSeeHtml('wire:poll.2s.keep-alive="tick"')
         ->call('pause')
@@ -278,7 +279,7 @@ it('does not show a candidate count while optimization is off', function () {
     pageCandidate();
     config(['hata.media.optimize.enabled' => false]);
 
-    $this->get(route('admin.media.optimize'))
+    $this->get(route('admin.pages.media-optimize'))
         ->assertOk()
         ->assertDontSee(trans_choice('hata::media.optimize.candidates', 1, ['count' => 1]))
         ->assertDontSee(__('hata::media.optimize.none'));
@@ -288,7 +289,7 @@ it('pauses a running run once optimization is turned off', function (string $que
     config(['queue.default' => $queue]);
     Queue::fake();
     pageCandidate();
-    $component = Livewire::test('hata::admin.media.optimize')->call('start');
+    $component = Livewire::test(MediaOptimizePage::class)->call('start');
 
     config(['hata.media.optimize.enabled' => false]);
 
@@ -303,7 +304,7 @@ it('pluralizes the progress by the total', function (string $locale) {
     Queue::fake();
     pageCandidate();
 
-    Livewire::test('hata::admin.media.optimize')
+    Livewire::test(MediaOptimizePage::class)
         ->call('start')
         ->assertSee(trans_choice('hata::media.batch.progress', 1, ['processed' => 0, 'total' => 1]));
 
@@ -329,7 +330,7 @@ it('lists a file changed during the run as skipped', function () {
     $run->record(Media::query()->firstOrFail(), OptimizeOutcome::Changed, 10, 10);
     app(OptimizationRunStore::class)->save($run);
 
-    Livewire::test('hata::admin.media.optimize')
+    Livewire::test(MediaOptimizePage::class)
         ->assertSee(trans_choice('hata::media.optimize.skipped_reasons.changed', 1, ['count' => 1]))
         ->assertSee(__('hata::media.optimize.outcomes.changed'));
 });

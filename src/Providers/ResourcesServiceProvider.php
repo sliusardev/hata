@@ -370,7 +370,7 @@ class ResourcesServiceProvider extends ServiceProvider
         $items = [];
 
         foreach ($registry->in($id) as $page) {
-            if ($page->cluster !== null) {
+            if ($page->cluster !== null || ! $page->page->shouldRegisterNavigation()) {
                 continue;
             }
 
@@ -378,14 +378,14 @@ class ResourcesServiceProvider extends ServiceProvider
 
             $items[] = new AdminMenuItem(
                 key: 'pages.'.$page->key,
-                label: $page->page->title(),
+                label: $page->page->navigationLabel(),
                 icon: $page->page->navigationIcon(),
                 route: $route,
                 permission: fn (HataUser $user): bool => Gate::forUser($user)->allows('hata.panel', $panel) && $registry->allows($user, $page),
                 group: $page->page->navigationGroup(),
                 order: $page->order,
-                // current on the page and on the routes named under it (`<id>.pages.<key>.*`)
-                activePattern: $route.'|'.$route.'.*',
+                // current on the page, on the routes named under it (`<id>.pages.<key>.*`) and on those it names
+                activePattern: implode('|', [$route, $route.'.*', ...$page->page->navigationActiveRoutes()]),
                 parent: $page->page->navigationParentItem(),
             );
         }

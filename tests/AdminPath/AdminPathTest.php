@@ -21,7 +21,7 @@ it('serves the admin under a configured path', function () {
     $this->get('/cp-7f3k/users')->assertSuccessful();
 
     expect(route('admin.dashboard'))->toEndWith('/cp-7f3k')
-        ->and(route('admin.media.index'))->toEndWith('/cp-7f3k/media');
+        ->and(route('admin.pages.media'))->toEndWith('/cp-7f3k/media');
 });
 
 it('frees the default admin slug for content', function () {

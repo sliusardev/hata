@@ -5,6 +5,7 @@ use Hata\Content\BlocksResource;
 use Hata\Hata;
 use Hata\Livewire\Admin\Concerns\WithRecordTable;
 use Hata\Livewire\Admin\Maintenance\MaintenanceActionsPage;
+use Hata\Livewire\Admin\Media\MediaLibraryPage;
 use Hata\Livewire\Admin\ThemesPage;
 use Hata\Pages\Page;
 use Hata\Pages\PageEntry;
@@ -132,6 +133,79 @@ class PagesTestOpenPage extends Page
     public function render(): View
     {
         return view()->file(dirname(__DIR__, 2).'/fixtures/views/pages/open-notes.blade.php');
+    }
+}
+
+/**
+ * A page kept out of the menu (`shouldRegisterNavigation()`), with the open notes' view.
+ */
+class PagesTestHiddenPage extends Page
+{
+    public function key(): string
+    {
+        return 'hidden-notes';
+    }
+
+    public function title(): string
+    {
+        return 'Hidden notes';
+    }
+
+    public function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
+    public function render(): View
+    {
+        return view()->file(dirname(__DIR__, 2).'/fixtures/views/pages/open-notes.blade.php');
+    }
+}
+
+/**
+ * A page whose menu item is current on other routes too (`navigationActiveRoutes()`), with a label of its own.
+ */
+class PagesTestActiveRoutesPage extends Page
+{
+    public function key(): string
+    {
+        return 'tracked-notes';
+    }
+
+    public function title(): string
+    {
+        return 'Tracked notes';
+    }
+
+    public function navigationLabel(): string
+    {
+        return 'Tracked';
+    }
+
+    public function permission(): ?string
+    {
+        return null;
+    }
+
+    public function navigationActiveRoutes(): array
+    {
+        return ['admin.tracked.*'];
+    }
+
+    public function render(): View
+    {
+        return view()->file(dirname(__DIR__, 2).'/fixtures/views/pages/open-notes.blade.php');
+    }
+}
+
+/**
+ * A site's page under the key of Hata's media library.
+ */
+class PagesTestMediaPage extends Page
+{
+    public function key(): string
+    {
+        return 'media';
     }
 }
 
@@ -349,6 +423,55 @@ test('a page without a permission opens for any user of the admin and registers 
     $this->actingAs(User::factory()->create());
 
     $this->get('/admin/open-notes')->assertForbidden();
+});
+
+test('a page kept out of the menu has no item, while its route and permission stay', function () {
+    Hata::pages()->add(PagesTestHiddenPage::class);
+    Route::middleware(['web', 'auth', 'verified', 'can:admin.access'])->prefix('admin')
+        ->group(fn () => Route::livewire('hidden-notes', PagesTestHiddenPage::class)->name('admin.pages.hidden-notes'));
+    Route::getRoutes()->refreshNameLookups();
+
+    $user = actingAsPageUser(['hidden-notes.view']);
+
+    expect(collect(app(AdminMenu::class)->for($user)['data']['items'] ?? [])->pluck('key'))->not->toContain('pages.hidden-notes')
+        ->and(app(PermissionRegistry::class)->has('hidden-notes.view'))->toBeTrue();
+
+    $this->get('/admin/hidden-notes')->assertOk()->assertSee('Notes for everyone');
+
+    actingAsPageUser([]);
+
+    $this->get('/admin/hidden-notes')->assertForbidden();
+});
+
+test('a page\'s menu item is current on the routes it names and takes its own label', function () {
+    Hata::pages()->add(PagesTestActiveRoutesPage::class);
+    Route::middleware(['web', 'auth', 'verified', 'can:admin.access'])->prefix('admin')->group(function () {
+        Route::livewire('tracked-notes', PagesTestActiveRoutesPage::class)->name('admin.pages.tracked-notes');
+        Route::get('tracked-elsewhere', fn () => 'elsewhere')->name('admin.tracked.elsewhere');
+    });
+    Route::getRoutes()->refreshNameLookups();
+
+    $user = actingAsPageUser([]);
+    $item = collect(app(AdminMenu::class)->for($user)['data']['items'] ?? [])->firstWhere('key', 'pages.tracked-notes');
+
+    expect($item)->not->toBeNull()
+        ->and($item->label)->toBe('Tracked')
+        ->and($item->activePattern)->toBe('admin.pages.tracked-notes|admin.pages.tracked-notes.*|admin.tracked.*');
+
+    $this->get('/admin/tracked-elsewhere');
+
+    expect($item->isCurrent())->toBeTrue();
+});
+
+test('Hata\'s media library is its own page at the media section\'s segment, and a site\'s page cannot take it', function () {
+    $media = Hata::pages()->find('media');
+
+    expect($media?->class)->toBe(MediaLibraryPage::class)
+        ->and($media?->route())->toBe('admin.pages.media')
+        ->and($media?->url())->toBe(url('/admin/media'))
+        ->and($media?->permission)->toBe('media.view')
+        ->and(app(PermissionRegistry::class)->groups()['media'])->toBe(['media.view', 'media.upload', 'media.edit', 'media.delete'])
+        ->and(fn () => Hata::pages()->add(PagesTestMediaPage::class))->toThrow(InvalidArgumentException::class, 'key [media] is already the page '.MediaLibraryPage::class);
 });
 
 test('a page is refused at registration when it is not usable', function (string $class, string $message) {

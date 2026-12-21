@@ -87,17 +87,17 @@ it('prunes from the library page at most once an hour', function () {
     Cache::flush();
     pendingObject('media/2026/11/a-v1.webp', -1);
 
-    $this->actingAs($user)->get(route('admin.media.index'))->assertOk();
+    $this->actingAs($user)->get(route('admin.pages.media'))->assertOk();
 
     $this->disk->assertMissing('media/2026/11/a-v1.webp');
 
     pendingObject('media/2026/11/b-v1.webp', -1);
-    $this->actingAs($user)->get(route('admin.media.index'))->assertOk();
+    $this->actingAs($user)->get(route('admin.pages.media'))->assertOk();
 
     $this->disk->assertExists('media/2026/11/b-v1.webp');
 
     $this->travel(61)->minutes();
-    $this->actingAs($user)->get(route('admin.media.index'))->assertOk();
+    $this->actingAs($user)->get(route('admin.pages.media'))->assertOk();
 
     $this->disk->assertMissing('media/2026/11/b-v1.webp');
 });

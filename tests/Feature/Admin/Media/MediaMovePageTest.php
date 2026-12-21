@@ -3,6 +3,7 @@
 use App\Models\User;
 use Hata\Actions\Media\MoveMediaToDisk;
 use Hata\Jobs\MoveMediaBatch;
+use Hata\Livewire\Admin\Media\MediaMovePage;
 use Hata\Models\Media;
 use Hata\Support\Media\DiskMoveRunStore;
 use Illuminate\Support\Facades\Cache;
@@ -33,17 +34,17 @@ function movePageCandidate(): Media
 
 it('is closed to guests and to users without media.edit', function () {
     auth()->logout();
-    $this->get(route('admin.media.move'))->assertRedirect(route('login'));
+    $this->get(route('admin.pages.media-move'))->assertRedirect(route('login'));
 
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'media.view'])->create());
-    $this->get(route('admin.media.move'))->assertForbidden();
+    $this->get(route('admin.pages.media-move'))->assertForbidden();
 });
 
 it('shows how many files are on the other disk and where they go', function () {
     movePageCandidate();
     movePageCandidate();
 
-    $this->get(route('admin.media.move'))
+    $this->get(route('admin.pages.media-move'))
         ->assertOk()
         ->assertSee(__('hata::media.move.title'))
         ->assertSee(__('hata::media.move.target', ['storage' => __('hata::site_settings.media.storage.s3')]))
@@ -60,20 +61,20 @@ it('counts only the files this server would place elsewhere and calls it this se
     Media::factory()->create(['disk' => 'public']);
     Media::factory()->document()->create(['disk' => 's3']);
 
-    $this->get(route('admin.media.move'))
+    $this->get(route('admin.pages.media-move'))
         ->assertOk()
         ->assertSee(__('hata::media.move.target', ['storage' => __('hata::site_settings.media.storage.public')]))
         ->assertSee(trans_choice('hata::media.move.candidates', 2, ['count' => 2]));
 });
 
 it('says when nothing is left to move', function () {
-    $this->get(route('admin.media.move'))->assertOk()->assertSee(__('hata::media.move.none'));
+    $this->get(route('admin.pages.media-move'))->assertOk()->assertSee(__('hata::media.move.none'));
 });
 
 it('moves files in the browser when there is no queue', function () {
     $media = movePageCandidate();
 
-    Livewire::test('hata::admin.media.move')
+    Livewire::test(MediaMovePage::class)
         ->call('start')
         ->assertSee(__('hata::media.move.status.running'))
         ->call('tick')
@@ -89,7 +90,7 @@ it('dispatches the job and leaves the move to the queue', function () {
     Queue::fake();
     $media = movePageCandidate();
 
-    Livewire::test('hata::admin.media.move')
+    Livewire::test(MediaMovePage::class)
         ->call('start')
         ->call('tick')
         ->assertSet('browserFallback', false)
@@ -104,7 +105,7 @@ it('continues in the browser when the queue does not pick the move up, unless a 
     Queue::fake();
     $media = movePageCandidate();
 
-    $component = Livewire::test('hata::admin.media.move')->call('start');
+    $component = Livewire::test(MediaMovePage::class)->call('start');
     $this->travel(31)->seconds();
 
     $lock = Cache::lock(MoveMediaToDisk::LOCK, 60);
@@ -122,7 +123,7 @@ it('continues in the browser when the queue does not pick the move up, unless a 
 it('pauses, resumes and stops the move', function () {
     movePageCandidate();
 
-    $component = Livewire::test('hata::admin.media.move')
+    $component = Livewire::test(MediaMovePage::class)
         ->call('start')
         ->call('pause')
         ->assertSee(__('hata::media.batch.resume'));
@@ -138,7 +139,7 @@ it('lists failed files after the run', function () {
     $media = movePageCandidate();
     Storage::disk('local')->delete($media->path);
 
-    Livewire::test('hata::admin.media.move')
+    Livewire::test(MediaMovePage::class)
         ->call('start')
         ->call('tick')
         ->assertSee(__('hata::media.move.outcomes.missing'))
@@ -150,7 +151,7 @@ it('offers a new move to the configured storage after a finished move to the oth
     $media = Media::factory()->create(['disk' => 's3', 'size' => 4]);
     Storage::disk('s3')->put($media->path, 'data');
 
-    $component = Livewire::test('hata::admin.media.move')->call('start')->call('tick')
+    $component = Livewire::test(MediaMovePage::class)->call('start')->call('tick')
         ->assertSee(__('hata::media.move.status.done'));
     expect($media->fresh()->disk)->toBe('public');
 
@@ -170,11 +171,11 @@ it('offers no move while the private local mode from .env is in effect', functio
     Media::factory()->create(['disk' => 's3']);
     Media::factory()->create(['disk' => 'public']);
 
-    $this->get(route('admin.media.move'))
+    $this->get(route('admin.pages.media-move'))
         ->assertOk()
         ->assertSee(__('hata::media.move.none'));
 
-    Livewire::test('hata::admin.media.move')
+    Livewire::test(MediaMovePage::class)
         ->assertSet('candidateCount', 0)
         ->call('start');
 

@@ -32,7 +32,7 @@ it('folds a type\'s taxonomies into its row', function () {
     expect(contentRows(User::factory()->withRole('super-admin')->create()))->toBe([
         'content.pages' => [],
         'content.posts' => ['content.categories', 'content.tags'],
-        'media' => [],
+        'pages.media' => [],
     ]);
 });
 

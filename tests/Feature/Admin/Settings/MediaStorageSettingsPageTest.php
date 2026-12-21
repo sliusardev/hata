@@ -286,12 +286,12 @@ it('links the files on the other disk to the move page for users who may move th
     Media::factory()->create(['disk' => 's3']);
 
     mediaStoragePage()
-        ->assertSee(route('admin.media.move'), escape: false)
+        ->assertSee(route('admin.pages.media-move'), escape: false)
         ->assertSee(__('hata::site_settings.media.storage.move_link', ['storage' => __('hata::site_settings.media.storage.public')]));
 
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'settings.edit'])->create());
 
-    mediaStoragePage()->assertDontSee(route('admin.media.move'), escape: false);
+    mediaStoragePage()->assertDontSee(route('admin.pages.media-move'), escape: false);
 });
 
 it('advertises no move while the private local mode from .env is in effect', function () {
@@ -301,7 +301,7 @@ it('advertises no move while the private local mode from .env is in effect', fun
 
     mediaStoragePage()
         ->assertDontSeeHtml('data-test="files-on-other-disk"')
-        ->assertDontSee(route('admin.media.move'), escape: false);
+        ->assertDontSee(route('admin.pages.media-move'), escape: false);
 });
 
 it('counts the files on the other disk once, not on every update of the tab', function () {

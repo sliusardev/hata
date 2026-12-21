@@ -3,6 +3,7 @@
 use App\Models\User;
 use Hata\Actions\Media\CropMedia;
 use Hata\Exceptions\MediaChangedException;
+use Hata\Livewire\Admin\Media\MediaLibraryPage;
 use Hata\Models\Media;
 use Hata\Models\MediaFolder;
 use Hata\Models\MediaUsage;
@@ -117,7 +118,7 @@ it('applies the crop after confirmation and redirects to the library', function 
         ->assertSee(trans_choice('hata::media.crop.confirm.body', 2))
         ->call('apply')
         ->assertHasNoErrors()
-        ->assertRedirect(route('admin.media.index', ['folder' => $folder->id]));
+        ->assertRedirect(route('admin.pages.media', ['folder' => $folder->id]));
 
     $media->refresh();
     $image = Image::fromBytes((string) Storage::disk('local')->get($media->path));
@@ -149,7 +150,7 @@ it('saves a copy and leaves the source unchanged', function () {
         ->set('edits.crop', ['x' => 0, 'y' => 0, 'w' => 0.5, 'h' => 0.5])
         ->call('saveCopy')
         ->assertHasNoErrors()
-        ->assertRedirect(route('admin.media.index', ['folder' => 'none']));
+        ->assertRedirect(route('admin.pages.media', ['folder' => 'none']));
 
     $copy = Media::query()->whereKeyNot($media->id)->sole();
 
@@ -234,7 +235,7 @@ it('links to the crop page from the details panel for editable images only', fun
     $image = cropPageMedia(makeImage('webp', 800, 600));
     $svg = cropPageMedia('<svg xmlns="http://www.w3.org/2000/svg"/>', attributes: ['mime' => 'image/svg+xml', 'name' => 'a.svg']);
 
-    Livewire::test('hata::admin.media.index')
+    Livewire::test(MediaLibraryPage::class)
         ->call('select', $image->id)
         ->assertSee(route('admin.media.crop', $image), escape: false)
         ->call('select', $svg->id)

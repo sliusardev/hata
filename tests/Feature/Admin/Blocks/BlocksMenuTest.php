@@ -52,7 +52,7 @@ it('shows one Blocks item after the content types, with no submenu, leading to t
     expect(blockMenuRows($admin))->toBe([
         'content.pages' => [],
         'blocks' => [],
-        'media' => [],
+        'pages.media' => [],
     ]);
 
     $this->actingAs($admin)->get(route('admin.clusters.blocks'))->assertRedirect(route('admin.blocks.all.index'));

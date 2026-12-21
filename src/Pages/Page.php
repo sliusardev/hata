@@ -166,6 +166,14 @@ abstract class Page extends Component implements HasActions, HasPageWidgets
         return (string) __("hata_pages.{$this->key()}.label");
     }
 
+    /**
+     * The label of the page's menu item (Filament's `getNavigationLabel()`): its `title()` by default.
+     */
+    public function navigationLabel(): string
+    {
+        return $this->title();
+    }
+
     public function navigationIcon(): string
     {
         return 'document-chart-bar';
@@ -219,6 +227,28 @@ abstract class Page extends Component implements HasActions, HasPageWidgets
     public function navigationParentItem(): ?string
     {
         return null;
+    }
+
+    /**
+     * Whether the page has a menu item (Filament's name): false keeps it out of the menu, while its route and its
+     * permission stay, for a page opened from another one. Read when the menu is built; a page in a cluster is a tab
+     * of its cluster's entry and has no item of its own either way.
+     */
+    public function shouldRegisterNavigation(): bool
+    {
+        return true;
+    }
+
+    /**
+     * Route name patterns (`routeIs()`, full names such as `admin.media.*`) on which the page's menu item is current
+     * besides its own route and the routes named under it: a page's further screens registered elsewhere. None by
+     * default. Read when the menu is built.
+     *
+     * @return list<string>
+     */
+    public function navigationActiveRoutes(): array
+    {
+        return [];
     }
 
     /**

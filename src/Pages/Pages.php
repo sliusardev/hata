@@ -358,6 +358,15 @@ final class Pages extends Registry
         return $this->register($class, true);
     }
 
+    /**
+     * Whether the page is Hata's own page of one of Hata's own sections (its key in `RESERVED`, such as `media`): its
+     * route shares the section's first segment with the section's other routes, so the segment check leaves it out.
+     */
+    public function ownsSection(PageEntry $entry): bool
+    {
+        return ($this->own[$entry->key]['class'] ?? null) === $entry->class && in_array($entry->key, self::RESERVED, true);
+    }
+
     private static function ownPermissionLocked(string $key): InvalidArgumentException
     {
         return new InvalidArgumentException("The permission of Hata's own page [{$key}] cannot be changed.");
@@ -596,7 +605,10 @@ final class Pages extends Registry
             throw self::ownPermissionLocked($key);
         }
 
-        if (in_array($key, self::takenSegments(), true)) {
+        // Hata's own page of one of its own sections (`media`) shares the section's segment with the section's routes
+        $ownSection = ($own || $owner !== null) && in_array($key, self::RESERVED, true);
+
+        if (! $ownSection && in_array($key, self::takenSegments(), true)) {
             throw new InvalidArgumentException($panel === 'admin'
                 ? "The page [{$class}] cannot be registered: its key [{$key}] is the first segment of the admin's own pages."
                 : "The page [{$class}] cannot be registered in the panel [{$panel}]: its key [{$key}] is taken by an admin section, and a page's key is the same in every panel.");
@@ -641,7 +653,8 @@ final class Pages extends Registry
         }
 
         $permission = $instance->permission();
-        $ownsPermission = $permission === "{$key}.view";
+        // Hata's own pages use the permissions Hata declares (`config/internal/permissions.php`), such as `media.view`
+        $ownsPermission = ! $own && $owner === null && $permission === "{$key}.view";
 
         if ($ownsPermission && array_key_exists($key, $this->permissions->groups())) {
             throw new InvalidArgumentException("The page [{$class}] cannot be registered: its permission [{$permission}] belongs to the permission group [{$key}] of another part of the admin. Give the page another key.");

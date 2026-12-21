@@ -27,7 +27,7 @@ view data and head", "Public pages: events").
 | `entriesFor($user)` | `all()` limited to what the user may see (the top bar and the dashboard wrap it as `for($user)`; the menu's `for($user)` returns its groups instead). |
 
 ```php
-Hata::menu()->modify('media', fn (AdminMenuItem $item) => $item->with(order: 5));
+Hata::menu()->modify('pages.media', fn (AdminMenuItem $item) => $item->with(order: 5));
 Hata::dashboard()->remove('recent-changes');
 ```
 
@@ -98,7 +98,7 @@ Details, `AdminMenuItem` and the group API: `docs/specs/admin-menu.md`. Hata's o
 | Item | `dashboard` | 100 (default) | group `platform` |
 | Item | `content.<type>` | 100, 101, … by registry order | group `content`, lazy; taxonomies are nested under their type; never a block type |
 | Item | `blocks` | 800 (`BlocksCluster::navigationSort()`) | group `content`, lazy, no children: the entry of Hata's own Blocks cluster ([blocks](blocks.md), "Admin"); shown to those who may open one of its tabs; route `admin.clusters.blocks` (the redirect to All blocks or Positions); current on both tabs and on block forms (`BlocksResource::activatesClusterMenu()`) |
-| Item | `media` | 900 | group `content` |
+| Item | `pages.media` | 900 | group `content`, lazy: the media library is Hata's own Hata page ([media](media.md)), current on crop and the two batch pages too |
 | Item | `users` / `roles` / `settings` | 10 / 20 / 30 | group `administration` |
 | Item | `pages.themes` / `maintenance` | 35 / 40 | group `administration`, lazy: the Themes page is Hata's own Hata page, current on `admin.pages.themes.*`; `maintenance` is the menu entry of Hata's own Maintenance cluster (its three pages, [hata-pages](hata-pages.md)), current on its pages |
 | Item | `profile` | 10 | group `account` |

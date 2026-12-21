@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
@@ -182,7 +183,8 @@ new class extends Component {
         $this->extensions = $acceptance->extensions;
         $this->label = $label;
         $this->detached = $detached;
-        $this->linksToLibrary = app(CurrentPanel::class)->get()?->isAdmin() ?? Gate::allows('hata.panel', app(Panels::class)->admin());
+        $this->linksToLibrary = Route::has('admin.pages.media')
+            && (app(CurrentPanel::class)->get()?->isAdmin() ?? Gate::allows('hata.panel', app(Panels::class)->admin()));
     }
 
     /**
@@ -938,7 +940,7 @@ new class extends Component {
                                     @endif
 
                                     @if ($linksToLibrary)
-                                        <flux:link :href="route('admin.media.index', ['folder' => $focused->folder_id ?? 'none'])" target="_blank" class="text-sm" data-test="media-picker-library-link">
+                                        <flux:link :href="route('admin.pages.media', ['folder' => $focused->folder_id ?? 'none'])" target="_blank" class="text-sm" data-test="media-picker-library-link">
                                             {{ __('hata::media.picker.open_in_library') }}
                                         </flux:link>
                                     @endif

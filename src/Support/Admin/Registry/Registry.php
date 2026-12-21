@@ -51,7 +51,7 @@ abstract class Registry
     abstract public function name(): string;
 
     /**
-     * What the entry does, in one line, for `hata:admin`: "route [admin.media.index] in group [content]", ….
+     * What the entry does, in one line, for `hata:admin`: "route [admin.pages.media] in group [content]", ….
      *
      * @param  TEntry  $entry
      */

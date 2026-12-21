@@ -28,11 +28,11 @@
                 data-test="media-select-page"
             />
         </flux:table.column>
-        <flux:table.column sortable :sorted="$sortBy === 'name'" :direction="$sortDirection" x-on:click="$wire.sort('name', true)">{{ __('hata::media.index.columns.file') }}</flux:table.column>
+        <flux:table.column sortable :sorted="$sortBy === 'name'" :direction="$sortDirection" x-on:click="$wire.sortFiles('name', true)">{{ __('hata::media.index.columns.file') }}</flux:table.column>
         <flux:table.column class="max-md:hidden">{{ __('hata::media.index.columns.type') }}</flux:table.column>
-        <flux:table.column sortable :sorted="$sortBy === 'size'" :direction="$sortDirection" x-on:click="$wire.sort('size', true)">{{ __('hata::media.index.columns.size') }}</flux:table.column>
+        <flux:table.column sortable :sorted="$sortBy === 'size'" :direction="$sortDirection" x-on:click="$wire.sortFiles('size', true)">{{ __('hata::media.index.columns.size') }}</flux:table.column>
         <flux:table.column class="max-lg:hidden">{{ __('hata::media.index.columns.usage') }}</flux:table.column>
-        <flux:table.column sortable :sorted="$sortBy === 'created_at'" :direction="$sortDirection" x-on:click="$wire.sort('created_at', true)" class="max-lg:hidden">{{ __('hata::media.index.columns.uploaded') }}</flux:table.column>
+        <flux:table.column sortable :sorted="$sortBy === 'created_at'" :direction="$sortDirection" x-on:click="$wire.sortFiles('created_at', true)" class="max-lg:hidden">{{ __('hata::media.index.columns.uploaded') }}</flux:table.column>
         <flux:table.column align="end"><span class="sr-only">{{ __('hata::media.index.columns.actions') }}</span></flux:table.column>
     </flux:table.columns>
 

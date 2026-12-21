@@ -18,9 +18,9 @@
             {{ __('hata::site_settings.media.existing_none') }}
         @endif
     </flux:callout.text>
-    @if ($card['enabled'])
+    @if ($card['enabled'] && Route::has('admin.pages.media-optimize'))
         <x-slot name="actions">
-            <flux:button size="sm" :href="route('admin.media.optimize')" wire:navigate>{{ __('hata::site_settings.media.existing_button') }}</flux:button>
+            <flux:button size="sm" :href="route('admin.pages.media-optimize')" wire:navigate>{{ __('hata::site_settings.media.existing_button') }}</flux:button>
         </x-slot>
     @endif
 </flux:callout>
