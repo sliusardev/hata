@@ -231,6 +231,8 @@ class ProfilePage extends AccountPage
             }
         }
 
+        // the exception was caught: a round is counted here, so a closed flyout or folded card opens on the same error again
+        $this->formErrorRound++;
         $this->dispatch('record-form-invalid');
     }
 

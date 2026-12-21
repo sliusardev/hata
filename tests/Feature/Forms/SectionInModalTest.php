@@ -477,6 +477,23 @@ it('saves a page\'s inModal() fields with its Save, and opens the flyout again o
     expect($page->get('saved'))->toMatchArray(['name' => 'Hata', 'iban' => 'UA1', 'note' => 'Later']);
 });
 
+it('opens the Profile page\'s flyout again on every refused save with the same error', function () {
+    test()->actingAs(User::factory()->withPermissions(['admin.access'])->create());
+    $class = new class extends ProfilePage
+    {
+        public function form(): array
+        {
+            return [Section::make('More')->inModal()->schema([TextInput::make('name')->required()])];
+        }
+    };
+
+    $page = Livewire::test($class::class)->set('data.name', '')->call('save')->assertHasErrors('data.name');
+    expect(modalReopens($page->html(), 'section-0', 1))->toBeTrue();
+
+    $page->call('save')->assertHasErrors('data.name');
+    expect(modalReopens($page->html(), 'section-0', 2))->toBeTrue();
+});
+
 it('draws a modal form card as a side card on a page\'s form, the profile page and registration', function () {
     test()->actingAs(User::factory()->withPermissions(['admin.access'])->create());
     view()->addNamespace('form-fixtures', dirname(__DIR__, 3).'/workbench/resources/views/forms');

@@ -15,8 +15,8 @@ use InvalidArgumentException;
  * the browser; its fields stay in the form. `columns()` lays its fields out in a grid, each one column wide unless its
  * `columnSpan()` says otherwise. `collapsible()`, `collapsed()` and `persistCollapsed()` (Filament's names) let the heading
  * fold the card in the browser. `icon()` draws a Flux icon before the heading. `inModal()` takes the card out of the form's
- * flow: a button in the page header (or an item of its "⋮": `inMenu()`) opens it in a flyout drawn inside the record form (a resource's or a content
- * type's form only, at its top level: `Form::make()` and `Tab::schema()` refuse it elsewhere).
+ * flow: a button in the page header (or an item of its "⋮": `inMenu()`) opens it in a flyout drawn inside the form (a resource's, a content
+ * type's or a page's form only, at its top level: `Form::make()` and `Tab::schema()` refuse it elsewhere).
  */
 class Section implements Container
 {
