@@ -188,7 +188,7 @@ describe('optimize existing card', function () {
             ->assertSeeHtml('data-test="optimize-existing-card"')
             ->assertSeeHtml('data-test="optimize-existing-count">2<')
             ->assertSee('1.1 MB')
-            ->assertSeeHtml(route('admin.media.optimize'));
+            ->assertSeeHtml(route('admin.pages.media-optimize'));
     });
 
     it('says all images match when there are no candidates', function () {
@@ -225,7 +225,7 @@ describe('optimize existing card', function () {
             ->set('data.media_optimize', true)
             ->assertSeeHtml('data-test="optimize-existing-unsaved"')
             ->assertDontSeeHtml('data-test="optimize-existing-count"')
-            ->assertDontSeeHtml(route('admin.media.optimize'));
+            ->assertDontSeeHtml(route('admin.pages.media-optimize'));
     });
 
     it('shows a paused run with its status', function () {
@@ -246,7 +246,7 @@ describe('optimize existing card', function () {
             ->assertSeeHtml('data-test="optimize-existing-progress"')
             ->assertSee(__('hata::media.optimize.status.paused'))
             ->assertSee(trans_choice('hata::media.batch.progress', 4, ['processed' => 1, 'total' => 4]))
-            ->assertSeeHtml(route('admin.media.optimize'));
+            ->assertSeeHtml(route('admin.pages.media-optimize'));
     });
 
     it('ignores a stale run and shows the estimate', function () {

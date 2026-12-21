@@ -4,6 +4,7 @@ use App\Models\User;
 use Hata\Actions\Media\DeleteMedia;
 use Hata\Actions\Settings\RemoveShareImage;
 use Hata\Actions\Settings\SetShareImage;
+use Hata\Livewire\Admin\Media\MediaLibraryPage;
 use Hata\Models\Media;
 use Hata\Models\MediaUsage;
 use Hata\Models\Setting;
@@ -93,7 +94,7 @@ it('shows the usage in the media details with a link to the Site section', funct
     $media = shareMedia();
     app(SetShareImage::class)->handle($actor, $media->id);
 
-    Livewire::test('hata::admin.media.index')
+    Livewire::test(MediaLibraryPage::class)
         ->call('select', $media->id)
         ->assertSee(__('hata::site_settings.seo.usage'))
         ->assertSeeHtml('href="'.route('admin.pages.site-settings').'"');

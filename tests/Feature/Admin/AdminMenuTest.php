@@ -113,6 +113,7 @@ it('marks the current item of each section', function (string $url, string $labe
 })->with([
     'a content list' => ['/admin/content/pages', 'Pages'],
     'a media page' => ['/admin/media', 'Media'],
+    'the media optimize page' => ['/admin/media-optimize', 'Media'],
     'a users page' => ['/admin/users/create', 'Users'],
     'a settings page' => ['/admin/settings/site', 'Site settings'],
     'a resource list' => ['/admin/resources/machines', 'Machines'],
@@ -366,12 +367,12 @@ it('does not treat a modify of an absent lazy item as a mistake', function () {
 });
 
 it('moves an item by modify', function () {
-    app(AdminMenu::class)->modify('media', fn (AdminMenuItem $item) => $item->with(order: 1));
+    app(AdminMenu::class)->modify('pages.media', fn (AdminMenuItem $item) => $item->with(order: 1));
     $admin = User::factory()->withRole('super-admin')->create();
 
     $keys = collect(app(AdminMenu::class)->for($admin)['content']['items'])->pluck('key')->all();
 
-    expect($keys[0])->toBe('media');
+    expect($keys[0])->toBe('pages.media');
 });
 
 it('makes groups collapsible and changes them with modifyGroup', function () {

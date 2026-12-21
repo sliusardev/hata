@@ -1,94 +1,16 @@
-<?php
-
-use Hata\Actions\Media\MoveMediaToDisk;
-use Hata\Jobs\MoveMediaBatch;
-use Hata\Livewire\Admin\MediaBatchPage;
-use Hata\Models\Media;
-use Hata\Contracts\HataUser;
-use Hata\Notifications\Notification;
-use Livewire\Attributes\Computed;
-use Livewire\Attributes\Layout;
-use Livewire\Attributes\Title;
-
-new #[Layout('hata::layouts.app')] #[Title('hata::media.move.title')] class extends MediaBatchPage {
-    /**
-     * The storage the candidates are counted against: the target of a move that is going on, else (no move, or a
-     * finished one) the configured storage, which is also where a new move goes. For "this server" (`public`) a row is
-     * a candidate only when it is not where an upload would put it (MoveMediaToDisk::candidates()).
-     */
-    #[Computed]
-    public function target(): string
-    {
-        $run = $this->run;
-
-        return $run !== null && $run->status !== 'done' ? $run->target : (string) config('hata.media.disk');
-    }
-
-    /**
-     * None while the target is not a storage files can be moved to (the private `local` mode set in `.env`), so the
-     * page never offers a move the engine refuses.
-     */
-    #[Computed]
-    public function candidateCount(): int
-    {
-        if (! in_array($this->target, MoveMediaToDisk::TARGETS, true)) {
-            return 0;
-        }
-
-        return MoveMediaToDisk::candidates($this->target)->count();
-    }
-
-    protected function engine(): MoveMediaToDisk
-    {
-        return app(MoveMediaToDisk::class);
-    }
-
-    protected function authorizeRun(): void
-    {
-        $this->authorize('moveToDisk', Media::class);
-    }
-
-    /**
-     * A new move goes to the configured storage (the target the page counts candidates against).
-     */
-    protected function startRun(HataUser $actor): bool
-    {
-        try {
-            $this->engine()->start($actor, $this->target);
-        } catch (InvalidArgumentException) {
-            Notification::make()->title(__('hata::media.move.not_configured'))->danger()->send();
-
-            return false;
-        }
-
-        return true;
-    }
-
-    protected function dispatchBatch(string $runId): void
-    {
-        MoveMediaBatch::dispatch($runId);
-    }
-
-    protected function refresh(): void
-    {
-        parent::refresh();
-        unset($this->target, $this->candidateCount);
-    }
-}; ?>
-
 @php
     $run = $this->run;
     $browserMode = ! $this->queueAvailable || $this->browserFallback;
     // keep-alive: browsers throttle polling in background tabs, and in browser mode the tab is what moves the files.
     $polling = $run?->status === 'running';
     // The progress card names the disk of its own move; the idle card the one a new move would use.
-    $storage = __('hata::site_settings.media.storage.'.($run?->target ?? $this->target));
+    $storage = __('hata::site_settings.media.storage.'.($run?->target ?? $this->destination));
     $outcomeColors = ['moved' => 'green', 'missing' => 'red', 'failed' => 'amber', 'changed' => 'zinc'];
 @endphp
 
-<x-hata::admin.content section="media" natural="3xl" class="space-y-6" data-test="media-move" :wire:poll.2s.keep-alive="$polling ? 'tick' : null">
+<x-hata::admin.content :width="$this->contentWidth($this->naturalContentWidth())" class="space-y-6" data-test="media-move" :wire:poll.2s.keep-alive="$polling ? 'tick' : null">
     <div class="flex items-center gap-3">
-        <flux:button variant="ghost" icon="arrow-left" :href="route('admin.media.index')" wire:navigate :aria-label="__('hata::media.batch.back')" :tooltip="__('hata::media.batch.back')" />
+        <flux:button variant="ghost" icon="arrow-left" :href="route('admin.pages.media')" wire:navigate :aria-label="__('hata::media.batch.back')" :tooltip="__('hata::media.batch.back')" />
         <div class="min-w-0">
             <flux:heading size="xl" level="1">{{ __('hata::media.move.title') }}</flux:heading>
             <flux:text>{{ __('hata::media.move.description') }}</flux:text>
@@ -156,7 +78,7 @@ new #[Layout('hata::layouts.app')] #[Title('hata::media.move.title')] class exte
                 </div>
                 <div>
                     <dt class="text-sm text-zinc-500 dark:text-zinc-400">{{ __('hata::media.move.stats.size') }}</dt>
-                    <dd class="font-medium" data-test="move-size">{{ Media::formatBytes($run->bytesMoved) }}</dd>
+                    <dd class="font-medium" data-test="move-size">{{ \Hata\Models\Media::formatBytes($run->bytesMoved) }}</dd>
                 </div>
                 <div>
                     <dt class="text-sm text-zinc-500 dark:text-zinc-400">{{ __('hata::media.move.stats.skipped') }}</dt>
@@ -207,7 +129,7 @@ new #[Layout('hata::layouts.app')] #[Title('hata::media.move.title')] class exte
                         <li wire:key="recent-{{ $loop->index }}-{{ $item['name'] }}" class="flex items-center justify-between gap-3 py-2">
                             <span class="min-w-0 truncate text-sm">{{ $item['name'] }}</span>
                             <span class="flex shrink-0 items-center gap-3 text-sm text-zinc-500 dark:text-zinc-400">
-                                <span>{{ Media::formatBytes((int) ($item['size'] ?? 0)) }}</span>
+                                <span>{{ \Hata\Models\Media::formatBytes((int) ($item['size'] ?? 0)) }}</span>
                                 <flux:badge :color="$outcomeColors[$item['outcome']] ?? 'zinc'" size="sm">{{ __("hata::media.move.outcomes.{$item['outcome']}") }}</flux:badge>
                             </span>
                         </li>

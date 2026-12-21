@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use Hata\Actions\Media\ZipMedia;
+use Hata\Livewire\Admin\Media\MediaLibraryPage;
 use Hata\Models\Media;
 use Hata\Models\MediaFolder;
 use Hata\Models\MediaUsage;
@@ -24,7 +25,7 @@ it('bulk deletes after confirmation', function () {
     [$first, $second, $kept] = [mediaWithFiles(), mediaWithFiles(), mediaWithFiles()];
     MediaUsage::query()->create(['media_id' => $first->id, 'usable_type' => User::class, 'usable_id' => 1, 'field' => 'cover']);
 
-    $component = Livewire::test('hata::admin.media.index')
+    $component = Livewire::test(MediaLibraryPage::class)
         ->set('view', 'list')
         ->set('selected', [(string) $first->id, (string) $second->id, '999999', 'x'])
         ->assertSeeHtml('data-test="media-bulk-bar"')
@@ -51,7 +52,7 @@ it('refuses a bulk delete without media.delete', function () {
     $this->actingAs(mediaManager([]));
     $media = mediaWithFiles();
 
-    Livewire::test('hata::admin.media.index')
+    Livewire::test(MediaLibraryPage::class)
         ->set('selected', [$media->id])
         ->assertDontSeeHtml('data-test="media-bulk-delete"')
         ->call('confirmBulkDelete')
@@ -67,7 +68,7 @@ it('selects tiles in the grid while selecting several', function () {
     $this->actingAs(mediaManager());
     $media = Media::factory()->create();
 
-    Livewire::test('hata::admin.media.index')
+    Livewire::test(MediaLibraryPage::class)
         ->call('toggleSelected', $media->id)
         ->assertSet('selected', [$media->id])
         ->call('toggleSelected', 999_999)
@@ -80,7 +81,7 @@ it('selects every file on the list page at once', function () {
     $this->actingAs(mediaManager());
     $ids = Media::factory()->count(3)->create()->pluck('id')->sort()->values()->all();
 
-    $component = Livewire::test('hata::admin.media.index')
+    $component = Livewire::test(MediaLibraryPage::class)
         ->set('view', 'list')
         ->call('togglePageSelection');
 
@@ -93,7 +94,7 @@ it('clears the selection when the filters change', function () {
     $this->actingAs(mediaManager());
     $media = Media::factory()->create();
 
-    Livewire::test('hata::admin.media.index')
+    Livewire::test(MediaLibraryPage::class)
         ->call('toggleSelected', $media->id)
         ->set('search', 'x')
         ->assertSet('selected', []);
@@ -104,7 +105,7 @@ it('sends the zip download to the zip route with the selected ids', function () 
     $first = Media::factory()->create();
     $second = Media::factory()->create();
 
-    Livewire::test('hata::admin.media.index')
+    Livewire::test(MediaLibraryPage::class)
         ->set('selected', [$first->id, $second->id])
         ->assertSeeHtml('data-test="media-bulk-zip"')
         ->call('downloadZip')
@@ -115,7 +116,7 @@ it('refuses a zip with more files than the cap', function () {
     $this->actingAs(mediaManager());
     $ids = Media::factory()->count(ZipMedia::MAX_FILES + 1)->create()->modelKeys();
 
-    Livewire::test('hata::admin.media.index')
+    Livewire::test(MediaLibraryPage::class)
         ->set('selected', $ids)
         ->call('downloadZip')
         ->assertNoRedirect()
@@ -128,7 +129,7 @@ it('moves the selected files with "Move to…" and clears the selection', functi
     [$first, $second] = Media::factory()->count(2)->create();
     $untouched = Media::factory()->create();
 
-    Livewire::test('hata::admin.media.index')
+    Livewire::test(MediaLibraryPage::class)
         ->set('selected', [$first->id, $second->id])
         ->assertSeeHtml('data-test="media-bulk-move"')
         ->assertSee('Products')
@@ -140,7 +141,7 @@ it('moves the selected files with "Move to…" and clears the selection', functi
         ->and($second->refresh()->folder_id)->toBe($folder->id)
         ->and($untouched->refresh()->folder_id)->toBeNull();
 
-    Livewire::test('hata::admin.media.index')
+    Livewire::test(MediaLibraryPage::class)
         ->set('selected', [$first->id])
         ->call('moveSelected', null);
 
@@ -151,7 +152,7 @@ it('hides "Move to…" without media.edit', function () {
     $this->actingAs(mediaManager());
     $media = Media::factory()->create();
 
-    Livewire::test('hata::admin.media.index')
+    Livewire::test(MediaLibraryPage::class)
         ->set('selected', [$media->id])
         ->assertSeeHtml('data-test="media-bulk-bar"')
         ->assertDontSeeHtml('data-test="media-bulk-move"');
@@ -167,7 +168,7 @@ it('lets the browser pick the dragged ids, with the "N files" forms rendered onc
     ]));
 
     foreach (['grid', 'list'] as $view) {
-        $html = Livewire::withQueryParams(['view' => $view])->test('hata::admin.media.index')
+        $html = Livewire::withQueryParams(['view' => $view])->test(MediaLibraryPage::class)
             ->set('selected', [$first->id, $second->id])
             ->html();
 
@@ -188,7 +189,7 @@ it('selects a range with shift and single files with ctrl or cmd', function () {
         ->values();
     [$a, $b, $c, $d, $e, $f] = $files->all();
 
-    Livewire::test('hata::admin.media.index')
+    Livewire::test(MediaLibraryPage::class)
         ->call('pick', $b->id, 'toggle')
         ->assertSet('selected', [$b->id])
         ->call('pick', $e->id, 'range')
@@ -205,7 +206,7 @@ it('starts a shift range from the file opened last', function () {
         ->map(fn (int $day) => Media::factory()->create(['created_at' => now()->subDays($day)]))
         ->all();
 
-    Livewire::test('hata::admin.media.index')
+    Livewire::test(MediaLibraryPage::class)
         ->call('select', $c->id)
         ->call('pick', $a->id, 'range')
         ->assertSet('selected', [$a->id, $b->id, $c->id]);
@@ -217,7 +218,7 @@ it('anchors the shift range at a checkbox ticked in the list', function () {
         ->map(fn (int $day) => Media::factory()->create(['created_at' => now()->subDays($day)]))
         ->all();
 
-    Livewire::withQueryParams(['view' => 'list'])->test('hata::admin.media.index')
+    Livewire::withQueryParams(['view' => 'list'])->test(MediaLibraryPage::class)
         ->set('selected', [(string) $a->id])
         ->assertSet('selectionAnchor', $a->id)
         ->call('pick', $c->id, 'range')
@@ -228,7 +229,7 @@ it('selects the files touched by the mouse box, replacing or adding with a modif
     $this->actingAs(mediaManager(['media.edit']));
     [$a, $b, $c, $d] = Media::factory()->count(4)->create()->all();
 
-    Livewire::test('hata::admin.media.index')
+    Livewire::test(MediaLibraryPage::class)
         ->assertSeeHtml('x-data="mediaMarquee"')
         ->assertSeeHtml('data-media-id="'.$a->id.'"')
         ->set('selected', [$d->id])
@@ -245,7 +246,7 @@ it('forgets the shift anchor when the selection is cleared', function () {
     $this->actingAs(mediaManager(['media.edit']));
     [$a, $b] = Media::factory()->count(2)->create()->all();
 
-    Livewire::test('hata::admin.media.index')
+    Livewire::test(MediaLibraryPage::class)
         ->call('pick', $a->id, 'toggle')
         ->assertSet('selectionAnchor', $a->id)
         ->call('clearSelection')
@@ -259,7 +260,7 @@ it('toggles the file for a pick mode it does not know', function () {
     $this->actingAs(mediaManager(['media.edit']));
     $media = Media::factory()->create();
 
-    Livewire::test('hata::admin.media.index')
+    Livewire::test(MediaLibraryPage::class)
         ->call('pick', $media->id, 'whatever')
         ->assertSet('selected', [$media->id])
         ->call('pick', $media->id, 'whatever')
@@ -272,7 +273,7 @@ it('keeps the shift anchor when several checkboxes change at once', function () 
         ->map(fn (int $day) => Media::factory()->create(['created_at' => now()->subDays($day)]))
         ->all();
 
-    Livewire::withQueryParams(['view' => 'list'])->test('hata::admin.media.index')
+    Livewire::withQueryParams(['view' => 'list'])->test(MediaLibraryPage::class)
         ->set('selected', [(string) $b->id])
         ->assertSet('selectionAnchor', $b->id)
         ->set('selected', [(string) $a->id, (string) $b->id, (string) $c->id])
@@ -286,7 +287,7 @@ it('moves nothing from the bulk bar without media.edit', function () {
     $folder = MediaFolder::factory()->create();
     $media = Media::factory()->create();
 
-    Livewire::test('hata::admin.media.index')
+    Livewire::test(MediaLibraryPage::class)
         ->set('selected', [$media->id])
         ->call('moveSelected', $folder->id)
         ->assertNotified(toastOf('danger', __('hata::media.errors.forbidden')))
@@ -299,7 +300,7 @@ it('lets a plain click unpick tiles once anything is selected', function () {
     $this->actingAs(mediaManager());
     [$one, $two] = Media::factory()->count(2)->create();
 
-    Livewire::test('hata::admin.media.index')
+    Livewire::test(MediaLibraryPage::class)
         ->assertSeeHtml('$wire.select('.$one->id.', true)')
         ->call('selectBox', [$one->id, $two->id])
         ->assertSeeHtml('$wire.toggleSelected('.$one->id.', true)')

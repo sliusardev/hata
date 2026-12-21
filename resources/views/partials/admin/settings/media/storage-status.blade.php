@@ -27,7 +27,7 @@
             <flux:callout.text>
                 {{ trans_choice('hata::site_settings.media.storage.other_disk', $otherDisk, ['count' => $otherDisk]) }}
                 @can('moveToDisk', Hata\Models\Media::class)
-                    <flux:link :href="route('admin.media.move')" wire:navigate data-test="move-files-link">{{ __('hata::site_settings.media.storage.move_link', ['storage' => __('hata::site_settings.media.storage.'.config('hata.media.disk'))]) }}</flux:link>
+                    <flux:link :href="route('admin.pages.media-move')" wire:navigate data-test="move-files-link">{{ __('hata::site_settings.media.storage.move_link', ['storage' => __('hata::site_settings.media.storage.'.config('hata.media.disk'))]) }}</flux:link>
                 @endcan
             </flux:callout.text>
         </flux:callout>

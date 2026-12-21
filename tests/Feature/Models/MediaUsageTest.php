@@ -3,6 +3,7 @@
 use App\Models\User;
 use Hata\Actions\Media\DeleteFolder;
 use Hata\Actions\Media\DeleteMedia;
+use Hata\Livewire\Admin\Media\MediaLibraryPage;
 use Hata\Models\Entry;
 use Hata\Models\Media;
 use Hata\Models\MediaFolder;
@@ -109,7 +110,7 @@ it('shows the usage label and link in the details panel and the delete dialog', 
     $label = 'Fixture '.$usable->id.' / logo';
     $href = 'https://example.test/fixtures/'.$usable->id;
 
-    Livewire::test('hata::admin.media.index')
+    Livewire::test(MediaLibraryPage::class)
         ->call('select', $media->id)
         ->assertSeeHtml('href="'.$href.'"')
         ->assertSee($label)

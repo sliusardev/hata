@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Hata\Livewire\Admin\Media\MediaLibraryPage;
 use Hata\Models\Media;
 use Hata\Models\MediaFolder;
 use Hata\Models\MediaUsage;
@@ -32,7 +33,7 @@ it('shows the library to users with media.view', function () {
     Media::factory()->create(['name' => 'hero-kyiv-autumn.webp']);
     Media::factory()->document()->create(['name' => 'price-list.pdf']);
 
-    $this->get(route('admin.media.index'))
+    $this->get(route('admin.pages.media'))
         ->assertOk()
         ->assertSee('hero-kyiv-autumn.webp')
         ->assertSee('price-list.pdf');
@@ -41,17 +42,17 @@ it('shows the library to users with media.view', function () {
 it('is forbidden without media.view', function () {
     $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
 
-    $this->get(route('admin.media.index'))->assertForbidden();
+    $this->get(route('admin.pages.media'))->assertForbidden();
 });
 
 it('shows the content group in the sidebar only with media.view', function () {
     $this->actingAs(mediaViewer());
     $this->get(route('admin.dashboard'))
         ->assertSee(__('hata::navigation.content'))
-        ->assertSee('href="'.route('admin.media.index', absolute: false).'"', false);
+        ->assertSee('href="'.route('admin.pages.media', absolute: false).'"', false);
 
     $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
-    $this->get(route('admin.dashboard'))->assertDontSee('href="'.route('admin.media.index', absolute: false).'"', false);
+    $this->get(route('admin.dashboard'))->assertDontSee('href="'.route('admin.pages.media', absolute: false).'"', false);
 });
 
 it('filters by folder, no folder, type, month, unused and search', function (string $filter) {
@@ -100,7 +101,7 @@ it('filters by folder, no folder, type, month, unused and search', function (str
         })(),
     };
 
-    Livewire::test('hata::admin.media.index')
+    Livewire::test(MediaLibraryPage::class)
         ->assertSee($hidden)
         ->set($params)
         ->assertSee($visible)
@@ -112,7 +113,7 @@ it('falls back to all files when the open folder no longer exists', function () 
     Media::factory()->create(['name' => 'anywhere.webp']);
 
     Livewire::withQueryParams(['folder' => '999'])
-        ->test('hata::admin.media.index')
+        ->test(MediaLibraryPage::class)
         ->assertSet('folder', null)
         ->assertSee('anywhere.webp');
 });
@@ -121,7 +122,7 @@ it('shows 40 tiles and more on demand', function () {
     $this->actingAs(mediaViewer());
     Media::factory()->count(45)->create();
 
-    $component = Livewire::test('hata::admin.media.index');
+    $component = Livewire::test(MediaLibraryPage::class);
     expect(substr_count($component->html(), 'data-test="media-tile"'))->toBe(40);
 
     $component->call('showMore');
@@ -131,13 +132,13 @@ it('shows 40 tiles and more on demand', function () {
 it('refuses a grid limit set from the client', function () {
     $this->actingAs(mediaViewer());
 
-    Livewire::test('hata::admin.media.index')->set('gridLimit', 1_000_000_000);
+    Livewire::test(MediaLibraryPage::class)->set('gridLimit', 1_000_000_000);
 })->throws(CannotUpdateLockedPropertyException::class);
 
 it('never grows the grid past its cap', function () {
     $this->actingAs(mediaViewer());
 
-    $component = Livewire::test('hata::admin.media.index');
+    $component = Livewire::test(MediaLibraryPage::class);
 
     foreach (range(1, 15) as $ignored) {
         $component->call('showMore');
@@ -150,7 +151,7 @@ it('tells the user to switch to the list once the grid reached its cap', functio
     $this->actingAs(mediaViewer());
     Media::factory()->count(401)->create();
 
-    $component = Livewire::test('hata::admin.media.index')
+    $component = Livewire::test(MediaLibraryPage::class)
         ->assertDontSeeHtml('data-test="media-grid-capped"');
 
     foreach (range(1, 9) as $ignored) {
@@ -167,7 +168,7 @@ it('ignores hostile url input', function (array $params) {
     $this->actingAs(mediaViewer());
     Media::factory()->create(['name' => 'still-here.webp']);
 
-    $this->get(route('admin.media.index', $params))
+    $this->get(route('admin.pages.media', $params))
         ->assertOk()
         ->assertSee('still-here.webp');
 })->with([
@@ -187,7 +188,7 @@ it('sorts the list by size', function () {
     Media::factory()->create(['name' => 'small.webp', 'size' => 100_000]);
     Media::factory()->create(['name' => 'medium.webp', 'size' => 200_000]);
 
-    Livewire::test('hata::admin.media.index')
+    Livewire::test(MediaLibraryPage::class)
         ->set('view', 'list')
         ->call('sort', 'size')
         ->assertSeeInOrder(['small.webp', 'medium.webp', 'large.webp'])
@@ -201,7 +202,7 @@ it('keeps filters in the url', function () {
     Media::factory()->image()->create(['name' => 'photo.webp']);
 
     Livewire::withQueryParams(['type' => 'document'])
-        ->test('hata::admin.media.index')
+        ->test(MediaLibraryPage::class)
         ->assertSet('type', 'document')
         ->assertSee('price-list.pdf')
         ->assertDontSee('photo.webp');
@@ -214,7 +215,7 @@ it('does not run a query per tile', function (string $view) {
     $countQueries = function () use ($view): int {
         DB::flushQueryLog();
         DB::enableQueryLog();
-        Livewire::withQueryParams(['view' => $view])->test('hata::admin.media.index');
+        Livewire::withQueryParams(['view' => $view])->test(MediaLibraryPage::class);
         DB::disableQueryLog();
 
         return count(DB::getQueryLog());
@@ -235,10 +236,10 @@ it('drags the tile, not its thumbnail image, so the uploader does not take it fo
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'media.view', 'media.edit'])->create());
     Media::factory()->create(['thumb_path' => 'media/thumbs/x.webp']);
 
-    Livewire::test('hata::admin.media.index')
+    Livewire::test(MediaLibraryPage::class)
         ->assertSeeHtmlInOrder(['draggable="true"', 'loading="lazy" draggable="false"']);
 
-    Livewire::withQueryParams(['view' => 'list'])->test('hata::admin.media.index')
+    Livewire::withQueryParams(['view' => 'list'])->test(MediaLibraryPage::class)
         ->assertSeeHtml('loading="lazy" draggable="false"');
 });
 
@@ -246,7 +247,7 @@ it('marks the open and the selected files in the grid and the list', function ()
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'media.view', 'media.edit'])->create());
     [$open, $picked, $other] = Media::factory()->count(3)->create(['thumb_path' => 'media/thumbs/x.webp'])->all();
 
-    $grid = Livewire::test('hata::admin.media.index')
+    $grid = Livewire::test(MediaLibraryPage::class)
         ->call('select', $open->id)
         ->set('selected', [$picked->id])
         ->html();
@@ -261,7 +262,7 @@ it('marks the open and the selected files in the grid and the list', function ()
         ->and($active($grid, $other, 'data-media-id'))->toBeFalse()
         ->and($grid)->toContain('outline-accent');
 
-    $list = Livewire::withQueryParams(['view' => 'list'])->test('hata::admin.media.index')
+    $list = Livewire::withQueryParams(['view' => 'list'])->test(MediaLibraryPage::class)
         ->call('select', $open->id)
         ->html();
 
@@ -272,7 +273,7 @@ it('keeps the outline of the open tile when it has focus', function () {
     $this->actingAs(mediaViewer());
     $media = Media::factory()->create();
 
-    $html = Livewire::test('hata::admin.media.index')->call('select', $media->id)->html();
+    $html = Livewire::test(MediaLibraryPage::class)->call('select', $media->id)->html();
 
     preg_match('/<button[^>]*data-media-id="'.$media->id.'"[^>]*>/', $html, $tile);
 
@@ -292,7 +293,7 @@ it('shows the stable app url in the details panel even for a direct cloud file',
 
     expect($media->url())->toStartWith('https://cdn.example.test/');
 
-    Livewire::test('hata::admin.media.index')
+    Livewire::test(MediaLibraryPage::class)
         ->call('select', $media->id)
         ->assertSeeHtml('value="'.$media->appUrl().'"')
         ->assertDontSeeHtml('value="'.$media->url().'"');
@@ -307,7 +308,7 @@ describe('direct serving warning', function () {
     it('warns settings editors when the storage link is missing or the files are unreachable', function (string $state) {
         DirectServing::fake(state: $state);
 
-        $this->get(route('admin.media.index'))
+        $this->get(route('admin.pages.media'))
             ->assertOk()
             ->assertSee(__('hata::media.index.direct_warning'))
             ->assertSee(route('admin.pages.media-settings'), false);
@@ -316,20 +317,20 @@ describe('direct serving warning', function () {
     it('stays quiet while direct serving works or has not been checked', function (string $state) {
         DirectServing::fake(state: $state);
 
-        $this->get(route('admin.media.index'))->assertOk()->assertDontSee(__('hata::media.index.direct_warning'));
+        $this->get(route('admin.pages.media'))->assertOk()->assertDontSee(__('hata::media.index.direct_warning'));
     })->with(['direct', 'unchecked']);
 
     it('stays quiet without settings.edit', function () {
         $this->actingAs(mediaViewer());
         DirectServing::fake(state: 'link_missing');
 
-        $this->get(route('admin.media.index'))->assertOk()->assertDontSee(__('hata::media.index.direct_warning'));
+        $this->get(route('admin.pages.media'))->assertOk()->assertDontSee(__('hata::media.index.direct_warning'));
     });
 
     it('stays quiet when the site disk is not served by this server', function () {
         config(['hata.media.disk' => 's3']);
         DirectServing::fake(state: 'link_missing');
 
-        $this->get(route('admin.media.index'))->assertOk()->assertDontSee(__('hata::media.index.direct_warning'));
+        $this->get(route('admin.pages.media'))->assertOk()->assertDontSee(__('hata::media.index.direct_warning'));
     });
 });

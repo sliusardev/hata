@@ -245,7 +245,7 @@ new #[Layout('hata::layouts.focus')] #[Title('hata::media.crop.title')] class ex
 
     private function redirectToLibrary(Media $media): void
     {
-        $this->redirectRoute('admin.media.index', ['folder' => $media->folder_id ?? 'none'], navigate: true);
+        $this->redirectRoute('admin.pages.media', ['folder' => $media->folder_id ?? 'none'], navigate: true);
     }
 
     /**
@@ -371,7 +371,7 @@ new #[Layout('hata::layouts.focus')] #[Title('hata::media.crop.title')] class ex
     $result = $this->resultSize;
     $canCopy = auth()->user()->can('create', Hata\Models\Media::class);
     $hasOriginal = filled($media->original_path);
-    $libraryUrl = route('admin.media.index', ['folder' => $media->folder_id ?? 'none']);
+    $libraryUrl = route('admin.pages.media', ['folder' => $media->folder_id ?? 'none']);
 @endphp
 
 <div

@@ -5,6 +5,7 @@ use Hata\Content\BlocksResource;
 use Hata\Hata;
 use Hata\Livewire\Admin\Concerns\WithRecordTable;
 use Hata\Livewire\Admin\Maintenance\MaintenanceActionsPage;
+use Hata\Livewire\Admin\Media\MediaLibraryPage;
 use Hata\Livewire\Admin\ThemesPage;
 use Hata\Pages\Page;
 use Hata\Pages\PageEntry;
@@ -194,6 +195,17 @@ class PagesTestActiveRoutesPage extends Page
     public function render(): View
     {
         return view()->file(dirname(__DIR__, 2).'/fixtures/views/pages/open-notes.blade.php');
+    }
+}
+
+/**
+ * A site's page under the key of Hata's media library.
+ */
+class PagesTestMediaPage extends Page
+{
+    public function key(): string
+    {
+        return 'media';
     }
 }
 
@@ -449,6 +461,17 @@ test('a page\'s menu item is current on the routes it names and takes its own la
     $this->get('/admin/tracked-elsewhere');
 
     expect($item->isCurrent())->toBeTrue();
+});
+
+test('Hata\'s media library is its own page at the media section\'s segment, and a site\'s page cannot take it', function () {
+    $media = Hata::pages()->find('media');
+
+    expect($media?->class)->toBe(MediaLibraryPage::class)
+        ->and($media?->route())->toBe('admin.pages.media')
+        ->and($media?->url())->toBe(url('/admin/media'))
+        ->and($media?->permission)->toBe('media.view')
+        ->and(app(PermissionRegistry::class)->groups()['media'])->toBe(['media.view', 'media.upload', 'media.edit', 'media.delete'])
+        ->and(fn () => Hata::pages()->add(PagesTestMediaPage::class))->toThrow(InvalidArgumentException::class, 'key [media] is already the page '.MediaLibraryPage::class);
 });
 
 test('a page is refused at registration when it is not usable', function (string $class, string $message) {

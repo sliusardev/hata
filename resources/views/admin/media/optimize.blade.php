@@ -1,78 +1,3 @@
-<?php
-
-use Hata\Actions\Media\OptimizeExistingMedia;
-use Hata\Actions\Media\OptimizeImage;
-use Hata\Exceptions\OptimizationDisabledException;
-use Hata\Jobs\OptimizeExistingMediaBatch;
-use Hata\Livewire\Admin\MediaBatchPage;
-use Hata\Models\Media;
-use Hata\Contracts\HataUser;
-use Hata\Notifications\Notification;
-use Livewire\Attributes\Computed;
-use Livewire\Attributes\Layout;
-use Livewire\Attributes\Title;
-
-new #[Layout('hata::layouts.app')] #[Title('hata::media.optimize.title')] class extends MediaBatchPage {
-    #[Computed]
-    public function candidateCount(): int
-    {
-        return Media::query()->optimizationCandidates(app(OptimizeImage::class)->fingerprint())->count();
-    }
-
-    #[Computed]
-    public function isStale(): bool
-    {
-        return $this->run?->isStale(app(OptimizeImage::class)->fingerprint()) ?? false;
-    }
-
-    public function startOver(): void
-    {
-        $this->start();
-    }
-
-    protected function engine(): OptimizeExistingMedia
-    {
-        return app(OptimizeExistingMedia::class);
-    }
-
-    protected function authorizeRun(): void
-    {
-        $this->authorize('optimize', Media::class);
-    }
-
-    protected function startRun(HataUser $actor): bool
-    {
-        try {
-            $this->engine()->start($actor);
-        } catch (OptimizationDisabledException) {
-            Notification::make()->title(__('hata::media.optimize.disabled'))->danger()->send();
-
-            return false;
-        }
-
-        return true;
-    }
-
-    protected function dispatchBatch(string $runId): void
-    {
-        OptimizeExistingMediaBatch::dispatch($runId);
-    }
-
-    /**
-     * With optimization off a batch only pauses the run (the engine does that), so the page shows it as paused.
-     */
-    protected function mustProcessHere(): bool
-    {
-        return ! config('hata.media.optimize.enabled');
-    }
-
-    protected function refresh(): void
-    {
-        parent::refresh();
-        unset($this->candidateCount, $this->isStale);
-    }
-}; ?>
-
 @php
     $run = $this->run;
     $enabled = (bool) config('hata.media.optimize.enabled');
@@ -81,13 +6,13 @@ new #[Layout('hata::layouts.app')] #[Title('hata::media.optimize.title')] class 
     // Keeps polling while optimization is off, so the next tick pauses the run. keep-alive: browsers throttle polling
     // in background tabs, and in browser mode the tab is what processes the files.
     $polling = $run?->status === 'running' && ! $stale;
-    $size = fn (int $bytes) => Media::formatBytes($bytes);
+    $size = fn (int $bytes) => \Hata\Models\Media::formatBytes($bytes);
     $outcomeColors = ['optimized' => 'green', 'already_optimal' => 'zinc', 'too_large' => 'amber', 'unreadable' => 'amber', 'missing' => 'red', 'changed' => 'zinc'];
 @endphp
 
-<x-hata::admin.content section="media" natural="3xl" class="space-y-6" data-test="media-optimize" :wire:poll.2s.keep-alive="$polling ? 'tick' : null">
+<x-hata::admin.content :width="$this->contentWidth($this->naturalContentWidth())" class="space-y-6" data-test="media-optimize" :wire:poll.2s.keep-alive="$polling ? 'tick' : null">
     <div class="flex items-center gap-3">
-        <flux:button variant="ghost" icon="arrow-left" :href="route('admin.media.index')" wire:navigate :aria-label="__('hata::media.batch.back')" :tooltip="__('hata::media.batch.back')" />
+        <flux:button variant="ghost" icon="arrow-left" :href="route('admin.pages.media')" wire:navigate :aria-label="__('hata::media.batch.back')" :tooltip="__('hata::media.batch.back')" />
         <div class="min-w-0">
             <flux:heading size="xl" level="1">{{ __('hata::media.optimize.title') }}</flux:heading>
             <flux:text>{{ __('hata::media.optimize.description') }}</flux:text>

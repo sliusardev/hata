@@ -5,6 +5,7 @@ use Hata\Actions\Media\DeleteMedia;
 use Hata\Content\ContentType;
 use Hata\Forms\Components\ColorPicker;
 use Hata\Forms\Components\TextInput;
+use Hata\Livewire\Admin\Media\MediaLibraryPage;
 use Hata\Models\Entry;
 use Hata\Models\Media;
 use Hata\Models\MediaUsage;
@@ -170,7 +171,7 @@ it('records a file setting in the library and empties it when the file is delete
 
     $admin = User::factory()->withRole('admin')->create();
     $this->actingAs($admin);
-    Livewire::test('hata::admin.media.index')->call('select', $media->id)->assertSee('Theme setting: Hero image');
+    Livewire::test(MediaLibraryPage::class)->call('select', $media->id)->assertSee('Theme setting: Hero image');
 
     app(DeleteMedia::class)->handle($admin, $media);
 
@@ -208,7 +209,7 @@ it('keeps the usages of a deleted theme working: the raw name as the label, and 
 
     $admin = User::factory()->withRole('admin')->create();
     $this->actingAs($admin);
-    Livewire::test('hata::admin.media.index')->call('select', $media->id)->assertOk()->assertSee('Theme setting: nyam.hero_image');
+    Livewire::test(MediaLibraryPage::class)->call('select', $media->id)->assertOk()->assertSee('Theme setting: nyam.hero_image');
 
     app(DeleteMedia::class)->handle($admin, $media);
 

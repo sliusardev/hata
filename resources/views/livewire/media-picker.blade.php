@@ -938,7 +938,7 @@ new class extends Component {
                                     @endif
 
                                     @if ($linksToLibrary)
-                                        <flux:link :href="route('admin.media.index', ['folder' => $focused->folder_id ?? 'none'])" target="_blank" class="text-sm" data-test="media-picker-library-link">
+                                        <flux:link :href="route('admin.pages.media', ['folder' => $focused->folder_id ?? 'none'])" target="_blank" class="text-sm" data-test="media-picker-library-link">
                                             {{ __('hata::media.picker.open_in_library') }}
                                         </flux:link>
                                     @endif
