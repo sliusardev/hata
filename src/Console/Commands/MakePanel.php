@@ -7,6 +7,9 @@ use Hata\Panels\AdminPanelProvider;
 use Hata\Panels\PanelPath;
 use Hata\Panels\Panels;
 use Hata\Support\Install\ConfigFileEdits;
+use Hata\Support\Install\HostFiles;
+use Hata\Support\Install\HostFileStatus;
+use Hata\Support\Install\HostPaths;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -17,10 +20,10 @@ use Throwable;
 
 #[Signature('hata:panel
     {name : The name of the panel, such as Partners or ClientPortal}')]
-#[Description('Create a panel (an area behind sign-in with its own brand, menu and resources): its provider in app/Hata/Panels and its config entry')]
+#[Description('Create a panel (an area behind sign-in with its own brand, menu and resources): its provider in app/Hata/Panels, its config entry, and its own CSS in resources/css/panels with its Vite input')]
 class MakePanel extends Command
 {
-    public function handle(Panels $panels): int
+    public function handle(Panels $panels, HostFiles $hostFiles): int
     {
         if ($this->laravel->configurationIsCached()) {
             $this->components->error('The config is cached, so the panels of config/hata.php may not be the registered ones. Run `php artisan config:clear` first.');
@@ -41,6 +44,9 @@ class MakePanel extends Command
         $key = Str::kebab($name);
         $classFile = $this->laravel->path("Hata/Panels/{$class}.php");
         $configFile = $this->laravel->configPath('hata.php');
+        $paths = $this->laravel->bound(HostPaths::class) ? $this->laravel->make(HostPaths::class) : HostPaths::forApplication();
+        $cssFile = $paths->panelCss($key);
+        $cssEntry = $paths->relative($cssFile);
 
         $problem = match (true) {
             $key === 'admin' => 'The id [admin] is the admin: change it with a subclass of Hata\Panels\AdminPanelProvider named in config/hata.php.',
@@ -69,8 +75,21 @@ class MakePanel extends Command
                 '{{ class }}' => $class,
                 '{{ key }}' => $key,
                 '{{ title }}' => Str::ucfirst(Str::lower(Str::snake($name, ' '))),
+                '{{ css }}' => $cssEntry,
             ]));
 
+            // the panel's own CSS (never over a file of the site's own) and its Vite input
+            $css = $hostFiles->addPanelCss($cssFile);
+
+            if ($css->status === HostFileStatus::Changed) {
+                $created[] = $cssFile;
+            }
+
+            if (is_file($paths->viteConfig)) {
+                $originals[$paths->viteConfig] = File::get($paths->viteConfig);
+            }
+
+            $vite = $hostFiles->addViteInput($paths->viteConfig, $cssEntry);
             $updated = $files->apply($edit, $originals);
         } catch (Throwable $exception) {
             foreach ($originals as $file => $original) {
@@ -90,6 +109,23 @@ class MakePanel extends Command
             $this->components->twoColumnDetail($this->relative($configFile), 'published');
         }
 
+        $this->components->twoColumnDetail($cssEntry, match ($css->status) {
+            HostFileStatus::Changed => 'created',
+            HostFileStatus::AlreadyDone => 'kept (the site\'s own)',
+            HostFileStatus::Unrecognized => 'not written',
+        });
+        $this->components->twoColumnDetail($paths->relative($paths->viteConfig), match ($vite->status) {
+            HostFileStatus::Changed => 'updated',
+            HostFileStatus::AlreadyDone => 'has the input already',
+            HostFileStatus::Unrecognized => 'not updated',
+        });
+
+        foreach ([$css, $vite] as $result) {
+            if ($result->status === HostFileStatus::Unrecognized) {
+                $this->components->warn($result->lines);
+            }
+        }
+
         if (! $updated) {
             $this->components->warn("Could not update {$this->relative($configFile)}. The panel is not registered until its panels list holds these lines (the admin first); add them by hand:");
             $this->line($edit['lines']);
@@ -103,6 +139,7 @@ class MakePanel extends Command
             "Narrow canAccess() in {$class} to the users the panel is for: as written, everyone signed in may enter.",
             'List its resources and pages in panel(): ->resources([OrderResource::class]), ->pages([ReportsPage::class]).',
             'Where the config is cached (a production server), rebuild the cache when you deploy (`php artisan optimize`).',
+            "Run `npm run build` (or `npm run dev`) so the panel's CSS ({$cssEntry}) is built.",
         ]);
 
         return self::SUCCESS;

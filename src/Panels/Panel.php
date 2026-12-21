@@ -14,6 +14,7 @@ use Hata\Widgets\TableWidget;
 use Hata\Widgets\Widget;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use LogicException;
 
@@ -52,6 +53,19 @@ final class Panel
     private ?string $databaseNotificationsPolling = null;
 
     private ?string $contentAlignment = null;
+
+    /**
+     * @var array{entries: list<string>, buildDirectory: string}|null
+     */
+    private ?array $viteTheme = null;
+
+    private ?string $fontFamily = null;
+
+    private ?string $fontUrl = null;
+
+    private ?string $favicon = null;
+
+    private bool $darkMode = true;
 
     /**
      * @var list<class-string<\Hata\Resources\Resource>>
@@ -198,6 +212,60 @@ final class Panel
     }
 
     /**
+     * The site's own Vite entries for the panel (`resources/css/panels/<id>.css`, written by `hata:panel`), printed in
+     * its head after Hata's CSS: added to the panel's assets when the panel boots (`Panels::boot()`), so an entry not
+     * built yet is left out as any admin asset is (`AdminAssets`).
+     *
+     * @param  string|list<string>  $entries
+     */
+    public function viteTheme(string|array $entries, ?string $buildDirectory = 'build'): static
+    {
+        $this->viteTheme = ['entries' => is_string($entries) ? [$entries] : $entries, 'buildDirectory' => $buildDirectory ?? 'build'];
+
+        return $this;
+    }
+
+    /**
+     * The panel's sans font, instead of Hata's own (whose preload the panel then skips): Bunny Fonts' stylesheet of the
+     * family (400, 500, 600), or the stylesheet at `$url` (self-hosted); null is Hata's font. A font the site builds
+     * itself goes in the panel's CSS (`viteTheme()`) instead.
+     *
+     * @throws InvalidArgumentException for a family that is not letters, digits, spaces, dots, hyphens and underscores
+     */
+    public function font(?string $family, ?string $url = null): static
+    {
+        if ($family !== null && preg_match('/\A[\p{L}\p{N}][\p{L}\p{N} ._-]*\z/u', $family) !== 1) {
+            throw new InvalidArgumentException("The font family [{$family}] must be letters, digits, spaces, dots, hyphens and underscores.");
+        }
+
+        $this->fontFamily = $family;
+        $this->fontUrl = $family !== null ? $url : null;
+
+        return $this;
+    }
+
+    /**
+     * The address of the panel's one favicon, instead of Hata's three; null is Hata's.
+     */
+    public function favicon(?string $url): static
+    {
+        $this->favicon = $url;
+
+        return $this;
+    }
+
+    /**
+     * Off, the panel's own pages are always light: no `dark` class, the user's stored appearance not applied (nor
+     * cleared). The account pages, drawn with the first panel's chrome, always follow the user's own choice.
+     */
+    public function darkMode(bool $condition = true): static
+    {
+        $this->darkMode = $condition;
+
+        return $this;
+    }
+
+    /**
      * The resources that appear in the panel; one not registered yet is registered by it.
      *
      * @param  list<class-string<\Hata\Resources\Resource>>  $resources
@@ -338,6 +406,49 @@ final class Panel
     public function getContentAlignment(): ?string
     {
         return $this->contentAlignment;
+    }
+
+    /**
+     * @return array{entries: list<string>, buildDirectory: string}|null
+     */
+    public function getViteTheme(): ?array
+    {
+        return $this->viteTheme;
+    }
+
+    public function getFontFamily(): ?string
+    {
+        return $this->fontFamily;
+    }
+
+    /**
+     * The font's stylesheet: the one given to `font()`, else Bunny Fonts' for the family; null without a font.
+     */
+    public function getFontUrl(): ?string
+    {
+        if ($this->fontFamily === null) {
+            return null;
+        }
+
+        return $this->fontUrl ?? 'https://fonts.bunny.net/css?family='.Str::slug($this->fontFamily).':400,500,600';
+    }
+
+    /**
+     * Whether the font comes from Bunny Fonts (so the head preconnects to it).
+     */
+    public function hasBunnyFont(): bool
+    {
+        return $this->fontFamily !== null && $this->fontUrl === null;
+    }
+
+    public function getFavicon(): ?string
+    {
+        return $this->favicon;
+    }
+
+    public function hasDarkMode(): bool
+    {
+        return $this->darkMode;
     }
 
     /**

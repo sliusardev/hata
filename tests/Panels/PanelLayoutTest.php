@@ -8,6 +8,8 @@ use Hata\Panels\CurrentPanel;
 use Hata\Panels\Panels;
 use Hata\Support\Admin\AdminMenuItem;
 use Hata\Support\Admin\ContentWidth;
+use Hata\Support\Assets\HataAssets;
+use Illuminate\Foundation\ViteFonts;
 use Illuminate\Support\Facades\File;
 use Livewire\Livewire;
 
@@ -215,4 +217,81 @@ it('links the media picker to the library outside every panel only for a user wh
 
     $this->actingAs(User::factory()->create(['email' => 'ann@partner.test']));
     Livewire::test('hata::media-picker', ['accept' => 'image'])->assertSet('linksToLibrary', false);
+});
+
+describe('a panel\'s own look', function () {
+    afterEach(function () {
+        File::delete([public_path(HataAssets::DIRECTORY.'/fonts-manifest.json'), ...File::glob(public_path(HataAssets::DIRECTORY.'/assets/fonts-*.css'))]);
+        app(ViteFonts::class)->flush();
+    });
+
+    it('prints the panel\'s CSS, font and favicon on its pages only, the admin\'s head untouched', function () {
+        File::ensureDirectoryExists(public_path('build'));
+        File::put(public_path('build/manifest.json'), json_encode([
+            'resources/css/panels/partners.css' => ['file' => 'assets/partners-look.css', 'src' => 'resources/css/panels/partners.css', 'isEntry' => true],
+        ]));
+        // Hata's own font, as a published build has it (removed after each test of this group)
+        File::ensureDirectoryExists(public_path(HataAssets::DIRECTORY.'/assets'));
+        File::copy(Hata::path('dist/fonts-manifest.json'), public_path(HataAssets::DIRECTORY.'/fonts-manifest.json'));
+
+        foreach (File::glob(Hata::path('dist/assets/fonts-*.css')) as $fontCss) {
+            File::copy($fontCss, public_path(HataAssets::DIRECTORY.'/assets/'.basename($fontCss)));
+        }
+
+        app(Panels::class)->get('partners')
+            ->viteTheme('resources/css/panels/partners.css')
+            ->font('Inter')
+            ->favicon('/partners-icon.svg');
+        $this->actingAs(User::factory()->withRole('super-admin')->create(['email' => 'ann@partner.test']));
+
+        $this->get('/partners')->assertOk()
+            ->assertSee('build/assets/partners-look.css', false)
+            ->assertSee('<link rel="preconnect" href="https://fonts.bunny.net">', false)
+            ->assertSee('<link rel="stylesheet" href="https://fonts.bunny.net/css?family=inter:400,500,600">', false)
+            ->assertSee(":root { --font-sans: 'Inter', ui-sans-serif", false)
+            ->assertSee('<link rel="icon" href="/partners-icon.svg">', false)
+            ->assertDontSee('favicon.ico', false)
+            ->assertDontSee('Instrument Sans', false);
+
+        $this->get('/admin')->assertOk()
+            ->assertDontSee('partners-look', false)
+            ->assertDontSee('fonts.bunny.net', false)
+            ->assertDontSee('--font-sans:', false)
+            ->assertDontSee('partners-icon', false)
+            ->assertSee('favicon.ico', false)
+            ->assertSee('Instrument Sans', false);
+    });
+
+    it('takes a self-hosted font stylesheet without the Bunny preconnect', function () {
+        app(Panels::class)->get('partners')->font('Inter', '/fonts/inter.css');
+        $this->actingAs(User::factory()->create(['email' => 'ann@partner.test']));
+
+        $this->get('/partners')->assertOk()
+            ->assertSee('<link rel="stylesheet" href="/fonts/inter.css">', false)
+            ->assertDontSee('fonts.bunny.net', false);
+    });
+
+    it('draws a light-only panel with no dark class, and its stored appearance kept off', function () {
+        app(Panels::class)->get('partners')->darkMode(false);
+        $this->actingAs(User::factory()->withRole('super-admin')->create(['email' => 'ann@partner.test']));
+
+        $this->get('/partners')->assertOk()
+            ->assertSee('data-hata-light>', false)
+            ->assertDontSee('class="dark"', false)
+            ->assertSee("hasAttribute('data-hata-light')", false);
+
+        // the admin and the account pages (drawn in the first panel's chrome) follow the user's own choice
+        foreach (['/admin', route('account.profile')] as $url) {
+            $this->get($url)->assertOk()
+                ->assertSee('class="dark"', false)
+                ->assertDontSee('data-hata-light>', false)
+                ->assertSee("window.localStorage.getItem('flux.appearance')", false);
+        }
+    });
+
+    it('adds no appearance script while every panel may be dark', function () {
+        $this->actingAs(User::factory()->withRole('super-admin')->create());
+
+        $this->get('/admin')->assertOk()->assertSee('class="dark"', false)->assertDontSee('data-hata-light', false);
+    });
 });
