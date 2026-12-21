@@ -9,6 +9,7 @@ use Hata\Panels\Panels;
 use Hata\Support\Admin\AdminMenuItem;
 use Hata\Support\Admin\ContentWidth;
 use Hata\Support\Assets\HataAssets;
+use Illuminate\Foundation\Vite;
 use Illuminate\Foundation\ViteFonts;
 use Illuminate\Support\Facades\File;
 use Livewire\Livewire;
@@ -226,6 +227,8 @@ describe('a panel\'s own look', function () {
     });
 
     it('prints the panel\'s CSS, font and favicon on its pages only, the admin\'s head untouched', function () {
+        // Vite keeps each manifest it read for the whole process: drop one an earlier test of the run left behind
+        (new ReflectionProperty(Vite::class, 'manifests'))->setValue(null, []);
         File::ensureDirectoryExists(public_path('build'));
         File::put(public_path('build/manifest.json'), json_encode([
             'resources/css/panels/partners.css' => ['file' => 'assets/partners-look.css', 'src' => 'resources/css/panels/partners.css', 'isEntry' => true],
