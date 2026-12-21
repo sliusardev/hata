@@ -371,9 +371,9 @@ test('closures of list entries get the list context', function () {
 /**
  * A record with a string key, as a code list or a record of an array table has.
  */
-class RowActionsTestCode extends Model
+class RecordActionsTestCode extends Model
 {
-    protected $table = 'row_actions_test_codes';
+    protected $table = 'record_actions_test_codes';
 
     protected $primaryKey = 'code';
 
@@ -386,9 +386,9 @@ class RowActionsTestCode extends Model
     protected $guarded = [];
 }
 
-class RowActionsTestCodesPage extends Page
+class RecordActionsTestCodesPage extends Page
 {
-    public static string $model = RowActionsTestCode::class;
+    public static string $model = RecordActionsTestCode::class;
 
     public function permission(): ?string
     {
@@ -402,23 +402,23 @@ class RowActionsTestCodesPage extends Page
 }
 
 test('runs a record action on a record with a string key', function () {
-    Schema::create('row_actions_test_codes', function (Blueprint $table) {
+    Schema::create('record_actions_test_codes', function (Blueprint $table) {
         $table->string('code')->primary();
         $table->string('name');
     });
-    RowActionsTestCode::query()->create(['code' => 'abc', 'name' => 'Alpha']);
-    Hata::pages()->add(RowActionsTestCodesPage::class);
-    Hata::recordActions('pages.row-actions-test-codes')->add(archiveAction('touch'));
+    RecordActionsTestCode::query()->create(['code' => 'abc', 'name' => 'Alpha']);
+    Hata::pages()->add(RecordActionsTestCodesPage::class);
+    Hata::recordActions('pages.record-actions-test-codes')->add(archiveAction('touch'));
 
-    Livewire::test(RowActionsTestCodesPage::class)
+    Livewire::test(RecordActionsTestCodesPage::class)
         ->assertSee('Alpha')
         ->callAction('touch', record: 'abc')
         ->assertNotified();
 
-    expect(ArchiveHandler::$calls)->toBe([[RowActionsTestCode::class, 'abc', false]]);
+    expect(ArchiveHandler::$calls)->toBe([[RecordActionsTestCode::class, 'abc', false]]);
 
-    Livewire::test(RowActionsTestCodesPage::class)->callAction('touch', record: 'nope')->assertOk()->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
-    Livewire::test(RowActionsTestCodesPage::class)->callAction('forged', record: 'abc')->assertNotFound();
+    Livewire::test(RecordActionsTestCodesPage::class)->callAction('touch', record: 'nope')->assertOk()->assertNotified(toastOf('danger', __('hata::common.actions.record_gone')));
+    Livewire::test(RecordActionsTestCodesPage::class)->callAction('forged', record: 'abc')->assertNotFound();
 });
 
 test('a record action\'s form runs a live field\'s hook and validates with the row\'s record', function () {

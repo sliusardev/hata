@@ -36,7 +36,7 @@
         @foreach ($records as $record)
             @php
                 $cardKey = $record->getKey();
-                $cardActions = $hasRowActions ? $this->listRecordActions($record) : ['inline' => [], 'menu' => []];
+                $cardActions = $hasRecordActions ? $this->listRecordActions($record) : ['inline' => [], 'menu' => []];
                 $cardValues = [];
 
                 foreach ($cardColumns as $key => $column) {

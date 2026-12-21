@@ -208,11 +208,11 @@ it('lists every member\'s records, each row linked to and authorized by its own 
     $records = $list->instance()->records->getCollection();
     $context = promoContext();
     $user = auth()->user();
-    $rowActions = fn (Model $record): array => array_map(fn ($action): string => $action->getName(), $list->instance()->visibleActionsIn('record', $list->instance()->listActionContext('record', $record), $record));
+    $recordActions = fn (Model $record): array => array_map(fn ($action): string => $action->getName(), $list->instance()->visibleActionsIn('record', $list->instance()->listActionContext('record', $record), $record));
 
     expect($records)->toHaveCount(2)
-        ->and($rowActions($records->firstWhere('id', $banner->id)))->toContain('edit', 'delete')
-        ->and($rowActions($records->firstWhere('id', $teaser->id)))->toContain('view')->not->toContain('edit', 'delete', 'publish', 'unpublish');
+        ->and($recordActions($records->firstWhere('id', $banner->id)))->toContain('edit', 'delete')
+        ->and($recordActions($records->firstWhere('id', $teaser->id)))->toContain('view')->not->toContain('edit', 'delete', 'publish', 'unpublish');
 
     promoList()->callAction('unpublish', record: $teaser->id)->assertForbidden();
     promoList()->mountAction('delete', record: $teaser->id)->assertForbidden();

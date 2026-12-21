@@ -103,6 +103,47 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.30.0 (actions)
+
+Nothing to migrate and nothing stored changes shape. Republish the assets (`php artisan vendor:publish
+--tag=hata-assets --force`): the JS (the rows' drag) and the CSS changed. Decision 122; the reference is
+[admin-extensions](admin-extensions.md) ("Actions"), [resources](resources.md), [hata-pages](hata-pages.md) and
+[forms](forms.md) (field actions, the rows' actions).
+
+Renamed or removed, **with no alias** (no real site yet):
+
+| Before | Now |
+|---|---|
+| `Hata\Tables\Actions\Action`, `BulkAction` (a resource's, a page's, a manager's actions) | `Hata\Actions\Action`, `Hata\Actions\BulkAction` (Filament's API; one runner in every placement) |
+| `Hata::rowActions($targets)` with `RowAction::link()`/`RowAction::handler(…, HandlerClass::class)` | `Hata::recordActions($targets)->add(Action::make('…')->url(…)` or `->action(fn (Model $record) => …))`; also `Hata::toolbarActions()`, `headerActions()`, `formActions()` |
+| `Hata::bulkActions()` with `Support\Admin\Lists\BulkAction` | `Hata::bulkActions()` with `Hata\Actions\BulkAction` (`fn (Collection $records) => …`) |
+| `RowAction::view()` (an item drawn by a view of one's own) | gone; an item is drawn from its label, icon, color and look |
+| a resource's own `recordActions()` refusing Hata's names | an override map: a key names a built-in (`'delete' => false`, `'delete' => fn (DeleteAction $action) => …`), an unkeyed action is added; also `bulkActions()`, `toolbarActions()`, `getHeaderActions(string $page)`, `getFormActions()` |
+| built-in keys `show` (read view), `view` (View on site), `force-delete` | `view`, `viewOnSite`, `forceDelete` (Filament's camelCase; every action name is `^[a-z][a-zA-Z0-9]*$`) |
+| `Resources::OWN_ROW_ACTIONS` | the ready classes in `Hata\Actions` (`CreateAction`, `EditAction`, `ViewAction`, `ViewOnSiteAction`, `PublishAction`, `UnpublishAction`, `DeleteAction`, `RestoreAction`, `ForceDeleteAction`, the bulk twins, `EmptyTrashAction`, `SaveAction`, `CancelAction`, `AttachAction`, `DetachAction`, `AssociateAction`, `DissociateAction`) |
+| the list's and the record page's confirm dialogs and their methods (`confirmRowAction`, `runRowAction`, `confirmDelete`, `delete`, `restore`, `forceDelete`, …) | `mountAction()` / `callMountedAction()` on the runner (`Hata\Actions\Concerns\InteractsWithActions`); one modal, stacked for a footer action |
+| `RelationManager::actions()` (one map) and the manager's own dialog | `getHeaderActions()`, `recordActions()`, `bulkActions()` (Filament's names, override maps); create, edit, attach and associate are slide-over actions |
+| `NoticeWidget::getActions()` returning `NoticeAction`s | `Hata\Actions\Action`s with `url()` |
+| `HasRows`' public `addRow()`, `removeRow()`, `moveRow()`, `moveRowTo()`, `cloneRow()`, `toggleRow()` (and a relationship Repeater's `addChildRow()`, …) | the list field's `add`, `delete`, `clone`, `reorder` and `collapse` actions, changed by `addAction()`, `deleteAction()`, `cloneAction()`, `reorderAction()`, `collapseAction()` |
+| a theme's own drag markup calling `moveRowTo` | `sortableRows({ mount: 'reorder', context, byId })` (`$wire.mountAction('reorder', {item, position}, context)`) |
+| a hidden or out-of-context action answering 404 | 403 for a hidden, disabled or refused action; 404 stays for an unknown name, path or record |
+
+New:
+
+- **Actions** in every placement: a page's header, a record's row, the selection bar, the toolbar, under a form, a
+  field (`suffixAction()`, `hintAction()`), a list field's rows and a modal's footer. Modals with a form
+  (`schema()`, `steps()`, `fillForm()`), `requiresConfirmation()`, `slideOver()`, lifecycle hooks, `halt()`/`cancel()`,
+  success and failure notifications, `authorize()` re-checked on every call.
+- **Custom action classes**: `getDefaultName()` and `setUp()`; `php artisan hata:action Name [--bulk]` writes one.
+- A field of an action's form reads its label from the owner's lines (`hata_resources.<key>.fields.<name>`), else the
+  headline of its name.
+- `ResourceFormPage::refreshFormData(['status'])` (Filament's): reads named fields back into the edit form after an
+  action changed the record.
+- **Testing helpers** on Livewire's testable: `mountAction()`, `callAction()`, `setActionData()`,
+  `callMountedAction()`, `assertActionVisible()`/`Hidden()`/`Exists()`/`DoesNotExist()`, `assertActionHalted()`,
+  `assertActionMounted()`, `assertHasActionErrors()`, `assertActionDataSet()`.
+- Not in this release (later, on the same design): `ExportAction`, `ReplicateAction`.
+
 ### What changed for v0.28.0 (relation managers, list tabs, collapsible cards)
 
 Nothing to migrate and nothing stored changes shape. Republish the assets (`php artisan vendor:publish

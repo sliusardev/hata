@@ -21,7 +21,7 @@
 --}}
 @php
     $checkbox = 'hata-checkbox';
-    $hasRowActions = $this->listHasActions('record');
+    $hasRecordActions = $this->listHasActions('record');
     $listToolbar = $this->visibleActionsIn('toolbar', $this->listActionContext('toolbar'));
     $grid ??= null;
     $gridSortable = $grid !== null ? array_values(array_filter($columns, fn ($column): bool => $column->sort !== null)) : [];
@@ -98,9 +98,9 @@
     @endif
 
     @if ($grid !== null && $records->isNotEmpty())
-        @include('hata::partials.admin.lists.grid', ['checkbox' => $checkbox, 'hasRowActions' => $hasRowActions])
+        @include('hata::partials.admin.lists.grid', ['checkbox' => $checkbox, 'hasRecordActions' => $hasRecordActions])
     @else
-        @include('hata::partials.admin.lists.records', ['checkbox' => $checkbox, 'hasRowActions' => $hasRowActions])
+        @include('hata::partials.admin.lists.records', ['checkbox' => $checkbox, 'hasRecordActions' => $hasRecordActions])
     @endif
 
     @if ($selectable && $records->isNotEmpty())

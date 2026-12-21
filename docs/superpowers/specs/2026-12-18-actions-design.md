@@ -133,7 +133,9 @@ context. Refused at registration, not when clicked.
 
 **Labels.** An action without `label()` takes the owner's line (`hata_resources.<key>.actions.<name>`,
 `hata_pages.<key>.actions.<name>`, today's rule), else Hata's (`hata::actions.<name>`) for a built-in, else
-`Str::headline($name)`.
+its name as a sentence (`forceDelete` is "Force delete"; owner 2026-12-18: Hata's own labels are sentence case, not
+`Str::headline()`). A field of the action's form is labelled by the owner's line beside it
+(`….fields.<name>`), else the content lines, else the headline of its name (as a relation manager's form).
 
 **Names** are Filament's camelCase (`forceDelete`, `viewOnSite`), checked by `^[a-z][a-zA-Z0-9]*$` (they travel in
 `wire:click`). Today's kebab keys (`force-delete`) and Hata's `show`/`view` swap: `view` becomes Filament's read-only
@@ -362,7 +364,8 @@ without a modal is one request, as today's run. Exports stream in chunks; queued
 
 **Deferred (owner 2026-12-19):** `ExportAction`, `ExportBulkAction`, the `Exporter` and the list query moved out of
 Livewire are not in v0.30.0; they come in a later release on this design (Part 5). Review focus 4 and the demo's
-export go with them.
+export go with them. `ReplicateAction` is deferred the same way (owner 2026-12-19), with Review focus 5 and the
+demo's Replicate on equipment.
 
 ## Calls I made (for the owner to check)
 
@@ -517,7 +520,7 @@ on `RelationManager` (its `actions()` removed), `Field::{suffixAction,hintAction
   is empty.
 - [ ] Specs resources, hata-pages, admin-extensions, forms, widgets, notifications; website guides; build; commit.
 
-### Task 3: ReplicateAction, the generator, Change status (subagent, Opus, fresh)
+### Task 3: the generator, Change status (me, inline; ReplicateAction DEFERRED, owner 2026-12-19)
 
 - [ ] Tests first: Review focus 5; a plain resource with `->relationships(['parts'])` (has-many replicated,
   many-to-many re-attached with pivot); `excludeAttributes`, `beforeReplicaSaved`, a `schema()` editing the copy;

@@ -156,6 +156,7 @@ name to this index, in the same commit.
 119. List tabs are an override map over the built-in tabs
 120. Collapsible cards: folded in the browser, kept per form
 121. Notifications: one `Notification` for toasts and the bell, Hata's own toast stack, `type = hata`
+122. Actions: one runner and Filament's `Action` for every button that does something
 
 ## Conventions
 

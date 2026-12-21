@@ -34,7 +34,7 @@
         'sortBy' => $sortBy,
         'direction' => $direction === 'desc' ? 'desc' : 'asc',
         'selectable' => false,
-        'hasRowActions' => false,
+        'hasRecordActions' => false,
         'rowUrl' => null,
         'filtered' => $filtered,
         'emptyIcon' => $emptyIcon ?? ($filtered ? 'magnifying-glass' : 'inbox'),
