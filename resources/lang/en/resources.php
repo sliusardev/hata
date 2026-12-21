@@ -61,6 +61,7 @@ return [
             'done' => 'Done',
             'no_address' => 'No address yet',
             'open' => 'Open “:card”',
+            'menu_item' => ':card: :summary',
         ],
         'address' => [
             'title' => 'Address',

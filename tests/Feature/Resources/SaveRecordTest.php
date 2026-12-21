@@ -401,7 +401,7 @@ test('a section is flattened into the fields, and aside() sends a field or a sec
 
     expect($form->fields())->toBe([$name, $power, $model, $featured])
         ->and($form->valueFields())->toBe([$name, $power, $model, $featured])
-        ->and($form->layout())->toBe(['main' => [$name, $main], 'side' => [$model, $side]])
+        ->and($form->layout())->toBe(['main' => [$name, $main], 'side' => [$model, $side], 'modal' => []])
         ->and(array_keys($form->rules(null)))->toBe(['data.name', 'data.power', 'data.model', 'data.featured'])
         ->and($main->labelText())->toBe('hata_resources.machines.sections.characteristics')
         ->and($form->labelFor($name))->toBe('Name')

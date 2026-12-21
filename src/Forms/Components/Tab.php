@@ -85,7 +85,7 @@ class Tab implements Container
     /**
      * @param  array<mixed>  $components  fields, sections, tabs and other containers
      *
-     * @throws InvalidArgumentException when an item is none of those (a `Tab` sits only in `Tabs`), or is sent `aside()`
+     * @throws InvalidArgumentException when an item is none of those (a `Tab` sits only in `Tabs`), or is sent `aside()` or `inModal()`
      */
     public function schema(array $components): static
     {
@@ -94,6 +94,10 @@ class Tab implements Container
         foreach ($this->components as $component) {
             if (Schema::isAside($component)) {
                 throw new InvalidArgumentException("The tab [{$this->labelKey}] holds no aside() component: [".Schema::nameOf($component).'] is drawn in the tab. Remove aside().');
+            }
+
+            if ($component instanceof Section && $component->isInModal()) {
+                throw new InvalidArgumentException("The tab [{$this->labelKey}] holds no inModal() section: [{$component->labelKey}] is drawn in the tab, and only a section at the top of a resource's form opens in a dialog. Remove inModal().");
             }
         }
 

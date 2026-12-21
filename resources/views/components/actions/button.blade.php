@@ -6,7 +6,8 @@
     clickable; a disabled menu item with a tooltip draws the tooltip's text in its place (why it is off). The action must be given what it is drawn for first (the component's `visibleActionsIn()` does).
 
     Props: `action`, `context` (the placement's context, sent back to the runner), optional `arguments` (sent with the
-    mount: a list's row actions name their item), `as` ('item' in a menu; 'iconButton' draws an action that chose no look
+    mount: a list's row actions name their item), `as` ('item' in a menu, 'menu-item' an item even for an action that
+    chose a button look: the page header's "⋮" on a phone; 'iconButton' draws an action that chose no look
     as an icon alone), `size` (Flux's: `sm` by default, `xs`, `base`).
 --}}
 @props([
@@ -18,10 +19,13 @@
 ])
 
 @php
+    // the page header's "⋮" on a phone: always an item, whatever look the action chose for its button
+    $forceItem = $as === 'menu-item';
+    $as = $forceItem ? 'item' : $as;
     $label = $action->getLabel();
     $icon = $action->getIcon();
     $color = $action->getColor();
-    $view = $action->getView() ?? match ($as) {
+    $view = ($forceItem ? null : $action->getView()) ?? match ($as) {
         'item' => 'item',
         'iconButton' => 'iconButton',
         default => 'button',
@@ -57,7 +61,7 @@
 @if ($as === 'item' && $disabled && $tooltip !== null)
     {{-- a disabled menu item that says why: the reason in its place (View on site in a switched-off language) --}}
     <p {{ $attributes->class('max-w-60 px-2 py-1.5 text-xs text-zinc-500 dark:text-zinc-400') }}>{{ $tooltip }}</p>
-@elseif ($as === 'item' && ! in_array($action->getView(), ['button', 'iconButton'], true))
+@elseif ($as === 'item' && ($forceItem || ! in_array($action->getView(), ['button', 'iconButton'], true)))
     <flux:menu.item
         :icon="$icon"
         :variant="$color === 'danger' ? 'danger' : null"

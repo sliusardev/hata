@@ -12,8 +12,11 @@ use InvalidArgumentException;
 /**
  * One card a site or module adds to a form. `top` is above the form's own fields, in the main column, for notices
  * and warnings; on the entry and resource forms `main` is below the form's fields and `side` at the end of the
- * sidebar, after Hata's cards. The user form, the profile page and registration have one column: they draw every
- * `top` card before their fields, and every `main` card after them, then every `side` card.
+ * sidebar, after Hata's cards; `modal` takes the card out of the form's flow on a resource's or a content type's form: a
+ * button in the page header (its `$icon` and `$heading`, which such a card needs) opens it in a flyout drawn inside the
+ * record form, so the form's Save saves it. A form with no such header (a Hata page's, the profile page, registration)
+ * draws a `modal` card as a `side` one. The profile page and registration have one column: they draw every `top` card
+ * before their fields, and every `main` card after them, then every `side` (and `modal`) card.
  *
  * `$extension` is the class doing the work (a `FormExtension`). An information card (`FormCard::info()`) has none:
  * it is a Blade view, `$view`, given `$record` (null on a create form) and `$context` (the `FormContext`), with no
@@ -27,7 +30,7 @@ final readonly class FormCard implements Entry
 {
     use HasChanges;
 
-    public const array AREAS = ['top', 'main', 'side-top', 'side'];
+    public const array AREAS = ['top', 'main', 'side-top', 'side', 'modal'];
 
     /**
      * @param  class-string<FormExtension>|null  $extension  null for an information card, which has a `$view`
@@ -38,7 +41,7 @@ final readonly class FormCard implements Entry
      * @param  bool  $collapsible  with a heading, whether it folds the card (kept folded or open in the browser); true by default
      * @param  string|Closure(?HataUser, FormContext): bool|null  $permission
      *
-     * @throws InvalidArgumentException for an area other than top, main, side-top or side, or a card with both or neither of an extension and a view
+     * @throws InvalidArgumentException for an area other than top, main, side-top, side or modal, a `modal` card without a heading, or a card with both or neither of an extension and a view
      */
     public function __construct(
         public string $key,
@@ -54,7 +57,11 @@ final readonly class FormCard implements Entry
         public bool $collapsible = true,
     ) {
         if (! in_array($area, self::AREAS, true)) {
-            throw new InvalidArgumentException("The form card [{$key}] has the area [{$area}]: a form card is in top, main, side-top or side.");
+            throw new InvalidArgumentException("The form card [{$key}] has the area [{$area}]: a form card is in top, main, side-top, side or modal.");
+        }
+
+        if ($area === 'modal' && $heading === null) {
+            throw new InvalidArgumentException("The form card [{$key}] is in the modal area without a heading: its button in the page header is labelled with it. Give it a heading.");
         }
 
         if (($extension === null) === ($view === null)) {

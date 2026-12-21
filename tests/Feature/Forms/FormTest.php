@@ -34,7 +34,7 @@ it('lays out the main and side columns', function () {
 
     $form = Form::make([$a, $section, $note, $c, $meta]);
 
-    expect($form->layout())->toBe(['main' => [$a, $section, $c], 'side' => [$note, $meta]])
+    expect($form->layout())->toBe(['main' => [$a, $section, $c], 'side' => [$note, $meta], 'modal' => []])
         ->and($form->groups('main'))->toBe([
             ['container' => null, 'fields' => [$a]],
             ['container' => $section, 'fields' => $section->fields],

@@ -61,6 +61,7 @@ return [
             'done' => 'Готово',
             'no_address' => 'Адреси ще немає',
             'open' => 'Відкрити «:card»',
+            'menu_item' => ':card: :summary',
         ],
         'address' => [
             'title' => 'Адреса',

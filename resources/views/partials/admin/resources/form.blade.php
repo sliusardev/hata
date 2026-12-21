@@ -93,7 +93,29 @@
     $languageModal = $translates && $resource->languagePlacement() === 'modal';
     $publicationAside = $publishes && ! $publicationModal;
     $languageAside = $translates && ! $languageModal;
-    $sideModals = $publicationModal || $languageModal || $addressModal;
+    // the sections sent `inModal()` (a section whose every field is hidden is left out) and the module's `modal` cards, each opened from the header too, after those
+    $formStatePath = $resourceForm->getStatePath();
+    $sectionModals = [];
+    foreach ($this->formGroups('modal') as $modalGroup) {
+        $modalSection = $modalGroup['container'];
+        $modalFields = $modalSection->children();
+        if ($modalFields !== [] && collect($modalFields)->every(fn ($modalField): bool => $resourceForm->isFieldHidden($modalField, $record, $formContext))) {
+            continue;
+        }
+        $sectionModals[] = [
+            'name' => 'section-'.count($sectionModals),
+            'heading' => $modalSection->labelText(),
+            'icon' => $modalSection->icon,
+            'xShow' => $modalSection->xShow($formStatePath),
+            'test' => Illuminate\Support\Str::slug($modalSection->labelText()),
+            'group' => $modalGroup,
+            // its fields' error keys: `data.<name>`, and `children.<name>` of a relationship Repeater's rows
+            'errorKeys' => array_values(array_filter($errors->keys(), fn (string $errorKey): bool => collect($modalFields)->contains(fn ($modalField): bool => collect([$formStatePath, 'children'])->contains(fn (string $errorRoot): bool => $errorKey === $errorRoot.'.'.$modalField->name || str_starts_with($errorKey, $errorRoot.'.'.$modalField->name.'.'))))),
+        ];
+    }
+    $cardModals = array_values(array_filter($formCards, fn ($formCard): bool => $formCard->area === 'modal'));
+    $dialogCount = (int) $publicationModal + (int) $languageModal + (int) $addressModal + count($sectionModals) + count($cardModals);
+    $sideModals = $dialogCount > 0;
     // the note beside the header's "View on site" (its action) for a record in a switched-off language
     $languageOffNote = $this->viewOnSite?->languageOn === false;
     // opened from a relation manager (`?return=`): back to the parent, and a new record tied to it
@@ -170,15 +192,16 @@
                 </x-slot:below>
             @endif
             @if ($saveAction !== null || $languageOffNote || $sideModals)
-                <x-slot:actions>
+                {{-- the page header's own count of what stays a button below `sm`: Save --}}
+                <x-slot:actions :primary="$saveAction !== null ? 1 : 0">
                     @if ($languageOffNote)
-                        <flux:text class="max-w-64 text-xs" data-test="language-off-note">{{ __('hata::content.form.language_off') }}</flux:text>
+                        <flux:text class="max-w-64 text-xs max-sm:order-last max-sm:max-w-none max-sm:basis-full" data-test="language-off-note">{{ __('hata::content.form.language_off') }}</flux:text>
                     @endif
                     {{-- the card buttons and Save wrap as one group, so a narrow header never leaves Save alone on a line --}}
                     <div class="flex flex-wrap items-center gap-2">
                     @if ($sideModals)
-                        {{-- the side cards in a flyout, each opened by its button showing the card's summary (no request) --}}
-                        <div class="flex flex-wrap items-center gap-2" @if ($combined) x-show="$wire.relation === ''" @unless ($formOpen) style="display: none" @endunless @endif data-test="side-buttons">
+                        {{-- the cards in a flyout, each opened by its button showing the card's summary (no request); below `sm`, when the header folds its actions into "⋮", they are its items (the `menu` slot) --}}
+                        <div class="flex flex-wrap items-center gap-2 max-sm:group-data-collapsed/header-actions:hidden" @if ($combined) x-show="$wire.relation === ''" @unless ($formOpen) style="display: none" @endunless @endif data-test="side-buttons">
                             @if ($publicationModal)
                                 @php
                                     $publicationNow = $this->publication;
@@ -208,13 +231,32 @@
                                 @php
                                     $addressSlug = (string) ($this->address['slug'] ?? '');
                                     $noAddress = __('hata::resources.form.side_modal.no_address');
+                                    $addressText = '$wire.address?.slug ? \'/\' + $wire.address.slug : '.Illuminate\Support\Js::from($record === null ? $noAddress : '/');
+                                    $addressNow = $addressSlug !== '' ? '/'.$addressSlug : ($record === null ? $noAddress : '/');
                                 @endphp
                                 <flux:modal.trigger name="record-side-address">
                                     <flux:button variant="outline" icon="link" aria-haspopup="dialog" :title="__('hata::resources.form.side_modal.open', ['card' => __('hata::resources.form.address.title')])" data-test="side-button-address">
-                                        <span class="block max-w-40 truncate" x-text="$wire.address?.slug ? '/' + $wire.address.slug : @js($record === null ? $noAddress : '/')">{{ $addressSlug !== '' ? '/'.$addressSlug : ($record === null ? $noAddress : '/') }}</span>
+                                        <span class="block max-w-40 truncate" x-text="{{ $addressText }}">{{ $addressNow }}</span>
                                     </flux:button>
                                 </flux:modal.trigger>
                             @endif
+                            @foreach ($sectionModals as $sectionModal)
+                                <flux:modal.trigger :name="'record-side-'.$sectionModal['name']" :x-show="$sectionModal['xShow']">
+                                    <flux:button variant="outline" :icon="$sectionModal['icon']" aria-haspopup="dialog" :title="__('hata::resources.form.side_modal.open', ['card' => $sectionModal['heading']])" data-test="side-button-section-{{ $sectionModal['test'] }}">
+                                        <span class="block max-w-48 truncate">{{ $sectionModal['heading'] }}</span>
+                                    </flux:button>
+                                </flux:modal.trigger>
+                            @endforeach
+                            @foreach ($cardModals as $cardModal)
+                                @php
+                                    $cardModalHeading = Hata\Support\Translation\VendorTranslations::label((string) $cardModal->heading);
+                                @endphp
+                                <flux:modal.trigger :name="'record-side-card-'.$cardModal->key">
+                                    <flux:button variant="outline" :icon="$cardModal->icon" aria-haspopup="dialog" :title="__('hata::resources.form.side_modal.open', ['card' => $cardModalHeading])" data-test="side-button-card-{{ $cardModal->key }}">
+                                        <span class="block max-w-48 truncate">{{ $cardModalHeading }}</span>
+                                    </flux:button>
+                                </flux:modal.trigger>
+                            @endforeach
                         </div>
                     @endif
                     @if ($saveAction !== null)
@@ -228,6 +270,43 @@
                     @endif
                     </div>
                 </x-slot:actions>
+            @endif
+            @if ($sideModals)
+                {{-- below `sm`: the same cards as items of the header's "⋮" menu, "Card: summary"; choosing one opens the same flyout --}}
+                <x-slot:menu :count="$dialogCount">
+                    @php
+                        $itemShow = $combined ? '$wire.relation === \'\'' : null;
+                        $itemText = fn (string $cardHeading, string $summary): string => __('hata::resources.form.side_modal.menu_item', ['card' => $cardHeading, 'summary' => $summary]);
+                    @endphp
+                    @if ($publicationModal)
+                        @php
+                            $publicationTexts = collect(['draft', 'scheduled', 'published'])->mapWithKeys(fn (string $summaryState): array => [$summaryState => $itemText($publicationHeading, __('hata::content.list.state.'.$summaryState))])->all();
+                        @endphp
+                        <flux:menu.item icon="calendar" :x-show="$itemShow" x-on:click="$flux.modal('record-side-publication').show()" data-test="menu-side-publication">
+                            <span x-text="{{ Illuminate\Support\Js::from($publicationTexts) }}[publicationSummary()]">{{ $publicationTexts[$publicationSummary] }}</span>
+                        </flux:menu.item>
+                    @endif
+                    @if ($languageModal)
+                        <flux:menu.item icon="language" :x-show="$itemShow" x-on:click="$flux.modal('record-side-language').show()" data-test="menu-side-language">
+                            {{ $itemText(__('hata::content.form.language.title'), mb_strtoupper($this->language()->code)) }}
+                        </flux:menu.item>
+                    @endif
+                    @if ($addressModal)
+                        <flux:menu.item icon="link" :x-show="$itemShow" x-on:click="$flux.modal('record-side-address').show()" data-test="menu-side-address">
+                            <span class="block max-w-56 truncate">{{ __('hata::resources.form.address.title') }}: <span x-text="{{ $addressText }}">{{ $addressNow }}</span></span>
+                        </flux:menu.item>
+                    @endif
+                    @foreach ($sectionModals as $sectionModal)
+                        <flux:menu.item :icon="$sectionModal['icon'] ?? 'rectangle-stack'" :x-show="$sectionModal['xShow'] !== null && $itemShow !== null ? '('.$sectionModal['xShow'].') && '.$itemShow : ($sectionModal['xShow'] ?? $itemShow)" x-on:click="$flux.modal({{ Illuminate\Support\Js::from('record-side-'.$sectionModal['name']) }}).show()" data-test="menu-side-section-{{ $sectionModal['test'] }}">
+                            {{ $sectionModal['heading'] }}
+                        </flux:menu.item>
+                    @endforeach
+                    @foreach ($cardModals as $cardModal)
+                        <flux:menu.item :icon="$cardModal->icon ?? 'rectangle-stack'" :x-show="$itemShow" x-on:click="$flux.modal({{ Illuminate\Support\Js::from('record-side-card-'.$cardModal->key) }}).show()" data-test="menu-side-card-{{ $cardModal->key }}">
+                            {{ Hata\Support\Translation\VendorTranslations::label((string) $cardModal->heading) }}
+                        </flux:menu.item>
+                    @endforeach
+                </x-slot:menu>
             @endif
         </x-hata::admin.page-header>
         @if ($tied)
@@ -313,7 +392,7 @@
         </div>
 
         @if ($sideModals)
-            {{-- the side cards sent to a flyout: inside the form, so its Save saves them --}}
+            {{-- the cards sent to a flyout (side cards, `inModal()` sections, `modal` form cards): inside the form, so its Save saves them --}}
             @if ($publicationModal)
                 @include('hata::partials.admin.resources.side-modal', ['name' => 'publication', 'view' => 'hata::partials.admin.resources.publication-card', 'data' => ['card' => $card, 'readOnly' => $readOnly], 'errorKeys' => array_values(array_filter($errors->keys(), fn (string $errorKey): bool => str_starts_with($errorKey, 'publication.')))])
             @endif
@@ -323,6 +402,12 @@
             @if ($addressModal)
                 @include('hata::partials.admin.resources.side-modal', ['name' => 'address', 'view' => 'hata::partials.admin.resources.address-card', 'data' => ['card' => $card, 'readOnly' => $readOnly, 'address' => $addressCard], 'errorKeys' => array_values(array_filter($errors->keys(), fn (string $errorKey): bool => str_starts_with($errorKey, 'address.')))])
             @endif
+            @foreach ($sectionModals as $sectionModal)
+                @include('hata::partials.admin.resources.side-modal', ['name' => $sectionModal['name'], 'view' => 'hata::partials.admin.forms.fields', 'width' => 'md:w-[40rem]', 'data' => ['form' => $resourceForm, 'column' => 'modal', 'groups' => [$sectionModal['group']], 'images' => $images, 'locale' => $locale, 'record' => $record, 'context' => $formContext, 'card' => $card, 'keyPrefix' => 'form-modal-'.$sectionModal['name']], 'errorKeys' => $sectionModal['errorKeys']])
+            @endforeach
+            @foreach ($cardModals as $cardModal)
+                @include('hata::partials.admin.resources.side-modal', ['name' => 'card-'.$cardModal->key, 'view' => 'hata::partials.admin.forms.cards', 'data' => ['cards' => [$cardModal], 'area' => 'modal', 'frame' => $card, 'values' => $this->extensions, 'livewire' => true, 'readOnly' => $readOnly, 'record' => $record, 'context' => $formContext], 'errorKeys' => array_values(array_filter($errors->keys(), fn (string $errorKey): bool => str_starts_with($errorKey, "extensions.{$cardModal->key}.")))])
+            @endforeach
         @endif
 
         @unless ($readOnly)
