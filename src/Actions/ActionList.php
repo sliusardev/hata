@@ -59,10 +59,7 @@ final class ActionList
 
         foreach ($map as $key => $value) {
             if (is_int($key)) {
-                $added[] = match (true) {
-                    $value instanceof Action, $value instanceof ActionGroup => $value,
-                    default => throw new InvalidArgumentException("{$where} hold ".get_debug_type($value)." at [{$key}]: add an Action (or an ActionGroup), or key a built-in action by its name (true, false or a closure)."),
-                };
+                $added[] = $value instanceof Action || $value instanceof ActionGroup ? $value : throw self::notAnAction($where, $key, $value);
 
                 continue;
             }
@@ -72,16 +69,14 @@ final class ActionList
             }
 
             if (! isset($base[$key])) {
-                $builtIns = $base === [] ? 'it has none here' : 'they are ['.implode(', ', array_keys($base)).']';
-
-                throw new InvalidArgumentException("{$where} name the action [{$key}], which is none of the built-in ones: {$builtIns}. Add your own unkeyed (Action::make('{$key}')).");
+                throw self::unknownBuiltIn($where, $key, array_keys($base));
             }
 
             match (true) {
                 $value === false => $on = array_diff_key($on, [$key => true]),
                 $value === true => $on[$key] = $on[$key] ?? $base[$key],
                 $value instanceof Closure => $on[$key] = ActionMap::apply($value, $on[$key] ?? $base[$key], $where),
-                default => throw new InvalidArgumentException("{$where} give the action [{$key}] ".get_debug_type($value).': give true (turn it on), false (drop it) or a closure that changes it.'),
+                default => throw self::badOverride($where, $key, $value),
             };
         }
 
@@ -148,6 +143,50 @@ final class ActionList
     }
 
     /**
+     * Checks an owner's override map when the owner registers, as `compile()` would refuse it, without building a list:
+     * a key naming none of `$names`, a value that is not true, false or a closure, something unkeyed that is not an
+     * action, an unkeyed action that does not fit the placement (`Action::problemIn()`) or whose name another holds
+     * (a built-in left on, or another added one). Its closures are not run (they change the built-ins per request), and
+     * no action is built or copied: a few microseconds a map.
+     *
+     * @param  list<string>  $names  every built-in the owner may have in the placement, all taken as on
+     * @param  array<array-key, mixed>  $map
+     *
+     * @throws InvalidArgumentException naming the owner
+     */
+    public static function check(array $names, array $map, string $placement, string $owner): void
+    {
+        $place = ActionPlace::tryFrom($placement) ?? throw new InvalidArgumentException("There is no action placement [{$placement}].");
+        $where = ucfirst($owner).'\'s '.$placement.' actions';
+        $taken = array_fill_keys($names, true);
+        $added = [];
+
+        foreach ($map as $key => $value) {
+            if (is_int($key)) {
+                $added[] = $value instanceof Action || $value instanceof ActionGroup ? $value : throw self::notAnAction($where, $key, $value);
+
+                continue;
+            }
+
+            if (! in_array($key, $names, true)) {
+                throw self::unknownBuiltIn($where, $key, $names);
+            }
+
+            match (true) {
+                $value === false => $taken = array_diff_key($taken, [$key => true]),
+                $value === true, $value instanceof Closure => null,
+                default => throw self::badOverride($where, $key, $value),
+            };
+        }
+
+        foreach ($added as $item) {
+            foreach ($item instanceof ActionGroup ? $item->getActions() : [$item] as $action) {
+                self::checked($action, $place, $where, $taken);
+            }
+        }
+    }
+
+    /**
      * A list of actions as they are, for an owner whose actions need no pipeline (a modal's footer).
      *
      * @param  list<Action|ActionGroup>  $items
@@ -209,6 +248,26 @@ final class ActionList
         }
 
         return $actions;
+    }
+
+    private static function notAnAction(string $where, int $key, mixed $value): InvalidArgumentException
+    {
+        return new InvalidArgumentException("{$where} hold ".get_debug_type($value)." at [{$key}]: add an Action (or an ActionGroup), or key a built-in action by its name (true, false or a closure).");
+    }
+
+    /**
+     * @param  list<string>  $builtIns
+     */
+    private static function unknownBuiltIn(string $where, string $key, array $builtIns): InvalidArgumentException
+    {
+        $known = $builtIns === [] ? 'it has none here' : 'they are ['.implode(', ', $builtIns).']';
+
+        return new InvalidArgumentException("{$where} name the action [{$key}], which is none of the built-in ones: {$known}. Add your own unkeyed (Action::make('{$key}')).");
+    }
+
+    private static function badOverride(string $where, string $key, mixed $value): InvalidArgumentException
+    {
+        return new InvalidArgumentException("{$where} give the action [{$key}] ".get_debug_type($value).': give true (turn it on), false (drop it) or a closure that changes it.');
     }
 
     /**

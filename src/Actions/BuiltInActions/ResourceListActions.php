@@ -2,7 +2,6 @@
 
 namespace Hata\Actions\BuiltInActions;
 
-use Closure;
 use Hata\Actions\Action;
 use Hata\Actions\ActionList;
 use Hata\Actions\BulkAction;
@@ -64,34 +63,21 @@ final class ResourceListActions
     /**
      * Checks a resource's override maps when it registers, as a Hata page's are (`Pages::register()`): a map naming
      * no built-in, holding something else or an action that does not fit its placement refuses the resource now,
-     * not when its list is first drawn. Its closures are not run here (they change the built-ins per request).
+     * not when its list is first drawn (`ActionList::check()`: no action is built, no closure run).
      *
      * @throws \InvalidArgumentException naming the resource
      */
     public static function check(Resource $resource): void
     {
+        $owner = "the resource [{$resource->key()}]";
+
         foreach (['record' => $resource->recordActions(), 'bulk' => $resource->bulkActions(), 'toolbar' => $resource->toolbarActions(), 'form' => $resource->getFormActions()] as $placement => $map) {
-            self::checkMap($resource, $placement, self::NAMES[$placement], $map);
+            ActionList::check(self::NAMES[$placement], $map, $placement, $owner);
         }
 
         foreach (self::HEADER_NAMES as $page => $names) {
-            self::checkMap($resource, 'header', $names, $resource->getHeaderActions($page), $page);
+            ActionList::check($names, $resource->getHeaderActions($page), 'header', $owner);
         }
-    }
-
-    /**
-     * @param  list<string>  $names
-     * @param  array<array-key, mixed>  $map
-     */
-    private static function checkMap(Resource $resource, string $placement, array $names, array $map, ?string $page = null): void
-    {
-        $base = [];
-
-        foreach ($names as $name) {
-            $base[$name] = ($placement === 'bulk' ? BulkAction::make($name) : Action::make($name))->action(static fn (): null => null);
-        }
-
-        ActionList::compile($base, array_map(static fn (mixed $value): mixed => $value instanceof Closure ? true : $value, $map), $placement, [], "the resource [{$resource->key()}]", page: $page);
     }
 
     /**

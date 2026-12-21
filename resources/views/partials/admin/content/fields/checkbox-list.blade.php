@@ -6,8 +6,8 @@
     label); a fixed option's label and a group's label are translated (or read by $optionLabel), a related record's
     printed as it is. An option disableOptionWhen() disables is drawn disabled, with its description (descriptions())
     under it; columns() lays the options out in a grid. bulkToggleable() adds "Select all" and "Clear all", above the
-    list or per group, which ask the server (InteractsWithForm::toggleCheckboxListOptions()) to check or uncheck only the
-    options that are not disabled. All the groups are one checkbox group bound to $model.
+    list or per group, which ask the server (InteractsWithActions::toggleCheckboxListOptions(), with the form's state
+    root: the page's or a mounted action's) to check or uncheck only the options that are not disabled. All the groups are one checkbox group bound to $model.
 --}}
 @php
     $record ??= null;
@@ -20,6 +20,8 @@
     $translatesLabels = ! $field->isRelationship();
     $grouped = collect($optionGroups)->contains(fn (array $group): bool => $group['label'] !== null);
     $toggleLocale = $field->isTranslatable ? ($locale ?? null) : null;
+    // the form's state root: the page's own (`data`) or a mounted action's, whose form holds this field
+    $toggleForm = isset($form) ? $form->getStatePath() : Hata\Forms\Form::STATE_PATH;
     // a content record's form has no server toggle: there "Select all" is Flux's own (no option is disabled there)
     $serverToggle = method_exists($this, 'toggleCheckboxListOptions');
     $bulk = $field->isBulkToggleable && ! $readOnly && $serverToggle;
@@ -37,8 +39,8 @@
         @endif
         @if ($bulk && ! $grouped && count($checkboxOptions) > 1)
             <div class="col-span-full flex gap-1" data-test="checkbox-list-bulk">
-                <flux:button size="xs" variant="ghost" wire:click="toggleCheckboxListOptions({{ Illuminate\Support\Js::from($field->name) }}, true, null, {{ Illuminate\Support\Js::from($toggleLocale) }})" data-test="checkbox-list-all">{{ __('hata::forms.checkbox_list.all') }}</flux:button>
-                <flux:button size="xs" variant="ghost" wire:click="toggleCheckboxListOptions({{ Illuminate\Support\Js::from($field->name) }}, false, null, {{ Illuminate\Support\Js::from($toggleLocale) }})" data-test="checkbox-list-none">{{ __('hata::forms.checkbox_list.none') }}</flux:button>
+                <flux:button size="xs" variant="ghost" wire:click="toggleCheckboxListOptions({{ Illuminate\Support\Js::from($field->name) }}, true, null, {{ Illuminate\Support\Js::from($toggleLocale) }}, {{ Illuminate\Support\Js::from($toggleForm) }})" data-test="checkbox-list-all">{{ __('hata::forms.checkbox_list.all') }}</flux:button>
+                <flux:button size="xs" variant="ghost" wire:click="toggleCheckboxListOptions({{ Illuminate\Support\Js::from($field->name) }}, false, null, {{ Illuminate\Support\Js::from($toggleLocale) }}, {{ Illuminate\Support\Js::from($toggleForm) }})" data-test="checkbox-list-none">{{ __('hata::forms.checkbox_list.none') }}</flux:button>
             </div>
         @endif
         @foreach ($optionGroups as $groupIndex => $optionGroup)
@@ -50,8 +52,8 @@
                         @endif
                         @if ($bulk && count($optionGroup['options']) > 0)
                             <div class="flex gap-1">
-                                <flux:button size="xs" variant="ghost" wire:click="toggleCheckboxListOptions({{ Illuminate\Support\Js::from($field->name) }}, true, {{ $groupIndex }}, {{ Illuminate\Support\Js::from($toggleLocale) }})" data-test="checkbox-list-all-{{ $groupIndex }}">{{ __('hata::forms.checkbox_list.all') }}</flux:button>
-                                <flux:button size="xs" variant="ghost" wire:click="toggleCheckboxListOptions({{ Illuminate\Support\Js::from($field->name) }}, false, {{ $groupIndex }}, {{ Illuminate\Support\Js::from($toggleLocale) }})" data-test="checkbox-list-none-{{ $groupIndex }}">{{ __('hata::forms.checkbox_list.none') }}</flux:button>
+                                <flux:button size="xs" variant="ghost" wire:click="toggleCheckboxListOptions({{ Illuminate\Support\Js::from($field->name) }}, true, {{ $groupIndex }}, {{ Illuminate\Support\Js::from($toggleLocale) }}, {{ Illuminate\Support\Js::from($toggleForm) }})" data-test="checkbox-list-all-{{ $groupIndex }}">{{ __('hata::forms.checkbox_list.all') }}</flux:button>
+                                <flux:button size="xs" variant="ghost" wire:click="toggleCheckboxListOptions({{ Illuminate\Support\Js::from($field->name) }}, false, {{ $groupIndex }}, {{ Illuminate\Support\Js::from($toggleLocale) }}, {{ Illuminate\Support\Js::from($toggleForm) }})" data-test="checkbox-list-none-{{ $groupIndex }}">{{ __('hata::forms.checkbox_list.none') }}</flux:button>
                             </div>
                         @endif
                     </div>

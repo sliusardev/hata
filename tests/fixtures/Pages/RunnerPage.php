@@ -137,6 +137,14 @@ class RunnerPage extends Page
                 $this->ran = 'cancelled';
                 $action->cancel();
             }),
+            Action::make('haltingFill')->requiresConfirmation()->mountUsing(function (Action $action): void {
+                $this->ran = 'fill halted';
+                $action->halt();
+            })->action(fn () => null),
+            Action::make('cancellingFill')->requiresConfirmation()->beforeFormFilled(function (Action $action): void {
+                $this->ran = 'fill cancelled';
+                $action->cancel();
+            })->action(fn () => null),
             Action::make('refusing')
                 ->schema([TextInput::make('name')])
                 ->action(fn () => throw ValidationException::withMessages(['name' => 'Not this name.'])),

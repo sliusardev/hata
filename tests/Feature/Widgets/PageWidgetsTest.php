@@ -73,12 +73,12 @@ it('draws an edit page\'s record widgets, each given the record; the create page
 
     $html = Livewire::test('hata::admin.resources.edit', ['resource' => 'widget-machines', 'record' => $machine->id])->html();
 
-    $form = substr($html, strpos($html, '<form id="record-form" wire:submit="save"'));
+    $form = substr($html, strpos($html, '<form id="record-form"'));
     $form = substr($form, 0, strpos($form, '</form>'));
 
     expect($html)->toContain('Echo-Record:'.$machine->id)
         ->and($html)->toContain('Footer-Body')
-        ->and(strpos($html, 'Echo-Heading'))->toBeLessThan(strpos($html, '<form id="record-form" wire:submit="save"'))
+        ->and(strpos($html, 'Echo-Heading'))->toBeLessThan(strpos($html, '<form id="record-form"'))
         ->and(strpos($html, 'data-test="save-record"'))->toBeLessThan(strpos($html, 'Echo-Heading'))
         ->and($form)->not->toContain('data-test="widget-grid"')
         ->and($form)->not->toContain('Echo-Heading');

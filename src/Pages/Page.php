@@ -298,6 +298,22 @@ abstract class Page extends Component implements HasActions, HasPageWidgets
     }
 
     /**
+     * A page with a form saves only through its Save (`formSaveAction()`): a 403 when the form has none, or it is
+     * hidden, refused or disabled; "Save and go" only a plain one. The page's own `save()` is asked from the browser's
+     * call (`HataServiceProvider`); a page without a form keeps its `save()` as it is.
+     */
+    public function guardFormSave(bool $andGo = false): void
+    {
+        if (! $this->hasForm()) {
+            return;
+        }
+
+        $save = $this->formSaveAction();
+
+        abort_if($andGo && ($save->hasModal() || $save->hasHooks()), 403);
+    }
+
+    /**
      * The filters of the table, drawn as selects above it. A filter's label is the site's `hata_pages.<key>.fields.<name>`
      * unless it sets one.
      *
@@ -379,7 +395,8 @@ abstract class Page extends Component implements HasActions, HasPageWidgets
     {
         return match ($placement) {
             'header' => $this->compileActions('header', $this->getHeaderActions()),
-            'form' => $this->hasForm() ? $this->compileActions('form', $this->getFormActions(), ['save' => SaveAction::make()], ['save']) : [],
+            // a read-only form has no bar, and nothing of it runs
+            'form' => $this->hasForm() && ! $this->formReadOnly() ? $this->compileActions('form', $this->getFormActions(), ['save' => SaveAction::make()], ['save']) : [],
             default => [],
         };
     }

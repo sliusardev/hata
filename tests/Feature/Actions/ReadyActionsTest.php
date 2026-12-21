@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use Hata\Actions\Action;
+use Hata\Actions\BulkAction;
 use Hata\Actions\CreateAction;
 use Hata\Actions\DeleteAction;
 use Hata\Actions\DeleteBulkAction;
@@ -118,6 +119,20 @@ it('asks before deleting a row, and deletes on Submit', function () {
         ->toContain('data-test="action-modal-submit"');
 
     $component->callMountedAction();
+
+    expect(Note::query()->find($note->id))->toBeNull();
+});
+
+it('refuses a selection of more keys than any page holds, before any query', function () {
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'notes.view', 'notes.edit', 'notes.delete'])->create());
+    $note = Note::query()->create(['title' => 'Keep me']);
+    $forged = array_map(strval(...), range(1, BulkAction::MAX_RECORDS + 1));
+
+    notesList()->set('selected', $forged)->mountAction('delete', placement: 'bulk')->assertStatus(422);
+
+    expect(Note::query()->find($note->id))->not->toBeNull();
+
+    notesList()->set('selected', [(string) $note->id])->callAction('delete', placement: 'bulk');
 
     expect(Note::query()->find($note->id))->toBeNull();
 });
@@ -342,6 +357,28 @@ it('rebinds to a copy only the closures bound to the action it copies', function
     $original = Action::make('main')->label($label)->action(fn (): null => null);
 
     expect((clone $original)->getLabel())->toBe('From helper');
+
+    // a subclass's own hooks (`$hooks`, an array of lists) read the copy's arguments, not the original's
+    $class = new class('stamp') extends Action
+    {
+        public ?string $seen = null;
+
+        protected function setUp(): void
+        {
+            $this->before(function (): void {
+                $this->seen = is_string($this->getArguments()['who'] ?? null) ? $this->getArguments()['who'] : null;
+            })->action(fn (): null => null);
+        }
+    };
+    $hooked = $class::make('stamp');
+    $copy = (clone $hooked)->arguments(['who' => 'the copy']);
+    $copy->call();
+    $copyOfCopy = (clone $copy)->arguments(['who' => 'its copy']);
+    $copyOfCopy->call();
+
+    expect($copy->seen)->toBe('the copy')
+        ->and($copyOfCopy->seen)->toBe('its copy')
+        ->and($hooked->seen)->toBeNull();
 });
 
 it('labels an action\'s form from its owner\'s lines, else the headline of a field\'s name, never a raw key', function () {

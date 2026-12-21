@@ -5,12 +5,14 @@
     readers and by its tooltip), or, with `as="item"`, an item of a dropdown menu. A disabled action is drawn, not
     clickable; a disabled menu item with a tooltip draws the tooltip's text in its place (why it is off). The action must be given what it is drawn for first (the component's `visibleActionsIn()` does).
 
-    Props: `action`, `context` (the placement's context, sent back to the runner), optional `as` ('item' in a menu),
-    `size` (Flux's: `sm` by default, `xs`, `base`).
+    Props: `action`, `context` (the placement's context, sent back to the runner), optional `arguments` (sent with the
+    mount: a list's row actions name their item), `as` ('item' in a menu; 'iconButton' draws an action that chose no look
+    as an icon alone), `size` (Flux's: `sm` by default, `xs`, `base`).
 --}}
 @props([
     'action',
     'context' => [],
+    'arguments' => [],
     'as' => null,
     'size' => 'sm',
 ])
@@ -19,12 +21,16 @@
     $label = $action->getLabel();
     $icon = $action->getIcon();
     $color = $action->getColor();
-    $view = $action->getView() ?? ($as === 'item' ? 'item' : 'button');
+    $view = $action->getView() ?? match ($as) {
+        'item' => 'item',
+        'iconButton' => 'iconButton',
+        default => 'button',
+    };
     $url = $action->hasUrl() ? $action->getUrl() : null;
     $newTab = $action->shouldOpenUrlInNewTab();
     $disabled = $action->isDisabled();
     $tooltip = $action->getTooltip();
-    $click = $url === null && ! $disabled ? 'mountAction('.\Illuminate\Support\Js::from($action->getName()).', {}, '.\Illuminate\Support\Js::from($context).')' : null;
+    $click = $url === null && ! $disabled ? 'mountAction('.\Illuminate\Support\Js::from($action->getName()).', '.($arguments === [] ? '{}' : \Illuminate\Support\Js::from((object) $arguments)).', '.\Illuminate\Support\Js::from($context).')' : null;
     $variant = match (true) {
         $view === 'button' && $color === 'primary' => 'primary',
         $view === 'button' && $color === 'danger' => 'danger',

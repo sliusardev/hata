@@ -336,6 +336,25 @@ public function recordActions(): array
 }
 ```
 
+Save under a form is enforced like any action: drop it (`'save' => false`), hide it, `authorize()` it or disable it
+and the form no longer saves at all (the server refuses with a 403, Enter and Ctrl/Cmd+S do nothing). Give it
+`requiresConfirmation()` or `before()`/`after()` hooks and the form's submit asks first and runs the hooks around the
+save, as in Filament:
+
+```php
+public function getFormActions(): array
+{
+    return [
+        'save' => fn (Action $action) => $action->requiresConfirmation()
+            ->after(fn () => Log::info('Equipment saved')),
+    ];
+}
+```
+
+A form field in an action's modal works as in a page's form, a `Select` that searches on the server
+(`getSearchResultsUsing()`) and a `CheckboxList` with "Select all" (`bulkToggleable()`) included; `disableOptionWhen()`
+stays a page form's only.
+
 An action used in more than one place is a class of its own: `php artisan hata:action ChangeStatus` writes
 `app/Hata/Actions/ChangeStatusAction.php` (`--bulk` for a `BulkAction`), configured in its `setUp()` and named by
 `getDefaultName()`, so `ChangeStatusAction::make()` goes into any of the lists above and is changed there with the same

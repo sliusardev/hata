@@ -96,6 +96,19 @@ it('keeps the modal on halt() and closes it on cancel()', function () {
         ->assertActionNotMounted();
 });
 
+it('keeps the modal on halt() and closes it on cancel() while its form is filled', function () {
+    Livewire::test(RunnerPage::class)
+        ->mountAction('haltingFill')
+        ->assertSet('ran', 'fill halted')
+        ->assertActionMounted('haltingFill')
+        ->assertActionHalted('haltingFill');
+
+    Livewire::test(RunnerPage::class)
+        ->mountAction('cancellingFill')
+        ->assertSet('ran', 'fill cancelled')
+        ->assertActionNotMounted();
+});
+
 it('shows a ValidationException the action throws on its form\'s fields', function () {
     Livewire::test(RunnerPage::class)
         ->callAction('refusing', data: ['name' => 'x'])

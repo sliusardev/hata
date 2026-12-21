@@ -416,14 +416,19 @@ views.
 An action's form is validated with the action's record (a rule closure's `$record`, as the modal draws it), and
 its fields' `live()`/`afterStateUpdated()` run on every component with the runner (a page, a resource's list, a
 relation manager, a table widget) over `mountedActionsData.<n>`, with that action's record and `$get`/`$set` over its
-state. A mounted action is its own copy, so a row's modal names its own record whatever rows were drawn after it. A
+state. A mounted action is its own copy, so a row's modal names its own record whatever rows were drawn after it; a copy
+binds to itself the closures bound to the action it copies (a ready action's `setUp()` ones, in a property or a list
+of them such as its hooks), each closure's binding read once (a copy costs about 3 µs, 6 µs for a ready action). A
 step's Next that fails shows on the step's fields and keeps the page form's errors; Enter goes to Next before the last
 step. `cancelParentActions()` on a footer action closes the actions below it when it is closed. Footer actions are
 checked as header ones (`problemIn(ActionPlace::Header)`: never a `BulkAction`, each links, runs or opens a modal). A
 mounted action that became hidden, refused or gone (its record left the view) leaves the stack at the next render.
 `BulkAction::chunkSelectedRecords($size)` calls the closure once per chunk of the selection (`$records` the chunk;
 `before`/`after` once; the last result is the toast); the chunks are cut in memory from the selection, which is
-read in one query and is at most one page of the list.
+read in one query and is at most one page of the list: a selection of more than `BulkAction::MAX_RECORDS` (1000) keys
+is refused with a 422 before any query. `halt()` or `cancel()` while the modal is filled (`beforeFormFilled()`,
+`mountUsing()`, `fillForm()`, `afterFormFilled()`) works as at the call: `halt()` leaves it mounted with what was
+filled, `cancel()` closes it (Filament's).
 
 One registry per placement, aimed at the usual targets (`resources.*`, `resources.<key>`, `content.*`,
 `content.<type>`, `pages.<key>`, `relations.*`, `relations.<resource>.<relationship>`, `widgets.<key>` for record
@@ -448,8 +453,9 @@ the owner's base list (Hata's built-ins), then the owner's override map (`record
 `toolbarActions()`, `getHeaderActions()`, `getFormActions()`: an unkeyed `Action` is added; a string key names a built-in, with `false`
 to drop it, `true` to turn an optional one on, or a closure to change it; any other key or value is refused), then
 the registries of the targets, in order; the result is cloned per request. A Hata page's and a resource's maps are
-checked when it registers (`Pages::register()`, `Resources::register()` through `ResourceListActions::check()`), so
-a mistake refuses it then, naming it; a resource's map may name any built-in a resource's list may have
+checked when it registers (`Pages::register()`, `Resources::register()` through `ResourceListActions::check()`, both
+on `ActionList::check()`, which reads the maps without building or copying an action: microseconds a resource, so a
+public request pays nothing for its resources' actions), so a mistake refuses it then, naming it; a resource's map may name any built-in a resource's list may have
 (`ResourceListActions::NAMES`), one it does not have (`restore` without a trash) being skipped.
 
 **The runner.** Every Livewire component that draws actions uses `Hata\Actions\Concerns\InteractsWithActions`:

@@ -65,23 +65,37 @@ trait HasRelationDialog
     private ?Model $dialogRecordModel = null;
 
     /**
-     * The open dialog (the action at the bottom of the runner's stack, when it is the manager's create, attach or
-     * associate in its header, or edit on a row) and the key of the record it edits; null while none is.
+     * The open dialog (the action at the bottom of the runner's stack, when it is the manager's own dialog,
+     * `relationDialog()`: its create, attach or associate in its header, or edit on a row) and the key of the record it
+     * edits; null while none is. A site's own action of the same name is never the dialog. Nothing is read while no
+     * action is mounted; with one, the action the runner resolves for the request anyway.
      *
      * @return array{action: string, record: int|string|null}|null
      */
     private function dialog(): ?array
     {
         $mounted = $this->mountedActions[0] ?? null;
+
+        if ($mounted === null) {
+            return null;
+        }
+
+        $name = $mounted['name'];
         $placement = $mounted['context']['placement'] ?? null;
         $record = $mounted['context']['record'] ?? null;
-
-        return match (true) {
-            $mounted === null => null,
-            $placement === 'header' && in_array($mounted['name'], ['create', 'attach', 'associate'], true) => ['action' => $mounted['name'], 'record' => null],
-            $placement === 'record' && $mounted['name'] === 'edit' && (is_int($record) || is_string($record)) => ['action' => 'edit', 'record' => $record],
+        $known = match (true) {
+            $placement === 'header' && in_array($name, ['create', 'attach', 'associate'], true) => ['action' => $name, 'record' => null],
+            $placement === 'record' && $name === 'edit' && (is_int($record) || is_string($record)) => ['action' => 'edit', 'record' => $record],
             default => null,
         };
+
+        if ($known === null) {
+            return null;
+        }
+
+        $action = $this->resolvedMountedActions[0] ??= $this->mountedActionOrNull(0)?->arguments($mounted['arguments']);
+
+        return $action !== null && method_exists($action, 'opensRelationDialog') && $action->opensRelationDialog() ? $known : null;
     }
 
     /**

@@ -72,6 +72,8 @@
     // the bar's actions (none on a read-only form); its Save is the header's Save too
     $formActions = $this->visibleActionsIn('form', ['placement' => 'form']);
     $saveAction = collect($formActions)->first(fn ($formAction): bool => $formAction instanceof \Hata\Actions\SaveAction);
+    // what the form's submit (Save, Enter, Ctrl/Cmd+S) calls: `save`, the runner's mount of a Save with a modal or hooks, or nothing
+    $submitCall = $this->formSubmitCall($formActions);
     $addressCard = $this->addressCard;
     $addressAside = $addressCard !== null && $resource->addressPlacement() === 'aside';
     $addressTitle = $addressCard !== null && ! $addressAside ? $resource->recordTitleAttribute() : null;
@@ -182,7 +184,7 @@
         </div>
     @endif
 
-    <form id="record-form" wire:submit="save" x-ref="form" class="space-y-6" novalidate @if ($combined) x-show="$wire.relation === ''" @unless ($formOpen) style="display: none" @endunless data-test="relation-form-panel" @endif>
+    <form id="record-form" @if ($submitCall !== null) wire:submit="{{ $submitCall }}" @else x-on:submit.prevent @endif x-ref="form" class="space-y-6" novalidate @if ($combined) x-show="$wire.relation === ''" @unless ($formOpen) style="display: none" @endunless data-test="relation-form-panel" @endif>
         @if ($translates && $source !== null)
             {{-- A new translation of a record (an empty form, or a copy of it): nothing is stored until Save. --}}
             <flux:callout icon="language" data-test="translation-callout">
@@ -291,6 +293,6 @@
     @endif
 
     @unless ($readOnly)
-        @include('hata::partials.admin.forms.leave-modal', ['richText' => $richText, 'leaveModal' => 'leave-record-form'])
+        @include('hata::partials.admin.forms.leave-modal', ['richText' => $richText, 'leaveModal' => 'leave-record-form', 'savesAndGoes' => $submitCall === 'save'])
     @endunless
 </x-hata::admin.content>

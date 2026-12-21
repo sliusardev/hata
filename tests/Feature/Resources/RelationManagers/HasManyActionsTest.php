@@ -4,6 +4,7 @@ use Hata\Actions\Action;
 use Hata\Actions\BulkAction;
 use Hata\Actions\CreateAction;
 use Hata\Actions\DissociateAction;
+use Hata\Forms\Components\TextInput;
 use Hata\Resources\RelationManagers\RelationManager;
 use Hata\Resources\Resources;
 use Illuminate\Database\Eloquent\Collection;
@@ -436,4 +437,36 @@ it('says a record whose key cannot be null cannot be dissociated, and leaves it'
         ->assertNotified(fn (array $toast): bool => str_contains((string) $toast['title'], 'cannot be left without a parent'));
 
     expect($manual->fresh()?->documentable_id)->toBe($drill->id);
+});
+
+it('never takes a site\'s own action named like a dialog for the manager\'s dialog', function () {
+    $manager = new class extends PartsRelationManager
+    {
+        public function recordActions(): array
+        {
+            return [
+                'edit' => false,
+                Action::make('edit')
+                    ->schema([TextInput::make('rename')])
+                    ->action(fn (Model $record, array $data) => $record->forceFill(['name' => $data['rename']])->save()),
+            ];
+        }
+    };
+    rmMachines([$manager::class]);
+    rmUser(rmAll());
+    $drill = rmMachine();
+    $bolt = rmPart('Bolt', $drill);
+
+    $component = rmManager($manager::class, $drill)
+        ->mountAction('edit', record: $bolt->id)
+        ->assertActionMounted('edit')
+        ->assertDontSeeHtml('data-test="relation-dialog"');
+
+    expect($component->instance()->dialogDescription())->toBeNull();
+
+    $component->setActionData(['rename' => 'Nut'])
+        ->callMountedAction()
+        ->assertActionNotMounted();
+
+    expect($bolt->refresh()->name)->toBe('Nut');
 });

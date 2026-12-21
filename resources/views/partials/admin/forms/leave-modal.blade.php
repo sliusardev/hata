@@ -2,7 +2,8 @@
     What an editable form (Hata\Forms\Form) draws after itself: the detached image picker of its rich text editors,
     when it has any ($richText, the names of its rich text fields), and the dialog shown when the user leaves with
     unsaved changes (Leave / Cancel / Save and go), named $leaveModal (default `leave-record-form`) for the Alpine form
-    component.
+    component. "Save and go" only when $savesAndGoes (default true): the form's Save is plain (no modal, no hooks,
+    `InteractsWithActions::formSubmitCall()`), as the server allows.
 --}}
 @if ($richText !== [])
     <livewire:hata::media-picker detached accept="image" key="record-detached-picker" />
@@ -20,7 +21,9 @@
                 <flux:modal.close>
                     <flux:button variant="outline" class="w-full sm:w-auto">{{ __('hata::common.actions.cancel') }}</flux:button>
                 </flux:modal.close>
-                <flux:button variant="primary" x-on:click="saveAndGo()" data-test="save-and-go">{{ __('hata::forms.leave.save') }}</flux:button>
+                @if ($savesAndGoes ?? true)
+                    <flux:button variant="primary" x-on:click="saveAndGo()" data-test="save-and-go">{{ __('hata::forms.leave.save') }}</flux:button>
+                @endif
             </div>
         </div>
     </div>

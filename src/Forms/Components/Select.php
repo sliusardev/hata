@@ -312,8 +312,8 @@ class Select extends Field
             return "uses getSearchResultsUsing(): only a resource's or a page's field may (the search is a call to the form's page). Remove getSearchResultsUsing().";
         }
 
-        if ($place === FormPlace::Action && ($this->disableOptionWhenCallback !== null || $this->searchResultsCallback !== null)) {
-            return "uses disableOptionWhen() or getSearchResultsUsing(): both work on the page's own form (its kept values, its server search), not an action's. Use options().";
+        if ($place === FormPlace::Action && $this->disableOptionWhenCallback !== null) {
+            return "uses disableOptionWhen(): it keeps a disabled option's value by the page's own form (its kept values), not an action's. Remove disableOptionWhen().";
         }
 
         if ($this->searchResultsCallback !== null && $place === FormPlace::RelationPivot) {

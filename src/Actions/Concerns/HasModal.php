@@ -172,9 +172,6 @@ trait HasModal
     }
 
     /**
-     * Whether it opens a modal: a confirmation, a form, steps or content of its own.
-     */
-    /**
      * Whether it opens a modal before it runs: a confirmation, a form, steps, content, or a heading or description of
      * its own (as Filament's, a description alone asks first).
      */

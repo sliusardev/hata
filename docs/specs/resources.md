@@ -602,7 +602,9 @@ it, the form (`modalContent()`: `partials/admin/relations/dialog`), the pivot's 
 (Attach, Associate). The form uses the form core (`InteractsWithForm` on the manager: `data`, `$this->form`, a
 `BelongsToSelect` through `ChoosesRelatedRecords` as on the form page, rows, pickers and a server search as anywhere),
 filled when the action mounts (`mountUsing()`), nothing read or bound while no slide-over is open, and its state and
-errors gone when it closes (`actionUnmounted()`). The manager's form stays at `data` rather than an action's
+errors gone when it closes (`actionUnmounted()`). The manager knows its dialog by a mark `relationDialog()` sets on the
+action, never by its name: a site's own `Action::make('edit')` (with `'edit' => false`) is an action as any other,
+its own form at `mountedActionsData.0`. The manager's form stays at `data` rather than an action's
 `mountedActionsData.<n>`: it is a resource's form (`unique()`, relationship fields, rows, media), saved by `SaveRecord`
 as on the form page, which an action's own `schema()` (`FormPlace::Action`) refuses.
 
@@ -898,7 +900,14 @@ override map as the others; a module's `Hata::headerActions('resources.<key>', p
 record form is `getFormActions()`, an override map over `save` and `cancel` (an added action runs on the page's
 record, null on the create page); a module's `Hata::formActions('resources.<key>')`. A read-only form (a viewer's, a
 trashed record's) has none, and none of them runs there. Save is drawn twice, in the title row and in the bar, from
-the same `save` action, so dropping or changing it changes both. Labels read the resource's line
+the same `save` action, so dropping or changing it changes both. Save is enforced: `save()` and "Save and go" find the
+`save` action in the runner's form list first and refuse with a 403 when the form has none (`'save' => false`, a
+read-only form) or it is hidden, refused (`authorize()`) or disabled. The form's submit (Save, Enter, Ctrl/Cmd+S)
+calls `save()` straight for a plain Save (one request), and mounts a Save with a modal (`requiresConfirmation()`,
+`schema()`) or hooks (`before()`, `after()`) through the runner, whose call runs its hooks around `save()`
+(Filament's); a save refused by validation closes the modal with the errors on the form and runs no `after()`. Such a
+Save offers no "Save and go" in the leave dialog (refused by the server too); a form without a Save to run submits
+nothing. Labels read the resource's line
 `hata_resources.<key>.actions.<name>` first, then Hata's `hata::actions.<name>` (Create: the resource's line, else `createLabel()`).
 
 A record that other rows still point at is kept, and the toast says it is in use. The resource's own actions and
@@ -927,7 +936,9 @@ resource when it registers, naming it (any built-in a resource's list may have i
 resource without a trash is skipped). Built-ins show outside the trash or in it as the table says; a resource's or a
 module's own action never shows on a trash tab (only Hata's restore, delete for good and "Empty the trash" do). A
 `danger` action asks first even without `requiresConfirmation()`. A module uses
-`Hata::recordActions('resources.<key>')`, `bulkActions()` and `toolbarActions()`. An action used in several places is a class of its own (`php artisan hata:action ChangeStatus [--bulk]` writes `app/Hata/Actions/ChangeStatusAction.php`: `getDefaultName()` and `setUp()`, Filament's), listed as `ChangeStatusAction::make()`. A header action on the edit page that changes the record reads those fields into the form again with `->after(fn ($livewire) => $livewire->refreshFormData(['status']))` (Filament's): only the named fields, so the editor's unsaved changes in the others stay. A record deleted or moved out of
+`Hata::recordActions('resources.<key>')`, `bulkActions()` and `toolbarActions()`. An action used in several places is a class of its own (`php artisan hata:action ChangeStatus [--bulk]` writes `app/Hata/Actions/ChangeStatusAction.php`: `getDefaultName()` and `setUp()`, Filament's), listed as `ChangeStatusAction::make()`. A header action on the edit page that changes the record reads those fields into the form again with `->after(fn ($livewire) => $livewire->refreshFormData(['status']))` (Filament's): only the named fields, so the editor's unsaved changes in the others stay, and the form's own state
+(folded rows, stored blocks of an unknown kind, the values disabled options keep) is read, never filled again (one
+read of the record). A record deleted or moved out of
 the tab since the list was drawn answers any record action with a danger toast, "This record no longer exists.",
 never an error page.
 

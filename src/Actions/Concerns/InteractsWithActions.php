@@ -10,8 +10,10 @@ use Hata\Actions\Exceptions\ActionNotFoundException;
 use Hata\Actions\Exceptions\Halt;
 use Hata\Actions\FieldTarget;
 use Hata\Exceptions\ProtectedActionException;
+use Hata\Forms\Components\CheckboxList;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\RowsField;
+use Hata\Forms\Components\Select;
 use Hata\Forms\Form;
 use Hata\Forms\Get;
 use Hata\Forms\Set;
@@ -22,6 +24,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Renderless;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
@@ -207,9 +210,18 @@ trait InteractsWithActions
             return;
         }
 
-        $action->callHooks('beforeFormFilled');
-        $action->mount($action->getForm($this, $this->mountedActionRoot($index)));
-        $action->callHooks('afterFormFilled');
+        try {
+            $action->callHooks('beforeFormFilled');
+            $action->mount($action->getForm($this, $this->mountedActionRoot($index)));
+            $action->callHooks('afterFormFilled');
+        } catch (Halt $halt) {
+            // as Filament's: `halt()` while filling leaves the modal open with what was filled, `cancel()` closes it
+            if ($halt->closesModal) {
+                $this->forgetMountedFrom($index);
+            } else {
+                $this->haltedActionName = $action->getName();
+            }
+        }
     }
 
     /**
@@ -454,6 +466,126 @@ trait InteractsWithActions
         ));
 
         return $fields === [] ? null : [$index, $action, $form, $fields];
+    }
+
+    /**
+     * The dropdown search of a `Select` that searches on the server (`getSearchResultsUsing()`): its first
+     * `Select::SEARCH_RESULTS_LIMIT` results for the typed text, as `[value, label]` pairs, in the form whose state
+     * root the dropdown sends: the page's own (`data`, `InteractsWithForm`) or a mounted action's
+     * (`mountedActionsData.<n>`, its `schema()`, on any component with actions: a list, a table widget). Called by the
+     * dropdown once per pause in typing; no render. Nothing for a field that is no such select or is read-only; a root
+     * that is neither, or an action form's hidden field, is a 404. The cost is the field's closure (one query for a
+     * closure that reads records); an action's root finds its action again first (its checks).
+     *
+     * @return list<array{value: string, label: string}>
+     */
+    #[Renderless]
+    public function searchFormSelect(string $name, string $search, string $form = Form::STATE_PATH): array
+    {
+        if ($form === Form::STATE_PATH) {
+            abort_unless(method_exists($this, 'searchOwnFormSelect'), 404);
+
+            return $this->searchOwnFormSelect($name, $search);
+        }
+
+        $target = $this->actionFormField($form, $name);
+        $field = $target->field;
+
+        if (! $field instanceof Select || ! $field->searchesOnServer() || $field->isTranslatable || $target->readOnly) {
+            return [];
+        }
+
+        return $field->getSearchResults($search, $target->record);
+    }
+
+    /**
+     * "Select all" (`$checked` true) or "Clear all" of a `bulkToggleable()` `CheckboxList`, in the form whose state root
+     * its buttons send: the page's own (`data`) or a mounted action's (`mountedActionsData.<n>`). Checks or unchecks
+     * its options, or only those of its group at `$group`, that are not disabled. Nothing for a field that is no such
+     * list or is read-only; a root that is neither, or an action form's hidden field, is a 404.
+     */
+    public function toggleCheckboxListOptions(string $name, bool $checked, ?int $group = null, ?string $locale = null, string $form = Form::STATE_PATH): void
+    {
+        if ($form === Form::STATE_PATH) {
+            abort_unless(method_exists($this, 'toggleOwnCheckboxListOptions'), 404);
+            $this->toggleOwnCheckboxListOptions($name, $checked, $group, $locale);
+
+            return;
+        }
+
+        $target = $this->actionFormField($form, $name);
+        $field = $target->field;
+
+        // an action's form holds one value per field (no content languages)
+        if (! $field instanceof CheckboxList || ! $field->isBulkToggleable || $field->isTranslatable || $target->readOnly) {
+            return;
+        }
+
+        $options = [];
+
+        foreach ($field->getOptionGroups($target->record) as $index => $optionGroup) {
+            if ($group === null || $group === $index) {
+                $options += $optionGroup['options'];
+            }
+        }
+
+        $index = (int) substr($form, strlen('mountedActionsData.'));
+        $state = is_array($this->mountedActionsData[$index] ?? null) ? $this->mountedActionsData[$index] : [];
+        data_set($state, $name, $field->toggled(data_get($state, $name), $options, $field->disabledValues($options, $target->record), $checked));
+        $this->mountedActionsData[$index] = $state;
+    }
+
+    /**
+     * What the form's submit calls (its Save, Enter in a field, Ctrl/Cmd+S), given the form's actions as drawn
+     * (`visibleActionsIn('form', …)`): `save` for a plain Save, one request; the runner's mount of `save`
+     * (`placement: form`) for a Save with a modal (`requiresConfirmation()`, a form) or hooks (`before()`, `after()`),
+     * so they run as on any action (Filament's), the action calling the page's `save()`; null when the form has no
+     * Save to run (`'save' => false`, hidden, refused or disabled), so a submit does nothing.
+     *
+     * @param  list<Action|ActionGroup>  $formActions
+     */
+    public function formSubmitCall(array $formActions): ?string
+    {
+        $save = ActionList::of($formActions)->find('save');
+
+        return match (true) {
+            $save === null || $save->isDisabled() => null,
+            $save->hasModal() || $save->hasHooks() => "mountAction('save', {}, { placement: 'form' })",
+            default => 'save',
+        };
+    }
+
+    /**
+     * The form's Save as the runner finds it (`placementActions('form')`'s `save`, given the component and its record),
+     * which a form's `save()` and "Save and go" ask first: a 403 when the form has none (`'save' => false`) or it is
+     * hidden, refused or disabled, as for any action. The list is the request's (the bar's, built once); the cost is a
+     * copy and its checks.
+     */
+    protected function formSaveAction(): Action
+    {
+        $context = ['placement' => 'form'];
+        $found = in_array('form', $this->actionPlacements(), true) ? $this->actionsIn('form', $context)->find('save') : null;
+
+        abort_if($found === null, 403);
+
+        $action = $this->prepareAction(clone $found, $this->actionListContext($context), $this->actionRecord($context));
+
+        abort_if($action->isHidden() || ! $action->isAuthorized() || $action->isDisabled(), 403);
+
+        return $action;
+    }
+
+    /**
+     * The field `$name` of the mounted action's form at the root `mountedActionsData.<n>`, as a field action finds it
+     * (`fieldTarget()`: the action found and checked again, the field not hidden); a 404 for anything else.
+     */
+    private function actionFormField(string $form, string $name): FieldTarget
+    {
+        $this->authorizeActions();
+
+        abort_if($form === Form::STATE_PATH || ! $this->fieldFormExists($form) || $name === '', 404);
+
+        return $this->fieldTarget(['placement' => 'field', 'form' => $form, 'path' => $name]) ?? abort(404);
     }
 
     /**

@@ -22,7 +22,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
-use Livewire\Attributes\Renderless;
 use LogicException;
 use ReflectionMethod;
 use Throwable;
@@ -311,6 +310,7 @@ trait InteractsWithForm
      * (`Notification::send()`) reaches this page at the end of the request and stays through the navigation (the toast
      * stack is persisted); a server redirect would land on the page Livewire prefetched before the save, which never
      * pulls a toast carried in the session. A failed save (the `ValidationException` of `getState()`) stays on the page with its errors.
+     * The form's Save is asked first (`guardFormSave()`): "Save and go" runs only a plain Save.
      */
     public function saveAndGo(string $url): void
     {
@@ -318,6 +318,7 @@ trait InteractsWithForm
             throw new LogicException('The component ['.static::class.'] has a form but no public save() method.');
         }
 
+        $this->guardFormSave(andGo: true);
         $this->save();
 
         if ($this->getErrorBag()->isNotEmpty() || store($this)->has('redirect')) {
@@ -328,6 +329,16 @@ trait InteractsWithForm
 
         $this->dispatch('form-leave', url: $this->localUrl($url) ?? $this->formUrl());
     }
+
+    /**
+     * Before a save of the form (`save()`, "Save and go"): a component whose form has actions (a resource's record
+     * page, a Hata page) asks its Save (`InteractsWithActions::formSaveAction()`), a 403 when the form has none or it is
+     * hidden, refused or disabled; "Save and go" (`$andGo`) also when it has a modal or hooks, which only its own
+     * submit runs (the leave dialog then offers no "Save and go"). Nothing on a component without form actions.
+     *
+     * @internal the form's save, and the call hook of a Hata page's own `save()` (`HataServiceProvider`)
+     */
+    public function guardFormSave(bool $andGo = false): void {}
 
     /**
      * The address of the form's own page, where "Save and go" lands when the address it was given is not this site's.
@@ -425,12 +436,13 @@ trait InteractsWithForm
     }
 
     /**
-     * "Select all" (`$checked` true) or "Clear all" of a `bulkToggleable()` `CheckboxList`: checks or unchecks its
-     * options, or only those of its group at `$group` (the index in `CheckboxList::getOptionGroups()`), that are not
-     * disabled; a disabled option keeps its state. `$locale` names the language of a `translatable()` list. Does
-     * nothing on a field that is no such list or is read-only. Reads the options once (one query for a relationship).
+     * "Select all" (`$checked` true) or "Clear all" of a `bulkToggleable()` `CheckboxList` of the page's own form
+     * (`InteractsWithActions::toggleCheckboxListOptions()` with the `data` root): checks or unchecks its options, or
+     * only those of its group at `$group` (the index in `CheckboxList::getOptionGroups()`), that are not disabled; a
+     * disabled option keeps its state. `$locale` names the language of a `translatable()` list. Does nothing on a field
+     * that is no such list or is read-only. Reads the options once (one query for a relationship).
      */
-    public function toggleCheckboxListOptions(string $name, bool $checked, ?int $group = null, ?string $locale = null): void
+    protected function toggleOwnCheckboxListOptions(string $name, bool $checked, ?int $group = null, ?string $locale = null): void
     {
         $field = $this->form->field($name);
 
@@ -462,16 +474,15 @@ trait InteractsWithForm
     }
 
     /**
-     * The dropdown search of a `Select` that searches on the server (`getSearchResultsUsing()`): its first
-     * `Select::SEARCH_RESULTS_LIMIT` results for the typed text, as `[value, label]` pairs. Called by the dropdown
-     * once per pause in typing; no render. Nothing for a field that is no such select, is hidden or is read-only. The
-     * page's own guard (a Hata page's, a resource's) has authorized the request; the cost is the field's closure (one
-     * query for a closure that reads records).
+     * The dropdown search of a `Select` of the page's own form that searches on the server (`getSearchResultsUsing()`;
+     * `InteractsWithActions::searchFormSelect()` with the `data` root): its first `Select::SEARCH_RESULTS_LIMIT`
+     * results for the typed text, as `[value, label]` pairs. Nothing for a field that is no such select, is hidden or
+     * is read-only. The page's own guard (a Hata page's, a resource's) has authorized the request; the cost is the
+     * field's closure (one query for a closure that reads records).
      *
      * @return list<array{value: string, label: string}>
      */
-    #[Renderless]
-    public function searchFormSelect(string $name, string $search): array
+    protected function searchOwnFormSelect(string $name, string $search): array
     {
         $field = $this->form->field($name);
         $record = $this->formRecord();

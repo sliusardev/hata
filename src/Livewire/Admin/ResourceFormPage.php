@@ -715,10 +715,23 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
     }
 
     /**
-     * Saves the form. A new record then opens on its edit page; a saved one stays on the page with its stored values.
+     * The record's form saves only through its Save (`formSaveAction()`): a 403 when the form has none (`'save' =>
+     * false`, a read-only form), or it is hidden, refused or disabled; "Save and go" only a plain one.
+     */
+    public function guardFormSave(bool $andGo = false): void
+    {
+        $save = $this->formSaveAction();
+
+        abort_if($andGo && ($save->hasModal() || $save->hasHooks()), 403);
+    }
+
+    /**
+     * Saves the form, once its Save allows it (`guardFormSave()`). A new record then opens on its edit page; a saved
+     * one stays on the page with its stored values.
      */
     public function save(): void
     {
+        $this->guardFormSave();
         $saved = $this->store();
 
         if ($saved === null) {
@@ -760,6 +773,8 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
      */
     public function saveAndGo(string $url): void
     {
+        $this->guardFormSave(andGo: true);
+
         if ($this->store() === null) {
             return;
         }
@@ -943,7 +958,10 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
     /**
      * Reads the named fields of the form again from the saved record (Filament's), after an action changed it: a header
      * action's `->after(fn ($livewire) => $livewire->refreshFormData(['status']))`. The other fields keep what the
-     * editor typed and has not saved. Dot paths name nested state; nothing on the create page.
+     * editor typed and has not saved, and the form's own state stays (the folded items, the stored blocks of an unknown
+     * kind, the values disabled options keep): the saved state is read (`Form::stateFor()`), never filled. A named list
+     * keeps its items' keys (its folds), and its stored blocks of an unknown kind are kept as read. Dot paths name
+     * nested state; nothing on the create page. One read of the record.
      *
      * @param  list<string>  $attributes
      */
@@ -956,14 +974,23 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
             return;
         }
 
-        $typed = $this->data;
-        $this->form->fill($record, fn (array $data): array => $this->resource->mutateFormDataBeforeFill($data, $record));
-        $saved = $this->data;
-        $this->data = $typed;
+        $saved = $this->form->withRowKeysOf(
+            $this->form->stateFor($record, fn (array $data): array => $this->resource->mutateFormDataBeforeFill($data, $record)),
+            $this->data,
+        );
+        $named = [];
 
         foreach ($attributes as $attribute) {
-            data_set($this->data, $attribute, data_get($saved, $attribute));
+            $value = data_get($saved, $attribute);
+            data_set($this->data, $attribute, $value);
+            data_set($named, $attribute, $value);
+
+            if (array_key_exists($attribute, $this->formStored)) {
+                $this->formStored[$attribute] = $value;
+            }
         }
+
+        $this->keptRows = [...$this->keptRows, ...$this->form->keptRowsOf($named)];
     }
 
     /**

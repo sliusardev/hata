@@ -570,8 +570,8 @@ class CheckboxList extends Field
             return "uses disableOptionWhen(): only a resource's or a page's field may (a {$noun} has no rule yet for keeping a disabled option's stored state). Remove disableOptionWhen().";
         }
 
-        if ($place === FormPlace::Action && ($this->disableOptionWhenCallback !== null || $this->isBulkToggleable)) {
-            return "uses disableOptionWhen() or bulkToggleable(): both work on the page's own form (its kept values, its server toggle), not an action's. Remove them.";
+        if ($place === FormPlace::Action && $this->disableOptionWhenCallback !== null) {
+            return "uses disableOptionWhen(): it keeps a disabled option's state by the page's own form (its kept values), not an action's. Remove disableOptionWhen().";
         }
 
         return parent::problemIn($place);

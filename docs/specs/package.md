@@ -127,6 +127,8 @@ Renamed or removed, **with no alias** (no real site yet):
 | `HasRows`' public `addRow()`, `removeRow()`, `moveRow()`, `moveRowTo()`, `cloneRow()`, `toggleRow()` (and a relationship Repeater's `addChildRow()`, …) | the list field's `add`, `delete`, `clone`, `reorder` and `collapse` actions, changed by `addAction()`, `deleteAction()`, `cloneAction()`, `reorderAction()`, `collapseAction()` |
 | a theme's own drag markup calling `moveRowTo` | `sortableRows({ mount: 'reorder', context, byId })` (`$wire.mountAction('reorder', {item, position}, context)`) |
 | a hidden or out-of-context action answering 404 | 403 for a hidden, disabled or refused action; 404 stays for an unknown name, path or record |
+| a form's Save only drawn (`'save' => false` hid the button, `save()` still saved) | Save enforced: `save()` and "Save and go" answer 403 without a Save to run; a Save with a modal or hooks is mounted through the runner |
+| `InteractsWithForm::searchFormSelect($name, $search)`, `toggleCheckboxListOptions($name, …)` (the page's form only) | on the runner (`InteractsWithActions`), with the form's state root as their last argument (`data` or `mountedActionsData.<n>`); an action's form may use `getSearchResultsUsing()` and `bulkToggleable()` |
 
 New:
 

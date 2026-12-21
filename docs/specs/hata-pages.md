@@ -843,6 +843,17 @@ A page runs actions on Hata's one runner ([admin-extensions](admin-extensions.md
 `Hata::formActions('pages.<key>')`), and on its table record actions (`recordActions()`) and toolbar actions
 (`toolbarActions()`, in the search and filters row). Each is a `Hata\Actions\Action` with Filament's names:
 
+**Save is enforced.** A page with a form saves only through its form's `save` action: the page's own `save()`
+called from the browser, and "Save and go" of the leave dialog, first find it in the runner's form list and refuse with
+a 403 when the form has none (`'save' => false`), or it is hidden, refused (`authorize()`) or disabled, as any action
+(one compile of the form list per request, which the bar draws anyway; a page without a form keeps its `save()` as it
+is). The form's submit (Save, Enter in a field, Ctrl/Cmd+S) calls `save()` directly for a plain Save, one request; a
+Save with a modal (`requiresConfirmation()`, `schema()`) or hooks (`before()`, `after()`) is mounted through the runner
+instead (Filament's), whose call runs the hooks around `save()`; a save its validation refuses closes the modal, shows
+the errors on the page's fields and runs no `after()`. Such a Save offers no "Save and go" in the leave dialog (a 403
+from the server too), and a form without a Save to run submits nothing. A read-only form has no form actions, so no
+Save.
+
 ```php
 use Hata\Actions\Action;
 use Hata\Actions\ActionGroup;

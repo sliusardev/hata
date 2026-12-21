@@ -8,7 +8,8 @@
  * counted) is left as it is. No request and no query: the filter runs on the options already in the page.
  *
  * With `search` (a form field's name, `Select::getSearchResultsUsing()`) the list is the page's results instead: the
- * select holds only the chosen option, and the list asks `$wire.searchFormSelect(search, term)` when it opens and
+ * select holds only the chosen option, and the list asks `$wire.searchFormSelect(search, term, form)` (`form`: the
+ * state root of the form holding the field, the page's `data` or a mounted action's) when it opens and
  * after each pause in typing (`DEBOUNCE` ms), one Livewire call each, the last answer winning. A chosen result the
  * select does not hold yet is added to it as an option, so `wire:model` takes its value.
  */
@@ -21,9 +22,9 @@ const EDGE = 8;
 const DEBOUNCE = 250;
 
 /**
- * @param {{searchable: boolean|null, search: string|null, threshold: number, texts: {search: string, nothingFound: string, searching: string}}} config
+ * @param {{searchable: boolean|null, search: string|null, form: string, threshold: number, texts: {search: string, nothingFound: string, searching: string}}} config
  */
-export default function searchableSelect({ searchable = null, search = null, threshold = 7, texts = {} } = {}) {
+export default function searchableSelect({ searchable = null, search = null, form = 'data', threshold = 7, texts = {} } = {}) {
     return {
         texts,
         results: [],
@@ -264,7 +265,7 @@ export default function searchableSelect({ searchable = null, search = null, thr
             const asked = ++this.asked;
             this.loading = true;
 
-            this.$wire.searchFormSelect(search, this.term).then((results) => {
+            this.$wire.searchFormSelect(search, this.term, form).then((results) => {
                 if (asked === this.asked) {
                     this.results = (Array.isArray(results) ? results : []).map((result) => ({ value: String(result.value), label: String(result.label), disabled: false }));
                     this.loading = false;

@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Hata\Actions\Action;
 use Hata\Enums\SystemRole;
 use Hata\Forms\Components\Builder;
 use Hata\Forms\Components\Builder\Block;
@@ -151,3 +152,58 @@ it('keeps a stored block of an unknown kind where the editor moves it, and drops
     expect($stored())->toHaveCount(1)
         ->and($stored()[0]['type'])->not->toBe('pricing');
 })->with(['content type', 'resource', 'page form']);
+
+it('keeps the folds and the stored blocks of an unknown kind when an action reads named fields again', function () {
+    app(Resources::class)->register(new class extends Resource
+    {
+        public static string $model = Machine::class;
+
+        public function key(): string
+        {
+            return 'refreshed-machines';
+        }
+
+        public function form(): array
+        {
+            return [
+                TextInput::make('name')->required(),
+                Builder::make('gallery')->collapsed()->blocks([Block::make('hero')->schema([TextInput::make('title')])]),
+            ];
+        }
+
+        public function table(): array
+        {
+            return [];
+        }
+
+        public function getHeaderActions(string $page): array
+        {
+            return $page === 'edit' ? [
+                Action::make('rename')
+                    ->action(fn (Machine $record) => $record->forceFill(['name' => 'Renamed'])->save())
+                    ->after(fn ($livewire) => $livewire->refreshFormData(['name'])),
+            ] : [];
+        }
+    });
+    $machine = new Machine;
+    $machine->forceFill(['name' => 'Mower', 'gallery' => [['type' => 'hero', 'data' => ['title' => 'Welcome']], keptPricing()]])->save();
+
+    $form = Livewire::test('hata::admin.resources.edit', ['resource' => 'refreshed-machines', 'record' => $machine->id]);
+    $folded = $form->get('foldedRows');
+    $kept = $form->get('keptRows');
+    $keys = array_column($form->get('data.gallery'), '_key');
+
+    $form->callAction('rename')
+        ->assertSet('data.name', 'Renamed')
+        ->assertSet('foldedRows', $folded)
+        ->assertSet('keptRows', $kept);
+
+    expect(array_column($form->get('data.gallery'), '_key'))->toBe($keys)
+        ->and($folded)->not->toBe([])
+        ->and($kept)->not->toBe([]);
+
+    $form->call('save')->assertHasNoErrors();
+
+    expect($machine->fresh()->gallery)->toHaveCount(2)
+        ->and(keysSorted($machine->fresh()->gallery[1]))->toBe(keysSorted(keptPricing()));
+});

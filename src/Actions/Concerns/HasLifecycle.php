@@ -50,6 +50,14 @@ trait HasLifecycle
     }
 
     /**
+     * Whether any hook was given (`before()`, `after()`, …).
+     */
+    public function hasHooks(): bool
+    {
+        return $this->hooks !== [];
+    }
+
+    /**
      * Stops the action: its modal stays open, with its data (Filament's).
      *
      * @throws Halt always

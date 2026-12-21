@@ -5,7 +5,8 @@
     $optionLabel (a closure translating an option's label), for a form whose labels are not the site's translations (a
     theme's settings). The options disableOptionWhen() names are drawn disabled. A select that searches on the server
     (getSearchResultsUsing()) holds only the chosen value's option, labelled by getOptionLabelUsing() (one lookup), and
-    its dropdown asks the page for the rest (InteractsWithForm::searchFormSelect()); a value the options lack is drawn
+    its dropdown asks the page for the rest (InteractsWithActions::searchFormSelect(), with its form's state root: the
+    page's or a mounted action's); a value the options lack is drawn
     with getOptionLabelUsing()'s label (a theme template the theme lacks).
 --}}
 @php
@@ -14,7 +15,7 @@
     $remote = $isSelect && $field->searchesOnServer() && ! $field->isTranslatable ? $field->name : null;
     $drawnOptions = $isSelect && ! $field->isTranslatable && ($remote !== null || $field->optionLabelCallback !== null) ? $field->optionsFor(data_get($this, $model), $record ?? null, $context ?? null) : $field->options;
 @endphp
-<x-hata::admin.searchable-select :searchable="$remote !== null ? true : ($field->searchableOptions ?? null)" :search="$remote">
+<x-hata::admin.searchable-select :searchable="$remote !== null ? true : ($field->searchableOptions ?? null)" :search="$remote" :search-form="isset($form) ? $form->getStatePath() : Hata\Forms\Form::STATE_PATH">
     <flux:select wire:model="{{ $model }}" :label="$field->isLabelHidden ? null : ($fieldLabel ?? $field->labelText())" :aria-label="$field->isLabelHidden ? ($fieldLabel ?? $field->labelText()) : null" :description:trailing="$field->getHelperText()" :disabled="$readOnly" class="max-w-xs">
         <flux:select.option value="">{{ (method_exists($field, 'getPlaceholder') ? $field->getPlaceholder() : null) ?? __('hata::content.form.select_none') }}</flux:select.option>
         @foreach ($drawnOptions as $value => $optionKey)

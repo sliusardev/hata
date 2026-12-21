@@ -269,3 +269,27 @@ it('asks before a remove changed to requiresConfirmation(), and removes once con
     $page->rowAction('delete', 'rows', 0)->assertCount('mountedActions', 1)->assertCount('data.rows', 1);
     $page->call('callMountedAction')->assertCount('data.rows', 0)->assertCount('mountedActions', 0);
 });
+
+it('draws a list\'s row actions disabled, with their tooltip and colour, as any action button', function () {
+    TabbedFormPage::$components = [
+        Repeater::make('rows')->schema([TextInput::make('title')])->cloneable()
+            ->addAction(fn (Action $action) => $action->color('primary')->tooltip('Add a row of the list'))
+            ->cloneAction(fn (Action $action) => $action->disabled()->tooltip('Copies are off'))
+            ->reorderAction(fn (Action $action) => $action->disabled()),
+    ];
+    RowActionsByPathPage::$state = ['rows' => [['title' => 'One'], ['title' => 'Two']]];
+    Hata::pages()->add(RowActionsByPathPage::class);
+
+    $html = Livewire::test(RowActionsByPathPage::class)->html();
+    RowActionsByPathPage::$state = null;
+
+    // Add: primary, with its tooltip, still mounting `add`
+    expect($html)->toContain('Add a row of the list')
+        ->toMatch('/<button[^>]*bg-\[var\(--color-accent\)\][^>]*wire:click="mountAction\(&#039;add&#039;[^>]*data-test="repeater-rows-add"/s')
+        // Duplicate: disabled, its reason in its place, never a click
+        ->toContain('Copies are off')
+        ->not->toContain('mountAction(\'clone\'')
+        // reorder: its arrows disabled, and no drag
+        ->not->toContain('sortableRows(')
+        ->not->toContain('mountAction(\'reorder\'');
+});

@@ -2,7 +2,8 @@
     The sticky bar under a form (Hata\Forms\Form): the unsaved-changes mark and the Ctrl/Cmd+S hint of the Alpine form
     component, then the form's actions (`$formActions`: the page's `placementActions('form')`, Hata's `save` and
     `cancel` with the owner's `getFormActions()` and a module's `Hata::formActions()`; Save alone when the form's owner
-    has none). Save (`Hata\Actions\SaveAction`) submits the form it sits in, labelled as the header's (`saveLabel()`:
+    has none). Save (`Hata\Actions\SaveAction`) submits the form it sits in (whose submit calls `save`, or mounts a Save
+    with a modal or hooks through the runner: `formSubmitCall()`), labelled as the header's (`saveLabel()`:
     Publish, Schedule, Save draft on a publishing resource's form; its own label elsewhere); any other action is drawn
     as everywhere (a link, or a button through the runner with the context `placement: form`).
 --}}

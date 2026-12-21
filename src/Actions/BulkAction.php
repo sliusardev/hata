@@ -9,10 +9,16 @@ namespace Hata\Actions;
  * read in one query (`fetchSelectedRecords(false)` hands over the keys alone, as `$records` of unsaved models holding
  * only their key); with `chunkSelectedRecords($size)` the action's closure is called once per chunk of that size, its
  * `$records` the chunk (the hooks run once, around all of them), as Filament's. The chunks are cut from the records
- * already read (in memory, never a query per chunk): a selection is one page of the list.
+ * already read (in memory, never a query per chunk): a selection is one page of the list, at most `MAX_RECORDS` keys
+ * (a request with more is refused, a 422, before any query).
  */
 class BulkAction extends Action
 {
+    /**
+     * The most keys a selection may hold: more than any list's page ("select all" picks the page's rows).
+     */
+    public const int MAX_RECORDS = 1000;
+
     protected bool $deselectsRecordsAfterCompletion = true;
 
     protected bool $fetchesSelectedRecords = true;
@@ -27,8 +33,9 @@ class BulkAction extends Action
     }
 
     /**
-     * `fetchSelectedRecords(false)`: `$records` holds models with their key alone, no query (an action that works on
-     * the keys: a mass update through the table's query).
+     * `fetchSelectedRecords(false)`: `$records` holds unsaved models with their key alone, the rows themselves never
+     * read (one query reads only the keys still in the table's query; an action that works on the keys: a mass update
+     * through the table's query).
      */
     public function fetchSelectedRecords(bool $condition = true): static
     {

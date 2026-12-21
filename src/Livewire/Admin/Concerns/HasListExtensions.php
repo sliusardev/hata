@@ -405,12 +405,15 @@ trait HasListExtensions
 
     /**
      * The selected keys as the model keys them: positive integers for an integer key, else non-empty strings (a ULID,
-     * a UUID); anything else the browser sent is dropped.
+     * a UUID); anything else the browser sent is dropped. More than `BulkAction::MAX_RECORDS` (more than any page of the
+     * list, a crafted request) is refused with a 422 before any query.
      *
      * @return list<int|string>
      */
     protected function selectedIds(): array
     {
+        abort_if(count($this->selected) > BulkAction::MAX_RECORDS, 422);
+
         $integer = in_array($this->recordQuery()->getModel()->getKeyType(), ['int', 'integer'], true);
         $ids = [];
 

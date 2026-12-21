@@ -459,6 +459,12 @@ class HataServiceProvider extends ServiceProvider
         Livewire::addPersistentMiddleware(AuthorizeResourcePage::class);
         // The browser calls only the actions of Hata's engine components (pages, resource screens, widgets), never their declaration or records (`BrowserCalls`).
         before('call', fn (mixed $component, mixed $method) => BrowserCalls::guard($component, $method));
+        // A Hata page's own `save()` of its form runs only through the form's Save (`Page::guardFormSave()`).
+        before('call', function (mixed $component, mixed $method): void {
+            if ($method === 'save' && $component instanceof Page) {
+                $component->guardFormSave();
+            }
+        });
         // A screen's header and footer widgets its view did not draw go into its root element (`HasPageWidgets`).
         on('render', fn (mixed $component) => PageWidgetsFallback::listen($component));
         // The toasts sent during an update request go to the browser once, as one `hata-notify` (`ToastDelivery`).

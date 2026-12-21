@@ -18,7 +18,12 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use InvalidArgumentException;
 use Livewire\Component;
+use ReflectionClass;
 use ReflectionFunction;
+use ReflectionNamedType;
+use ReflectionType;
+use ReflectionUnionType;
+use WeakMap;
 use WeakReference;
 
 /**
@@ -123,6 +128,20 @@ class Action implements Arrayable
      * @var WeakReference<self>|null
      */
     private ?WeakReference $itself = null;
+
+    /**
+     * What each closure an action holds is bound to (`boundTo()`), weakly both ways; false for none.
+     *
+     * @var WeakMap<Closure, WeakReference<object>|false>|null
+     */
+    private static ?WeakMap $boundTo = null;
+
+    /**
+     * Per action class, the properties that may hold a closure (`closureSlots()`).
+     *
+     * @var array<class-string<self>, list<string>>
+     */
+    private static array $closureSlots = [];
 
     public function __construct(protected string $name)
     {
@@ -398,6 +417,12 @@ class Action implements Arrayable
 
     /**
      * Clones keep their own forms (a compiled list's actions are copies of the registries').
+     *
+     * A ready action's own closures (`setUp()`'s, bound to the action they were made on) would read that action's state
+     * (its resource, its memo, its record) from the copy: each closure bound to the action copied is bound to the copy
+     * instead, in a property or in an array of them, an array's arrays too (`$hooks`, by stage). Any other closure (a
+     * site's, or one bound to another action) is left as it is. What a closure is bound to is read once per closure
+     * (`boundTo()`), so a copy costs a look at the few properties that may hold one (`closureSlots()`), not a reflection per closure.
      */
     public function __clone()
     {
@@ -409,27 +434,111 @@ class Action implements Arrayable
             return;
         }
 
-        // A ready action's own closures (`setUp()`'s, bound to the action they were made on) would read that action's
-        // state (its resource, its memo) from the copy: each closure bound to the action copied is bound to the copy
-        // instead. Any other closure (a site's, or one bound to another action) is left as it is.
-        foreach (get_object_vars($this) as $property => $value) {
+        foreach (self::$closureSlots[static::class] ??= self::closureSlots(static::class) as $property) {
+            $value = $this->{$property} ?? null;
+
             if ($value instanceof Closure) {
-                $this->{$property} = $this->rebound($value, $source);
-            } elseif (is_array($value)) {
-                $this->{$property} = array_map(fn (mixed $item): mixed => $item instanceof Closure ? $this->rebound($item, $source) : $item, $value);
+                if (self::boundTo($value) === $source) {
+                    $this->{$property} = $this->rebound($value);
+                }
+            } elseif (is_array($value) && $value !== []) {
+                $rebound = $this->reboundIn($value, $source, 1);
+
+                if ($rebound !== null) {
+                    $this->{$property} = $rebound;
+                }
             }
         }
     }
 
-    private function rebound(Closure $closure, self $source): Closure
+    /**
+     * The properties of an action class that may hold a closure: those whose type takes one, `$hooks`, and a subclass's
+     * own arrays and untyped ones. Read once per class.
+     *
+     * @param  class-string<self>  $class
+     * @return list<string>
+     */
+    private static function closureSlots(string $class): array
     {
-        $function = new ReflectionFunction($closure);
+        $slots = [];
 
-        if ($function->getClosureThis() !== $source) {
-            return $closure;
+        foreach ((new ReflectionClass($class))->getProperties() as $property) {
+            // a subclass's private property is its own to copy (`__clone()` here cannot reach it)
+            if ($property->isStatic() || ($property->isPrivate() && $property->getDeclaringClass()->getName() !== self::class)) {
+                continue;
+            }
+
+            $type = $property->getType();
+            $types = $type === null ? ['mixed'] : array_map(
+                static fn (ReflectionType $named): string => $named instanceof ReflectionNamedType ? $named->getName() : 'object',
+                $type instanceof ReflectionUnionType ? $type->getTypes() : [$type],
+            );
+            $own = $property->getDeclaringClass()->getName() !== self::class && ! in_array($property->getName(), ['data', 'arguments', 'forms'], true);
+            $takesClosure = array_intersect($types, ['Closure', 'mixed', 'callable', 'object']) !== [];
+
+            if ($takesClosure || $property->getName() === 'hooks' || ($own && array_intersect($types, ['array', 'iterable']) !== [])) {
+                $slots[] = $property->getName();
+            }
         }
 
-        return Closure::bind($closure, $this, $function->getClosureScopeClass()->name ?? static::class) ?? $closure;
+        return $slots;
+    }
+
+    /**
+     * The array with the closures bound to `$source` bound to this copy, down to `$depth` arrays below; null when it
+     * holds none.
+     *
+     * @param  array<array-key, mixed>  $items
+     * @return array<array-key, mixed>|null
+     */
+    private function reboundIn(array $items, self $source, int $depth): ?array
+    {
+        $changed = false;
+
+        foreach ($items as $key => $item) {
+            if ($item instanceof Closure) {
+                if (self::boundTo($item) === $source) {
+                    $items[$key] = $this->rebound($item);
+                    $changed = true;
+                }
+            } elseif ($depth > 0 && is_array($item) && $item !== []) {
+                $rebound = $this->reboundIn($item, $source, $depth - 1);
+
+                if ($rebound !== null) {
+                    $items[$key] = $rebound;
+                    $changed = true;
+                }
+            }
+        }
+
+        return $changed ? $items : null;
+    }
+
+    private function rebound(Closure $closure): Closure
+    {
+        // `bind()` keeps the closure's scope; the copy is remembered as what it is bound to
+        $copy = Closure::bind($closure, $this) ?? $closure;
+        self::$boundTo ??= new WeakMap;
+        self::$boundTo[$copy] = WeakReference::create($this);
+
+        return $copy;
+    }
+
+    /**
+     * The object a closure is bound to, read once per closure (a reflection costs more than the rest of a copy).
+     */
+    private static function boundTo(Closure $closure): ?object
+    {
+        self::$boundTo ??= new WeakMap;
+
+        if (! isset(self::$boundTo[$closure])) {
+            $this_ = (new ReflectionFunction($closure))->getClosureThis();
+            self::$boundTo[$closure] = $this_ === null ? false : WeakReference::create($this_);
+        }
+
+        $bound = self::$boundTo[$closure];
+
+        return $bound === false ? null : $bound->get();
     }
 
     /**

@@ -5,7 +5,9 @@
     row is wide enough, stacked otherwise) with a drag handle and its actions; a drag is the shared one (`sortableRows`, levels off; the copy that
     follows the pointer names the row by its first field's value), and every change is one of the field's actions in
     the runner's `field` placement (`add`, `delete`, `reorder` for a drop and for up and down, each with the row's
-    index as `item`), so the rows change only on the server.
+    index as `item`), so the rows change only on the server. Add and Remove are drawn by the shared action button
+    (`<x-hata::actions.button>`: label, icon, colour, tooltip, disabled); a disabled reorder draws its arrows disabled
+    and no drag.
     A field that is not `reorderable()`, or holds a single row, draws neither the handle nor up and down and loads no
     drag; the list is keyed by whether it reorders, so the second row added makes it anew, draggable. A new row has no
     id, so a drop sends its index, and the next drag waits for the drop's answer (`sortSent()`).
@@ -22,6 +24,9 @@
     $rowActions = collect($this->visibleActionsIn('field', $rowsContext))->keyBy(fn ($rowAction) => $rowAction->getName());
     $rowCall = fn (string $name, array $arguments = []): string => 'mountAction('.Illuminate\Support\Js::from($name).', '.Illuminate\Support\Js::from((object) $arguments).', '.Illuminate\Support\Js::from($rowsContext).')';
     $reorders = ! $readOnly && $rowActions->has('reorder') && count($rows) > 1;
+    // a disabled reorder draws its arrows disabled, and the rows do not drag
+    $reorderOff = $reorders && $rowActions['reorder']->isDisabled();
+    $drags = $reorders && ! $reorderOff;
     $removes = ! $readOnly && $rowActions->has('delete');
     // the sub-fields sit side by side once the row's own width gives each about 11rem, stacked below that (a container
     // query, so a narrow main column stacks them as a phone does); the classes are literal for Tailwind's scan
@@ -50,24 +55,24 @@
     </div>
 
     @if ($rows !== [])
-        <div wire:key="{{ $model }}-rows-{{ $reorders ? 'sortable' : 'still' }}" @if ($reorders) x-data="sortableRows({ mount: 'reorder', context: @js($rowsContext) })" @endif>
-        @if ($reorders)
+        <div wire:key="{{ $model }}-rows-{{ $drags ? 'sortable' : 'still' }}" @if ($drags) x-data="sortableRows({ mount: 'reorder', context: @js($rowsContext) })" @endif>
+        @if ($drags)
             @include('hata::partials.admin.sortable.templates', ['leads' => false, 'count' => false, 'tag' => 'div'])
         @endif
         <div
             class="divide-y divide-zinc-200 rounded-lg border border-zinc-200 dark:divide-zinc-700 dark:border-zinc-700"
-            @if ($reorders) x-ref="list" @endif
+            @if ($drags) x-ref="list" @endif
             data-test="has-many-{{ $relation }}-rows"
         >
             @foreach ($rows as $index => $row)
                 @php($rowKey = isset($row['id']) && is_scalar($row['id']) ? 'id-'.$row['id'] : 'new-'.$index)
                 <div
                     wire:key="{{ $model }}-{{ $rowKey }}"
-                    @if ($reorders) data-sort-row @endif
+                    @if ($drags) data-sort-row @endif
                     class="flex items-center gap-2 bg-white px-2 py-3 first:rounded-t-lg last:rounded-b-lg data-[dragging]:hidden sm:px-3 dark:bg-zinc-900"
                     data-test="has-many-{{ $relation }}-row-{{ $index }}"
                 >
-                    @if ($reorders)
+                    @if ($drags)
                         @include('hata::partials.admin.sortable.handle', ['test' => 'has-many-'.$relation.'-handle-'.$index, 'handleLabel' => null])
                     @endif
 
@@ -92,11 +97,11 @@
                     @if ($reorders || $removes)
                         <div class="flex shrink-0 items-center gap-0.5">
                             @if ($reorders)
-                            <flux:button size="sm" variant="ghost" icon="chevron-up" class="max-sm:hidden" :disabled="$index === 0" wire:click="{{ $rowCall('reorder', ['item' => $index, 'position' => $index - 1]) }}" :aria-label="__('hata::content.form.rows.move_up')" :tooltip="__('hata::content.form.rows.move_up')" />
-                            <flux:button size="sm" variant="ghost" icon="chevron-down" class="max-sm:hidden" :disabled="$index === $last" wire:click="{{ $rowCall('reorder', ['item' => $index, 'position' => $index + 1]) }}" :aria-label="__('hata::content.form.rows.move_down')" :tooltip="__('hata::content.form.rows.move_down')" />
+                            <flux:button size="sm" variant="ghost" icon="chevron-up" class="max-sm:hidden" :disabled="$reorderOff || $index === 0" wire:click="{{ $reorderOff ? '' : $rowCall('reorder', ['item' => $index, 'position' => $index - 1]) }}" :aria-label="__('hata::content.form.rows.move_up')" :tooltip="$rowActions['reorder']->getTooltip() ?? __('hata::content.form.rows.move_up')" />
+                            <flux:button size="sm" variant="ghost" icon="chevron-down" class="max-sm:hidden" :disabled="$reorderOff || $index === $last" wire:click="{{ $reorderOff ? '' : $rowCall('reorder', ['item' => $index, 'position' => $index + 1]) }}" :aria-label="__('hata::content.form.rows.move_down')" :tooltip="$rowActions['reorder']->getTooltip() ?? __('hata::content.form.rows.move_down')" />
                             @endif
                             @if ($removes)
-                            <flux:button size="sm" variant="ghost" :icon="$rowActions['delete']->getIcon()" class="text-red-600! dark:text-red-400!" wire:click="{{ $rowCall('delete', ['item' => $index]) }}" :aria-label="$rowActions['delete']->getLabel()" :tooltip="$rowActions['delete']->getLabel()" data-test="has-many-{{ $relation }}-remove-{{ $index }}" />
+                            <x-hata::actions.button :action="$rowActions['delete']" :context="$rowsContext" :arguments="['item' => $index]" as="iconButton" data-test="has-many-{{ $relation }}-remove-{{ $index }}" />
                             @endif
                         </div>
                     @endif
@@ -117,6 +122,6 @@
     @endif
 
     @if (! $readOnly && $rowActions->has('add') && count($rows) < $field->maxRows)
-        <flux:button size="sm" :icon="$rowActions['add']->getIcon()" wire:click="{{ $rowCall('add') }}" data-test="has-many-{{ $relation }}-add">{{ $rowActions['add']->getLabel() }}</flux:button>
+        <x-hata::actions.button :action="$rowActions['add']" :context="$rowsContext" data-test="has-many-{{ $relation }}-add" />
     @endif
 </div>
