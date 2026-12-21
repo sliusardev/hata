@@ -1038,14 +1038,41 @@ abstract class Resource
      * Where the form draws the record's address (the path in front of the slug, the slug, the saved record's full
      * address), on a resource whose records have one: `'title'` (the default), a full-width field in the main column
      * right under the title field (`recordTitleAttribute()`; in a card of its own at the top of the main column when
-     * the form has no title there), or `'aside'`, the Address card in the side column after the Publication and
-     * language cards.
+     * the form has no title there), `'aside'`, the Address card in the side column after the Publication and
+     * language cards, or `'modal'`, the same card in a flyout opened from a header button before Save (the button
+     * shows the slug).
      *
-     * @return 'title'|'aside'
+     * @return 'title'|'aside'|'modal'
      */
     public function addressPlacement(): string
     {
         return 'title';
+    }
+
+    /**
+     * Where the form draws the Publication card, on a resource whose form publishes (`publishesInForm()`): `'aside'`
+     * (the default), first in the side column, or `'modal'`, in a flyout opened from a header button before Save (the
+     * button shows the state, and the header's Draft/Scheduled badge is left out). The flyout is part of the record
+     * form: the form's Save saves it, "Done" only closes it.
+     *
+     * @return 'aside'|'modal'
+     */
+    public function publicationPlacement(): string
+    {
+        return 'aside';
+    }
+
+    /**
+     * Where the form draws the language card, on a translatable resource of a multilingual site: `'aside'` (the
+     * default), in the side column, or `'modal'`, in a flyout opened from a header button before Save (the button
+     * shows the record's language; the header's translation chips stay). The flyout is part of the record form: the
+     * form's Save saves it, "Done" only closes it.
+     *
+     * @return 'aside'|'modal'
+     */
+    public function languagePlacement(): string
+    {
+        return 'aside';
     }
 
     /**

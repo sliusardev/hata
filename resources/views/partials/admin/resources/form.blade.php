@@ -24,7 +24,13 @@
     puts it: by default a full-width field in the main column right under the title field (`recordTitleAttribute()`,
     drawn by forms/fields after it), or, when the form shows no title in the main column, in a card of its own at the
     top of the main column; with `aside` the Address card in the side column after the Publication and language
-    cards (partials/admin/resources/address-card).
+    cards (partials/admin/resources/address-card), or with `modal` that card in a flyout.
+
+    A side card a resource sends to a flyout (`publicationPlacement()`, `languagePlacement()`, `addressPlacement()` on
+    `modal`) leaves the side column: a button in the header's actions, before Save (Publication, Language, Address),
+    shows its summary (the state, which then replaces the header's Draft/Scheduled badge; the language's code, the
+    chips staying; the slug) and opens the card in a flyout drawn inside the form (partials/admin/resources/side-modal),
+    so the form's Save saves it. With nothing else in the side column the form takes the narrow width.
 
     On a translatable resource of a multilingual site: the translation chips under the title, the callout of a new
     translation, the language card first in the side column (partials/admin/resources/language-card), and on the edit
@@ -75,17 +81,25 @@
     // what the form's submit (Save, Enter, Ctrl/Cmd+S) calls: `save`, the runner's mount of a Save with a modal or hooks, or nothing
     $submitCall = $this->formSubmitCall($formActions);
     $addressCard = $this->addressCard;
-    $addressAside = $addressCard !== null && $resource->addressPlacement() === 'aside';
-    $addressTitle = $addressCard !== null && ! $addressAside ? $resource->recordTitleAttribute() : null;
+    $addressPlacement = $addressCard !== null ? $resource->addressPlacement() : null;
+    $addressAside = $addressPlacement === 'aside';
+    $addressModal = $addressPlacement === 'modal';
+    $addressTitle = $addressCard !== null && ! $addressAside && ! $addressModal ? $resource->recordTitleAttribute() : null;
     // under the title when the main column draws it, else in a card of its own at the top of the main column
     $addressTitle = $addressTitle !== null && collect($mainGroups)->contains(fn (array $group): bool => collect($group['fields'])->contains(fn ($groupField): bool => $groupField->name === $addressTitle && ! $resourceForm->isFieldHidden($groupField, $record, $this->formCardContext))) ? $addressTitle : null;
-    $addressOwnCard = $addressCard !== null && ! $addressAside && $addressTitle === null;
+    $addressOwnCard = $addressCard !== null && ! $addressAside && ! $addressModal && $addressTitle === null;
+    // the side cards a resource sends to a flyout (`publicationPlacement()`, `languagePlacement()`, `addressPlacement()` on `modal`), opened from the header
+    $publicationModal = $publishes && $resource->publicationPlacement() === 'modal';
+    $languageModal = $translates && $resource->languagePlacement() === 'modal';
+    $publicationAside = $publishes && ! $publicationModal;
+    $languageAside = $translates && ! $languageModal;
+    $sideModals = $publicationModal || $languageModal || $addressModal;
     // the note beside the header's "View on site" (its action) for a record in a switched-off language
     $languageOffNote = $this->viewOnSite?->languageOn === false;
     // opened from a relation manager (`?return=`): back to the parent, and a new record tied to it
     $returnAddress = $this->returnAddress();
     $tied = $returnAddress !== null && $record === null;
-    $hasSide = $sideGroups !== [] || $translates || $publishes || $addressAside || collect($formCards)->contains(fn ($formCard) => in_array($formCard->area, ['side-top', 'side'], true));
+    $hasSide = $sideGroups !== [] || $languageAside || $publicationAside || $addressAside || collect($formCards)->contains(fn ($formCard) => in_array($formCard->area, ['side-top', 'side'], true));
     $card = 'rounded-xl border border-zinc-200 bg-white shadow-xs dark:border-zinc-700 dark:bg-zinc-900/40';
     $config = [
         'readonly' => $readOnly,
@@ -131,7 +145,7 @@
             :back-url="$returnAddress?->url() ?? ($resource->formBackLabel() !== null ? $resource->getUrl() : null)"
             :back-label="$returnAddress?->backLabel() ?? $resource->formBackLabel()"
         >
-            @if ($showsBadge || $trashed || ($translates && $this->translationSlots !== []) || ($recordState !== null && $recordState !== Hata\Enums\EntryState::Published))
+            @if ($showsBadge || $trashed || ($translates && $this->translationSlots !== []) || (! $publicationModal && $recordState !== null && $recordState !== Hata\Enums\EntryState::Published))
                 <x-slot:below>
                     <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
                         @if ($showsBadge)
@@ -140,6 +154,8 @@
                         @endif
                         @if ($trashed)
                             <flux:badge size="sm" color="red" icon="trash" data-test="record-state-trashed">{{ __('hata::resources.trash.badge') }}</flux:badge>
+                        @elseif ($publicationModal)
+                            {{-- the header's Publication button shows the state --}}
                         @elseif ($recordState === Hata\Enums\EntryState::Draft)
                             <flux:badge size="sm" color="zinc" data-test="record-state-draft">{{ __('hata::content.list.state.draft') }}</flux:badge>
                         @elseif ($recordState === Hata\Enums\EntryState::Scheduled)
@@ -153,10 +169,51 @@
                     </div>
                 </x-slot:below>
             @endif
-            @if ($saveAction !== null || $languageOffNote)
+            @if ($saveAction !== null || $languageOffNote || $sideModals)
                 <x-slot:actions>
                     @if ($languageOffNote)
                         <flux:text class="max-w-64 text-xs" data-test="language-off-note">{{ __('hata::content.form.language_off') }}</flux:text>
+                    @endif
+                    @if ($sideModals)
+                        {{-- the side cards in a flyout, each opened by its button showing the card's summary (no request) --}}
+                        <div class="contents" @if ($combined) x-show="$wire.relation === ''" @unless ($formOpen) style="display: none" @endunless @endif data-test="side-buttons">
+                            @if ($publicationModal)
+                                @php
+                                    $publicationNow = $this->publication;
+                                    $publicationDate = (string) ($publicationNow['published_at'] ?? '');
+                                    $publicationSummary = ($publicationNow['status'] ?? '') !== 'published' ? 'draft' : ($publicationDate !== '' && $publicationDate > now()->tz((string) config('hata.panel.timezone'))->format('Y-m-d\TH:i') ? 'scheduled' : 'published');
+                                    $publicationHeading = __('hata::resources.form.publication.title');
+                                @endphp
+                                <flux:modal.trigger name="record-side-publication">
+                                    <flux:button variant="outline" aria-haspopup="dialog" :title="__('hata::resources.form.side_modal.open', ['card' => $publicationHeading])" data-test="side-button-publication">
+                                        @foreach (['draft' => 'bg-zinc-400', 'scheduled' => 'bg-sky-500', 'published' => 'bg-green-500'] as $summaryState => $summaryDot)
+                                            <span class="flex items-center gap-2" x-show="publicationSummary() === @js($summaryState)" @if ($summaryState !== $publicationSummary) style="display: none" @endif data-test="side-button-publication-{{ $summaryState }}">
+                                                <span class="size-2 shrink-0 rounded-full {{ $summaryDot }}" aria-hidden="true"></span>
+                                                {{ __('hata::content.list.state.'.$summaryState) }}
+                                            </span>
+                                        @endforeach
+                                    </flux:button>
+                                </flux:modal.trigger>
+                            @endif
+                            @if ($languageModal)
+                                <flux:modal.trigger name="record-side-language">
+                                    <flux:button variant="outline" icon="language" aria-haspopup="dialog" :title="__('hata::resources.form.side_modal.open', ['card' => __('hata::content.form.language.title')])" data-test="side-button-language">
+                                        <span class="uppercase">{{ $this->language()->code }}</span>
+                                    </flux:button>
+                                </flux:modal.trigger>
+                            @endif
+                            @if ($addressModal)
+                                @php
+                                    $addressSlug = (string) ($this->address['slug'] ?? '');
+                                    $noAddress = __('hata::resources.form.side_modal.no_address');
+                                @endphp
+                                <flux:modal.trigger name="record-side-address">
+                                    <flux:button variant="outline" icon="link" aria-haspopup="dialog" :title="__('hata::resources.form.side_modal.open', ['card' => __('hata::resources.form.address.title')])" data-test="side-button-address">
+                                        <span class="block max-w-40 truncate" x-text="$wire.address?.slug ? '/' + $wire.address.slug : @js($record === null ? $noAddress : '/')">{{ $addressSlug !== '' ? '/'.$addressSlug : ($record === null ? $noAddress : '/') }}</span>
+                                    </flux:button>
+                                </flux:modal.trigger>
+                            @endif
+                        </div>
                     @endif
                     @if ($saveAction !== null)
                         <flux:button type="submit" form="record-form" :variant="$saveAction->getColor() === 'primary' ? 'primary' : 'outline'" :icon="$saveAction->getIcon()" :disabled="$saveAction->isDisabled()" wire:loading.attr="disabled" wire:target="save" data-test="save-record" :x-show="$combined ? '$wire.relation === \'\'' : null" :style="$formOpen ? null : 'display: none'">
@@ -215,7 +272,7 @@
             @foreach (['main' => $mainGroups, 'side' => $sideGroups] as $column => $groups)
                 @continue($column === 'side' && ! $hasSide)
                 <div class="min-w-0 space-y-6" data-test="form-{{ $column }}">
-                    @if ($column === 'side' && $publishes)
+                    @if ($column === 'side' && $publicationAside)
                         @include('hata::partials.admin.resources.publication-card', ['card' => $card, 'readOnly' => $readOnly])
                     @endif
 
@@ -224,7 +281,7 @@
                         @include('hata::partials.admin.forms.cards', ['cards' => $formCards, 'area' => 'side-top', 'frame' => $card, 'values' => $this->extensions, 'livewire' => true, 'readOnly' => $readOnly, 'record' => $record, 'context' => $formContext])
                     @endif
 
-                    @if ($column === 'side' && $translates)
+                    @if ($column === 'side' && $languageAside)
                         @include('hata::partials.admin.resources.language-card', ['card' => $card, 'record' => $record, 'source' => $source, 'readOnly' => $readOnly])
                     @endif
 
@@ -251,6 +308,19 @@
                 </div>
             @endforeach
         </div>
+
+        @if ($sideModals)
+            {{-- the side cards sent to a flyout: inside the form, so its Save saves them --}}
+            @if ($publicationModal)
+                @include('hata::partials.admin.resources.side-modal', ['name' => 'publication', 'view' => 'hata::partials.admin.resources.publication-card', 'data' => ['card' => $card, 'readOnly' => $readOnly], 'errorKeys' => array_values(array_filter($errors->keys(), fn (string $errorKey): bool => str_starts_with($errorKey, 'publication.')))])
+            @endif
+            @if ($languageModal)
+                @include('hata::partials.admin.resources.side-modal', ['name' => 'language', 'view' => 'hata::partials.admin.resources.language-card', 'data' => ['card' => $card, 'record' => $record, 'source' => $source, 'readOnly' => $readOnly], 'errorKeys' => $errors->has('locale') ? ['locale'] : []])
+            @endif
+            @if ($addressModal)
+                @include('hata::partials.admin.resources.side-modal', ['name' => 'address', 'view' => 'hata::partials.admin.resources.address-card', 'data' => ['card' => $card, 'readOnly' => $readOnly, 'address' => $addressCard], 'errorKeys' => array_values(array_filter($errors->keys(), fn (string $errorKey): bool => str_starts_with($errorKey, 'address.')))])
+            @endif
+        @endif
 
         @unless ($readOnly)
             @include('hata::partials.admin.forms.save-bar', ['formActions' => $formActions])

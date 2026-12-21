@@ -5,9 +5,12 @@
     under the date (scheduled, dated on save) follow the form in the browser (`adminForm`). With an author
     (`Resource::authoredInForm()`), the author select (`publication.author_id`, `authorOptions`: one query), which only
     a user who may edit changes. Collapsible and kept folded or open in the browser, open at first
-    (`Resource::collapsibleSideCards()`). Receives $card and $readOnly.
+    (`Resource::collapsibleSideCards()`). Receives $card and $readOnly, and $inModal: true in the header's flyout
+    (`Resource::publicationPlacement()` `modal`, partials/admin/resources/side-modal), drawn there without its frame or
+    folding, its heading the flyout's.
 --}}
 @php
+    $inModal ??= false;
     $publicationUser = auth()->user();
     $mayPublish = $publicationUser instanceof Hata\Contracts\HataUser && $this->resource->allows('edit', $publicationUser, $this->record);
     $publicationTimezone = (string) config('hata.panel.timezone');
@@ -15,10 +18,10 @@
 
 <x-hata::admin.collapsible-card
     :heading="__('hata::resources.form.publication.title')"
-    :collapsible="$this->resource->collapsibleSideCards()"
+    :collapsible="! $inModal && $this->resource->collapsibleSideCards()"
     :store-key="$this->collapseStoreKey('publication')"
     :error-keys="array_values(array_filter($errors->keys(), fn (string $errorKey): bool => str_starts_with($errorKey, 'publication.')))"
-    :class="$card.' p-5'"
+    :class="$inModal ? null : $card.' p-5'"
     wire:key="publication-card"
     data-test="publication-card"
 >

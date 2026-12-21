@@ -11,9 +11,11 @@
     "Choose" and "Create" (an empty form, or a copy) for a missing one; "Unlink this record" when its group has
     another. The `locale` error of a save (the language just taken or switched off) is shown here, the card drawn open.
     The card starts folded (owner 2026-12-17), its heading showing the language and the translations' count, and is
-    kept folded or open in the browser (`Resource::collapsibleSideCards()`).
+    kept folded or open in the browser (`Resource::collapsibleSideCards()`). With $inModal (`Resource::languagePlacement()`
+    `modal`, partials/admin/resources/side-modal) it is drawn in the header's flyout, without its frame or folding.
 --}}
 @php
+    $inModal ??= false;
     $language = $this->language();
     $slots = $this->translationSlots;
     // a new record tied to a translatable parent takes the parent's language, shown fixed
@@ -26,11 +28,11 @@
 <x-hata::admin.collapsible-card
     :heading="__('hata::content.form.language.title')"
     :spacing="3"
-    :collapsible="$this->resource->collapsibleSideCards()"
+    :collapsible="! $inModal && $this->resource->collapsibleSideCards()"
     collapsed
     :store-key="$this->collapseStoreKey('language')"
     :error-keys="$errors->has('locale') ? ['locale'] : []"
-    :class="$card.' p-5'"
+    :class="$inModal ? null : $card.' p-5'"
     wire:key="translations-card"
     data-test="translations-card"
 >

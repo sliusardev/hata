@@ -57,6 +57,11 @@ return [
         'save_publish' => 'Publish',
         'save_schedule' => 'Schedule',
         'save_draft' => 'Save draft',
+        'side_modal' => [
+            'done' => 'Done',
+            'no_address' => 'No address yet',
+            'open' => 'Open “:card”',
+        ],
         'address' => [
             'title' => 'Address',
             'slug' => 'Address part',

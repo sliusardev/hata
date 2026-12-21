@@ -57,6 +57,11 @@ return [
         'save_publish' => 'Опублікувати',
         'save_schedule' => 'Запланувати',
         'save_draft' => 'Зберегти чернетку',
+        'side_modal' => [
+            'done' => 'Готово',
+            'no_address' => 'Адреси ще немає',
+            'open' => 'Відкрити «:card»',
+        ],
         'address' => [
             'title' => 'Адреса',
             'slug' => 'Частина адреси',
