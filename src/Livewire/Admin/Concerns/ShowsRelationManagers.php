@@ -3,6 +3,7 @@
 namespace Hata\Livewire\Admin\Concerns;
 
 use Hata\Contracts\HataUser;
+use Hata\Resources\RelationManagers\ContentTabPosition;
 use Hata\Resources\RelationManagers\RelationGroup;
 use Hata\Resources\RelationManagers\RelationManager;
 use Hata\Resources\RelationManagers\RelationManagerRegistry;
@@ -60,10 +61,11 @@ trait ShowsRelationManagers
         // resource and its record are not known yet, so it cannot tell whether the page has managers: the binding is
         // added here, and the first value read from the request by hand (the attribute's own read has passed).
         // The first tab stays out of the address, as a list's default tab does (`HasListTabs`).
-        $this->relation = '';
-        $this->setPropertyAttribute('relation', new BaseUrl(as: 'relation', except: $this->openRelation()));
-        $query = request()->query('relation');
-        $this->relation = is_string($query) ? $query : '';
+        $first = $this->firstRelation();
+        $this->setPropertyAttribute('relation', new BaseUrl(as: 'relation', except: $first));
+        // the form's tab after the managers is an empty `relation` in the address: there, but read as null
+        $query = request()->query();
+        $this->relation = array_key_exists('relation', $query) ? (is_string($query['relation']) ? $query['relation'] : '') : $first;
         $this->relation = $this->openRelation();
     }
 
@@ -204,11 +206,25 @@ trait ShowsRelationManagers
             }
         }
 
-        if ($tabs === [] || $this->combinesRelationTabs()) {
-            return '';
-        }
+        return $this->relation === '' && $this->combinesRelationTabs() ? '' : $this->firstRelation();
+    }
 
-        return (string) array_key_first($tabs);
+    /**
+     * What the page opens on: the first manager's relationship, or empty for the form's tab when it stands first.
+     */
+    private function firstRelation(): string
+    {
+        return $this->relationTabs === [] || ($this->combinesRelationTabs() && ! $this->formTabIsLast())
+            ? ''
+            : (string) array_key_first($this->relationTabs);
+    }
+
+    /**
+     * Whether the form's tab stands after the managers' (`getContentTabPosition()`).
+     */
+    public function formTabIsLast(): bool
+    {
+        return $this->relationOwnerResource()->getContentTabPosition() === ContentTabPosition::After;
     }
 
     /**

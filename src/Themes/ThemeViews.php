@@ -245,6 +245,14 @@ final class ThemeViews
     }
 
     /**
+     * The page after a message sent through a public form: `theme::forms.thanks` → `hata::site.form-thanks`.
+     */
+    public function formThanks(): string
+    {
+        return $this->first(['forms.thanks'], 'hata::site.form-thanks');
+    }
+
+    /**
      * The steps a record's own template adds to its chain: first the one its type chooses in code
      * (`ContentType::template()`, `templates.<key>`, needing only a key and the file), then the editor's,
      * `templates.<key>` when the record holds a key that the theme in use offers for its type. A stored value belongs

@@ -397,6 +397,7 @@ overrides in `resources/views/vendor/hata/site/…` keep working.
 | An error on a public address | `error($status)` | `theme::errors.<status>` → null (Laravel's own page); see "Error pages" |
 | A resource's record | `resource($resource, $record)` | `theme::resources.<key>.<template>` → `theme::resources.<key>.show` → `hata::site.resource` |
 | A resource's list at its base | `resourceList($resource)` | `theme::resources.<key>.<listTemplate>` → `theme::resources.<key>.list` → `hata::site.resource-list` |
+| The page after a message sent through a public form | `formThanks()` | `theme::forms.thanks` (gets `$form`) → `hata::site.form-thanks` ([inbox](inbox.md)) |
 
 A resource's `<template>` step is chosen in code, not by an editor: `Resource::template($record)` (`listTemplate()`
 for the list) names it, and it is there only when the name is a key (`ThemeRepository::isKey()`) other than `show` and
@@ -649,7 +650,7 @@ Tests: `tests/Feature/PublicSite/BuilderPublicTest.php` (the fixture theme `bloc
 
 ## A template for one record
 
-`entries.template` (nullable, 64 characters; migration `2026_11_26_000001_add_template_to_entries_table`) holds a key
+`entries.template` (nullable, 64 characters) holds a key
 of a theme's `templates`, chosen by an editor in the record's form (records and terms alike). The value belongs to no
 particular theme (theme independence):
 
@@ -1008,6 +1009,7 @@ positions (`@hataBlocks('key')`). It does not validate, parse, query or build ar
 | the pages under a record, the page above it | `$entry->subpages()`, `$entry->parentPage()` |
 | a type's label and the address of its list, the home page | `content_type('posts')?->pluralModelLabel()`, `list_url('posts')`, `home_url()` |
 | the site's name in the page's language | `site_name()` |
+| the address of a public form, by its key, for your own form's `action` | `hata_form_url('contact')` ([inbox](inbox.md)) |
 
 When a view needs something every theme would need and it is not in this table, it is added to Hata, not written into
 the theme.

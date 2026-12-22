@@ -17,6 +17,9 @@ return [
     'site_settings' => 'Site settings',
     'content' => 'Content',
     'blocks' => 'Blocks',
+    'form_channels' => 'Channels',
+    'form_messages' => 'Messages',
+    'forms' => 'Forms',
     'media' => 'Media',
     'roles' => 'Roles',
 

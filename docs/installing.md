@@ -18,7 +18,10 @@ decisions are in [docs/decisions.md](decisions.md).
 - Laravel 13
 - MySQL/MariaDB or SQLite
 - No Node.js on the site: Hata's admin and site assets come prebuilt. No queue worker or cron is required either, so a
-  site runs on shared hosting as well as on a VPS.
+  site runs on shared hosting as well as on a VPS. Cron (`* * * * * php artisan schedule:run`) is worth having: it empties
+  the trash, and it is what tries again to pass on a public form's message that could not be sent.
+- Behind Cloudflare, a load balancer or another proxy: Laravel's trusted proxies set in `bootstrap/app.php`, or every visitor
+  has the proxy's address and shares one limit of messages on a public form.
 
 Hata brings Livewire 4, Flux (free; pinned to `~2.22.0` because its CSS is built into Hata's assets), Laravel Fortify
 and spatie/laravel-permission as dependencies.
@@ -140,7 +143,7 @@ Install locally (or in CI) with `composer install --no-dev`, upload the code wit
 set `HATA_*` in `.env`, run `php artisan migrate --force && php artisan db:seed --force` from the hosting panel, then
 remove `HATA_PASSWORD`. Later migrations can run from Admin → Maintenance. With `QUEUE_CONNECTION=sync`, long media
 tasks run in the open admin page, or with `php artisan hata:media-optimize` / `hata:media-move-disk`. With a real queue, run a
-worker and use one shared cache store (database, redis or file, not `array`): media jobs use cache locks.
+worker (public forms' messages are passed on through it too; without one cron does it) and use one shared cache store (database, redis or file, not `array`): media jobs use cache locks.
 
 ## Updating
 

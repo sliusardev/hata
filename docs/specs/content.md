@@ -526,13 +526,8 @@ Everything is printed escaped.
 
 Tables: `entry_groups` (`type` and timestamps: the anchor of a group of translations, which block placements, the
 home page and menu links point at) and `entries` (a record's old paths are rows of the resources' `resource_redirects`,
-keyed by the type's key and the record's id: migration `merge_entry_redirects_into_resource_redirects`, 6b, moved the
-former `entry_redirects` rows there and dropped that table; its `down()` moves them back). Columns as in the design; `entries.shared`
-(nullable JSON, migration `entries_on_resource_contract`, 6a) holds the values of the type's shared fields, the same on
-every record of a group. That migration moved each group's former `entry_groups.shared` to every record of it (trashed
-ones too, one `UPDATE` per group, 500 groups per chunk) and the media usages recorded on a group to each of its
-records (`usable_type = entry`, the same `shared.<name>` field), then dropped `entry_groups.shared`; its `down()` moves
-them back. Lengths:
+keyed by the type's key and the record's id). Columns as in the design; `entries.shared` (nullable JSON) holds the values
+of the type's shared fields, the same on every record of a group. Lengths:
 `type` 40, `locale` 12, `title`, `slug` and `path` 255. Unique indexes: (`entry_group_id`, `locale`) and
 (`type`, `locale`, `path`); (`type`, `locale`, `deleted_at`, `status`, `published_at`) is a plain index (the list's counters and page count
 read it alone), and so is `deleted_at` (the trash prune). `published_at` is a `dateTime`, not a `timestamp`, whose
@@ -540,7 +535,7 @@ range on MySQL is 1970 to 2038. `parent_id` has no explicit
 index: MySQL creates one for its foreign key; on SQLite the column has none. The
 path index is 307 characters wide, which fits MySQL's limit on utf8mb4 (checked on MySQL 8). Deleting a user
 nulls `author_id`, deleting a media file nulls `image_id`, deleting a parent nulls `parent_id`, deleting an entry
-for good removes its redirects (the purge's delete, no foreign key: `resource_redirects` serves every resource). `template` (nullable, 64; migration `add_template_to_entries_table`) holds the key
+for good removes its redirects (the purge's delete, no foreign key: `resource_redirects` serves every resource). `template` (nullable, 64) holds the key
 of a theme's per-record template, belonging to no particular theme: a key the theme in use lacks is kept and skipped at render
 (`docs/specs/themes.md`, "A template for one record").
 
@@ -928,7 +923,7 @@ group's values) copied; the form starts its slug from the copied title, followin
 may view the type (also for a trashed record, whose form opens read-only); `forgetMedia()` is the resources' one
 (`UsesMediaAsResource`, through the type's form): it clears `image_id`, removes the file's images from `body` and
 empties a `fields.<name>` or `shared.<name>` value or takes the id out of a gallery. The image's usage field is
-`image_id` (migration `2026_12_14_000001_rename_entry_image_usages` renamed the stored `image`). Trashed records are reached too: `MediaUsage::usable()` loads with `withTrashed()`, so a file deleted while its
+`image_id`. Trashed records are reached too: `MediaUsage::usable()` loads with `withTrashed()`, so a file deleted while its
 record is in the trash is gone from the record (image cleared, body without its images) when it is restored.
 
 ## Trash
@@ -1577,8 +1572,6 @@ test-only `Tests\Fixtures\ProductsType` (`tests/fixtures/ProductsType.php`) has 
 included), reserved names, type-scoped paths, `ResourceSlug` for a page (a trailing newline, the message for a holder in
 the trash), moving descendants (redirects, the same query count for 2 and 50 descendants, none on a title-only save,
 redirect rows that already exist, `PathPrefix::replace()` with a table prefix) and a block's internal slug.
-`tests/Feature/Database/MergeEntryRedirectsTest.php`: the 6b migration moving `entry_redirects` into
-`resource_redirects` and back, other resources' rows untouched.
 `tests/Feature/Actions/Content/EntryTrashTest.php`: trashing a tree (one instant, out of `public()`, the path still
 taken, `descendantsCount()`), the same query count for 2 and 30 descendants, restoring exactly what was trashed
 together (`RestoreRecord`), deleting for good (every trashed record under the page, the count

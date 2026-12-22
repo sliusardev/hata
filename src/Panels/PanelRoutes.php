@@ -227,7 +227,7 @@ final class PanelRoutes
                 $base = $cluster->key().'/'.$resource->slug();
 
                 foreach (['index' => '', 'create' => '/create', 'edit' => '/{record}/edit'] as $page => $suffix) {
-                    if ($page !== 'index' && $resource->isGroup()) {
+                    if ($page !== 'index' && ($resource->isGroup() || ($replaced[$page] ?? null) === false)) {
                         continue;
                     }
 
@@ -288,6 +288,11 @@ final class PanelRoutes
                 }
 
                 foreach (['index' => '', 'create' => '/create', 'edit' => '/{record}/edit'] as $page => $path) {
+                    // a page the resource does without; at a site's generic address `ResourceFormPage` answers 404
+                    if (($pages[$page] ?? null) === false) {
+                        continue;
+                    }
+
                     if ($resource->kind() === ResourceKind::Core) {
                         // Hata's own resource at `<admin>/<key>`, named `admin.<key>.<page>`, in the admin only:
                         // Hata's generic page, or the one the resource (a site's subclass) puts in its place, guarded

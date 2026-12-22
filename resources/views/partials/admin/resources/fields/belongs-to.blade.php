@@ -20,7 +20,7 @@
         <flux:select
             wire:model="{{ $model }}"
             :label="$field->isLabelHidden ? null : $fieldLabel" :aria-label="$field->isLabelHidden ? $fieldLabel : null"
-            :description:trailing="$field->getHelperText()"
+            :description-trailing="$field->getHelperText()"
             :disabled="$readOnly"
             :placeholder="$field->isRequired ? ($field->getPlaceholder() ?? __('hata::resources.belongs_to.choose')) : null"
             class="max-w-sm"

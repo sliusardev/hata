@@ -19,6 +19,8 @@ use Hata\Resources\Resources;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\ViewErrorBag;
 use Livewire\Livewire;
 use Tests\Fixtures\Resources\Machine;
 
@@ -296,4 +298,23 @@ it('fills a page form\'s defaults when nothing is filled, and from fill() for a 
     $form = Form::make(FieldMethodsPage::$fields, FormPlace::Page);
 
     expect($form->stateFor(['country' => 'pl']))->toBe(['country' => 'pl', 'footer' => true]);
+});
+
+it('limits a line of text to 255 characters, or to its maxLength()', function () {
+    expect(TextInput::make('a')->validationRules())->toBe(['nullable', 'string', 'max:255'])
+        ->and(TextInput::make('a')->maxLength(2048)->validationRules())->toBe(['nullable', 'string', 'max:2048'])
+        ->and(fn () => TextInput::make('a')->maxLength(0))->toThrow(InvalidArgumentException::class);
+});
+
+it('draws a text input as long as its maxLength(), a select without its empty choice, and an apostrophe in a hint as one', function () {
+    $draw = fn (string $view, object $field): string => Blade::render("@include('hata::partials.admin.content.fields.{$view}')", [
+        'field' => $field, 'model' => 'data.a', 'readOnly' => false, 'errors' => new ViewErrorBag,
+    ]);
+    $select = Select::make('a')->options(['x' => 'X'])->searchable(false);
+
+    expect($draw('text', TextInput::make('a')))->toContain('maxlength="255"')
+        ->and($draw('text', TextInput::make('a')->maxLength(2048)))->toContain('maxlength="2048"')
+        ->and($draw('text', TextInput::make('a')->helperText("the site's code")))->toContain('the site&#039;s code')->not->toContain('&amp;#039;')
+        ->and($draw('select', $select))->toContain('value=""')
+        ->and($draw('select', $select->selectablePlaceholder(false)))->not->toContain('value=""');
 });

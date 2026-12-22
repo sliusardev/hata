@@ -2,12 +2,14 @@
 
 use Hata\Http\Controllers\ContentController;
 use Hata\Http\Controllers\HomeController;
+use Hata\Http\Controllers\InboxController;
 use Hata\Http\Controllers\MediaController;
 use Hata\Http\Controllers\RobotsController;
 use Hata\Http\Controllers\SitemapController;
 use Hata\Http\Controllers\StaticMediaFallbackController;
 use Hata\Http\Controllers\ThemeAssetController;
 use Hata\Http\Middleware\LookUpContent;
+use Hata\Inbox\FormsPath;
 use Hata\Panels\Panels;
 use Hata\Support\Content\ContentRouter;
 use Illuminate\Http\Request;
@@ -76,6 +78,18 @@ Route::get('themes/{key}/{path}', ThemeAssetController::class)
     ->where('path', '.+')
     ->withoutMiddleware('web')
     ->name('theme.asset');
+
+/*
+| The public forms: an address for the `action` of any HTML form, on this site or another. Without the "web" middleware:
+| no session, no cookies, no CSRF token. The GET of the address answers 405 here, or the content wildcard below would
+| make it a 404.
+*/
+Route::prefix(FormsPath::resolve())->controller(InboxController::class)->withoutMiddleware('web')->group(function () {
+    Route::post('{code}', 'store')->name('form.receive');
+    Route::options('{code}', 'options')->name('form.options');
+    Route::get('{code}', 'show')->name('form.show');
+    Route::get('{code}/thanks', 'thanks')->name('form.thanks');
+});
 
 /*
 | Where a password manager enrolls and manages passkeys: the account's Security page (`account.security`, a page of

@@ -44,6 +44,7 @@ use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Component;
 use Livewire\WithoutUrlPagination;
 use Livewire\WithPagination;
@@ -322,6 +323,16 @@ abstract class RelationManager extends Component implements HasActions
     public function hydrate(): void
     {
         $this->authorizeList();
+    }
+
+    /**
+     * An action of the parent's page changed what is listed here (it dispatches `hata-relations-refresh`): the records
+     * are read again.
+     */
+    #[On('hata-relations-refresh')]
+    public function refreshRelation(): void
+    {
+        $this->forgetList();
     }
 
     /**

@@ -12,7 +12,7 @@
     @endphp
 
     @if ($row['children'] === [])
-        <flux:sidebar.item :icon="$item->icon" :icon:variant="$isCurrent ? 'solid' : 'outline'" :href="$item->url()" :current="$isCurrent" wire:navigate wire:key="nav-{{ $item->key }}">
+        <flux:sidebar.item :icon="$item->icon" :icon:variant="$isCurrent ? 'solid' : 'outline'" :href="$item->url()" :current="$isCurrent" :badge="$item->badgeText()" wire:navigate wire:key="nav-{{ $item->key }}">
             {{ \Hata\Support\Translation\VendorTranslations::label($item->label) }}
         </flux:sidebar.item>
     @else
@@ -23,7 +23,7 @@
 
         <div data-menu-parent="{{ $item->key }}" @if ($holdsCurrent) data-menu-current @endif class="grid">
             <div class="relative">
-                <flux:sidebar.item :icon="$item->icon" :icon:variant="$holdsCurrent ? 'solid' : 'outline'" :href="$item->url()" :current="$isCurrent" wire:navigate wire:key="nav-{{ $item->key }}" class="pe-9">
+                <flux:sidebar.item :icon="$item->icon" :icon:variant="$holdsCurrent ? 'solid' : 'outline'" :href="$item->url()" :current="$isCurrent" :badge="$item->badgeText()" wire:navigate wire:key="nav-{{ $item->key }}" class="pe-9 not-in-data-flux-sidebar-collapsed-desktop:pe-9!">
                     {{ \Hata\Support\Translation\VendorTranslations::label($item->label) }}
                 </flux:sidebar.item>
 
@@ -42,7 +42,7 @@
             <div id="{{ $submenuId }}" data-menu-submenu @unless ($holdsCurrent) hidden @endunless class="ms-5 mt-0.5 mb-1 flex min-w-0 flex-col border-s border-zinc-200 ps-2 dark:border-white/10">
                 @foreach ($row['children'] as $child)
                     @php $childCurrent = $child->isCurrent(); @endphp
-                    <flux:sidebar.item :icon="$child->icon" :icon:variant="$childCurrent ? 'solid' : 'outline'" :href="$child->url()" :current="$childCurrent" wire:navigate wire:key="nav-{{ $child->key }}">
+                    <flux:sidebar.item :icon="$child->icon" :icon:variant="$childCurrent ? 'solid' : 'outline'" :href="$child->url()" :current="$childCurrent" :badge="$child->badgeText()" wire:navigate wire:key="nav-{{ $child->key }}">
                         {{ \Hata\Support\Translation\VendorTranslations::label($child->label) }}
                     </flux:sidebar.item>
                 @endforeach

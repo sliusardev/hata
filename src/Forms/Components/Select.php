@@ -55,6 +55,11 @@ class Select extends Field
     public ?Closure $optionLabelCallback = null;
 
     /**
+     * Whether the empty choice is offered (`selectablePlaceholder()`).
+     */
+    public bool $hasSelectablePlaceholder = true;
+
+    /**
      * The record and context the field was resolved for (`resolvedFor()`), so validating a value the options do not
      * hold asks `getOptionLabelUsing()` with them.
      */
@@ -68,6 +73,17 @@ class Select extends Field
     public function options(array $options): static
     {
         $this->options = $options;
+
+        return $this;
+    }
+
+    /**
+     * `selectablePlaceholder(false)` leaves the empty choice out (Filament's name): for a required select with a
+     * `default()`, where it could only be refused.
+     */
+    public function selectablePlaceholder(bool $condition = true): static
+    {
+        $this->hasSelectablePlaceholder = $condition;
 
         return $this;
     }

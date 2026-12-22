@@ -103,6 +103,29 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.33.0 (public forms)
+
+Decision 125; the reference is [inbox](inbox.md). To update: `composer update sliusardev/hata` (a new helper file is
+autoloaded), `php artisan migrate` (the tables `inbox_*`), `php artisan db:seed --force` or `hata:permissions-sync` for the
+new permissions, and the assets republished.
+
+- **Public forms**: Admin → Forms, Messages and Channels; `hata_form_url('key')` in a theme; `POST /f/{code}`, from this site's
+  pages alone unless the form says otherwise. The
+  segment `f` is reserved (`hata.forms.path`): a page already at an address under it is hidden.
+- **For code**: the event `Hata\Events\FormMessageReceived`; a channel gets a `Hata\Channels\ChannelMessage`.
+- **Migrations**: the changes made since the first release are folded into the migrations that create the tables (decision
+  126). A site on v0.32.0 or v0.32.1 has them all and updates as usual. One on an older version updates to v0.32.1 first and
+  runs `php artisan migrate`, then to this one.
+- **Taken names**: a site's resource or page may not have the key `forms`, `form-messages` or `form-channels`, nor its own
+  permissions `forms.*`, `form-messages.*` or `form-channels.*`. Rename such a one before updating.
+- **Behind a proxy or a CDN** set Laravel's trusted proxies, or all visitors share a form's limit ([inbox](inbox.md), "Receiving").
+- **Channels**: email, Telegram, Slack, webhook; `Hata::channels()`, `hata:channel`. New scheduled commands
+  `hata:forms-deliver` (every minute) and `hata:forms-prune` (daily).
+- **Permissions**: `forms.*`, `form-messages.*`, `form-channels.*`; the role `admin` gets them.
+- **Resources**: `getContentTabPosition()` puts the form's tab after the relation managers' tabs; `getPages()` takes `false`
+  for `create` or `edit`; the event `hata-relations-refresh`.
+- **Fields**: `Select::selectablePlaceholder(false)`; a text field's input has its real `maxlength` (it was always 255).
+
 ### What changed for v0.32.1 (a page's sections in a dialog)
 
 Additive: nothing to migrate, no assets changed. `Section::inModal()` and `inMenu()` work on a Hata page's form too,
@@ -1209,7 +1232,8 @@ default `'22rem'`, a page's or a resource's `cardWidth()` overriding it; named `
 (the site's resource classes, [resources](resources.md)), `pages` (the site's Hata page classes,
 [hata-pages](hata-pages.md)), `panels` (the panel provider classes, the admin's first, [panels](panels.md)),
 `notifications` (`notifications.prune_read_after_days`, default 30, null keeps read notifications,
-[notifications](notifications.md)) and `themes` (`themes.path`, the themes folder, default `base_path('themes')`).
+[notifications](notifications.md)), `forms` (the public forms: `path`, `max_per_minute`, `queue`, `allow_private_webhooks`,
+`prune`, `retention_months`, `channels`, [inbox](inbox.md)) and `themes` (`themes.path`, the themes folder, default `base_path('themes')`).
 `Hata\Support\Config\HataConfig::merge()` puts the site's file over the package's defaults: nested maps merge key by
 key (a site's file from an older Hata still gets newer keys), lists (`content.types`, `content.reserved_slugs`, `resources`, `pages`, `panels`)
 replace the default list whole, and `panel.interface_locales` replaces whole (a site can drop `uk`). Data that is not
@@ -1264,6 +1288,9 @@ Every command Hata ships is `hata:<thing>` (decision 91; no aliases).
 | `hata:media-move-disk {public\|s3} [--restart]` | moves the media files to another disk |
 | `hata:media-prune-deleted` | deletes the replaced and deleted media objects when due (scheduled daily) |
 | `hata:notifications-prune` | deletes the bell's notifications (`type = hata`) read more than `notifications.prune_read_after_days` days ago; unread ones stay ([notifications](notifications.md); scheduled daily) |
+| `hata:channel {name}` | writes a channel, a way for messages to leave the site, into `app/Hata/Channels` and lists it in `channels.classes`; refuses a type that exists ([inbox](inbox.md)) |
+| `hata:forms-prune` | deletes the messages of the public forms older than `forms.retention_months`, with their deliveries, 1,000 at a time; nothing while `forms.prune` is off ([inbox](inbox.md); scheduled daily) |
+| `hata:forms-deliver` | sends the form messages that are due: failed ones whose next attempt has come, and what no queue job took ([inbox](inbox.md); scheduled every minute) |
 
 ## Languages
 
@@ -1290,7 +1317,7 @@ These are Hata features, not defaults a site can opt out of:
 - `Lang::handleMissingKeysUsing()` for vendor literals (decision 7). Laravel keeps one handler: a site that needs its
   own calls `Hata\Support\Translation\VendorTranslations::translate($key, $replace, $locale)` from it first.
 - Hata's `validation.attributes` (global, in `resources/lang-framework`) also name fields in the site's forms.
-- `Relation::morphMap()` entries `entry`, `entry_group`, `setting` (never `enforceMorphMap()`).
+- `Relation::morphMap()` entries `entry`, `entry_group`, `setting`, `inbox_form`, `inbox_message`, `inbox_channel`, `inbox_delivery` (never `enforceMorphMap()`).
 - `Gate::before`: a `super-admin` passes every ability, the site's too.
 - `permission.models.role` is `Hata\Models\Role`; spatie's tables (with Hata's `label`/`is_system` columns on
   `roles`).
@@ -1309,8 +1336,8 @@ These are Hata features, not defaults a site can opt out of:
   it (`App\Policies\UserPolicy`) and the model's `#[UsePolicy]`. A site that needs its own user policy extends
   `Hata\Policies\UserPolicy` (Hata's admin calls its abilities) and registers it with `Gate::policy()` in its own
   `AppServiceProvider::boot()`, which runs after Hata's.
-- The schedule entries `hata:media-prune-deleted`, `hata:resources-prune-trash` and `hata:notifications-prune`
-  (daily).
+- The schedule entries `hata:media-prune-deleted`, `hata:resources-prune-trash`, `hata:notifications-prune`
+  and `hata:forms-prune` (daily), and `hata:forms-deliver` (every minute).
 - Laravel's `notifications` table, created by Hata's migration `2026_12_18_000001_create_notifications_table` only
   when the site has none (its `down()` leaves it); the bell lists, counts and prunes only its rows of type `hata`, so
   the site's own database notifications are left alone ([notifications](notifications.md)).
@@ -1383,7 +1410,8 @@ register through it.
   `ChartWidget`, `TableWidget`, `NoticeWidget`; `php artisan hata:widget` writes one to `app/Hata/Widgets`, a plain one
   with its view in `resources/views/hata/widgets`; `docs/specs/widgets.md`), `Hata::widgets($targets)` (header and
   footer widgets of any admin screen), `Hata::pages()` (a settings page is one too),
-  `Hata::resources()` and `Hata::assets()`. Every registry has `add`, `remove`, `modify`, `has` and `find`, and
+  `Hata::resources()`, `Hata::channels()` (the ways a public form's messages go on, a class implementing
+  `Hata\Channels\Channel`; [inbox](inbox.md)) and `Hata::assets()`. Every registry has `add`, `remove`, `modify`, `has` and `find`, and
   `php artisan hata:admin` lists what they hold (`docs/specs/admin-extensions.md`). Aimed at a target
   (`content.*`, `content.posts`, `profile`, `register`, `resources.*`, `resources.<key>`, `resources.users`): `Hata::columns()`,
   `filters()`, `rowActions` (now `recordActions()`), `bulkActions()` and `formCards()` (with `FormCard::info()` for a card that only shows a

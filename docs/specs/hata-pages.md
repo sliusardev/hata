@@ -143,7 +143,7 @@ own, such as `['password.confirm']`; `[]` by default, read once when the routes 
 - Unlike the other registries, a page that cannot be registered is refused **at once** with an
   `InvalidArgumentException`, since its route and permission would otherwise be half made: a class that is not a
   `Page`; a key that is not lowercase letters, digits and hyphens; a key another page has; a key that is a first
-  segment of the admin's own pages (`Pages::RESERVED`: `content`, `media`, `users`, `roles`, `resources`, and those of every admin route registered so far, a module's too, the routes named
+  segment of the admin's own pages (`Pages::RESERVED`: `content`, `media`, `users`, `roles`, `forms`, `form-messages`, `form-channels`, `resources`, and those of every admin route registered so far, a module's too, the routes named
   `admin.pages.*` left out; `Pages::takenSegments()`, read once per route list being built and again when it grew;
   with a cached route list, `route:cache`, only `RESERVED`, since the build that cached it already refused every
   clash and reading it would make every route anew); and a

@@ -15,7 +15,7 @@ view data and head", "Public pages: events").
 
 ## The shared base
 
-`Hata\Support\Admin\Registry\Registry` is the base of every registry (`AdminMenu`, `AdminTopbar`, `DashboardWidgets`); each is a singleton. Entries are `final readonly` classes implementing `Hata\Support\Admin\Registry\Entry` (`key`, `order`, `permission`) and using `HasChanges`, which gives `with(...)`: a copy with some constructor arguments changed.
+`Hata\Support\Admin\Registry\Registry` is the base of every registry (`AdminMenu`, `AdminTopbar`, `DashboardWidgets`, `Channels`); each is a singleton. Entries are `final readonly` classes implementing `Hata\Support\Admin\Registry\Entry` (`key`, `order`, `permission`) and using `HasChanges`, which gives `with(...)`: a copy with some constructor arguments changed.
 
 | Method | Meaning |
 |---|---|
@@ -52,7 +52,7 @@ A `modify()` closure must return an entry of the same class with the same key (`
 `Hata\Hata` is the one entry point: a plain class with static methods that resolve the singletons (not a facade, so
 PHPStan and the IDE see the real types): `Hata::menu()`, `Hata::topbar()`, `Hata::dashboard()`,
 `Hata::pages()` (the Hata pages, settings pages too), `Hata::resources()` (the resources, for a module), `Hata::assets()`,
-`Hata::publicSources()` (the public sources), `Hata::panel($id)`, `Hata::panels()` and `Hata::currentPanel()` (the
+`Hata::publicSources()` (the public sources), `Hata::channels()` (the ways a public form's messages go on, also listed in `hata.channels.classes`, [inbox](inbox.md)), `Hata::panel($id)`, `Hata::panels()` and `Hata::currentPanel()` (the
 panels, [panels](panels.md)) and, aimed at a target, `Hata::columns($targets)`,
 `Hata::filters($targets)`, `Hata::tabs($targets)` (a list's tabs), `Hata::recordActions($targets)`,
 `Hata::bulkActions($targets)`, `Hata::toolbarActions($targets)`, `Hata::headerActions($targets, ?$page)`, `Hata::formActions($targets)` (v0.30.0, "Actions" below), `Hata::formCards($targets)` and `Hata::widgets($targets)` (header and footer widgets of any admin screen, [widgets](widgets.md));
@@ -75,7 +75,7 @@ the entries that were left out with their problem, and the `modify()` and `remov
 `List columns [content.posts]`, `Form cards [profile]`, …), listing what that list or form resolves, Hata's own entries
 included, so a site sees what a narrower target inherited from `content.*`. It also lists the refused `modify()` results
 ("Unchanged:"). The public side is listed the same way: "Public sources" (each source's key, order and its bases in the
-default language, `/` for the root) and one table per target that received a call for `Public view data [<target>]` and
+default language, `/` for the root), "Channels" (each type with its class) and one table per target that received a call for `Public view data [<target>]` and
 `Public head [<target>]`; a registered resource's own target is shown under its name in the Resources block, with its
 list and form registries. It is read-only, never throws (a check that fails is listed under "Left out:") and logs
 nothing. It does not yet mark which entries a `modify()` or `remove()` changed (planned). Known gap: it does not report
@@ -92,6 +92,7 @@ Details, `AdminMenuItem` and the group API: `docs/specs/admin-menu.md`. Hata's o
 |---|---|---|---|
 | Group | `platform` | 10 | |
 | Group | `content` | 100 | collapsible |
+| Group | `forms` | 150 | collapsible |
 | Group | `administration` | 200 | collapsible |
 | Group | `account` | 300 | |
 | Group | `data` | 700 | collapsible, label "Data"; shown only when it has items (registered by `ResourcesServiceProvider`) |
@@ -99,6 +100,7 @@ Details, `AdminMenuItem` and the group API: `docs/specs/admin-menu.md`. Hata's o
 | Item | `content.<type>` | 100, 101, … by registry order | group `content`, lazy; taxonomies are nested under their type; never a block type |
 | Item | `blocks` | 800 (`BlocksCluster::navigationSort()`) | group `content`, lazy, no children: the entry of Hata's own Blocks cluster ([blocks](blocks.md), "Admin"); shown to those who may open one of its tabs; route `admin.clusters.blocks` (the redirect to All blocks or Positions); current on both tabs and on block forms (`BlocksResource::activatesClusterMenu()`) |
 | Item | `pages.media` | 900 | group `content`, lazy: the media library is Hata's own Hata page ([media](media.md)), current on crop and the two batch pages too |
+| Item | `forms` / `form-messages` / `form-channels` | 10 / 20 / 30 | group `forms` |
 | Item | `users` / `roles` / `settings` | 10 / 20 / 30 | group `administration` |
 | Item | `pages.themes` / `maintenance` | 35 / 40 | group `administration`, lazy: the Themes page is Hata's own Hata page, current on `admin.pages.themes.*`; `maintenance` is the menu entry of Hata's own Maintenance cluster (its three pages, [hata-pages](hata-pages.md)), current on its pages |
 | Item | `profile` | 10 | group `account` |

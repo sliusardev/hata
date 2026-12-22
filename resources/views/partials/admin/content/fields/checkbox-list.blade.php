@@ -30,10 +30,10 @@
 @if ($checkboxOptions === [])
     <flux:field>
         @unless ($field->isLabelHidden)<flux:label>{{ $fieldLabel ?? $field->labelText() }}</flux:label>@endunless
-        <flux:text>{{ __('hata::forms.checkbox_list.empty') }}</flux:text>
+        <flux:text>{{ __($field->emptyLabel) }}</flux:text>
     </flux:field>
 @else
-    <flux:checkbox.group wire:model="{{ $model }}" :label="$field->isLabelHidden ? null : ($fieldLabel ?? $field->labelText())" :aria-label="$field->isLabelHidden ? ($fieldLabel ?? $field->labelText()) : null" :description:trailing="$field->getHelperText()" :disabled="$readOnly" @class(['space-y-4' => $grouped, $field->gridClasses() => ! $grouped]) data-test="checkbox-list">
+    <flux:checkbox.group wire:model="{{ $model }}" :label="$field->isLabelHidden ? null : ($fieldLabel ?? $field->labelText())" :aria-label="$field->isLabelHidden ? ($fieldLabel ?? $field->labelText()) : null" :description-trailing="$field->getHelperText()" :disabled="$readOnly" @class(['space-y-4' => $grouped, $field->gridClasses() => ! $grouped]) data-test="checkbox-list">
         @if ($field->isBulkToggleable && ! $readOnly && ! $serverToggle && count($checkboxOptions) > 1)
             <flux:checkbox.all :label="__('hata::forms.checkbox_list.all')" class="col-span-full" data-test="checkbox-list-all" />
         @endif

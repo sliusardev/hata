@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * Keeps a lowercased "search_index" column in sync for case-insensitive search that behaves
+ * Keeps a lowercased "search_index" column (`searchIndexColumn()`) in sync for case-insensitive search that behaves
  * the same on SQLite and MySQL, including non-ASCII (e.g. Cyrillic) text.
  *
  * @phpstan-require-extends Model
@@ -19,10 +19,18 @@ trait HasSearchIndex
      */
     abstract protected function searchIndexSource(): string;
 
+    /**
+     * The column that holds it.
+     */
+    protected function searchIndexColumn(): string
+    {
+        return 'search_index';
+    }
+
     public static function bootHasSearchIndex(): void
     {
         static::saving(function (self $model): void {
-            $model->setAttribute('search_index', mb_strtolower($model->searchIndexSource()));
+            $model->setAttribute($model->searchIndexColumn(), mb_strtolower($model->searchIndexSource()));
         });
     }
 
@@ -39,6 +47,6 @@ trait HasSearchIndex
             return;
         }
 
-        ContainsTerm::where($query, 'search_index', $term);
+        ContainsTerm::where($query, $this->searchIndexColumn(), $term);
     }
 }

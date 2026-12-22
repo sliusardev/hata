@@ -6,7 +6,8 @@
     tabs (partials/admin/lists/tabs).
 
     Needs `tabs` (ShowsRelationManagers::relationTabs()), `openTab` (the open tab's key, empty for the form's), `open`
-    (the open manager's relationship), `combined` (the form is the first tab) and `formLabel` (its label).
+    (the open manager's relationship), `combined` (the form is one of the tabs), `formLast` (it is the last one,
+    else the first) and `formLabel` (its label).
 --}}
 @php
     $openTabEntry = $tabs[$openTab] ?? null;
@@ -16,22 +17,8 @@
 @if ($showsBar)
     <div class="border-b border-zinc-200 dark:border-zinc-700">
         <nav class="-mb-px flex gap-6 overflow-x-auto text-sm" aria-label="{{ __('hata::resources.relations.label') }}" data-test="relation-tabs">
-            @if ($combined)
-                <button
-                    type="button"
-                    wire:key="relation-tab-form"
-                    wire:click="$set('relation', '')"
-                    @class([
-                        'flex shrink-0 items-center gap-1.5 border-b-2 pb-3 whitespace-nowrap transition-colors',
-                        'border-zinc-800 font-medium text-zinc-900 dark:border-white dark:text-white' => $openTab === '',
-                        'border-transparent text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-white' => $openTab !== '',
-                    ])
-                    @if ($openTab === '') aria-current="page" @endif
-                    data-test="relation-tab-form"
-                >
-                    <flux:icon.pencil-square variant="micro" class="text-zinc-400" />
-                    {{ $formLabel }}
-                </button>
+            @if ($combined && ! $formLast)
+                @include('hata::partials.admin.relations.form-tab')
             @endif
             @foreach ($tabs as $tabKey => $tab)
                 @php($tabKey = (string) $tabKey)
@@ -56,6 +43,9 @@
                     @endif
                 </button>
             @endforeach
+            @if ($combined && $formLast)
+                @include('hata::partials.admin.relations.form-tab')
+            @endif
         </nav>
     </div>
 @elseif ($openTabEntry !== null)

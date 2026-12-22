@@ -52,7 +52,7 @@
                 @foreach ($navEntries as $entry)
                     @if (isset($entry['item']))
                         @php $isCurrent = $entry['item']->isCurrent(); @endphp
-                        <flux:navbar.item :icon="$entry['item']->icon" :href="$entry['item']->url()" :current="$isCurrent" wire:navigate wire:key="topnav-{{ $entry['item']->key }}">
+                        <flux:navbar.item :icon="$entry['item']->icon" :href="$entry['item']->url()" :current="$isCurrent" :badge="$entry['item']->badgeText()" wire:navigate wire:key="topnav-{{ $entry['item']->key }}">
                             {{ VendorTranslations::label($entry['item']->label) }}
                         </flux:navbar.item>
                     @else
@@ -70,10 +70,12 @@
                                 @foreach ($entry['rows'] as $row)
                                     <flux:navmenu.item :icon="$row['item']->icon" :href="$row['item']->url()" wire:navigate>
                                         {{ VendorTranslations::label($row['item']->label) }}
+                                        @if (($rowBadge = $row['item']->badgeText()) !== null)<flux:navbar.badge class="ms-2">{{ $rowBadge }}</flux:navbar.badge>@endif
                                     </flux:navmenu.item>
                                     @foreach ($row['children'] as $child)
                                         <flux:navmenu.item :icon="$child->icon" :href="$child->url()" indent wire:navigate>
                                             {{ VendorTranslations::label($child->label) }}
+                                            @if (($childBadge = $child->badgeText()) !== null)<flux:navbar.badge class="ms-2">{{ $childBadge }}</flux:navbar.badge>@endif
                                         </flux:navmenu.item>
                                     @endforeach
                                 @endforeach

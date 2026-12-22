@@ -62,9 +62,9 @@ function resourceOf(string $model, string $key = 'gadgets'): Resource
 test('the resources listed in the config are registered by their keys', function () {
     $resources = app(Resources::class);
 
-    // Hata's own users and roles resources first (core: their own routes, outside the generic pattern)
+    // Hata's own users, roles and public forms resources first (core: their own routes, outside the generic pattern)
     // the content types are resources too (kind `Content`), at their own addresses, and All blocks, the group of the block types
-    expect(array_keys($resources->all()))->toBe(['users', 'roles', 'makers', 'machines', 'offices', 'blocks', 'pages'])
+    expect(array_keys($resources->all()))->toBe(['users', 'roles', 'form-messages', 'forms', 'form-channels', 'makers', 'machines', 'offices', 'blocks', 'pages'])
         ->and($resources->get('machines'))->toBeInstanceOf(MachineResource::class)
         ->and($resources->find('nothing'))->toBeNull()
         ->and($resources->pattern())->toBe('makers|machines|offices')

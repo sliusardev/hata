@@ -9,12 +9,20 @@ use Hata\Actions\Testing\TestsActions;
 use Hata\Blocks\BlockContext;
 use Hata\Blocks\BlockPositions;
 use Hata\Blocks\Blocks;
+use Hata\Channels\ChannelEntry;
+use Hata\Channels\Channels;
+use Hata\Channels\EmailChannel;
+use Hata\Channels\SlackChannel;
+use Hata\Channels\TelegramChannel;
+use Hata\Channels\WebhookChannel;
 use Hata\Console\Commands\AdminRegistriesCommand;
 use Hata\Console\Commands\CheckContentAddresses;
 use Hata\Console\Commands\CreateAdmin;
+use Hata\Console\Commands\DeliverFormMessages;
 use Hata\Console\Commands\InstallCommand;
 use Hata\Console\Commands\LinkThemes;
 use Hata\Console\Commands\MakeAction;
+use Hata\Console\Commands\MakeChannel;
 use Hata\Console\Commands\MakeCluster;
 use Hata\Console\Commands\MakeContentType;
 use Hata\Console\Commands\MakeHomeType;
@@ -26,6 +34,7 @@ use Hata\Console\Commands\MakeTheme;
 use Hata\Console\Commands\MakeWidget;
 use Hata\Console\Commands\MoveMediaDisk;
 use Hata\Console\Commands\OptimizeMedia;
+use Hata\Console\Commands\PruneFormMessages;
 use Hata\Console\Commands\PruneMediaDeletions;
 use Hata\Console\Commands\PruneNotificationsCommand;
 use Hata\Console\Commands\ReindexContentSearch;
@@ -44,6 +53,8 @@ use Hata\Http\Middleware\ServePanel;
 use Hata\Http\Middleware\SetContentLocale;
 use Hata\Http\Middleware\SetLocale;
 use Hata\Http\Middleware\UseThemeForLivewire;
+use Hata\Inbox\FormAddresses;
+use Hata\Inbox\Messages;
 use Hata\Livewire\Account\AppearancePage;
 use Hata\Livewire\Account\LanguagePage;
 use Hata\Livewire\Account\ProfilePage;
@@ -58,6 +69,7 @@ use Hata\Livewire\Admin\Media\MediaOptimizePage;
 use Hata\Livewire\Admin\Settings\AccessSettingsPage;
 use Hata\Livewire\Admin\Settings\AppearanceSettingsPage;
 use Hata\Livewire\Admin\Settings\ContentTypesSettingsPage;
+use Hata\Livewire\Admin\Settings\FormsSettingsPage;
 use Hata\Livewire\Admin\Settings\LanguagesSettingsPage;
 use Hata\Livewire\Admin\Settings\MailSettingsPage;
 use Hata\Livewire\Admin\Settings\MediaSettingsPage;
@@ -66,6 +78,10 @@ use Hata\Livewire\Admin\ThemesPage;
 use Hata\Models\BlockPlacement;
 use Hata\Models\Entry;
 use Hata\Models\EntryGroup;
+use Hata\Models\InboxChannel;
+use Hata\Models\InboxDelivery;
+use Hata\Models\InboxForm;
+use Hata\Models\InboxMessage;
 use Hata\Models\Role;
 use Hata\Models\Setting;
 use Hata\Notifications\BellRefresh;
@@ -141,6 +157,8 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Exceptions\Handler;
 use Illuminate\Foundation\Http\Kernel;
+use Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull;
+use Illuminate\Foundation\Http\Middleware\TrimStrings;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Session\Middleware\StartSession;
@@ -177,7 +195,7 @@ class HataServiceProvider extends ServiceProvider
      *
      * @var list<class-string<Page>>
      */
-    private const array OWN_PAGES = [MediaLibraryPage::class, MediaOptimizePage::class, MediaMovePage::class, ThemesPage::class, BlockPositionsPage::class, MaintenanceActionsPage::class, MaintenanceJournalPage::class, MaintenanceLogsPage::class, SiteSettingsPage::class, AccessSettingsPage::class, MailSettingsPage::class, LanguagesSettingsPage::class, ContentTypesSettingsPage::class, AppearanceSettingsPage::class, MediaSettingsPage::class, LanguagePage::class, SecurityPage::class, AppearancePage::class];
+    private const array OWN_PAGES = [MediaLibraryPage::class, MediaOptimizePage::class, MediaMovePage::class, ThemesPage::class, BlockPositionsPage::class, MaintenanceActionsPage::class, MaintenanceJournalPage::class, MaintenanceLogsPage::class, SiteSettingsPage::class, AccessSettingsPage::class, MailSettingsPage::class, FormsSettingsPage::class, LanguagesSettingsPage::class, ContentTypesSettingsPage::class, AppearanceSettingsPage::class, MediaSettingsPage::class, LanguagePage::class, SecurityPage::class, AppearancePage::class];
 
     /**
      * The account's Profile page class from `hata.account.profile_page` (default `ProfilePage`), refused unless it is
@@ -245,6 +263,19 @@ class HataServiceProvider extends ServiceProvider
         $this->app->singleton(PublicViewData::class);
         $this->app->singleton(PublicMetaHooks::class);
         $this->app->singleton(DashboardWidgets::class);
+        $this->app->singleton(Channels::class, function (): Channels {
+            $channels = (new Channels)
+                ->add(new ChannelEntry('email', EmailChannel::class, 10))
+                ->add(new ChannelEntry('telegram', TelegramChannel::class, 20))
+                ->add(new ChannelEntry('slack', SlackChannel::class, 30))
+                ->add(new ChannelEntry('webhook', WebhookChannel::class, 40));
+
+            foreach ((array) config('hata.channels.classes') as $class) {
+                $channels->add($class);
+            }
+
+            return $channels;
+        });
         // built once every provider has booted (`boot()`), never here: see `Panels`
         $this->app->singleton(Panels::class);
         $this->app->scoped(CurrentPanel::class);
@@ -300,6 +331,7 @@ class HataServiceProvider extends ServiceProvider
         ));
 
         $this->app->scoped(PageMeta::class);
+        $this->app->scoped(FormAddresses::class);
         $this->app->scoped(ClusterNavigation::class);
         $this->app->scoped(HomePage::class);
         $this->app->scoped(PublicRecords::class);
@@ -344,6 +376,10 @@ class HataServiceProvider extends ServiceProvider
         $settings->define('mail_password', 'mail.mailers.smtp.password', encrypted: true);
         $settings->define('mail_from_address', 'mail.from.address');
         $settings->define('mail_from_name', 'mail.from.name');
+
+        // Forms
+        $settings->define('forms_prune', 'hata.forms.prune', 'bool');
+        $settings->define('forms_retention_months', 'hata.forms.retention_months', 'int');
 
         // Logo
         $settings->define('logo_light', 'hata.panel.logo.light', 'int');
@@ -426,6 +462,7 @@ class HataServiceProvider extends ServiceProvider
             ReindexContentSearch::class,
             ReindexResourceSearch::class,
             CreateAdmin::class,
+            DeliverFormMessages::class,
             InstallCommand::class,
             LinkThemes::class,
             MakeAction::class,
@@ -433,6 +470,7 @@ class HataServiceProvider extends ServiceProvider
             MakeHomeType::class,
             MakeWidget::class,
             MakeCluster::class,
+            MakeChannel::class,
             MakePage::class,
             MakePanel::class,
             MakeRelationManager::class,
@@ -441,6 +479,7 @@ class HataServiceProvider extends ServiceProvider
             MoveMediaDisk::class,
             OptimizeMedia::class,
             PruneNotificationsCommand::class,
+            PruneFormMessages::class,
             PruneMediaDeletions::class,
             ResourcesPathsCommand::class,
             ResourcesPruneTrashCommand::class,
@@ -451,6 +490,9 @@ class HataServiceProvider extends ServiceProvider
             $schedule->command('hata:media-prune-deleted')->daily();
             $schedule->command('hata:resources-prune-trash')->daily();
             $schedule->command('hata:notifications-prune')->daily();
+            $schedule->command('hata:forms-prune')->daily();
+            // the lock of a killed run ends after five minutes; the default is a day
+            $schedule->command('hata:forms-deliver')->everyMinute()->withoutOverlapping(5);
         });
 
         // A Livewire component on a public page keeps the page's content language on its update requests.
@@ -495,9 +537,13 @@ class HataServiceProvider extends ServiceProvider
 
         $menu->group('platform', 'hata::navigation.platform', 10)
             ->group('content', 'hata::navigation.content', 100, collapsible: true)
+            ->group('forms', 'hata::navigation.forms', 150, collapsible: true)
             ->group('administration', 'hata::navigation.administration', 200, collapsible: true)
             ->group('account', 'hata::navigation.account', 300)
             ->add(new AdminMenuItem('dashboard', 'hata::navigation.dashboard', 'home', 'admin.dashboard', $admin(), 'platform'))
+            ->add(new AdminMenuItem('forms', 'hata::navigation.forms', 'clipboard-document-list', 'admin.forms.index', $admin('forms.view'), 'forms', 10, 'admin.forms.*'))
+            ->add(new AdminMenuItem('form-messages', 'hata::navigation.form_messages', 'inbox', 'admin.form-messages.index', $admin('form-messages.view'), 'forms', 20, 'admin.form-messages.*', badge: fn (): ?int => $this->app->make(Messages::class)->newCount()))
+            ->add(new AdminMenuItem('form-channels', 'hata::navigation.form_channels', 'paper-airplane', 'admin.form-channels.index', $admin('form-channels.view'), 'forms', 30, 'admin.form-channels.*'))
             ->add(new AdminMenuItem('users', 'hata::navigation.users', 'users', 'admin.users.index', $admin('users.view'), 'administration', 10, 'admin.users.*'))
             ->add(new AdminMenuItem('roles', 'hata::navigation.roles', 'shield-check', 'admin.roles.index', $admin('roles.view'), 'administration', 20, 'admin.roles.*'))
             ->add(new AdminMenuItem('profile', 'hata::navigation.my_profile', 'user-circle', 'account.profile', null, 'account', 10, 'account.*'));
@@ -584,6 +630,10 @@ class HataServiceProvider extends ServiceProvider
             'entry' => Entry::class,
             'entry_group' => EntryGroup::class,
             'setting' => Setting::class,
+            'inbox_form' => InboxForm::class,
+            'inbox_message' => InboxMessage::class,
+            'inbox_channel' => InboxChannel::class,
+            'inbox_delivery' => InboxDelivery::class,
         ]);
     }
 
@@ -874,7 +924,8 @@ class HataServiceProvider extends ServiceProvider
 
     /**
      * `SetLocale` runs on the whole `web` group; `RedirectToLanguagePrefix` and then `LookUpContent` before the
-     * session starts (routes/web.php), so a prefix redirect looks nothing up.
+     * session starts (routes/web.php), so a prefix redirect looks nothing up. What a public form sends is stored as it
+     * was typed, so Laravel's global trimming and emptying of input leave its address alone.
      */
     private function configureMiddleware(): void
     {
@@ -883,6 +934,11 @@ class HataServiceProvider extends ServiceProvider
 
         $kernel->appendMiddlewareToGroup('web', SetLocale::class);
         $kernel->appendMiddlewareToGroup('web', UseThemeForLivewire::class);
+
+        $toForm = fn (Request $request): bool => $request->is(config('hata.forms.path').'/*');
+        TrimStrings::skipWhen($toForm);
+        ConvertEmptyStringsToNull::skipWhen($toForm);
+
         $kernel->addToMiddlewarePriorityBefore(StartSession::class, LookUpContent::class);
         $kernel->addToMiddlewarePriorityBefore([StartSession::class, LookUpContent::class], RedirectToLanguagePrefix::class);
     }

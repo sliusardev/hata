@@ -19,6 +19,7 @@ use Hata\Panels\Panels;
 use Hata\Resources\Concerns\HasAuthor;
 use Hata\Resources\Concerns\Publishable;
 use Hata\Resources\Concerns\Translatable;
+use Hata\Resources\RelationManagers\ContentTabPosition;
 use Hata\Resources\RelationManagers\RelationGroup;
 use Hata\Resources\RelationManagers\RelationManager;
 use Hata\Support\Admin\ContentWidth;
@@ -135,6 +136,10 @@ abstract class Resource
     public function hasPage(string $page, ?Panel $panel = null): bool
     {
         $panels = app(Resources::class)->panelsOf($this);
+
+        if (($this->getPages()[$page] ?? null) === false) {
+            return false;
+        }
 
         if ($panels === [] || ($panel !== null && ! in_array($panel->getId(), $panels, true))) {
             return false;
@@ -492,6 +497,15 @@ abstract class Resource
     public function hasCombinedRelationManagerTabsWithContent(): bool
     {
         return false;
+    }
+
+    /**
+     * Where the form's tab stands when the form shares the tabs with the managers (Filament's name): before them (the
+     * default), or after them, and then the page opens on the first manager.
+     */
+    public function getContentTabPosition(): ContentTabPosition
+    {
+        return ContentTabPosition::Before;
     }
 
     /**
@@ -1016,9 +1030,10 @@ abstract class Resource
     }
 
     /**
-     * Livewire component names that replace Hata's pages of the resource.
+     * Livewire component names that replace Hata's pages of the resource; `false` for `create` or `edit` leaves that
+     * page out, for a resource whose records are made and changed in its list's actions (Filament's simple resource).
      *
-     * @return array{index?: string, create?: string, edit?: string}
+     * @return array{index?: string, create?: string|false, edit?: string|false}
      */
     public function getPages(): array
     {

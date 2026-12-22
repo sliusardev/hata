@@ -8,8 +8,10 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\CompiledRouteCollection;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Route as Router;
+use Livewire\Livewire;
 use Tests\Fixtures\Resources\Maker;
 use Tests\Fixtures\Resources\MakerResource;
+use Tests\Fixtures\Resources\PagelessMakerResource;
 
 beforeEach(function () {
     seedRolesAndPermissions();
@@ -144,6 +146,19 @@ test('the replaced list and Hata\'s pages keep their order in a cached route lis
         ->and($cached->getByName('admin.resources.index')?->uri())->toBe('admin/resources/{resource}');
 });
 
+test('a resource may do without its create and edit pages', function () {
+    app(Resources::class)->register($resource = new PagelessMakerResource);
+    $maker = Maker::query()->forceCreate(['name' => 'Bosch']);
+    actingAsMakersUser(['brands.view', 'brands.create', 'brands.edit']);
+
+    expect($resource->hasPage('index'))->toBeTrue()->and($resource->hasPage('create'))->toBeFalse()->and($resource->hasPage('edit'))->toBeFalse();
+    Livewire::test('hata::admin.resources.create', ['resource' => 'brands'])->assertNotFound();
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'brands', 'record' => $maker->id])->assertNotFound();
+    Livewire::test('hata::admin.resources.index', ['resource' => 'brands'])->assertSee('Bosch')
+        ->assertActionHidden('create', placement: 'header')->assertActionHidden('edit', record: $maker);
+    $this->artisan('hata:admin')->expectsOutputToContain('brands: no edit page')->assertSuccessful();
+});
+
 test('hata:admin names the pages a resource replaces', function () {
     $this->artisan('hata:admin')
         ->expectsOutputToContain('makers: the index page is replaced by [fixtures.makers-index]')
@@ -165,7 +180,7 @@ test('a resource names only the pages it can replace', function (array $pages, s
 
         public function getPages(): array
         {
-            /** @var array{index?: string, create?: string, edit?: string} */
+            /** @var array{index?: string, create?: string|false, edit?: string|false} */
             return $this->replaced;
         }
     };
@@ -175,5 +190,6 @@ test('a resource names only the pages it can replace', function (array $pages, s
         ->toThrow(ResourceRegistrationException::class, $message);
 })->with([
     'an unknown page' => [['show' => 'brands.show'], 'The resource [brands] replaces the page [show]: getPages() names a Livewire component for index, create or edit only.'],
+    'no list' => [['index' => false], 'The resource [brands] replaces its [index] page without a component'],
     'an empty name' => [['index' => ' '], 'The resource [brands] replaces its [index] page without a component'],
 ]);
