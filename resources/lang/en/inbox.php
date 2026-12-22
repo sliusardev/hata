@@ -55,6 +55,8 @@ return [
             'label' => 'Who gets messages',
             'link' => 'The link to the bot',
             'how' => 'Give people this link. Each opens the bot and presses Start; then press "Refresh the list" and tick who gets messages.',
+            'empty' => 'Nobody has written to the bot yet.',
+            'no_bot' => 'The bot could not be reached. Close this, open the channel with the pencil and check the token: copy all of it from @BotFather.',
             'refresh' => 'Refresh the list',
             'saved' => 'The recipients are saved.',
             'failed' => 'The list could not be refreshed',

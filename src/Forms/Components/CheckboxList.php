@@ -78,6 +78,11 @@ class CheckboxList extends Field
     public bool $isBulkToggleable = false;
 
     /**
+     * What stands in place of the options when there are none: a translation key or plain text.
+     */
+    public string $emptyLabel = 'hata::forms.checkbox_list.empty';
+
+    /**
      * @var (Closure(Model, array<int, int|string>, ?FormContext): void)|null
      */
     public ?Closure $saveRelationshipsCallback = null;
@@ -150,6 +155,16 @@ class CheckboxList extends Field
     public function descriptions(array|Closure $descriptions): static
     {
         $this->descriptions = $descriptions;
+
+        return $this;
+    }
+
+    /**
+     * The text shown when there are no options, where the usual "nothing to choose from" says too little.
+     */
+    public function emptyLabel(string $text): static
+    {
+        $this->emptyLabel = $text;
 
         return $this;
     }

@@ -113,6 +113,9 @@ new permissions, and the assets republished.
   pages alone unless the form says otherwise. The
   segment `f` is reserved (`hata.forms.path`): a page already at an address under it is hidden.
 - **For code**: the event `Hata\Events\FormMessageReceived`; a channel gets a `Hata\Channels\ChannelMessage`.
+- **Migrations**: the changes made since the first release are folded into the migrations that create the tables (decision
+  126). A site on v0.32.0 or v0.32.1 has them all and updates as usual. One on an older version updates to v0.32.1 first and
+  runs `php artisan migrate`, then to this one.
 - **Taken names**: a site's resource or page may not have the key `forms`, `form-messages` or `form-channels`, nor its own
   permissions `forms.*`, `form-messages.*` or `form-channels.*`. Rename such a one before updating.
 - **Behind a proxy or a CDN** set Laravel's trusted proxies, or all visitors share a form's limit ([inbox](inbox.md), "Receiving").

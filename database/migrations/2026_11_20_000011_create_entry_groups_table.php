@@ -14,7 +14,6 @@ return new class extends Migration
         Schema::create('entry_groups', function (Blueprint $table) {
             $table->id();
             $table->string('type', 40);
-            $table->json('shared')->nullable();
             $table->timestamps();
         });
     }

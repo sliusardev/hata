@@ -27,6 +27,11 @@ return new class extends Migration
             $table->text('seo_description')->nullable();
             $table->foreignId('image_id')->nullable()->constrained('media')->nullOnDelete();
             $table->json('fields')->nullable();
+            // The type's shared fields, the same on every record of the group.
+            $table->json('shared')->nullable();
+            // A key of a theme's `templates`, or null for the type's own chain. It belongs to no particular theme: a key
+            // the theme in use lacks is kept and skipped.
+            $table->string('template', 64)->nullable();
             $table->string('status', 20)->default('draft');
             // Not a timestamp: MySQL's ends in 2038 and starts in 1970, and a page may be dated outside that.
             $table->dateTime('published_at')->nullable();

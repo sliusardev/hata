@@ -145,6 +145,15 @@ describe('who gets Telegram\'s messages', function () {
         channelsPage()->mountAction('people', record: $channel)->setActionData(['people' => ['99']])->callMountedAction()->assertHasActionErrors();
     });
 
+    it('says what is wrong: nobody wrote, or the token is no bot\'s', function () {
+        $channel = InboxChannel::factory()->create(['type' => 'telegram', 'settings' => ['token' => '12:abcd']]);
+        Http::fake(['*' => Http::response(['ok' => false], 401)]);
+        channelsPage()->mountAction('people', record: $channel)->assertSee(__('hata::inbox.channels.people.no_bot'))->assertDontSee(__('hata::inbox.channels.people.how'));
+
+        botHeard([]);
+        channelsPage()->mountAction('people', record: $channel)->assertSee(__('hata::inbox.channels.people.empty'))->assertSee(__('hata::inbox.channels.people.how'));
+    });
+
     it('stays as it was when Telegram does not answer', function () {
         $channel = InboxChannel::factory()->create(['type' => 'telegram', 'settings' => ['token' => '12:abcd', 'people' => [['id' => '5', 'name' => 'Olena', 'about' => null, 'chosen' => true]]]]);
         Http::fake(['*' => Http::response(['ok' => false], 401)]);

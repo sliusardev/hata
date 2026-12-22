@@ -161,6 +161,7 @@ name to this index, in the same commit.
 123. The media library is a wrapper Page
 124. Replicate and a panel's own look; header items choose button or "⋮", and side cards and sections may open in a dialog
 125. Public forms: a form is an address, messages are stored first, and channels are shared connections
+126. The migrations are folded once more, before the first real site
 
 ## Conventions
 

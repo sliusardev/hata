@@ -169,6 +169,7 @@ class FormChannelResource extends Resource
                     Placeholder::make('how')->blade('hata::partials.admin.inbox.channel-people'),
                     CheckboxList::make('people')
                         ->label('hata::inbox.channels.people.label')
+                        ->emptyLabel('hata::inbox.channels.people.empty')
                         ->options(fn (InboxChannel $record): array => array_map(fn (array $person): string => $person['name'], self::peopleOf($record)))
                         ->descriptions(fn (InboxChannel $record): array => array_filter(array_map(fn (array $person): ?string => $person['about'], self::peopleOf($record))))
                         ->hintAction(Action::make('refresh')->label('hata::inbox.channels.people.refresh')->icon('arrow-path')->action(fn (InboxChannel $record) => self::findPeople($record))),

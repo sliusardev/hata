@@ -5,8 +5,8 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * The old paths of resource records with public pages that now live at another one, the counterpart of
- * `entry_redirects`: `resource` is the resource's key, `locale` null for a resource without translations.
+ * The old paths of records with public pages that now live at another one, content's among them: `resource` is the
+ * resource's or the content type's key, `locale` null for a resource without translations.
  */
 return new class extends Migration
 {

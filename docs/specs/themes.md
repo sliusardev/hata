@@ -650,7 +650,7 @@ Tests: `tests/Feature/PublicSite/BuilderPublicTest.php` (the fixture theme `bloc
 
 ## A template for one record
 
-`entries.template` (nullable, 64 characters; migration `2026_11_26_000001_add_template_to_entries_table`) holds a key
+`entries.template` (nullable, 64 characters) holds a key
 of a theme's `templates`, chosen by an editor in the record's form (records and terms alike). The value belongs to no
 particular theme (theme independence):
 
