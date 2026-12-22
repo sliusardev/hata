@@ -51,7 +51,7 @@ names the trackers added in code.
 a `<template>` when the site asks, and the script `consent.js` from `dist/`. **The same for every visitor**: the server never
 looks at who is asking, so a page may be cached. An editor's own visits are counted as any.
 
-**Not on** previews of drafts and of themes, error pages (404 and the rest a theme draws) and a refused form's page:
+**Not on** previews of drafts and of themes (whoever draws the page), error pages (404 and the rest a theme draws) and a refused form's page:
 `PageMeta::withoutTrackers()`, which a site may call for a page of its own. The maintenance page does not use `@hataHead`. A form's
 thank-you page is counted, though it is `noindex`.
 
@@ -61,9 +61,11 @@ thank-you page is counted, though it is `noindex`.
   then the ones agreed to go on loading. A changed number of the same service does not ask again.
 - No storage (a private window): asked on each visit, and an answer holds for its page.
 - **Before the answer** no request goes to another host and no tracker's cookie is set (the browser suite proves it).
-- **After a no** nothing loads from the next page on; the trackers' cookies are removed on the page's host and the domains above it,
-  at once and again on the next page, since a tracker still running may have set them again. Cookies on another
-  company's domain are out of reach.
+- **After a no** nothing loads. The trackers' cookies are removed on the page's host and the domains above it, at once and
+  again on the next page, since a tracker may have set them once more. If trackers were running (a visitor who agreed changes
+  their mind), the page reloads, for a running script cannot be stopped otherwise. Cookies on another company's domain are out
+  of reach.
+- A theme with `wire:navigate` is supported: the script looks again after each navigation.
 - With the switch off the trackers load at once for everyone, whatever was answered before.
 
 ### The banner

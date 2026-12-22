@@ -3,6 +3,8 @@
 use Hata\Analytics\Tracker;
 use Hata\Hata;
 use Hata\Models\Entry;
+use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\Route;
 
 /*
  * The trackers are made up (their hosts do not exist), except where nothing may load: a test never calls Google or Meta.
@@ -81,6 +83,8 @@ it('holds a no, and lets the visitor change it from the page', function () {
     $page->click('[data-hata-consent]');
     $this->waitUntil($page, BANNER_OPEN);
     $page->click('[data-hata-consent-refuse]');
+    // the running tracker is stopped at once, by a new page
+    $this->waitUntil($page, 'document.readyState === "complete" && '.STARTED.' === ""');
     expect($page->script('document.cookie'))->not->toContain('_first_abc');
     $page->navigate('/about');
     usleep(300_000);
@@ -120,4 +124,38 @@ it('loads at once when the site does not ask', function () {
     $page = visit('/about')->assertNoJavaScriptErrors();
     $this->waitUntil($page, STARTED.' === "first"');
     expect($page->script(BANNER_OPEN))->toBeFalse();
+});
+
+it('works in a theme that goes from page to page with wire:navigate', function () {
+    Route::middleware('web')->get('spa/{name}', fn (string $name): string => Blade::render(<<<'BLADE'
+        <!DOCTYPE html>
+        <html><head>@hataHead @livewireStyles</head>
+        <body><h1 id="{{ $name }}">{{ $name }}</h1><a id="next" href="/spa/two" wire:navigate>next</a> @hataConsent @livewireScripts</body></html>
+        BLADE, ['name' => $name]));
+    $banners = 'document.querySelectorAll(".hata-consent").length';
+
+    // left unanswered, answered on the next page, then Back: the old page comes with its banner, which goes
+    $page = visit('/spa/one')->assertNoJavaScriptErrors();
+    $this->waitUntil($page, BANNER_OPEN);
+    $page->script('window.samePage = true');
+    $page->click('#next');
+    $this->waitUntil($page, 'document.querySelector("#two") !== null && '.BANNER_OPEN);
+    expect($page->script($banners))->toBe(1);
+    $page->click('[data-hata-consent-refuse]');
+    $page->script('history.back()');
+    $this->waitUntil($page, 'document.querySelector("#one") !== null');
+    $this->waitUntil($page, $banners.' === 0');
+    expect($page->script('document.documentElement.style.paddingBottom'))->toBe('')
+        ->and($page->script('window.samePage'))->toBeTrue();
+
+    // unanswered on both: one banner, and it answers
+    $page->script('localStorage.clear()');
+    $page->click('#next');
+    $this->waitUntil($page, 'document.querySelector("#two") !== null && '.BANNER_OPEN);
+    $page->script('history.back()');
+    $this->waitUntil($page, 'document.querySelector("#one") !== null && '.BANNER_OPEN);
+    usleep(200_000);
+    expect($page->script($banners))->toBe(1);
+    $page->click('[data-hata-consent-accept]');
+    $this->waitUntil($page, STARTED.' === "first" && '.$banners.' === 0');
 });

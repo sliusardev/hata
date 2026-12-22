@@ -19,13 +19,16 @@ final readonly class SiteAnalytics
     public function __construct(private Trackers $trackers) {}
 
     /**
-     * The trackers of the current page: none on a page that is not counted (`PageMeta::withoutTrackers()`).
+     * The trackers of the current page: none on one that is not counted (`PageMeta::withoutTrackers()`), nor under a
+     * theme preview, whoever draws the page.
      *
      * @return list<Tracker>
      */
     public function trackers(): array
     {
-        return app(PageMeta::class)->hasTrackers() ? $this->trackers->active() : [];
+        $trackers = app(PageMeta::class)->hasTrackers() ? $this->trackers->active() : [];
+
+        return $trackers === [] || app(Themes::class)->previewed() !== null ? [] : $trackers;
     }
 
     /**

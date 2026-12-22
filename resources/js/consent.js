@@ -82,8 +82,15 @@ function answer(accepted) {
 
     if (accepted) {
         trackers.forEach(load);
-    } else {
-        forgetCookies(trackers);
+
+        return;
+    }
+
+    forgetCookies(trackers);
+
+    if (started.size > 0) {
+        // a tracker that runs cannot be stopped: only a new page is without it
+        location.reload();
     }
 }
 
@@ -145,10 +152,12 @@ function close() {
 }
 
 function start() {
-    // a theme with Livewire's wire:navigate replaces the body, and the banner with it
-    if (banner && !banner.isConnected) {
+    // a theme with Livewire's wire:navigate replaces the body, and the banner with it; Back brings a copy of the old
+    // page, whose banner answers nothing
+    if (!banner?.isConnected) {
         opener = null;
         close();
+        document.querySelectorAll('body > .hata-consent').forEach((copy) => copy.remove());
     }
 
     const data = pageData();
@@ -169,7 +178,7 @@ function start() {
     if (known?.accepted) {
         data.trackers.filter(answered).forEach(load);
     } else if (known) {
-        // a tracker still running when the visitor refused may have set them again
+        // a tracker may have set them again while its page was being left
         forgetCookies(data.trackers);
     }
 

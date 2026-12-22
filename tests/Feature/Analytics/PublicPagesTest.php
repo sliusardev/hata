@@ -8,8 +8,10 @@ use Hata\Models\Entry;
 use Hata\Models\InboxForm;
 use Hata\Support\Settings\SiteSettings;
 use Hata\Themes\ThemePreview;
+use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 
 beforeEach(function () {
@@ -134,6 +136,10 @@ it('leaves error pages and theme previews out, and counts a theme\'s pages', fun
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'themes.manage'])->create())->withCookie((string) config('session.cookie'), 'a-session');
     session()->put(ThemePreview::SESSION_KEY, 'partial');
     $this->get('/about')->assertOk()->assertSee('THEME partial: entry')->assertDontSee('hata-trackers', false);
+
+    // a package's own route, which no Hata controller answers
+    Route::middleware('web')->get('module-page/{id}', fn () => Blade::render('<head>@hataHead</head>'));
+    $this->get('/module-page/1')->assertOk()->assertSee('<title>', false)->assertDontSee('hata-trackers', false);
 });
 
 it('asks with the theme\'s own banner, and with Hata\'s when that fails, the page whole', function () {

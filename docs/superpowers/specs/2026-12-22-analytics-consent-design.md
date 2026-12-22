@@ -99,5 +99,7 @@ No counters: one config check. With them: no query (the settings are read alread
   - **The formats** are not published by Google or Meta, so the lengths are generous and only the characters are strict.
   - Google's newest snippet has no `config` command. Hata keeps it: it is supported, and does not depend on how the tag is
     set up in Google's own interface. Google's consent mode v2 is sent as its "basic" mode asks.
-  - After a refusal the cookies are removed again on the next page, since a counter still running can set them once more.
+  - After a refusal the cookies are removed again on the next page, since a counter may set them once more.
+  - **A refusal after an agreement reloads the page** (found in the final review): a counter that runs cannot be stopped, and under
+    `wire:navigate` there may be no next page at all.
   - A theme may use `wire:navigate`, which replaces the body: the script looks again after it.
