@@ -1011,7 +1011,7 @@ positions (`@hataBlocks('key')`). It does not validate, parse, query or build ar
 | the pages under a record, the page above it | `$entry->subpages()`, `$entry->parentPage()` |
 | a type's label and the address of its list, the home page | `content_type('posts')?->pluralModelLabel()`, `list_url('posts')`, `home_url()` |
 | the site's name in the page's language | `site_name()` |
-| the company's phones, email, address and social networks (Site settings → Company) | `hata_company()->phones`, `->phoneUrl($phone)`, `->email`, `->address()`, `->links` ([site-settings](site-settings.md)) |
+| a field of the whole site (contacts, opening hours, a file), declared by the site | `global_field('phones')`, with a fallback `global_field('phones', '…')` ([global-fields](global-fields.md)) |
 | the address of a public form, by its key, for your own form's `action` | `hata_form_url('contact')`, empty while the site's forms are off ([inbox](inbox.md)) |
 | "Cookie settings", so a visitor may change their answer | `@hataConsent('classes')` in the footer; the banner is `hata::site.consent` or the theme's `consent.blade.php` (gets `$text`, `$privacyUrl`), its colours `--hata-consent-*` ([analytics](analytics.md)) |
 | a part of the site its owner may switch off | `@hataFeature('cart') … @else … @endhataFeature`, `hata_feature('cart')` ([features](features.md)) |

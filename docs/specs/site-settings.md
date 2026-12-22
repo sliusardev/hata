@@ -11,7 +11,7 @@ The cluster is `Hata\Pages\SettingsCluster` (key `settings`, title "Site setting
 | Tab | Class | Slug (key) | Order | What it holds |
 |---|---|---|---|---|
 | Site | `SiteSettingsPage` | `site` (`site-settings`) | 10 | site name, timezone, site descriptions, image for sharing |
-| Company | `CompanySettingsPage` | `company` | 15 | who the site belongs to: kind, legal name, phones, email, social networks, address |
+| Global fields | `GlobalFieldsSettingsPage` | `global-fields` | 15 | the fields the site declares for the whole site; no tab without any ([global-fields](global-fields.md)) |
 | Languages | `LanguagesSettingsPage` | `languages` | 20 | the site's content languages (applied at once), the default interface language |
 | Content types | `ContentTypesSettingsPage` | `content-types` | 30 | switches for the registered content types (applied at once, no Save) |
 | Access | `AccessSettingsPage` | `access` | 40 | public registration, role of new users |
@@ -52,7 +52,7 @@ page's own `getHeaderWidgets()`.
 | `site_name` | `app.name` | Site |
 | `site_names` (array) | `hata.seo.site_names` (`locale => name`) | Site |
 | `timezone` | `hata.panel.timezone` | Site |
-| `company_type`, `company_legal_name`, `company_email`, `company_postal_code`, `company_country`; `company_phones`, `company_links` (arrays, lists); `company_street`, `company_city`, `company_region` (arrays, `locale => text`) | `hata.company.*` | Company |
+| `field.<name>` | none (read by `GlobalFieldValues`, [global-fields](global-fields.md)) | Global fields |
 | `default_locale` | `app.locale`, and `hata.content.interface_default` (what `SetLocale` reads: `app.locale` holds the request's own language once the middleware ran) | Languages |
 | `content_locales`, `content_default_locale` | `hata.content.locales` (entries `['code', 'active']`, plus `'prefix'` when a language's address prefix differs from its code), `hata.content.default_locale` (see [languages](languages.md)) | Languages |
 | `content_prefix_default` (bool) | `hata.content.prefix_default`: the default language's addresses carry its prefix too (see [languages](languages.md), Addresses) | Languages |
@@ -82,14 +82,6 @@ page's own `getHeaderWidgets()`.
   Public pages print the name of their language through `Hata\Support\Seo\SiteName::for($locale)` / `current()`
   (the built-in layout, the plain home page, `og:site_name`, the " - <name>" of page titles, the logo's `alt`);
   themes through the helper `site_name()`.
-- **Company** (`company`, decision 131): all optional. Kind (`Organization` or `LocalBusiness`, a place customers come to, which also
-  needs a street or a city), legal name, phones and social networks (a textarea each, one value per line, stored as a list;
-  the first bad line is named in the error; links are `http(s)` addresses), email, and one main address: street, city and
-  region per content language (an off language's text is kept), postal code, country (`Hata\Support\Localization\Countries`, ISO
-  3166-1, named by PHP's `intl`). Search engines read it on the home page ([content](content.md), "Structured data"); a theme
-  prints it with **`hata_company()`** (`Hata\Support\Seo\Company`, in the page's language, a missing text the default language's, no
-  query): `name`, `legalName`, `phones`, `phone()`, `phoneUrl($phone = null)` (`tel:…`), `email`, `street`, `city`, `region`,
-  `postalCode`, `country`, `countryName()`, `address()` (one line, null without a street and a city), `hasAddress()`, `links`.
 - **Home page:** none here: the home page is its own content type (`HomeType`, [content](content.md), "The home page type"); the former `home_page` setting is gone (its stored row is deleted by a migration).
 - **Search and sharing** (Site page, card): one textarea per active content language (`Textarea::translatable()`, rule `max:300`, `recommendedLength(160)`: an "N / 160" counter in the browser, amber past 160) stored as the array `site_description` (`hata.seo.description`): the form replaces the active languages' entries, blank ones are removed and off languages' texts are kept; and the share image (`og_image`, `hata.seo.image`): a library file picked with the media picker (`PageMeta::IMAGE_EXTENSIONS`: png, jpg, jpeg, webp), a preview, the hint "1200 × 630 px is shown best" and a warning under 600 × 315. The page saves all or nothing (one transaction): a refused image (`data.og_image`) rolls back the other fields.
 - **Content types page** (`content-types`): every registered content type with its icon, name, description, record count (one grouped query, the trash included) and a switch. The types are two lists: "Content types" (the types whose records are pages of the site, `data-test="content-types"`) and "Block types" (the block types, Hata's and the site's own, `data-test="block-types"`; left out when there is none), each row the same. Switching a type on applies at once; switching one off asks first (`<x-hata::confirm-modal>`: its pages leave the site, nothing is deleted). Each change is `Hata\Actions\Settings\SetContentTypeActive` (`settings.edit`), stored as the site setting `content_disabled_types` (config `hata.content.disabled_types`), followed by a reload so the sidebar shows the change. A type whose `required()` is true (pages) has no switch and the mark "Always on". The home page's type (`HomeType`) is not listed: it is on while `hata.content.home` names it. The page has no form and no Save (view `hata::admin.settings.content-types`). See [content](content.md).

@@ -128,6 +128,13 @@ class HataProvider extends ServiceProvider
         // Hata::formCards(['resources.users', 'profile', 'register'])->add(new FormCard('birthday', \App\Hata\Cards\BirthdayCard::class, order: 50));
         // Hata::formCards('content.posts')->add(new FormCard('seo-extra', \App\Hata\Cards\SeoExtraCard::class, permission: 'posts.edit', area: 'side'));
 
+        // Global fields: what belongs to the whole site and not to one page, edited in Site settings, Global fields and printed
+        // with global_field('phones').
+        //
+        // Hata::globalFields()->add('contacts', fn (): array => [
+        //     \Hata\Forms\Components\Textarea::make('phones')->label('Phones')->translatable(),
+        // ]);
+
         // Settings: a tab of Site settings is a page of the settings cluster (a Hata\Pages\SettingsPage listed in
         // config/hata.php → pages); see "Adding a settings section" in docs/specs/package.md of the Hata package.
 

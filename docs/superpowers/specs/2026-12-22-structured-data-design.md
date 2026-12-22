@@ -79,11 +79,11 @@ No query: breadcrumbs, image and settings are read already. A test asserts it. A
 ## Changes
 
 - 2026-12-22: written.
-- 2026-12-23: checked against Google's documentation while building. `LocalBusiness` requires an address, so without a street or a
-  city the block is an `Organization`; the address is five fields (street, city, region, postal code, country), as
-  `PostalAddress` has them. `WebSite` is read at the domain's root alone, so it stands on the default language's home, not on
-  every home.
+- 2026-12-23: checked against Google's documentation while building. `WebSite` is read at the domain's root alone, so it stands on
+  the default language's home, not on every home.
 - 2026-12-23: a list has no breadcrumbs: its trail is always one step, and Google asks for two. Nor has a nested page of the pages
   type: `Entry::breadcrumbs()` makes no query, so its parents are not known. A nested record of a resource has its whole trail.
 - 2026-12-23: an article has no author at all: Hata's own views show none and cannot tell whether a theme does.
-- 2026-12-23: phones and social links are entered one per line in a textarea, not as rows.
+- 2026-12-23: **the "Company" page and `hata_company()` are dropped** (owner): a fixed set of fields fits no second site. In their
+  place come global fields, which the site declares in code (decision 132, spec global-fields). `Organization` has the site's name,
+  address and logo, and a site adds its contacts with `publicMeta()`. `LocalBusiness` is the site's to name as well.

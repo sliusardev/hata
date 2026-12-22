@@ -103,17 +103,17 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
-### What changed for v0.38.0 (structured data)
+### What changed for v0.38.0 (structured data and global fields)
 
-Decision 131; the reference is [content](content.md), "Structured data", and [site-settings](site-settings.md). To update:
+Decisions 131 and 132; the reference is [content](content.md), "Structured data", and [global-fields](global-fields.md). To update:
 `composer update sliusardev/hata`. No migration, no new permission, no assets.
 
-- **Site settings → Company**: contacts and the address, read by search engines on the home page and by themes through
-  `hata_company()`. The key `company-settings` and the address `settings/company` are Hata's now.
-- **Public pages** describe the company, the site, breadcrumbs and posts in JSON-LD. A theme or module that printed such blocks by
+- **Global fields** ([global-fields](global-fields.md)): `Hata::globalFields()->add('contacts', fn () => [...])` declares fields of the whole
+  site, Site settings → Global fields edits them, `global_field('phones')` reads them. The key `global-fields-settings` is Hata's now.
+- **Public pages** describe the organization, the site, breadcrumbs and posts in JSON-LD. A theme or module that printed such blocks by
   hand removes them, or they are there twice.
 - **Code**: `PageMeta::schema()`, `ContentType::schemaType()` (a site's own posts type names `BlogPosting` itself),
-  `config/hata.php` → `company`.
+  `Page::isAvailable()` (false takes a page's tab out of its cluster).
 
 ### What changed for v0.37.0 (analytics)
 
@@ -1473,7 +1473,7 @@ register through it.
   with its view in `resources/views/hata/widgets`; `docs/specs/widgets.md`), `Hata::widgets($targets)` (header and
   footer widgets of any admin screen), `Hata::pages()` (a settings page is one too),
   `Hata::resources()`, `Hata::channels()` (the ways a public form's messages go on, a class implementing
-  `Hata\Channels\Channel`; [inbox](inbox.md)), `Hata::features()` (parts of the site switched on and off; [features](features.md)), `Hata::trackers()` (counters loaded once a visitor agrees; [analytics](analytics.md))
+  `Hata\Channels\Channel`; [inbox](inbox.md)), `Hata::features()` (parts of the site switched on and off; [features](features.md)), `Hata::trackers()` (counters loaded once a visitor agrees; [analytics](analytics.md)), `Hata::globalFields()` (fields of the whole site; [global-fields](global-fields.md))
   and `Hata::assets()`. Every registry has `add`, `remove`, `modify`, `has` and `find`, and
   `php artisan hata:admin` lists what they hold (`docs/specs/admin-extensions.md`). Aimed at a target
   (`content.*`, `content.posts`, `profile`, `register`, `resources.*`, `resources.<key>`, `resources.users`): `Hata::columns()`,
@@ -1729,6 +1729,9 @@ blocks are registered on `content.@blocks` (a `visibleIn` or a check on the row'
 registered on `content.notices` reaches the notices' form only.
 
 ## Adding a settings section
+
+A few texts, contacts or files need no page of their own: declare them as [global fields](global-fields.md). A page of its own is for
+settings with their own permission, their own actions or a value written over config.
 
 A site or a module adds a tab to Site settings as an ordinary page of the cluster (`docs/specs/site-settings.md`, decision 105). Three parts: the setting keys, a `Hata\Pages\SettingsPage`, and its registration.
 

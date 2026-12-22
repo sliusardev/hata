@@ -1,42 +1,16 @@
 ---
-title: Company and search engines
-description: Enter the company's contacts once, for search engines, the header and the footer, and describe your pages in JSON-LD.
+title: Structured data
+description: Describe your pages to search engines in JSON-LD.
 ---
 
 Search engines understand a page better when it describes itself. Hata prints such a description (JSON-LD) with `@hataHead`, so a
 theme has nothing to do. Whether a search engine shows more because of it is the search engine's choice.
 
-## The company
-
-**Site settings → Company** holds the kind of company, its legal name, phones, email, social networks and address. Every field is
-optional. The street, city and region are per language.
-
-The same data is for your theme, in the language of the page:
-
-```blade
-@php($company = hata_company())
-
-@foreach ($company->phones as $phone)
-    <a href="{{ $company->phoneUrl($phone) }}">{{ $phone }}</a>
-@endforeach
-
-@if ($company->address())
-    <p>{{ $company->address() }}</p>
-@endif
-
-@foreach ($company->links as $link)
-    <a href="{{ $link }}" rel="noopener">{{ parse_url($link, PHP_URL_HOST) }}</a>
-@endforeach
-```
-
-Also there: `name`, `legalName`, `phone()` (the first one), `email`, `street`, `city`, `region`, `postalCode`, `country` and
-`countryName()`.
-
 ## What Hata describes itself
 
 | Where | What |
 |---|---|
-| the home page | the company, and in the default language the site |
+| the home page | the organization (name, address, logo), and in the default language the site |
 | a record under a list or another record | breadcrumbs |
 | a post | the title, dates, image and description |
 
@@ -67,6 +41,15 @@ public function publicMeta(Model $record, PageMeta $meta): void
         'sku' => $record->sku,
     ]);
 }
+```
+
+To add your contacts to the organization, take its block and extend it, here from [global fields](/data/global-fields/):
+
+```php
+Hata::publicMeta()->on('content.home')->add('contacts', fn (PageMeta $meta) => $meta->schema('organization', [
+    ...$meta->schemas()['organization'],
+    'telephone' => global_field('phone'),
+]));
 ```
 
 A package does the same from outside with `Hata::publicMeta()->on('resources.products')->add(…)`.

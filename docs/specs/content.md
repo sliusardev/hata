@@ -1368,7 +1368,7 @@ replace or remove each by its key:
 
 | Key | Block | Where | From |
 |---|---|---|---|
-| `organization` | `Organization` or `LocalBusiness` | the home page of every language | the site's name, address and light logo, Site settings → Company ([site-settings](site-settings.md)); `LocalBusiness` needs a street or a city, else it is an `Organization` |
+| `organization` | `Organization` | the home page of every language | the site's name, address and light logo; the site adds its contacts (below) |
 | `website` | `WebSite` | the default language's home only: a search engine reads it at the domain's root alone | the site's name and address, the language |
 | `breadcrumbs` | `BreadcrumbList` | a record's page with two steps or more: `Entry::breadcrumbs()`, or the resource page's trail | the last step has no address: it is the page itself |
 | `article` | the type's `schemaType()` | a content type that names one: null by default, `BlogPosting` for Hata's posts; `Article` and `NewsArticle` are the others search engines know | title, `contentDescription()`, the record's own image (never the site's), `published_at` and `updated_at` in the site's timezone, the site as the publisher |
@@ -1391,7 +1391,16 @@ Hata::publicMeta()->on('resources.products')->add('product', fn (PageMeta $meta,
 ]));
 ```
 
-Tests: `tests/Feature/Seo/StructuredDataTest.php`, `CompanyTest.php`.
+Contacts are the site's to add, since Hata does not know which [global fields](global-fields.md) hold them:
+
+```php
+Hata::publicMeta()->on('content.home')->add('contacts', fn (PageMeta $meta) => $meta->schema('organization', [
+    ...$meta->schemas()['organization'],
+    'telephone' => global_field('phone'),
+]));
+```
+
+Tests: `tests/Feature/Seo/StructuredDataTest.php`, `tests/Unit/Seo/PageMetaTest.php`.
 
 **Scoped services are resolved per call.** `PageMeta` and `HomePage` live for one request, but the router keeps a
 controller instance for as long as it lives, so a controller never holds a scoped service in its constructor: it takes
