@@ -46,7 +46,7 @@ The actions are changed as any built-in: `getHeaderActions('index')` and `bulkAc
 | `ExportColumn` | |
 |---|---|
 | `make('maker.name')` | the attribute, or a relation's through a dot (one query per chunk of rows) |
-| `label()` | the heading; else the resource's `columns.<name>` or `fields.<name>` line, else the name in words |
+| `label()` | the heading; else the resource's `fields.<name>` line, as in the list (`maker.name` is headed by `fields.maker`), else the name in words |
 | `state(fn (Order $record) => …)` | the value itself. Load what it reads in `modifyQuery()`, or each row costs a query |
 | `formatStateUsing(fn ($state, $record) => …)` | changes the value; not called for null |
 | `enabledByDefault(false)` | not ticked when the dialog opens |

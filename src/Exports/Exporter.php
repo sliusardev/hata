@@ -3,9 +3,9 @@
 namespace Hata\Exports;
 
 use Hata\Resources\Resource;
+use Hata\Support\PublicSite\Slugs;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Str;
 
 /**
  * What a list's records look like in a file (Filament's `Exporter`). A resource names one in `$exporter`, and its list
@@ -36,7 +36,7 @@ abstract class Exporter
      */
     public static function getFileName(Resource $resource): string
     {
-        $name = Str::slug(Str::transliterate($resource->pluralModelLabel()));
+        $name = Slugs::from($resource->pluralModelLabel(), app()->getLocale());
 
         return ($name !== '' ? $name : $resource->key()).'-'.now((string) config('hata.panel.timezone'))->format('Y-m-d-Hi');
     }

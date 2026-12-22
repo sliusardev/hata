@@ -3,6 +3,7 @@
 use App\Models\User;
 use Hata\Actions\ExportAction;
 use Hata\Enums\MessageStatus;
+use Hata\Exports\ExportColumn;
 use Hata\Exports\ExportFile;
 use Hata\Exports\ExportFormat;
 use Hata\Exports\ExportRequest;
@@ -23,6 +24,7 @@ use Livewire\Livewire;
 use OpenSpout\Reader\XLSX\Reader;
 use Tests\Fixtures\Resources\ExportedMachineResource;
 use Tests\Fixtures\Resources\Machine;
+use Tests\Fixtures\Resources\MachineExporter;
 use Tests\Fixtures\Resources\Maker;
 
 beforeEach(function () {
@@ -280,4 +282,14 @@ it('gathers a stranger\'s many fields in one column past the limit', function ()
     [$heading, $row] = iterator_to_array($exports->rows($request, $exports->authorize($request, $this->user)), false);
 
     expect($heading)->toHaveCount(MessageExporter::MAX_FIELDS + 1)->and($row[100])->toBe("f101: 101\nf102: 102\nf103: 103");
+});
+
+it('heads a column as the list does and names the file in the site\'s transliteration', function () {
+    app()->setLocale('uk');
+    app('translator')->addLines(['hata_resources.export-machines.fields.maker' => 'Виробник', 'hata_resources.export-machines.plural' => 'Запити'], 'uk');
+    $resource = new ExportedMachineResource;
+
+    expect(ExportColumn::make('maker.name')->heading($resource))->toBe('Виробник')
+        ->and(ExportColumn::make('spare.part_no')->heading($resource))->toBe('Spare Part No')
+        ->and(MachineExporter::getFileName($resource))->toStartWith('zapyty-20');
 });

@@ -36,8 +36,8 @@ final class ExportColumn
     }
 
     /**
-     * The column's heading, a translation key or a text; without one the resource's `columns.<name>` or `fields.<name>`
-     * line, else the name in words.
+     * The column's heading, a translation key or a text; without one the resource's `fields.<name>` line, as in the
+     * list (`maker.name` is headed by `fields.maker`), else the name in words.
      */
     public function label(string $label): self
     {
@@ -100,8 +100,9 @@ final class ExportColumn
             return VendorTranslations::label($this->label);
         }
 
-        foreach (['columns', 'fields'] as $group) {
-            $key = $resource->translationKey("{$group}.{$this->name}");
+        // a relation's column is headed by the relation's line, as in the list
+        foreach ([$this->name, Str::beforeLast($this->name, '.')] as $name) {
+            $key = $resource->translationKey("fields.{$name}");
 
             if (Lang::has($key)) {
                 return (string) __($key);
