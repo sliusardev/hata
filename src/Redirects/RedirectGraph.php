@@ -35,6 +35,13 @@ final class RedirectGraph
     private array $moved = [];
 
     /**
+     * Whether a page opens at a redirected address, by the source's hash.
+     *
+     * @var array<string, bool>
+     */
+    private array $opens = [];
+
+    /**
      * @param  list<OldAddress>  $sources  the ones about to be added
      * @param  list<OldAddress>  $targets  and where they lead on this site
      * @param  int|null  $except  the redirect being edited: what is stored of it does not count
@@ -44,10 +51,17 @@ final class RedirectGraph
         $keys = array_map(fn (OldAddress $source): string => $source->hash(), $sources);
 
         foreach ($targets as $target) {
-            array_push($keys, ...$target->keys());
+            array_push($keys, ...array_keys(self::ways($target)));
         }
 
-        $this->load($keys);
+        // and where those lead, until nothing new comes up, so a long list never asks for them one by one
+        while ($keys !== []) {
+            $keys = array_merge(...array_map(function (UrlRedirect $redirect): array {
+                $address = NewAddress::parse($redirect->target)->asOld();
+
+                return $address === null ? [] : array_keys(self::ways($address));
+            }, $this->load($keys)));
+        }
 
         $paths = array_unique(array_map(fn (OldAddress $source): string => $source->pathHash(), $sources));
 
@@ -110,54 +124,83 @@ final class RedirectGraph
     }
 
     /**
-     * Stores the new targets of the redirects that followed.
+     * Stores the new targets of the redirects that followed. One changed or deleted meanwhile is left as it is.
      */
     public function storeMoved(): void
     {
-        foreach (array_chunk($this->moved, self::CHUNK) as $chunk) {
-            UrlRedirect::query()->upsert(
-                array_map(fn (UrlRedirect $redirect): array => $redirect->getAttributes(), $chunk),
-                ['id'],
-                ['target', 'target_path_hash', 'search_index'],
-            );
+        foreach ($this->moved as $id => $redirect) {
+            UrlRedirect::query()->whereKey($id)->where('target', $redirect->getRawOriginal('target'))->update([
+                'target' => $redirect->target,
+                'target_path_hash' => $redirect->target_path_hash,
+                'search_index' => $redirect->search_index,
+            ]);
         }
     }
 
     /**
-     * Where a redirect from `$source` to `$target` ends, read as a visitor's browser would go.
+     * Where a redirect from `$source` to `$target` ends, read as a visitor's browser would go. It stops at an address where a page opens
+     * now, since the redirect from there does not run; a circle through it is refused all the same, for the
+     * day the page is gone.
      *
      * @throws InvalidAddress
      */
     private function follow(OldAddress $source, NewAddress $target): NewAddress
     {
         $seen = [$source->hash() => true];
+        $stop = null;
 
         while (($address = $target->asOld()) !== null) {
             $next = null;
 
-            foreach ($address->keys() as $key) {
+            foreach (self::ways($address) as $key => $way) {
                 if (isset($seen[$key])) {
                     throw new InvalidAddress('loop', 'target');
                 }
 
-                $next = $this->find($key);
+                $found = $this->find($key);
 
-                if ($next?->is_active) {
+                if ($found?->is_active) {
+                    $next = $found;
+                    $address = $way;
+
                     break;
                 }
-
-                $next = null;
             }
 
             if ($next === null) {
                 break;
             }
 
+            if ($stop === null && $this->opens($next)) {
+                $stop = $target;
+            }
+
             $seen[$next->source_hash] = true;
             $target = $next->targetFor($address);
         }
 
-        return $target;
+        return $stop ?? $target;
+    }
+
+    /**
+     * The hashes a visitor of the address is looked up by, each with the address it stands for: the address itself, then
+     * the one its language's prefix sends it to.
+     *
+     * @return array<string, OldAddress>
+     */
+    private static function ways(OldAddress $address): array
+    {
+        $prefixed = $address->withLanguagePrefix();
+
+        return array_fill_keys($address->keys(), $address) + array_fill_keys($prefixed->keys(), $prefixed);
+    }
+
+    /**
+     * Asked only for a redirect that another one leads to.
+     */
+    private function opens(UrlRedirect $redirect): bool
+    {
+        return $this->opens[$redirect->source_hash] ??= app(LivingPages::class)->hides(OldAddress::parse($redirect->source));
     }
 
     private function find(string $hash): ?UrlRedirect
@@ -179,18 +222,27 @@ final class RedirectGraph
     }
 
     /**
+     * Reads the redirects of the hashes not read yet and returns the ones found.
+     *
      * @param  list<string>  $hashes
+     * @return list<UrlRedirect>
      */
-    private function load(array $hashes): void
+    private function load(array $hashes): array
     {
-        foreach (array_chunk(array_values(array_unique($hashes)), self::CHUNK) as $chunk) {
+        $found = [];
+        $hashes = array_filter(array_unique($hashes), fn (string $hash): bool => ! array_key_exists($hash, $this->bySource));
+
+        foreach (array_chunk(array_values($hashes), self::CHUNK) as $chunk) {
             $this->bySource += array_fill_keys($chunk, null);
 
             foreach (UrlRedirect::query()->whereIn('source_hash', $chunk)->get() as $redirect) {
                 if ($redirect->id !== $this->except) {
                     $this->bySource[$redirect->source_hash] = $redirect;
+                    $found[] = $redirect;
                 }
             }
         }
+
+        return $found;
     }
 }

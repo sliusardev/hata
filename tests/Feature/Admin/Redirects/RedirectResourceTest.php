@@ -129,6 +129,11 @@ it('reads a line however its addresses are parted', function (string $line, arra
     ['/a?x=1,2,/b', ['/a?x=1,2', '/b']],
     ['/a, b', ['/a', 'b']],
     ['/a', ['/a', '']],
+    ['/хата → /new', ['/хата', '/new']],
+    ['/a,/b,301', ['/a', '/b']],
+    ['/a;/b;', ['/a', '/b']],
+    ['"/a","/b","302"', ['/a', '/b']],
+    ["/a\t/b\t301", ['/a', '/b']],
 ]);
 
 it('lists the ones never used in a tab, with a fixed number of queries', function () {

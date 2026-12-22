@@ -106,5 +106,7 @@ A page that opens: nothing. A 404: one indexed query, and one deferred update wh
   - **The rules are in the model**, not in the resource, so any code that saves a redirect keeps them.
   - **"Never used" is a tab**, not a filter: a filter compares a column with a value, and a tab shows its count.
   - **`put()` never overwrites** an old address that has a redirect, so an import run again keeps what an editor changed.
+  - **After the final review:** a chain stops at a page that opens, or `/a → /b` would leave a living `/b` for wherever a
+    sleeping `/b → /c` points; circles through a language's prefix are refused; a single save takes the same lock as a list.
   - **Not covered: `/?p=12`** (WordPress without pretty addresses). It opens the home page, and looking it up would cost a
     query on every visit of the home page with a query, an advertisement's among them.

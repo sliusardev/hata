@@ -37,14 +37,17 @@ class RedirectOldAddresses
             return $next($request);
         }
 
+        return rescue(fn (): ?Response => $this->redirect($request)) ?? $next($request);
+    }
+
+    private function redirect(Request $request): ?Response
+    {
         $address = OldAddress::fromRequest($request);
-        $redirect = $address === null ? null : rescue(fn () => $this->redirects->find($address));
+        $redirect = $address === null ? null : $this->redirects->find($address);
 
-        if ($address === null || $redirect === null || (! $this->isOldScript($request) && $this->opens($request))) {
-            return $next($request);
-        }
-
-        return AnswerMisses::response($redirect, $address);
+        return $address === null || $redirect === null || (! $this->isOldScript($request) && $this->opens($request))
+            ? null
+            : AnswerMisses::response($redirect, $address);
     }
 
     private function isOldScript(Request $request): bool

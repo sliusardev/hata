@@ -34,12 +34,23 @@ final class AnswerMisses
         }
     }
 
-    public static function response(UrlRedirect $redirect, OldAddress $address): RedirectResponse
+    /**
+     * Null when the target is the old address again, once its language's prefix is put right: saving refuses such a pair,
+     * but the site's prefix may have changed since.
+     */
+    public static function response(UrlRedirect $redirect, OldAddress $address): ?RedirectResponse
     {
+        $target = $redirect->targetFor($address);
+        $location = $target->location();
+
+        if (in_array($redirect->source_hash, $target->asOld()?->withLanguagePrefix()->keys() ?? [], true)) {
+            return null;
+        }
+
         defer(fn () => rescue(fn () => $redirect->countHit()), always: true);
 
         // Not kept for good: a mistake can be put right, and a page may open at the old address later.
-        return new RedirectResponse($redirect->targetFor($address)->location(), $redirect->status, ['Cache-Control' => 'no-cache']);
+        return new RedirectResponse($location, $redirect->status, ['Cache-Control' => 'no-cache']);
     }
 
     /**
@@ -58,7 +69,8 @@ final class AnswerMisses
             $taken[] = $panel->getPath();
         }
 
-        return ! str_starts_with($path, 'livewire')
+        // Livewire's own segment is `livewire-` and eight characters of a hash
+        return preg_match('#^livewire(-[0-9a-f]{8})?(/|$)#', $path) !== 1
             && ! array_any($taken, fn (string $prefix): bool => $path === $prefix || str_starts_with($path, $prefix.'/'));
     }
 }

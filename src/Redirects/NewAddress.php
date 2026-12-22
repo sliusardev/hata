@@ -36,6 +36,19 @@ final readonly class NewAddress
             throw new InvalidAddress('target_invalid', 'target');
         }
 
+        if (str_starts_with($text, '/')) {
+            // a browser takes `/x/../old` for `/old`
+            if (preg_match('#/(?:\.|%2e){1,2}(?=[/?\#]|$)#i', explode('?', explode('#', $text)[0])[0]) === 1) {
+                throw new InvalidAddress('target_invalid', 'target');
+            }
+
+            try {
+                OldAddress::parse($text);
+            } catch (InvalidAddress $refused) {
+                throw new InvalidAddress($refused->reason === 'too_long' ? 'too_long' : 'target_invalid', 'target');
+            }
+        }
+
         return new self($text);
     }
 
@@ -48,9 +61,7 @@ final readonly class NewAddress
     }
 
     /**
-     * With the query of the address that led here, unless it has one of its own.
-     *
-     * @throws InvalidAddress when it grows too long
+     * With the query of the address that led here, unless it has one of its own or would grow too long.
      */
     public function withQuery(?string $query): self
     {
@@ -60,7 +71,11 @@ final readonly class NewAddress
             return $this;
         }
 
-        return self::parse($address.'?'.$query.($fragment === null ? '' : '#'.$fragment));
+        try {
+            return self::parse($address.'?'.$query.($fragment === null ? '' : '#'.$fragment));
+        } catch (InvalidAddress) {
+            return $this;
+        }
     }
 
     /**
@@ -68,7 +83,7 @@ final readonly class NewAddress
      */
     public function location(): string
     {
-        $url = str_starts_with($this->text, '/') ? rtrim(url('/'), '/').$this->text : $this->text;
+        $url = str_starts_with($this->text, '/') ? OwnSite::root().$this->text : $this->text;
 
         return (string) preg_replace_callback('/[^\x21-\x7E]|["<>^`{|}]/', fn (array $match): string => rawurlencode($match[0]), $url);
     }

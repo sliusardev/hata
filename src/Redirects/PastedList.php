@@ -16,13 +16,18 @@ final class PastedList
     private const array SEPARATORS = ['/\t+/', '/\s*(?:→|->|=>)\s*/u', '/["\s]*[,;]["\s]*(?=\/|https?:)/i', '/\s+(?=\/|https?:)/i', '/[,;]/'];
 
     /**
+     * What a table exported from elsewhere may have after the pair: an empty column, or the kind of the redirect.
+     */
+    private const string MORE_COLUMNS = '/(?:["\s]*[,;\t]["\s]*(?:30[1278])?["\s]*)+$/';
+
+    /**
      * @return list<array{string, string}>
      */
     public static function pairs(string $text): array
     {
         $pairs = [];
 
-        foreach (preg_split('/\R/', $text) ?: [] as $line) {
+        foreach (preg_split('/\r\n|\r|\n/', $text) ?: [] as $line) {
             $line = trim($line);
 
             if ($line !== '') {
@@ -42,7 +47,7 @@ final class PastedList
             $parts = @preg_split($separator, $line, 2);
 
             if (is_array($parts) && count($parts) === 2) {
-                return [trim($parts[0], " \t\""), trim($parts[1], " \t\"")];
+                return [trim($parts[0], " \t\""), trim((string) preg_replace(self::MORE_COLUMNS, '', $parts[1]), " \t\"")];
             }
         }
 

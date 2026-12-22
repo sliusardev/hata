@@ -2,6 +2,7 @@
 
 namespace Hata\Redirects;
 
+use Closure;
 use Hata\Models\UrlRedirect;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -32,7 +33,7 @@ final class Redirects
      */
     public function put(array $pairs): RedirectList
     {
-        return Cache::lock('hata:redirects', 120)->block(10, fn (): RedirectList => DB::transaction(function () use ($pairs): RedirectList {
+        return self::alone(function () use ($pairs): RedirectList {
             [$list, $graph, $new] = $this->read($pairs);
 
             $now = now();
@@ -48,7 +49,20 @@ final class Redirects
             $graph->storeMoved();
 
             return $list;
-        }));
+        });
+    }
+
+    /**
+     * Runs a change of the redirects under their lock, in a transaction.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $change
+     * @return T
+     */
+    public static function alone(Closure $change): mixed
+    {
+        return Cache::lock('hata:redirects', 120)->block(10, fn (): mixed => DB::transaction($change));
     }
 
     /**

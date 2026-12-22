@@ -7,6 +7,7 @@ use Hata\Support\Settings\SiteSettings;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 
@@ -95,7 +96,7 @@ test('what is not a public read is left alone', function () {
     $this->getJson('/old')->assertNotFound();
     $this->get('/off')->assertNotFound();
     expect($this->post('/old')->isRedirect())->toBeFalse()
-        ->and((string) $this->get('/admin/nope')->headers->get('Location'))->not->toEndWith('/new');
+        ->and((string) $this->get('/admin/nope')->headers->get('Location'))->not->toBe('http://localhost/new');
 });
 
 test('an old address without the language\'s prefix takes one hop', function () {
@@ -164,4 +165,28 @@ test('a moved site\'s list answers with one redirect to a page that opens', func
     }
 
     $this->get('/menu')->assertOk();
+});
+
+test('a visitor\'s query never breaks the redirect', function (bool $prefixed, string $query) {
+    redirectsSite($prefixed);
+    redirectFrom('/old');
+    Exceptions::fake();
+
+    $location = (string) $this->get('/old?'.$query)->assertStatus(301)->headers->get('Location');
+
+    expect($location)->toStartWith('http://localhost/new')->not->toContain('\\');
+    Exceptions::assertNothingReported();
+})->with([false, true])->with(['a=x%5Cy', 'a='.str_repeat('b', 2100), 'q=%FF', 'q=%0A']);
+
+test('a pair that a change of the prefix turned into a circle leaves the 404', function () {
+    redirectFrom('/old', '/en/x');
+    UrlRedirect::query()->toBase()->update(['target' => '/ua/old']);
+
+    $this->get('/old')->assertNotFound();
+});
+
+test('an address that only begins like Livewire\'s is redirected', function () {
+    redirectFrom('/livewire-guide');
+
+    $this->get('/livewire-guide')->assertRedirect('/new');
 });

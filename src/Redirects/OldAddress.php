@@ -2,6 +2,8 @@
 
 namespace Hata\Redirects;
 
+use Hata\Support\Content\ContentRouter;
+use Hata\Support\Localization\ContentLocales;
 use Illuminate\Http\Request;
 
 /**
@@ -56,7 +58,10 @@ final readonly class OldAddress
         $uri = (string) preg_replace('#^https?://[^/?]*#i', '', $request->getRequestUri());
         $base = $request->getBasePath();
 
-        return self::normalise($base !== '' && str_starts_with($uri, $base.'/') ? substr($uri, strlen($base)) : $uri);
+        $uri = $base !== '' && str_starts_with($uri, $base.'/') ? substr($uri, strlen($base)) : $uri;
+
+        // a query that is not text (an old encoding, a line break) must not lose the redirect of the path
+        return self::normalise($uri) ?? self::normalise(explode('?', $uri, 2)[0]);
     }
 
     public function text(): string
@@ -84,6 +89,26 @@ final readonly class OldAddress
         return $this->query === null ? [$this->pathHash()] : [$this->hash(), $this->pathHash()];
     }
 
+    /**
+     * The address `RedirectToLanguagePrefix` would send this one to: with the first segment its language should have.
+     * The same address where there is nothing to change.
+     */
+    public function withLanguagePrefix(): self
+    {
+        $path = ltrim($this->path, '/');
+
+        if (preg_match('#^'.ContentRouter::PATH_PATTERN.'\z#', $path) !== 1) {
+            return $this;
+        }
+
+        $locales = app(ContentLocales::class);
+        $segments = explode('/', $path);
+        $prefix = $locales->has($locales->codeForPrefix($segments[0])) ? array_shift($segments) : null;
+        $canonical = $locales->canonicalPrefix($prefix);
+
+        return new self('/'.implode('/', $canonical === null ? $segments : [$canonical, ...$segments]), $this->query);
+    }
+
     private static function normalise(string $text): ?self
     {
         [$path, $query] = [...explode('?', explode('#', $text, 2)[0], 2), null];
@@ -98,7 +123,7 @@ final readonly class OldAddress
             [$name, $value] = [urldecode($name), urldecode($value)];
 
             if ($name.$value !== '') {
-                $pairs[] = self::encode($name, '&=+').($value === '' ? '' : '='.self::encode($value, '&=+'));
+                $pairs[] = self::encode($name, '&=+\\\\').($value === '' ? '' : '='.self::encode($value, '&=+\\\\'));
             }
         }
 

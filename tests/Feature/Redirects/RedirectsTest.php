@@ -1,12 +1,15 @@
 <?php
 
+use Hata\Models\Entry;
 use Hata\Models\UrlRedirect;
 use Hata\Redirects\InvalidAddress;
 use Hata\Redirects\NewAddress;
 use Hata\Redirects\OldAddress;
 use Hata\Redirects\Redirects;
 use Hata\Redirects\RowState;
+use Hata\Support\Settings\SiteSettings;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\URL;
 
 /**
  * @return array<string, string> old => new, as stored
@@ -69,7 +72,7 @@ test('a new address is a path or a full address', function (string $typed, strin
 
 test('a new address a browser may read as another one is refused', function (string $typed) {
     expect(refusedFor(fn () => NewAddress::parse($typed)))->toBe('target_invalid');
-})->with(['about', '//evil.com', '/\\evil.com', '\\\\evil.com', "/new\nX: 1", "/new\n", 'javascript:alert(1)', 'ftp://a.example', 'https://', 'https:///evil.com', 'https://localhost@evil.com', 'http://localhost//evil.com']);
+})->with(['about', '//evil.com', '/\\evil.com', '\\\\evil.com', "/new\nX: 1", "/new\n", 'javascript:alert(1)', 'ftp://a.example', 'https://', 'https:///evil.com', 'https://localhost@evil.com', 'http://localhost//evil.com', '/x/../dot', '/x/%2e%2E/dot', '/x%0Ay', '/%FF']);
 
 test('a saved redirect is one hop long, whichever is saved first', function () {
     UrlRedirect::create(['source' => '/b', 'target' => '/c']);
@@ -146,4 +149,57 @@ test('a list moves what was stored, may run again, and costs a few queries', fun
         ->and(storedRedirects()['/very-old'])->toBe('/new/1')
         ->and(app(Redirects::class)->put($pairs)->count(RowState::Repeated))->toBe(1200)
         ->and(UrlRedirect::count())->toBe(1201);
+});
+
+test('a chain stops at a page that opens, and a circle through it is still refused', function () {
+    Entry::factory()->page()->published()->create(['slug' => 'b', 'path' => 'b']);
+    UrlRedirect::create(['source' => '/a1', 'target' => '/b']);
+    UrlRedirect::create(['source' => '/b', 'target' => '/c']);
+    UrlRedirect::create(['source' => '/a2', 'target' => '/b']);
+
+    expect(storedRedirects())->toBe(['/a1' => '/b', '/b' => '/c', '/a2' => '/b'])
+        ->and(refusedFor(fn () => UrlRedirect::create(['source' => '/c', 'target' => '/b'])))->toBe('loop');
+});
+
+test('a circle through a language\'s prefix is refused', function (bool $prefixed, string $source, string $target) {
+    app(SiteSettings::class)->put([
+        'content_locales' => [['code' => 'uk', 'active' => true, 'prefix' => 'ua']],
+        'content_default_locale' => 'uk',
+        'content_prefix_default' => $prefixed,
+    ]);
+    UrlRedirect::create(['source' => '/b', 'target' => '/a']);
+
+    expect(refusedFor(fn () => UrlRedirect::create(['source' => $source, 'target' => $target])))->toBe('loop');
+})->with([[false, '/old', '/ua/old'], [true, '/ua/old', '/old'], [false, '/a', '/ua/b']]);
+
+test('a site in a folder takes only what is under it for its own', function () {
+    URL::forceRootUrl('https://ex.example/shop');
+
+    expect(NewAddress::parse('https://ex.example/blog')->text)->toBe('https://ex.example/blog')
+        ->and(NewAddress::parse('https://ex.example/shop')->text)->toBe('/')
+        ->and(NewAddress::parse('https://ex.example/shop/a?b=1')->text)->toBe('/a?b=1')
+        ->and(refusedFor(fn () => OldAddress::parse('https://ex.example/blog')))->toBe('other_site');
+});
+
+test('this site is known by its host in its own alphabet', function () {
+    URL::forceRootUrl('https://'.idn_to_ascii('хата.укр'));
+
+    expect(OldAddress::parse('https://хата.укр/old')->text())->toBe('/old');
+})->skip(! function_exists('idn_to_ascii'), 'needs the intl extension');
+
+test('a wrong target is said on the target', function () {
+    try {
+        NewAddress::parse('/x%0Ay');
+    } catch (InvalidAddress $refused) {
+        expect($refused->field)->toBe('target');
+    }
+});
+
+test('a list that leads onto redirected addresses costs a few queries too', function () {
+    app(Redirects::class)->put(collect(range(1, 600))->mapWithKeys(fn (int $n): array => ["/m{$n}.html" => "/n{$n}.html"])->all());
+
+    DB::enableQueryLog();
+    app(Redirects::class)->put(collect(range(1, 600))->mapWithKeys(fn (int $n): array => ["/k{$n}.html" => "/m{$n}.html"])->all());
+
+    expect(count(DB::getQueryLog()))->toBeLessThan(20)->and(storedRedirects()['/k7.html'])->toBe('/n7.html');
 });

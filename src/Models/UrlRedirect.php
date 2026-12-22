@@ -8,6 +8,7 @@ use Hata\Redirects\InvalidAddress;
 use Hata\Redirects\NewAddress;
 use Hata\Redirects\OldAddress;
 use Hata\Redirects\RedirectGraph;
+use Hata\Redirects\Redirects;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -74,6 +75,16 @@ class UrlRedirect extends Model
             $redirect->graph?->storeMoved();
             $redirect->graph = null;
         });
+    }
+
+    /**
+     * One at a time and all or nothing: two redirects saved at once could make a circle, and the ones that follow are stored with it.
+     *
+     * @param  array<string, mixed>  $options
+     */
+    public function save(array $options = []): bool
+    {
+        return Redirects::alone(fn (): bool => parent::save($options));
     }
 
     /**

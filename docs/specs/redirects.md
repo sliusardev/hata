@@ -19,7 +19,8 @@ sorted. `%`, `?`, `#`, spaces and the like stay encoded, so reading the text aga
 address and one with a control character are refused.
 
 **A target** (`NewAddress`) is a path of this site, kept as typed, or a full `http(s)` address; a full address of this site
-becomes its path. `//host`, a backslash, a control character and a user name before the host are refused. The `Location`
+becomes its path. `//host`, a backslash, a control character, `..` and a user name before the host are refused. A site in a folder
+takes only what is under it for its own. The `Location`
 header is encoded.
 
 **Saving an `UrlRedirect`** by any code normalises both and throws `InvalidAddress` (`$reason`, `$field`, `text()`) for a
@@ -32,6 +33,12 @@ leads, and what pointed at a new source follows it. A circle is refused. Queries
 that is off leads nothing on until it is switched on. What is stored is the settled target, so changing a later redirect
 does not move an earlier one that was settled through it.
 
+- **It stops at a page that opens.** `/a → /b` stays while a page opens at `/b`, though `/b → /c` is stored: that one does not
+  run. When the page is gone, a visitor of `/a` makes two hops.
+- **Language prefixes count.** `/old → /ua/old` is a circle where Ukrainian has no prefix, and is refused. Should the prefix
+  setting change later and make a circle of a stored pair, the 404 is left.
+- **One change at a time**: saving takes the lock `hata:redirects` and a transaction.
+
 ## Where it runs
 
 `AnswerMisses`, a renderer of `NotFoundHttpException` before the theme's error page ([themes](themes.md)): whoever answered
@@ -40,7 +47,7 @@ and a miss are answered alike.
 
 - Only `GET` and `HEAD`, no request for JSON, and not under a panel's path, Livewire's or the public forms'.
 - One query: the hash with the query and the hash of the path; the first one wins. The visitor's query goes along when the
-  redirect was found by the path alone and the target has none.
+  redirect was found by the path alone and the target has none. A query that is not text, or that would make the target too long, is left out.
 - `Cache-Control: no-cache`, so a mistake can be put right. The hit is counted after the response (`defer`).
 - A failure (the table is not there yet) is reported and the 404 stays.
 
@@ -66,7 +73,8 @@ pretty addresses) opens the home page.
 - **A warning, not a refusal,** after saving a redirect from an address that opens now or belongs to the admin
   (`LivingPages`). A route of the site with parameters is not counted: it may answer or not.
 - **"Paste a list"** (`paste`, needs `redirects.create`): a pair a line, parted by a tab, an arrow, a comma, a semicolon or a
-  space (`PastedList`), at most 5,000 lines. The second step shows what will be added, what is there already and what is
+  space (`PastedList`), at most 5,000 lines. An empty third column or one with 301 or 302 is dropped; what is added is
+  permanent. The second step shows what will be added, what is there already and what is
   wrong, and nothing is stored before it.
 
 ## For code
@@ -81,7 +89,8 @@ $list->count(RowState::Added);
 $list->rows(RowState::Wrong); // each with source, target and problem
 ```
 
-`put()` takes a map or a list of pairs, runs in one transaction under a lock, and costs a few queries for every 500 pairs. An
+`put()` takes a map or a list of pairs, runs in one transaction under a lock, and costs a few queries for every 500 pairs, and
+a lookup of the page for each redirected address a pair leads to. An
 old address that has a redirect keeps it, so an import may run again. `check()` gives the same answer and stores nothing.
 
 ## Tests
