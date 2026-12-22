@@ -1,6 +1,6 @@
 # Analytics and cookie consent
 
-Date: 2026-12-22. Target: v0.36.0. Status: **designed**, the scope approved by the owner; "Call" marks the author's
+Date: 2026-12-22. Target: v0.37.0. Status: **designed**, the scope approved by the owner; "Call" marks the author's
 decision, open to correction. Roadmap item 4.
 
 ## Intent

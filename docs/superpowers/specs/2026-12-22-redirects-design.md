@@ -1,6 +1,6 @@
 # Redirects: old address → new one
 
-Date: 2026-12-22. Target: v0.36.0. Status: **in progress**, the scope approved by the owner; "Call" marks the author's
+Date: 2026-12-22. Target: v0.36.0. Status: **released in v0.36.0**, the scope approved by the owner; "Call" marks the author's
 decision, open to correction. Roadmap item 3.
 
 ## Intent
