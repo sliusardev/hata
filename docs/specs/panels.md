@@ -120,8 +120,20 @@ in any panel.
 - `id()` comes before `plugin()`: a panel without an id refuses a plugin (`LogicException`). A malformed id, and a
   second plugin with an id the panel has, are refused with the class names (`InvalidArgumentException`).
 - The same plugin in two panels is two objects, each with its own settings.
+- `hata:admin` lists the plugins of each panel that has any.
 - What the whole site has (config, migrations, translations, public routes, permissions, setting keys) is loaded by the
   package's own service provider, not by the plugin.
+- **What a package uses besides the plugin**, each proved by the test package in `workbench/packages/reviews`:
+
+  | Need | How |
+  |---|---|
+  | Labels of its resources, pages and their permissions | `translationPrefix()` returns `'hata-shop::'` ([resources](resources.md), "Labels") |
+  | Giving roles the new permissions | the resources and pages register them; the site runs `hata:permissions-sync` after an install or an update |
+  | A settings page | `SiteSettings::define()` in the service provider, a `SettingsPage` in the plugin's `pages()` (the admin only: the site settings are the admin's) |
+  | Letters, the bell, message channels | `Notification`, `Hata::channels()` in the service provider |
+  | Public pages of its resources | a resource's public address ([resources](resources.md)); a theme draws them as `theme::resources.<key>.show` |
+  | Views of its own public routes that a theme may replace | `view(theme_view('shop.cart', 'hata-shop::cart'), $data)`, the routes inside `Route::localized()`: without a theme, or without `shop/cart.blade.php` in it, the package's own is drawn. Not `view()->first(['theme::…'])`: a theme is put in use only when Hata asks for one |
+
 - Cost: none without plugins; public pages boot no panel, so they never run a plugin's `boot()`.
 
 ## A panel's own look (v0.32.0)

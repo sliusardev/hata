@@ -15,7 +15,7 @@ PHP `^8.4` (local 8.4; CI 8.5), Laravel `^13.48`, Livewire `^4.4.13` (SFC, no Vo
 - `src/` (`Hata\`), `config/hata.php` (the one published config; `config/internal/` never published), `database/{migrations,factories,seeders}`, `resources/{views,lang,lang-framework,css,js,static}`, `routes/{web,admin,settings}.php`, `stubs/`, `tests/`, `workbench/` (the test host's `App\Models\User` and host defaults), `website/` (Astro docs site; its reference pages are copied from `docs/` at build, so edit `docs/`, never `website/src/content/docs/reference`).
 - `Hata\HataServiceProvider` (auto-discovered) does what a site's providers, `bootstrap/app.php` and `routes/console.php` would: config, routes, middleware, views, translations, Livewire/Blade namespaces, commands, the schedule, the morph map, the admin menu, assets.
 - Livewire SFC pages are `resources/views/livewire/**/name.blade.php` as `hata::…`, plain ASCII names (no ⚡ prefix, decision 74); every full page declares `#[Layout('hata::layouts.app')]`. Logic-heavy pages keep their class in `src/Livewire/Admin`. Blade views and components are `hata::…` / `<x-hata::…>`; a site overrides them in `resources/views/vendor/hata/…` (not SFC pages).
-- Panels (decision 107, spec panels): `Hata\Panels\PanelProvider` classes in `config('hata.panels')`, the admin (`AdminPanelProvider`) first; resource/page definitions are global, each panel lists where they appear and owns its menu, topbar, dashboard and assets; `Hata::panel($id)`, `Hata::currentPanel()`; panel addresses only through `Panel::route()`, records through `recordQuery()`.
+- Panels (decision 107, spec panels): `Hata\Panels\PanelProvider` classes in `config('hata.panels')`, the admin (`AdminPanelProvider`) first; resource/page definitions are global, each panel lists where they appear and owns its menu, topbar, dashboard and assets; `Hata::panel($id)`, `Hata::currentPanel()`; panel addresses only through `Panel::route()`, records through `recordQuery()`. A package joins a panel as a `Hata\Panels\Plugin` (decision 127; test package `workbench/packages/reviews`).
 - One entry point for extensions: `Hata\Hata` (`menu()`, `topbar()`, `dashboard()`, `widgets()`, `pages()`, `resources()`, `assets()`, `publicSources()`, the targeted `columns()`/`filters()`/`recordActions()`/`bulkActions()`/`formCards()`), all on `Hata\Support\Admin\Registry\Registry`; spec admin-extensions.
 - Forms: one core `Hata\Forms\Form` + `InteractsWithForm`, fields in `src/Forms/Components`, applicability by `Field::problemIn(FormPlace)`; used by resources, pages, content/block types and theme settings; spec forms.
 - Tables: `Hata\Tables` (`TableView`, columns, filters, actions) shared by resource lists and pages; specs resources, hata-pages.
@@ -162,6 +162,7 @@ name to this index, in the same commit.
 124. Replicate and a panel's own look; header items choose button or "⋮", and side cards and sections may open in a dialog
 125. Public forms: a form is an address, messages are stored first, and channels are shared connections
 126. The migrations are folded once more, before the first real site
+127. A package connects to a panel through a plugin; a panel's lists add up; `translationPrefix()` on resources and pages
 
 ## Conventions
 

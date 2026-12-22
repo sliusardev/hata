@@ -388,6 +388,14 @@ final class ThemeViews
     }
 
     /**
+     * A page of a package's own route: `theme::<view>` → the package's view.
+     */
+    public function page(string $view, string $fallback): string
+    {
+        return $this->first([$view], $fallback);
+    }
+
+    /**
      * The first of the theme's views that exists, else the built-in view.
      *
      * @param  list<string>  $candidates  view names inside the theme

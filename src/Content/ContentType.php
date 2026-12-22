@@ -620,24 +620,12 @@ abstract class ContentType extends Resource
     }
 
     /**
-     * Where the type's translations live: empty for a site's type (`hata_content.types.<key>.*` and
-     * `hata_permissions.php` in the site's own lang files), a module's namespace (`shop::`) for a module's type,
-     * `hata::` for the types Hata ships.
+     * The lines a type shares with every resource (its actions', its relations'). For a type Hata ships (`hata::`)
+     * they are the site's (`hata_resources.<key>.*`), since only a site or a module gives it such.
      */
-    public function translationPrefix(): string
+    public function translationKey(string $line): string
     {
-        return '';
-    }
-
-    /**
-     * The translation group of one of the type's files (`content`, `permissions`): the site's `hata_<file>` when
-     * the prefix is empty, else the prefixed file (`hata::content`, `shop::permissions`).
-     */
-    public function translationGroup(string $file): string
-    {
-        $prefix = $this->translationPrefix();
-
-        return $prefix === '' ? "hata_{$file}" : $prefix.$file;
+        return $this->translationPrefix() === 'hata::' ? "hata_resources.{$this->key()}.{$line}" : parent::translationKey($line);
     }
 
     /**

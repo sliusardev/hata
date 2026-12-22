@@ -314,7 +314,7 @@ class Resources
 
         // a group owns no permissions: its members' decide
         if ($kind === ResourceKind::Site && ! $resource->isGroup()) {
-            $this->permissions->register($key, $resource->readOnly() ? ['view'] : self::ACTIONS, 'hata_permissions');
+            $this->permissions->register($key, $resource->readOnly() ? ['view'] : self::ACTIONS, $resource->translationGroup('permissions'));
         }
 
         $compileColumns = function () use ($columns, $resource): array {

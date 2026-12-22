@@ -248,9 +248,7 @@ abstract class Column
             return $this->compile($this->label ?? Str::headline($this->labelName()), $order);
         }
 
-        $prefix = $owner instanceof Page ? 'hata_pages' : 'hata_resources';
-
-        return $this->compile($this->label ?? "{$prefix}.{$owner->key()}.fields.{$this->labelName()}", $order, $owner instanceof Page ? [] : $this->selectLabels($owner));
+        return $this->compile($this->label ?? $owner->translationKey("fields.{$this->labelName()}"), $order, $owner instanceof Page ? [] : $this->selectLabels($owner));
     }
 
     /**

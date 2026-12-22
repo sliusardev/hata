@@ -202,6 +202,10 @@ admin.
   to a user the page allows, and is current on `admin.pages.<key>`, `admin.pages.<key>.*` and the patterns of
   `navigationActiveRoutes()`. A page whose `shouldRegisterNavigation()` is false has no item (a tool opened from
   another page, such as the media batch pages); in a cluster it still has its tab.
+- **Labels of a package's page:** `translationPrefix()` returns the package's translation namespace (`'hata-shop::'`): the
+  title, the fields, columns, filters and actions are then read from `hata-shop::pages.<key>.*` and the page's own permission
+  from `hata-shop::permissions`; `''`, the default, is the site's `hata_pages.php` and `hata_permissions.php`
+  ([resources](resources.md), "Labels").
 - **Authorization:** the trait `Hata\Pages\Concerns\GuardsPage` checks `allows()` on every request of the page, its
   first load and each Livewire update (a 403 otherwise), and sets the title from `title()`. Both are Livewire trait
   hooks, so a page's own `boot()` or `rendering()` neither skips nor replaces them. The base declares

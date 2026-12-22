@@ -479,7 +479,7 @@ abstract class ResourceListPage extends Component implements HasActions, HasPage
             default => [[], []],
         };
 
-        return ActionList::compile($base, $map, $placement, [$this->listContext()->target], "the resource [{$resource->key()}]", "hata_resources.{$resource->key()}.actions", optional: $placement === 'record' ? ResourceListActions::OPTIONAL : [], known: ResourceListActions::NAMES[$placement] ?? [])->all();
+        return ActionList::compile($base, $map, $placement, [$this->listContext()->target], "the resource [{$resource->key()}]", $resource->translationKey('actions'), optional: $placement === 'record' ? ResourceListActions::OPTIONAL : [], known: ResourceListActions::NAMES[$placement] ?? [])->all();
     }
 
     /**
@@ -497,7 +497,7 @@ abstract class ResourceListPage extends Component implements HasActions, HasPage
 
         $resource = $this->resource;
 
-        return ActionList::compile(ResourceListActions::indexHeader($resource), $resource->getHeaderActions('index'), 'header', [$this->listContext()->target], "the resource [{$resource->key()}]", "hata_resources.{$resource->key()}.actions", page: 'index', known: ResourceListActions::HEADER_NAMES['index'])->all();
+        return ActionList::compile(ResourceListActions::indexHeader($resource), $resource->getHeaderActions('index'), 'header', [$this->listContext()->target], "the resource [{$resource->key()}]", $resource->translationKey('actions'), page: 'index', known: ResourceListActions::HEADER_NAMES['index'])->all();
     }
 
     /**

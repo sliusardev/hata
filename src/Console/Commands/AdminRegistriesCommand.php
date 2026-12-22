@@ -6,6 +6,7 @@ use Closure;
 use Hata\Actions\ActionPlace;
 use Hata\Actions\Registry\ActionRegistries;
 use Hata\Hata;
+use Hata\Panels\Plugin;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceKind;
 use Hata\Resources\Resources;
@@ -29,10 +30,11 @@ class AdminRegistriesCommand extends Command
 {
     protected $signature = 'hata:admin';
 
-    protected $description = 'List the admin menu, top bar, dashboard widgets, pages, list columns, filters and actions, form cards, page widgets, the public sources, channels, view data and head hooks, and what each resource gets';
+    protected $description = 'List the plugins of each panel, the admin menu, top bar, dashboard widgets, pages, list columns, filters and actions, form cards, page widgets, the public sources, channels, view data and head hooks, and what each resource gets';
 
     public function handle(): int
     {
+        $this->showPlugins();
         $this->show('Admin menu', Hata::menu());
         $this->show('Top bar', Hata::topbar());
         $this->show('Dashboard widgets', Hata::dashboard());
@@ -51,6 +53,22 @@ class AdminRegistriesCommand extends Command
         $this->showResources();
 
         return self::SUCCESS;
+    }
+
+    /**
+     * The plugins of each panel that has any, with their classes.
+     */
+    private function showPlugins(): void
+    {
+        foreach (Hata::panels()->all() as $id => $panel) {
+            if ($panel->getPlugins() === []) {
+                continue;
+            }
+
+            $this->newLine();
+            $this->components->info("Plugins of the panel [{$id}]");
+            $this->table(['Id', 'Class'], array_map(fn (Plugin $plugin): array => [$plugin->getId(), $plugin::class], array_values($panel->getPlugins())));
+        }
     }
 
     /**

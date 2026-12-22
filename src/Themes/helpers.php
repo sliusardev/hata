@@ -11,6 +11,7 @@ use Hata\Support\Resources\PublicResourceRecords;
 use Hata\Support\Seo\SiteName;
 use Hata\Themes\ActiveTheme;
 use Hata\Themes\Themes;
+use Hata\Themes\ThemeViews;
 use Hata\Themes\ThemeVite;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -50,6 +51,17 @@ if (! function_exists('theme_asset')) {
     function theme_asset(string $path): string
     {
         return app(Themes::class)->inUse()?->asset($path) ?? '';
+    }
+}
+
+if (! function_exists('theme_view')) {
+    /**
+     * The view a package's own public route draws: the theme's `$view` when the theme in use has one, else `$fallback`,
+     * e.g. `return view(theme_view('shop.cart', 'hata-shop::cart'), $data);`.
+     */
+    function theme_view(string $view, string $fallback): string
+    {
+        return app(ThemeViews::class)->page($view, $fallback);
     }
 }
 

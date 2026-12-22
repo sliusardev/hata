@@ -11,5 +11,12 @@ use Illuminate\Support\ServiceProvider;
  */
 class WorkbenchServiceProvider extends ServiceProvider
 {
-    //
+    /**
+     * The suite migrates once per process, with the first application, so the tables of the test package
+     * (`workbench/packages/reviews`, whose own provider only its tests boot) are created with the host's.
+     */
+    public function boot(): void
+    {
+        $this->loadMigrationsFrom(dirname(__DIR__, 2).'/packages/reviews/database/migrations');
+    }
 }

@@ -334,6 +334,9 @@ fallback). Cost: the site name, in memory.
 | Page | `hata_pages.<key>.fields.<name>` in the site's `lang/<locale>/hata_pages.php`; a `Placeholder`'s heading only when that line exists |
 | Theme setting | a `theme::group.key` label is read from the theme's own lang files; without a label, the site's `hata_content.fields.<name>` or Hata's `hata::content.fields.<name>` when one exists, else the name in words (`footer_text` → "Footer text") |
 
+A package's resource or page reads the same lines from its own files (`hata-shop::resources.<key>.…`,
+`hata-shop::pages.<key>.…`) once it returns its namespace from `translationPrefix()` ([resources](resources.md), "Labels").
+
 Labels go through `VendorTranslations::label()`, which falls back to the text itself, so `label('Price')` also works.
 
 **A list's items** are named under the list's own label key in its place (`Form::labelKeyFor()`: the key above, e.g.

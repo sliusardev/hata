@@ -28,6 +28,7 @@ use Hata\Support\PublicSite\Slugs;
 use Hata\Support\Resources\ResourceSource;
 use Hata\Support\Resources\SharedDifferences;
 use Hata\Support\Seo\PageMeta;
+use Hata\Support\Translation\HasTranslationPrefix;
 use Hata\Tables\Columns\Column;
 use Hata\Tables\Columns\Layout\Component;
 use Hata\Tables\Filters\Filter;
@@ -53,6 +54,8 @@ use LogicException;
  */
 abstract class Resource
 {
+    use HasTranslationPrefix;
+
     /**
      * The Eloquent model the resource edits.
      *
@@ -233,11 +236,20 @@ abstract class Resource
     }
 
     /**
+     * The key of one of the resource's lines: `hata_resources.<key>.<line>` in the site's lang files, or the package's
+     * `<namespace>resources.<key>.<line>` (`translationPrefix()`).
+     */
+    public function translationKey(string $line): string
+    {
+        return "{$this->translationGroup('resources')}.{$this->key()}.{$line}";
+    }
+
+    /**
      * The site's `hata_resources.<key>.label`: one record's name (Filament's `$modelLabel`).
      */
     public function modelLabel(): string
     {
-        return (string) __("hata_resources.{$this->key()}.label");
+        return (string) __($this->translationKey('label'));
     }
 
     /**
@@ -245,7 +257,7 @@ abstract class Resource
      */
     public function pluralModelLabel(): string
     {
-        return (string) __("hata_resources.{$this->key()}.plural");
+        return (string) __($this->translationKey('plural'));
     }
 
     /**
