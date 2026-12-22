@@ -310,6 +310,14 @@ describe('a message', function () {
         messagePage(inboxMessage(['name' => 'a']))->assertActionHidden('reply', placement: 'header');
     });
 
+    it('shows the message as JSON too, in the order it was sent', function () {
+        $message = inboxMessage(['name' => 'Олена', 'days' => ['Mon', 'Wed'], 'url' => 'https://example.com/<b>']);
+        inboxReader();
+
+        messagePage($message)->assertSeeHtml('data-test="form-tab-json"')
+            ->assertSee("{\n    \"name\": \"Олена\",\n    \"days\": [\n        \"Mon\",\n        \"Wed\"\n    ],\n    \"url\": \"https://example.com/<b>\"\n}");
+    });
+
     it('keeps the note', function () {
         $message = inboxMessage();
         inboxReader();

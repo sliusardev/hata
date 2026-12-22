@@ -523,11 +523,12 @@ class HataServiceProvider extends ServiceProvider
 
         $menu->group('platform', 'hata::navigation.platform', 10)
             ->group('content', 'hata::navigation.content', 100, collapsible: true)
+            ->group('forms', 'hata::navigation.forms', 150, collapsible: true)
             ->group('administration', 'hata::navigation.administration', 200, collapsible: true)
             ->group('account', 'hata::navigation.account', 300)
             ->add(new AdminMenuItem('dashboard', 'hata::navigation.dashboard', 'home', 'admin.dashboard', $admin(), 'platform'))
-            ->add(new AdminMenuItem('form-messages', 'hata::navigation.form_messages', 'inbox', 'admin.form-messages.index', $admin('form-messages.view'), 'content', 950, 'admin.form-messages.*', badge: fn (): ?int => $this->app->make(Messages::class)->newCount()))
-            ->add(new AdminMenuItem('forms', 'hata::navigation.forms', 'clipboard-document-list', 'admin.forms.index', $admin('forms.view'), 'content', 951, 'admin.forms.*', parent: 'form-messages'))
+            ->add(new AdminMenuItem('forms', 'hata::navigation.forms', 'clipboard-document-list', 'admin.forms.index', $admin('forms.view'), 'forms', 10, 'admin.forms.*'))
+            ->add(new AdminMenuItem('form-messages', 'hata::navigation.form_messages', 'inbox', 'admin.form-messages.index', $admin('form-messages.view'), 'forms', 20, 'admin.form-messages.*', badge: fn (): ?int => $this->app->make(Messages::class)->newCount()))
             ->add(new AdminMenuItem('users', 'hata::navigation.users', 'users', 'admin.users.index', $admin('users.view'), 'administration', 10, 'admin.users.*'))
             ->add(new AdminMenuItem('roles', 'hata::navigation.roles', 'shield-check', 'admin.roles.index', $admin('roles.view'), 'administration', 20, 'admin.roles.*'))
             ->add(new AdminMenuItem('profile', 'hata::navigation.my_profile', 'user-circle', 'account.profile', null, 'account', 10, 'account.*'));

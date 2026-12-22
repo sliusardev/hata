@@ -11,6 +11,8 @@ use Hata\Contracts\HataUser;
 use Hata\Enums\MessageStatus;
 use Hata\Forms\Components\Placeholder;
 use Hata\Forms\Components\Section;
+use Hata\Forms\Components\Tab;
+use Hata\Forms\Components\Tabs;
 use Hata\Forms\Components\Textarea;
 use Hata\Inbox\Contacts;
 use Hata\Inbox\Deliveries;
@@ -21,7 +23,7 @@ use Hata\Support\Admin\Lists\ListContext;
 use Hata\Tables\Columns\TextColumn;
 use Hata\Tables\Columns\ViewColumn;
 use Hata\Tables\Filters\SelectFilter;
-use Hata\Tables\Tab;
+use Hata\Tables\Tab as ListTab;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -67,12 +69,12 @@ class FormMessageResource extends Resource
 
     public function navigationGroup(): string
     {
-        return 'content';
+        return 'forms';
     }
 
     public function navigationSort(): int
     {
-        return 950;
+        return 20;
     }
 
     /**
@@ -141,7 +143,7 @@ class FormMessageResource extends Resource
 
     public function getTabs(): array
     {
-        $tab = fn (string $name, MessageStatus ...$statuses): Tab => Tab::make("hata::inbox.messages.tabs.{$name}")
+        $tab = fn (string $name, MessageStatus ...$statuses): ListTab => ListTab::make("hata::inbox.messages.tabs.{$name}")
             ->modifyQueryUsing(fn (Builder $query) => $query->whereIn('status', $statuses))
             ->badge();
 
@@ -161,8 +163,13 @@ class FormMessageResource extends Resource
     public function form(): array
     {
         return [
-            Section::make('hata::inbox.messages.sections.fields')->schema([
-                Placeholder::make('fields')->blade('hata::partials.admin.inbox.message-fields'),
+            Tabs::make('hata::inbox.messages.sections.fields')->tabs([
+                Tab::make('hata::inbox.messages.sections.fields')->id('fields')->schema([
+                    Placeholder::make('fields')->blade('hata::partials.admin.inbox.message-fields'),
+                ]),
+                Tab::make('JSON')->id('json')->schema([
+                    Placeholder::make('json')->blade('hata::partials.admin.inbox.message-json'),
+                ]),
             ]),
             Section::make('hata::inbox.messages.sections.note')->description('hata::inbox.messages.note_hint')->schema([
                 // the first label is for screen readers

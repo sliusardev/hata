@@ -310,7 +310,7 @@
 
     @if ($combined)
         <div class="mb-6">
-            @include('hata::partials.admin.relations.tabs', ['tabs' => $relationTabs, 'openTab' => $this->openRelationTab(), 'open' => $openRelation, 'combined' => true, 'formLabel' => $resource->getContentTabLabel()])
+            @include('hata::partials.admin.relations.tabs', ['tabs' => $relationTabs, 'openTab' => $this->openRelationTab(), 'open' => $openRelation, 'combined' => true, 'formLast' => $this->formTabIsLast(), 'formLabel' => $resource->getContentTabLabel()])
         </div>
     @endif
 
@@ -407,7 +407,7 @@
     @if ($relationTabs !== [] && (! $combined || $openRelation !== ''))
         <section @class(['space-y-4', 'mt-10' => ! $combined]) data-test="relation-managers">
             @unless ($combined)
-                @include('hata::partials.admin.relations.tabs', ['tabs' => $relationTabs, 'openTab' => $this->openRelationTab(), 'open' => $openRelation, 'combined' => false, 'formLabel' => ''])
+                @include('hata::partials.admin.relations.tabs', ['tabs' => $relationTabs, 'openTab' => $this->openRelationTab(), 'open' => $openRelation, 'combined' => false, 'formLast' => false, 'formLabel' => ''])
             @endunless
 
             @if ($openRelation !== '')

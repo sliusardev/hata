@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use Hata\Contracts\HataUser;
+use Hata\Resources\RelationManagers\ContentTabPosition;
 use Hata\Resources\RelationManagers\RelationGroup;
 use Hata\Resources\RelationManagers\RelationManager;
 use Hata\Resources\Resources;
@@ -28,14 +29,14 @@ beforeEach(function () {
  *
  * @param  list<class-string<RelationManager>|RelationGroup>  $relations
  */
-function tabbedMachines(array $relations, bool $combined = false, string $key = 'tabbed-machines'): void
+function tabbedMachines(array $relations, bool $combined = false, string $key = 'tabbed-machines', ContentTabPosition $position = ContentTabPosition::Before): void
 {
-    app(Resources::class)->register(new class($relations, $combined, $key) extends MachineResource
+    app(Resources::class)->register(new class($relations, $combined, $key, $position) extends MachineResource
     {
         /**
          * @param  list<class-string<RelationManager>|RelationGroup>  $relations
          */
-        public function __construct(private array $relations, private bool $combined, private string $ownKey) {}
+        public function __construct(private array $relations, private bool $combined, private string $ownKey, private ContentTabPosition $position) {}
 
         public function key(): string
         {
@@ -50,6 +51,11 @@ function tabbedMachines(array $relations, bool $combined = false, string $key = 
         public function hasCombinedRelationManagerTabsWithContent(): bool
         {
             return $this->combined;
+        }
+
+        public function getContentTabPosition(): ContentTabPosition
+        {
+            return $this->position;
         }
 
         public function can(string $action, HataUser $user, ?Model $record = null): bool
@@ -197,6 +203,20 @@ it('makes the form the first tab in combined mode, with the Save bar on that tab
         ->assertSeeHtml('data-test="relation-form-panel"')
         ->assertSeeHtml('data-test="record-form"')
         ->assertSeeHtml('data-test="relation-manager-loading-specs"');
+});
+
+it('puts the form\'s tab last with ContentTabPosition::After, and opens on the first manager', function () {
+    tabbedMachines([SpecsRelationManager::class], combined: true, position: ContentTabPosition::After);
+    $machine = editTabsMachine();
+
+    tabbedEdit($machine)
+        ->assertSet('relation', 'specs')
+        ->assertSeeHtmlInOrder(['data-test="relation-tab-specs"', 'data-test="relation-tab-form"'])
+        ->assertSeeHtml('data-test="relation-manager-loading-specs"')
+        ->set('relation', '')->assertSet('relation', '')
+        ->set('relation', 'unknown')->assertSet('relation', 'specs');
+
+    tabbedEdit($machine, query: ['relation' => ''])->assertSet('relation', '')->assertDontSeeHtml('data-test="relation-manager-loading-specs"');
 });
 
 it('leaves a manager that shows no count out of the count query, and its tab without a badge', function () {

@@ -178,9 +178,9 @@ spam": `spam` becomes `new`, and the deliveries are made and sent unless the mes
 
 ## The admin
 
-Two core resources ([resources](resources.md)) in the menu's group `content` ([admin-menu](admin-menu.md)), "Messages" and,
-under it, "Forms". Both are ordinary resources, so a module extends them on `resources.form-messages` and
-`resources.forms`, and `relations.forms.channels` and `relations.form-messages.deliveries`.
+Two core resources ([resources](resources.md)) in a menu group of their own, `forms` ([admin-menu](admin-menu.md)): "Forms" and
+"Messages". Both are ordinary resources, so a module extends them on `resources.form-messages` and
+`resources.forms`, and `relations.forms.messages`, `relations.forms.channels` and `relations.form-messages.deliveries`.
 
 | Permission | Lets |
 |---|---|
@@ -193,6 +193,8 @@ under it, "Forms". Both are ordinary resources, so a module extends them on `res
 `RoleSeeder`. Every action checks its permission on the server, when it opens and when it runs.
 
 ### Messages
+
+A message's page shows its fields, and beside them, in the tab JSON, the same as JSON in the order it was sent, to copy.
 
 `FormMessageResource`, `/admin/form-messages`; nobody creates a message here (`can('create')` is false for a super admin too).
 
@@ -213,6 +215,11 @@ under it, "Forms". Both are ordinary resources, so a module extends them on `res
   `http(s)` page (`Contacts::href()`); an address is encoded in `mailto:`, since a valid one may hold `?` and `&`.
 
 ### Forms
+
+**A form's page has tabs** (`hasCombinedRelationManagerTabsWithContent()`, `ContentTabPosition::After`): Messages
+(`MessagesRelationManager`: the messages' own list, tabs and actions, of this form alone, opening on All; its badge counts the
+new ones; for who may view messages), Channels, and Edit, the settings with one field a row. A new form opens on Edit, where its
+address is.
 
 `FormResource`, `/admin/forms`: the name, the address with a copy button, on or off, the new and all messages. A form's page
 holds the address, the settings, an example of HTML to copy (with `_gotcha`), the switches and the channels.

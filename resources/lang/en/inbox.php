@@ -119,6 +119,7 @@ return [
         'empty' => [
             'heading' => 'No messages yet',
             'text' => 'What visitors send through your forms appears here.',
+            'form_text' => 'What visitors send through this form appears here. Its address and an example of HTML are in the Edit tab.',
         ],
         'tabs' => [
             'new' => 'New',
@@ -201,6 +202,7 @@ return [
             'new' => 'New',
             'total' => 'Messages',
         ],
+        'edit_tab' => 'Edit',
         'sections' => [
             'address' => 'Address',
             'settings' => 'Settings',

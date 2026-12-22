@@ -418,7 +418,9 @@ an own `form()` and `table()` ([package](package.md), "Commands").
 **`Resource::getRelations(): array`** lists manager classes and `RelationGroup::make($label, [A::class, B::class])->icon()`
 in tab order (a group: one tab, its members a segmented control under it, its badge the sum of their counts).
 `hasCombinedRelationManagerTabsWithContent(): bool` (false) makes the form the first tab, labelled
-`getContentTabLabel()` (the record's `modelLabel()`). A module adds a manager to any resource with
+`getContentTabLabel()` (the record's `modelLabel()`); `getContentTabPosition()` `ContentTabPosition::After` (Filament's
+name; `Before` by default) makes it the last one: the page then opens on the first manager, the form's tab is
+`?relation=` with no value, and a record just created opens on it. A module adds a manager to any resource with
 `Hata::relations('machines')->add(OrdersRelationManager::class)` (a class or a `RelationGroup`) and removes one by its
 relationship with `->remove('orders')` (admin-extensions).
 

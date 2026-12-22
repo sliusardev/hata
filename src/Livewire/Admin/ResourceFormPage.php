@@ -744,8 +744,9 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
 
             Notification::make()->title(__('hata::resources.form.created', ['title' => $this->resource->getRecordTitle($saved)]))->success()->send();
 
-            // opened from a relation manager: back to the parent, its tab open
-            $this->redirect($this->returnAddress()?->url() ?? $this->resource->getUrl('edit', ['record' => $saved->getKey()]), navigate: true);
+            // opened from a relation manager: back to the parent, its tab open; else the record, its form's tab open
+            $formTab = $this->resource->hasCombinedRelationManagerTabsWithContent() && $this->formTabIsLast() ? ['relation' => ''] : [];
+            $this->redirect($this->returnAddress()?->url() ?? $this->resource->getUrl('edit', ['record' => $saved->getKey(), ...$formTab]), navigate: true);
 
             return;
         }

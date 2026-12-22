@@ -19,6 +19,7 @@ use Hata\Panels\Panels;
 use Hata\Resources\Concerns\HasAuthor;
 use Hata\Resources\Concerns\Publishable;
 use Hata\Resources\Concerns\Translatable;
+use Hata\Resources\RelationManagers\ContentTabPosition;
 use Hata\Resources\RelationManagers\RelationGroup;
 use Hata\Resources\RelationManagers\RelationManager;
 use Hata\Support\Admin\ContentWidth;
@@ -492,6 +493,15 @@ abstract class Resource
     public function hasCombinedRelationManagerTabsWithContent(): bool
     {
         return false;
+    }
+
+    /**
+     * Where the form's tab stands when the form shares the tabs with the managers (Filament's name): before them (the
+     * default), or after them, and then the page opens on the first manager.
+     */
+    public function getContentTabPosition(): ContentTabPosition
+    {
+        return ContentTabPosition::Before;
     }
 
     /**

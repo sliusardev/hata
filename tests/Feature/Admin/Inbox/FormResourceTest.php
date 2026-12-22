@@ -7,6 +7,7 @@ use Hata\Models\InboxChannel;
 use Hata\Models\InboxForm;
 use Hata\Models\InboxMessage;
 use Hata\Resources\RelationManagers\ChannelsRelationManager;
+use Hata\Resources\RelationManagers\MessagesRelationManager;
 use Hata\Testing\AssertsListQueries;
 use Illuminate\Support\Facades\DB;
 use Livewire\Features\SupportTesting\Testable;
@@ -85,7 +86,8 @@ describe('forms', function () {
             ->set('data.key', 'contact')
             ->set('data.redirect_url', '/thanks')
             ->set('data.allowed_domains', "https://www.Example.com/page\nshop.example:8080\nexample.com")
-            ->call('save')->assertHasNoErrors();
+            ->call('save')->assertHasNoErrors()
+            ->assertRedirect(route('admin.forms.edit', ['record' => InboxForm::query()->sole(), 'relation' => '']));
 
         $form = InboxForm::query()->sole();
         expect($form->only(['name', 'key', 'redirect_url', 'allowed_domains', 'rate_limit', 'is_active', 'notifies']))->toBe([
@@ -119,6 +121,24 @@ describe('forms', function () {
         expect($list->instance()->records->first()->only(['messages_count', 'new_messages_count']))->toBe(['messages_count' => 3, 'new_messages_count' => 2]);
 
         $this->assertListQueriesStable(fn (int $count) => InboxForm::factory()->count($count)->create(), fn () => $this->get('/admin/forms')->assertOk());
+    });
+
+    it('opens on its own messages, for who may view them', function () {
+        $form = InboxForm::factory()->create();
+        InboxMessage::factory()->for($form, 'form')->create(['data' => ['name' => 'Olena']]);
+        InboxMessage::factory()->for($form, 'form')->create(['status' => 'spam', 'data' => ['name' => 'Robot']]);
+        InboxMessage::factory()->create(['data' => ['name' => 'Stranger']]);
+
+        formsUser();
+        formPage($form)->assertSet('relation', 'channels');
+
+        formsUser(['forms.view', 'forms.edit', 'form-messages.view']);
+        $this->get("/admin/forms/{$form->id}/edit")->assertSeeHtml('data-test="relation-manager-loading-messages"');
+        $this->get("/admin/forms/{$form->id}/edit?relation=")->assertDontSeeHtml('data-test="relation-manager-loading-messages"');
+        formPage($form)->assertSet('relation', 'messages')->assertSeeHtmlInOrder(['relation-tab-messages', 'relation-tab-channels', 'relation-tab-form']);
+        Livewire::test(MessagesRelationManager::class, ['ownerResource' => 'forms', 'ownerKey' => $form->id])
+            ->assertSee('Olena')->assertDontSee('Stranger')->assertDontSee('Robot')
+            ->set('activeTab', 'spam')->assertSee('Robot')->assertDontSee('Olena');
     });
 
     it('gives an example to copy, with the trap in it', function () {

@@ -3,7 +3,6 @@
 namespace Hata\Resources;
 
 use Closure;
-use Hata\Actions\Action;
 use Hata\Actions\DeleteAction;
 use Hata\Blocks\MenuLink;
 use Hata\Contracts\HataUser;
@@ -14,6 +13,8 @@ use Hata\Forms\Components\TextInput;
 use Hata\Forms\Components\Toggle;
 use Hata\Models\InboxForm;
 use Hata\Resources\RelationManagers\ChannelsRelationManager;
+use Hata\Resources\RelationManagers\ContentTabPosition;
+use Hata\Resources\RelationManagers\MessagesRelationManager;
 use Hata\Tables\Columns\IconColumn;
 use Hata\Tables\Columns\TextColumn;
 use Hata\Tables\Columns\ViewColumn;
@@ -22,7 +23,7 @@ use Illuminate\Support\Facades\Gate;
 
 /**
  * The public forms: Hata's own (core) resource, at `<admin>/forms`, with the permissions `forms.*`, which cover a
- * form's channels too. A form's page holds its address, its settings, an example of HTML to copy and its channels.
+ * form's channels too. A form's page has tabs: its messages, its channels, and its settings with the address and an example of HTML.
  *
  * The list costs a fixed number of queries: the page with its two counts, and the page's count.
  */
@@ -76,12 +77,12 @@ class FormResource extends Resource
 
     public function navigationGroup(): string
     {
-        return 'content';
+        return 'forms';
     }
 
     public function navigationSort(): int
     {
-        return 951;
+        return 10;
     }
 
     public function recordTitleAttribute(): string
@@ -118,7 +119,7 @@ class FormResource extends Resource
             Section::make('hata::inbox.forms.sections.address')->description('hata::inbox.forms.address_hint')->schema([
                 Placeholder::make('address')->blade('hata::partials.admin.inbox.form-address')->visible($saved),
             ]),
-            Section::make('hata::inbox.forms.sections.settings')->columns(['default' => 1, 'sm' => 2])->schema([
+            Section::make('hata::inbox.forms.sections.settings')->schema([
                 TextInput::make('name')->label('hata::inbox.forms.fields.name')->helperText('hata::inbox.forms.hints.name')->required(),
                 TextInput::make('key')
                     ->label('hata::inbox.forms.fields.key')
@@ -132,10 +133,9 @@ class FormResource extends Resource
                     ->helperText('hata::inbox.forms.hints.redirect_url')
                     ->placeholder('/thanks')
                     ->maxLength(self::REDIRECT_MAX)
-                    ->rules([self::redirectRule()])
-                    ->columnSpan('full'),
+                    ->rules([self::redirectRule()]),
             ]),
-            Section::make('hata::inbox.forms.sections.protection')->columns(['default' => 1, 'sm' => 2])->schema([
+            Section::make('hata::inbox.forms.sections.protection')->schema([
                 Textarea::make('allowed_domains')
                     ->label('hata::inbox.forms.fields.allowed_domains')
                     ->helperText('hata::inbox.forms.hints.allowed_domains')
@@ -163,18 +163,36 @@ class FormResource extends Resource
 
     public function getRelations(): array
     {
-        return [ChannelsRelationManager::class];
+        return [MessagesRelationManager::class, ChannelsRelationManager::class];
+    }
+
+    /**
+     * A form is opened for its messages; its settings are the last tab.
+     */
+    public function hasCombinedRelationManagerTabsWithContent(): bool
+    {
+        return true;
+    }
+
+    public function getContentTabPosition(): ContentTabPosition
+    {
+        return ContentTabPosition::After;
+    }
+
+    public function getContentTabLabel(): string
+    {
+        return (string) __('hata::inbox.forms.edit_tab');
     }
 
     public function recordActions(): array
     {
-        return ['delete' => $this->deleteWithMessages(...), $this->messagesAction()];
+        return ['delete' => $this->deleteWithMessages(...)];
     }
 
     public function getHeaderActions(string $page): array
     {
         return $page === 'edit'
-            ? ['delete' => fn (DeleteAction $action): DeleteAction => $this->deleteWithMessages($action)->inMenu(), $this->messagesAction()]
+            ? ['delete' => fn (DeleteAction $action): DeleteAction => $this->deleteWithMessages($action)->inMenu()]
             : [];
     }
 
@@ -200,18 +218,6 @@ class FormResource extends Resource
     {
         return $action->modalDescription(fn (InboxForm $record, HataUser $user): string => $this->deletionDenial($record, $user)
             ?? trans_choice('hata::inbox.forms.delete_with_messages', $record->messages()->count()));
-    }
-
-    /**
-     * Its messages, for a user who may view them.
-     */
-    private function messagesAction(): Action
-    {
-        return Action::make('messages')
-            ->label('hata::inbox.messages.title')
-            ->icon('inbox')
-            ->authorize(fn (HataUser $user): bool => Gate::forUser($user)->allows('form-messages.view'))
-            ->url(fn (InboxForm $record): string => app(FormMessageResource::class)->getUrl('index', ['tab' => 'all', 'filter' => ['form' => (string) $record->id]]));
     }
 
     /**
