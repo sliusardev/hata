@@ -9,6 +9,7 @@ use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Resources\ResourcePage;
 use Hata\Support\Seo\PageMeta;
 use Hata\Support\Seo\SiteName;
+use Hata\Support\Seo\SiteSchema;
 use Hata\Themes\ThemeViews;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -39,6 +40,8 @@ class HomeController extends Controller
         $answer = $home->resolve($locale);
 
         if ($answer->record !== null) {
+            SiteSchema::home($meta);
+
             return $page->show($answer->record, preview: false, languageOff: false, viewer: $viewer, home: true);
         }
 
@@ -68,6 +71,10 @@ class HomeController extends Controller
         // The introduction is Hata's, not the site's: kept out of search results (and out of the sitemap). A theme's
         // own home is the site's, indexed whether or not a home record exists.
         $meta->setNoindex($view === 'hata::site.home');
+
+        if (! $meta->isNoindex()) {
+            SiteSchema::home($meta);
+        }
 
         // `entry` and `record` are null for a theme's home: no home record is public here
         return $views->response($view, $builtIn, ['hint' => $hint, 'hintUrl' => $hintUrl, 'entry' => null, 'record' => null]);

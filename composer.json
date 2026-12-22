@@ -44,6 +44,7 @@
         "files": [
             "src/Features/helpers.php",
             "src/Inbox/helpers.php",
+            "src/Support/Seo/helpers.php",
             "src/Themes/helpers.php"
         ]
     },

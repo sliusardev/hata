@@ -76,6 +76,7 @@ use Hata\Livewire\Admin\Media\MediaOptimizePage;
 use Hata\Livewire\Admin\Settings\AccessSettingsPage;
 use Hata\Livewire\Admin\Settings\AnalyticsSettingsPage;
 use Hata\Livewire\Admin\Settings\AppearanceSettingsPage;
+use Hata\Livewire\Admin\Settings\CompanySettingsPage;
 use Hata\Livewire\Admin\Settings\ContentTypesSettingsPage;
 use Hata\Livewire\Admin\Settings\FormsSettingsPage;
 use Hata\Livewire\Admin\Settings\LanguagesSettingsPage;
@@ -206,7 +207,7 @@ class HataServiceProvider extends ServiceProvider
      *
      * @var list<class-string<Page>>
      */
-    private const array OWN_PAGES = [MediaLibraryPage::class, MediaOptimizePage::class, MediaMovePage::class, ThemesPage::class, FeaturesPage::class, BlockPositionsPage::class, MaintenanceActionsPage::class, MaintenanceJournalPage::class, MaintenanceLogsPage::class, SiteSettingsPage::class, AccessSettingsPage::class, MailSettingsPage::class, FormsSettingsPage::class, AnalyticsSettingsPage::class, LanguagesSettingsPage::class, ContentTypesSettingsPage::class, AppearanceSettingsPage::class, MediaSettingsPage::class, LanguagePage::class, SecurityPage::class, AppearancePage::class];
+    private const array OWN_PAGES = [MediaLibraryPage::class, MediaOptimizePage::class, MediaMovePage::class, ThemesPage::class, FeaturesPage::class, BlockPositionsPage::class, MaintenanceActionsPage::class, MaintenanceJournalPage::class, MaintenanceLogsPage::class, SiteSettingsPage::class, CompanySettingsPage::class, AccessSettingsPage::class, MailSettingsPage::class, FormsSettingsPage::class, AnalyticsSettingsPage::class, LanguagesSettingsPage::class, ContentTypesSettingsPage::class, AppearanceSettingsPage::class, MediaSettingsPage::class, LanguagePage::class, SecurityPage::class, AppearancePage::class];
 
     /**
      * The account's Profile page class from `hata.account.profile_page` (default `ProfilePage`), refused unless it is
@@ -389,6 +390,18 @@ class HataServiceProvider extends ServiceProvider
         $settings->define('timezone', 'hata.panel.timezone');
         $settings->define('registration_enabled', 'hata.panel.registration_enabled', 'bool');
         $settings->define('default_role', 'hata.panel.default_role');
+
+        // Company
+        $settings->define('company_type', 'hata.company.type');
+        $settings->define('company_legal_name', 'hata.company.legal_name');
+        $settings->define('company_phones', 'hata.company.phones', 'array');
+        $settings->define('company_email', 'hata.company.email');
+        $settings->define('company_street', 'hata.company.street', 'array');
+        $settings->define('company_city', 'hata.company.city', 'array');
+        $settings->define('company_region', 'hata.company.region', 'array');
+        $settings->define('company_postal_code', 'hata.company.postal_code');
+        $settings->define('company_country', 'hata.company.country');
+        $settings->define('company_links', 'hata.company.links', 'array');
 
         // Mail
         $settings->define('mail_mailer', 'mail.default');

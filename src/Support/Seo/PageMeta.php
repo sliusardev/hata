@@ -8,7 +8,7 @@ use Hata\Support\Media\MediaAcceptance;
 
 /**
  * What the head of one public page says about it (title, description, canonical address, share image, type,
- * noindex). Scoped to the request: controllers fill it, the head prints it, and each value falls back to the site's.
+ * noindex, structured data). Scoped to the request: controllers fill it, the head prints it, and each value falls back to the site's.
  */
 class PageMeta
 {
@@ -31,6 +31,13 @@ class PageMeta
     private bool $noindex = false;
 
     private bool $trackers = true;
+
+    /**
+     * The JSON-LD blocks by their key.
+     *
+     * @var array<string, array<array-key, mixed>>
+     */
+    private array $schemas = [];
 
     private ?Media $siteImage = null;
 
@@ -159,6 +166,51 @@ class PageMeta
     }
 
     /**
+     * Describes the page to search engines: a block of JSON-LD (schema.org) under a key, `['@type' => 'Product', …]`.
+     * The same key again replaces the block, null removes it. Say only what the visitor sees on the page. Empty values
+     * (null, '', an empty list, a nested node with nothing but its type) are left out, and so is a block without a type
+     * or with nothing besides it.
+     *
+     * @param  array<array-key, mixed>|null  $data
+     */
+    public function schema(string $key, ?array $data): static
+    {
+        $data = $data === null ? null : self::withoutBlanks($data);
+
+        if ($data === null || ! isset($data['@type'])) {
+            unset($this->schemas[$key]);
+        } else {
+            $this->schemas[$key] = $data;
+        }
+
+        return $this;
+    }
+
+    /**
+     * @return array<string, array<array-key, mixed>>
+     */
+    public function schemas(): array
+    {
+        return $this->schemas;
+    }
+
+    /**
+     * The blocks as the head prints them, one `@graph`; null without any and on a page kept out of search results.
+     * `<` and `>` are escaped, so a text holding `</script>` cannot leave the element.
+     */
+    public function schemaJson(): ?string
+    {
+        if ($this->noindex || $this->schemas === []) {
+            return null;
+        }
+
+        return json_encode(
+            ['@context' => 'https://schema.org', '@graph' => array_values($this->schemas)],
+            JSON_HEX_TAG | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE,
+        ) ?: null;
+    }
+
+    /**
      * Put back what a copy taken earlier (`clone`) held, e.g. after a theme view changed the head and then failed.
      */
     public function restore(self $snapshot): void
@@ -202,5 +254,30 @@ class PageMeta
     public static function isShareable(Media $media): bool
     {
         return (new MediaAcceptance('image', self::IMAGE_EXTENSIONS))->allows($media);
+    }
+
+    /**
+     * The array without its empty values, all the way down; null when only its type is left.
+     *
+     * @param  array<array-key, mixed>  $data
+     * @return array<array-key, mixed>|null
+     */
+    private static function withoutBlanks(array $data): ?array
+    {
+        $kept = [];
+
+        foreach ($data as $key => $value) {
+            $value = is_array($value) ? self::withoutBlanks($value) : $value;
+
+            if ($value !== null && $value !== '') {
+                $kept[$key] = $value;
+            }
+        }
+
+        if (array_is_list($data)) {
+            return $kept === [] ? null : array_values($kept);
+        }
+
+        return array_diff_key($kept, ['@type' => true]) === [] ? null : $kept;
     }
 }

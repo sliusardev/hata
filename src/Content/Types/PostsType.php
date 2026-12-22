@@ -37,6 +37,11 @@ class PostsType extends ContentType
         return 'posts';
     }
 
+    public function schemaType(): ?string
+    {
+        return 'BlogPosting';
+    }
+
     /**
      * The type's extra fields, from `Hata\Forms\Components` (`TextInput::make('subtitle')`); `->shared()`
      * keeps one value for every language. Each label is `hata_content.fields.<name>` in the language files.
