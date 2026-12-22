@@ -2,9 +2,10 @@
 
 namespace Hata\Inbox;
 
+use Hata\Channels\Channels;
+use Hata\Channels\DeliveryFailed;
+use Hata\Channels\Receipt;
 use Hata\Enums\DeliveryStatus;
-use Hata\Inbox\Channels\Channels;
-use Hata\Inbox\Channels\Receipt;
 use Hata\Models\InboxChannel;
 use Hata\Models\InboxDelivery;
 use Hata\Models\InboxForm;
@@ -192,7 +193,7 @@ final class Deliverer
             throw new DeliveryFailed('hata::inbox.errors.settings_unreadable', final: true);
         }
 
-        return $handler->send($message, $settings);
+        return $handler->send($message->toChannelMessage(), $settings);
     }
 
     private function fail(InboxDelivery $delivery, DeliveryFailed $failure): void

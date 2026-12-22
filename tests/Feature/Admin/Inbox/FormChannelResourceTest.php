@@ -1,8 +1,8 @@
 <?php
 
 use App\Models\User;
+use Hata\Channels\DeliveryFailed;
 use Hata\Hata;
-use Hata\Inbox\DeliveryFailed;
 use Hata\Models\InboxChannel;
 use Hata\Models\InboxForm;
 use Hata\Models\InboxMessage;
@@ -19,7 +19,7 @@ beforeEach(function () {
     seedRolesAndPermissions();
     RecordingChannel::reset();
     Hata::channels()->add(RecordingChannel::class);
-    config(['hata.forms.allow_private_webhooks' => true]);
+    config(['hata.channels.allow_private_webhooks' => true]);
 });
 
 function channelsPage(array $permissions = ['form-channels.view', 'form-channels.create', 'form-channels.edit', 'form-channels.delete']): Testable

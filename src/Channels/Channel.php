@@ -1,14 +1,13 @@
 <?php
 
-namespace Hata\Inbox\Channels;
+namespace Hata\Channels;
 
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Section;
-use Hata\Inbox\DeliveryFailed;
-use Hata\Models\InboxMessage;
 
 /**
- * A way a form's messages go on (email, a webhook, a messenger): `Hata::channels()->add(DiscordChannel::class)` in a
+ * A way messages leave the site (email, a webhook, a messenger), whatever they are about: a public form's now, a module's own
+ * later. `Hata::channels()->add(DiscordChannel::class)` in a
  * provider's `boot()`. Made by the container when it is needed; `$settings` are what `schema()`'s fields stored.
  */
 interface Channel
@@ -45,5 +44,5 @@ interface Channel
      *
      * @throws DeliveryFailed
      */
-    public function send(InboxMessage $message, array $settings): Receipt;
+    public function send(ChannelMessage $message, array $settings): Receipt;
 }

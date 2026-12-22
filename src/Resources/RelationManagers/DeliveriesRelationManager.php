@@ -3,10 +3,10 @@
 namespace Hata\Resources\RelationManagers;
 
 use Hata\Actions\Action;
+use Hata\Channels\Channels;
 use Hata\Contracts\HataUser;
 use Hata\Enums\DeliveryStatus;
 use Hata\Enums\MessageStatus;
-use Hata\Inbox\Channels\Channels;
 use Hata\Inbox\Deliverer;
 use Hata\Models\InboxDelivery;
 use Hata\Models\InboxMessage;

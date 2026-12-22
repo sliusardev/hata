@@ -1,6 +1,6 @@
 <?php
 
-namespace Hata\Inbox;
+namespace Hata\Channels;
 
 /**
  * Every address of a host name, for `PublicHttpAddress`. Resolved from the container, so tests need no DNS.

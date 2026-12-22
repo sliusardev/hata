@@ -1,17 +1,16 @@
 <?php
 
-namespace App\Hata\FormChannels;
+namespace App\Hata\Channels;
 
 use Hata\Forms\Components\TextInput;
-use Hata\Inbox\Channels\Channel;
-use Hata\Inbox\Channels\OutgoingRequest;
-use Hata\Inbox\Channels\Receipt;
-use Hata\Inbox\DeliveryFailed;
-use Hata\Inbox\MessageText;
-use Hata\Models\InboxMessage;
+use Hata\Channels\Channel;
+use Hata\Channels\ChannelMessage;
+use Hata\Channels\OutgoingRequest;
+use Hata\Channels\Receipt;
+use Hata\Channels\DeliveryFailed;
 
 /**
- * A way the public forms' messages go on, in "Add channel" at <admin path>/form-channels.
+ * A way messages leave the site, in "Add channel" at <admin path>/form-channels.
  */
 class {{ class }} implements Channel
 {
@@ -52,15 +51,15 @@ class {{ class }} implements Channel
     }
 
     /**
-     * Sends the message. A failure is tried again later; the reason of a `DeliveryFailed` is shown in the admin, so it
+     * Sends the message: `text()` is all of it as plain text, `title`, `fields`, `url` and `payload` its parts. A failure is tried again later; the reason of a `DeliveryFailed` is shown in the admin, so it
      * must hold no secret. `final: true` when trying again cannot help.
      */
-    public function send(InboxMessage $message, array $settings): Receipt
+    public function send(ChannelMessage $message, array $settings): Receipt
     {
         $response = OutgoingRequest::post(
             OutgoingRequest::make()->withToken((string) ($settings['token'] ?? '')),
             'https://api.example.com/messages',
-            ['chat' => $settings['chat'] ?? '', 'text' => MessageText::of($message)],
+            ['chat' => $settings['chat'] ?? '', 'text' => $message->text()],
         );
 
         if (! $response->successful()) {

@@ -1,9 +1,8 @@
 <?php
 
-use Hata\Inbox\Channels\SlackChannel;
-use Hata\Inbox\Channels\TelegramChannel;
+use Hata\Channels\SlackChannel;
+use Hata\Channels\TelegramChannel;
 use Hata\Inbox\Deliverer;
-use Hata\Inbox\MessageText;
 use Hata\Models\InboxChannel;
 use Hata\Models\InboxDelivery;
 use Hata\Models\InboxForm;
@@ -50,14 +49,14 @@ describe('the text', function () {
     it('has the form, the fields, the page and a link', function () {
         $message = messengerDelivery('slack', [], ['name' => 'Оля', 'empty' => '', 'text' => '<b>&'])->message;
 
-        expect(MessageText::of($message))->toBe("New message #7: Contact\n\nname: Оля\ntext: <b>&\n\nSent from the page: https://example.com/\nOpen the message: https://site.test/admin/form-messages/{$message->id}/edit");
+        expect($message->toChannelMessage()->text())->toBe("New message #7: Contact\n\nname: Оля\ntext: <b>&\n\nSent from the page: https://example.com/\nOpen the message: https://site.test/admin/form-messages/{$message->id}/edit");
     });
 
     it('is cut to the limit between whole characters, the link kept', function (string $character) {
         $message = messengerDelivery('slack', [], ['text' => str_repeat($character, 5000)])->message;
 
         foreach (range(990, 1000) as $max) {
-            $text = MessageText::of($message, $max);
+            $text = $message->toChannelMessage()->text($max);
             $body = explode("\n\n", $text)[1];
 
             expect(utf16Length($text))->toBeLessThanOrEqual($max)->toBeGreaterThan($max - 30)
@@ -69,14 +68,14 @@ describe('the text', function () {
     it('leaves out the address of a page that would take the room of the fields', function () {
         $message = messengerDelivery('slack', [], ['text' => str_repeat('a', 5000)])->message;
         $message->page_url = 'https://example.com/'.str_repeat('😀', 2028);
-        $text = MessageText::of($message, 4096);
+        $text = $message->toChannelMessage()->text(4096);
 
         expect(utf16Length($text))->toBe(4096)
             ->and($text)->not->toContain('example.com')
             ->and($text)->toEndWith("/admin/form-messages/{$message->id}/edit");
 
         $message->page_url = 'https://example.com/'.str_repeat('a', 2028);
-        expect(MessageText::of($message, 4000))->toContain($message->page_url);
+        expect($message->toChannelMessage()->text(4000))->toContain($message->page_url);
     });
 });
 
@@ -87,7 +86,7 @@ describe('telegram', function () {
 
         expect(app(Deliverer::class)->deliver($delivery))->toBeTrue();
         Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api.telegram.org/bot'.BOT_TOKEN.'/sendMessage'
-            && $request->data() === ['chat_id' => '-1001', 'message_thread_id' => 12, 'text' => MessageText::of($delivery->message), 'link_preview_options' => ['is_disabled' => true]]);
+            && $request->data() === ['chat_id' => '-1001', 'message_thread_id' => 12, 'text' => $delivery->message->toChannelMessage()->text(), 'link_preview_options' => ['is_disabled' => true]]);
     });
 
     it('leaves out an empty topic and never sends more than 4096', function () {

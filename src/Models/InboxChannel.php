@@ -2,10 +2,10 @@
 
 namespace Hata\Models;
 
+use Hata\Channels\BindsSecrets;
+use Hata\Channels\Channels;
 use Hata\Database\Factories\InboxChannelFactory;
 use Hata\Forms\Components\TextInput;
-use Hata\Inbox\Channels\BindsSecrets;
-use Hata\Inbox\Channels\Channels;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;

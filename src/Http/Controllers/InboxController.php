@@ -4,6 +4,7 @@ namespace Hata\Http\Controllers;
 
 use Hata\Inbox\ReceiveMessage;
 use Hata\Inbox\SubmissionRefused;
+use Hata\Inbox\VisitorLanguage;
 use Hata\Models\InboxForm;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Seo\PageMeta;
@@ -18,7 +19,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class InboxController extends Controller
 {
-    public function __construct(private readonly ContentLocales $locales) {}
+    public function __construct(private readonly ContentLocales $locales, private readonly VisitorLanguage $language) {}
 
     /**
      * A person is sent on to a page (303, so a reload sends nothing twice), a script gets JSON. A caught bot gets
@@ -137,28 +138,11 @@ class InboxController extends Controller
     }
 
     /**
-     * The address has no language, so the page speaks that of the page the form is on: its prefix on this site (none is
-     * the default language), else the browser's first language the site has, else the default.
+     * The page speaks the visitor's language, else the site's default.
      */
     private function useLanguageOf(Request $request): void
     {
-        $referer = (string) $request->headers->get('Referer');
-        $code = null;
-
-        if (InboxForm::hostOf($referer) === InboxForm::hostOf($request->getHost())) {
-            $path = (string) parse_url($referer, PHP_URL_PATH);
-            $base = $request->getBaseUrl();
-            $path = $base !== '' && str_starts_with($path, $base.'/') ? substr($path, strlen($base)) : $path;
-            $code = $this->locales->codeForPrefix(explode('/', trim($path, '/'))[0]);
-        } else {
-            // Symfony answers with an underscore (`pt_BR`)
-            $preferred = $request->getPreferredLanguage($this->locales->activeCodes());
-            $code = array_find($this->locales->activeCodes(), fn (string $active): bool => str_replace('-', '_', $active) === $preferred);
-        }
-
-        if ($code === null || ! $this->locales->isActive($code)) {
-            $code = $this->locales->defaultCode();
-        }
+        $code = $this->language->of($request) ?? $this->locales->defaultCode();
 
         $this->locales->setCurrent($code);
         app()->setLocale($code);

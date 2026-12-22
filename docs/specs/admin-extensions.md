@@ -52,7 +52,7 @@ A `modify()` closure must return an entry of the same class with the same key (`
 `Hata\Hata` is the one entry point: a plain class with static methods that resolve the singletons (not a facade, so
 PHPStan and the IDE see the real types): `Hata::menu()`, `Hata::topbar()`, `Hata::dashboard()`,
 `Hata::pages()` (the Hata pages, settings pages too), `Hata::resources()` (the resources, for a module), `Hata::assets()`,
-`Hata::publicSources()` (the public sources), `Hata::channels()` (the ways a public form's messages go on, also listed in `hata.forms.channels`, [inbox](inbox.md)), `Hata::panel($id)`, `Hata::panels()` and `Hata::currentPanel()` (the
+`Hata::publicSources()` (the public sources), `Hata::channels()` (the ways a public form's messages go on, also listed in `hata.channels.classes`, [inbox](inbox.md)), `Hata::panel($id)`, `Hata::panels()` and `Hata::currentPanel()` (the
 panels, [panels](panels.md)) and, aimed at a target, `Hata::columns($targets)`,
 `Hata::filters($targets)`, `Hata::tabs($targets)` (a list's tabs), `Hata::recordActions($targets)`,
 `Hata::bulkActions($targets)`, `Hata::toolbarActions($targets)`, `Hata::headerActions($targets, ?$page)`, `Hata::formActions($targets)` (v0.30.0, "Actions" below), `Hata::formCards($targets)` and `Hata::widgets($targets)` (header and footer widgets of any admin screen, [widgets](widgets.md));
@@ -75,7 +75,7 @@ the entries that were left out with their problem, and the `modify()` and `remov
 `List columns [content.posts]`, `Form cards [profile]`, …), listing what that list or form resolves, Hata's own entries
 included, so a site sees what a narrower target inherited from `content.*`. It also lists the refused `modify()` results
 ("Unchanged:"). The public side is listed the same way: "Public sources" (each source's key, order and its bases in the
-default language, `/` for the root), "Form channels" (each type with its class) and one table per target that received a call for `Public view data [<target>]` and
+default language, `/` for the root), "Channels" (each type with its class) and one table per target that received a call for `Public view data [<target>]` and
 `Public head [<target>]`; a registered resource's own target is shown under its name in the Resources block, with its
 list and form registries. It is read-only, never throws (a check that fails is listed under "Left out:") and logs
 nothing. It does not yet mark which entries a `modify()` or `remove()` changed (planned). Known gap: it does not report

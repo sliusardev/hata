@@ -3,10 +3,10 @@
 namespace Tests\Fixtures\Inbox;
 
 use Closure;
+use Hata\Channels\Channel;
+use Hata\Channels\ChannelMessage;
+use Hata\Channels\Receipt;
 use Hata\Forms\Components\TextInput;
-use Hata\Inbox\Channels\Channel;
-use Hata\Inbox\Channels\Receipt;
-use Hata\Models\InboxMessage;
 
 /**
  * A plugin's channel: keeps what it was given, or does what a test tells it to.
@@ -19,7 +19,7 @@ class RecordingChannel implements Channel
     public static array $sent = [];
 
     /**
-     * @var (Closure(InboxMessage): ?Receipt)|null
+     * @var (Closure(ChannelMessage): ?Receipt)|null
      */
     public static ?Closure $onSend = null;
 
@@ -55,10 +55,10 @@ class RecordingChannel implements Channel
         return self::$onTarget !== null ? (self::$onTarget)() : 'room '.($settings['room'] ?? '');
     }
 
-    public function send(InboxMessage $message, array $settings): Receipt
+    public function send(ChannelMessage $message, array $settings): Receipt
     {
         $receipt = self::$onSend !== null ? (self::$onSend)($message) : null;
-        self::$sent[] = ['number' => $message->number, 'settings' => $settings];
+        self::$sent[] = ['number' => $message->payload['message']['number'], 'settings' => $settings];
 
         return $receipt ?? new Receipt;
     }

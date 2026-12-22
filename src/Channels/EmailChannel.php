@@ -1,19 +1,17 @@
 <?php
 
-namespace Hata\Inbox\Channels;
+namespace Hata\Channels;
 
 use Closure;
 use Hata\Forms\Components\Textarea;
 use Hata\Inbox\Contacts;
-use Hata\Inbox\DeliveryFailed;
-use Hata\Models\InboxMessage;
 use Hata\Support\Localization\ContentLocales;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Mail;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 /**
- * A letter to the people who answer the form, through the site's mail settings.
+ * A letter to the people who answer, through the site's mail settings.
  */
 final class EmailChannel implements Channel
 {
@@ -55,7 +53,7 @@ final class EmailChannel implements Channel
         return implode(', ', self::recipients($settings['recipients'] ?? null));
     }
 
-    public function send(InboxMessage $message, array $settings): Receipt
+    public function send(ChannelMessage $message, array $settings): Receipt
     {
         $recipients = array_values(array_filter(self::recipients($settings['recipients'] ?? null), Contacts::isEmail(...)));
 
@@ -67,7 +65,7 @@ final class EmailChannel implements Channel
             // the site's language: the request may be in the visitor's
             Mail::to($recipients)
                 ->locale($this->locales->interfaceDefault())
-                ->send(new FormMessageMail($message, Contacts::email($message)));
+                ->send(new ChannelMail($message));
         } catch (TransportExceptionInterface $exception) {
             // its text may quote the letter or the mail settings
             $code = $exception->getCode();

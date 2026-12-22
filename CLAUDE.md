@@ -20,7 +20,7 @@ PHP `^8.4` (local 8.4; CI 8.5), Laravel `^13.48`, Livewire `^4.4.13` (SFC, no Vo
 - Forms: one core `Hata\Forms\Form` + `InteractsWithForm`, fields in `src/Forms/Components`, applicability by `Field::problemIn(FormPlace)`; used by resources, pages, content/block types and theme settings; spec forms.
 - Tables: `Hata\Tables` (`TableView`, columns, filters, actions) shared by resource lists and pages; specs resources, hata-pages.
 - Public site: plain Blade, never Livewire, `Route::localized()`, the wildcard `ContentRouter` over public sources, its own CSS entry `resources/css/site.css`; themes draw first, built-in views last; specs content, themes, blocks.
-- Public forms (decision 125): `Hata\Inbox` over the tables `inbox_*` (`Hata\Forms` is the admin's form core), `POST /f/{code}`, `hata_form_url()`, channels in `src/Inbox/Channels` (`Hata::channels()`, `hata:form-channel`); spec inbox.
+- Public forms (decision 125): `Hata\Inbox` over the tables `inbox_*` (`Hata\Forms` is the admin's form core), `POST /f/{code}`, `hata_form_url()`, channels in `src/Channels` (`Hata::channels()`, `hata:channel`); spec inbox.
 - Assets: `npm run build` writes `dist/` (committed; CI fails when stale); a site gets them through the `hata-assets` publish. After a build, republish in the demo: `php artisan vendor:publish --tag=hata-assets --force`.
 - Migrations load from `database/migrations`; a shipped migration is never edited, a change is a new migration (decision 71). Laravel's users, cache and jobs tables are the host's.
 - Media locks need one shared cache store (never `array`) across web, queue and CLI.

@@ -2,10 +2,14 @@
 
 namespace Hata\Models;
 
+use Hata\Channels\ChannelMessage;
 use Hata\Database\Factories\InboxMessageFactory;
 use Hata\Enums\MessageStatus;
+use Hata\Hata;
+use Hata\Inbox\Contacts;
 use Hata\Inbox\Messages;
 use Hata\Models\Concerns\HasSearchIndex;
+use Hata\Support\Localization\ContentLocales;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -28,12 +32,13 @@ use Illuminate\Support\Str;
  * @property string|null $note
  * @property string|null $search_text
  * @property string|null $page_url
+ * @property string|null $locale the language the visitor read the site in, when it is one of the site's
  * @property string|null $user_agent
  * @property string|null $ip
  * @property Carbon|null $created_at
  * @property Carbon|null $read_at
  */
-#[Fillable(['form_id', 'number', 'data', 'status', 'note', 'page_url', 'user_agent', 'ip', 'read_at'])]
+#[Fillable(['form_id', 'number', 'data', 'status', 'note', 'page_url', 'locale', 'user_agent', 'ip', 'read_at'])]
 #[UseFactory(InboxMessageFactory::class)]
 class InboxMessage extends Model
 {
@@ -118,6 +123,46 @@ class InboxMessage extends Model
         $first = Arr::first($this->filledFields());
 
         return $first === null ? null : Str::limit(Str::squish($first), self::SENDER_MAX);
+    }
+
+    /**
+     * The message as the channels send it, in the site's language. `form` must be loaded or loadable.
+     */
+    public function toChannelMessage(): ChannelMessage
+    {
+        return new ChannelMessage(
+            title: (string) __('hata::inbox.mail.subject', ['number' => $this->number, 'form' => $this->form->name], app(ContentLocales::class)->interfaceDefault()),
+            fields: $this->filledFields(),
+            url: $this->adminUrl(),
+            pageUrl: $this->page_url,
+            replyTo: Contacts::email($this),
+            payload: [
+                'form' => [
+                    'code' => $this->form->code,
+                    'key' => $this->form->key,
+                    'name' => $this->form->name,
+                ],
+                'message' => [
+                    'number' => $this->number,
+                    'created_at' => $this->created_at?->toIso8601String(),
+                    'page_url' => $this->page_url,
+                    'locale' => $this->locale,
+                    // an object also when it is empty or its names are numbers
+                    'data' => (object) $this->data,
+                ],
+            ],
+        );
+    }
+
+    /**
+     * Its page in the admin; null for a made-up one. On the site's own address (`app.url`): the request may be the
+     * visitor's, who chooses its host.
+     */
+    private function adminUrl(): ?string
+    {
+        return $this->exists
+            ? rtrim((string) config('app.url'), '/').Hata::panel('admin')->route('form-messages.edit', ['record' => $this->id], absolute: false)
+            : null;
     }
 
     protected function searchIndexColumn(): string

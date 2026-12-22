@@ -5,7 +5,8 @@
 
 A public form is an address that goes into the `action` of any HTML form, on this site or another. What is sent is
 stored as a message under the form's next number. The admin and the documentation say "Forms" and "Messages"; the code is
-`Hata\Inbox` and the tables `inbox_*`, since `Hata\Forms` is the admin's form core ([forms](forms.md)).
+`Hata\Inbox` and the tables `inbox_*`, since `Hata\Forms` is the admin's form core ([forms](forms.md)). The channels are
+`Hata\Channels`, on their own: nothing in them knows a form.
 
 ## Data
 
@@ -17,7 +18,8 @@ morph map as `inbox_form`, `inbox_message`, `inbox_channel`, `inbox_delivery`.
   `redirect_url`; `own_site_only` (true); `allowed_domains` (JSON list, read only when that is off; empty: anywhere); `rate_limit` (5); `notifies`; `last_number`.
   `code` and `last_number` are not fillable. A message does not touch the form's `updated_at`.
 - **`inbox_messages`**: `form_id` (cascade), `number` (unique in the form), `data`, `status` (`MessageStatus`: `new`,
-  `read`, `archived`, `spam`), `note`, `search_text`, `page_url` (the `Referer`, http or https only, cut to 2048),
+  `read`, `archived`, `spam`), `note`, `search_text`, `page_url` (the `Referer`, http or https only, cut to 2048), `locale` (the visitor's language, `VisitorLanguage`; null when
+  the site has none that fits),
   `user_agent` (cut to 512), `ip` (masked), `created_at`, `read_at`; no `updated_at`. `data` is JSON in a **text**
   column, because MySQL's JSON type puts the keys in an order of its own and the order of the fields is shown.
   `search_text`, every value in lowercase, follows `data` when the model is saved (`HasSearchIndex` on that column).
@@ -87,6 +89,9 @@ InboxMessage`, which throws `SubmissionRefused` (`status`, `error`). In order:
   number included, and makes no deliveries. `handle()` returns it like any other; the caller must not tell them apart in
   the answer.
 
+**For the site's code**: the event `Hata\Events\FormMessageReceived` (`$message`), once for each message stored, after the
+response is sent. A listener that throws is reported and costs nothing else. Not for a caught bot, nor on "Not spam".
+
 **The answer.** A script (it accepts or sends JSON, or `Sec-Fetch-Mode` is not `navigate`) gets `{"ok": true, "number": 312}`
 or `{"ok": false, "error": "rate_limited"}` with the status. A person gets a 303 to the form's `redirect_url`, else to
 the thank-you page; a refusal is a page of its own (`hata::site.form-refused`) with the same status. A redirect address in
@@ -98,7 +103,7 @@ credentials.
 
 ## Channels
 
-A channel is a class implementing `Hata\Inbox\Channels\Channel`, made by the container:
+A channel is a class implementing `Hata\Channels\Channel`, made by the container:
 
 ```php
 interface Channel
@@ -107,14 +112,14 @@ interface Channel
     public function label(): string;                                         // translated
     public function schema(): array;                                         // its settings, Hata's form fields
     public function target(array $settings): string;                         // what the admin shows, no secrets
-    public function send(InboxMessage $message, array $settings): Receipt;   // throws on failure
+    public function send(ChannelMessage $message, array $settings): Receipt; // throws on failure
 }
 
 Hata::channels()->add(DiscordChannel::class);   // a plugin, in its provider's boot()
 ```
 
-**In a site** `php artisan hata:form-channel Discord` writes `app/Hata/FormChannels/DiscordChannel.php` (a working class to
-change) and lists it in `hata.forms.channels`. Either way the type is then in "Add channel" by itself. The command
+**In a site** `php artisan hata:channel Discord` writes `app/Hata/Channels/DiscordChannel.php` (a working class to
+change) and lists it in `hata.channels.classes`. Either way the type is then in "Add channel" by itself. The command
 refuses a type that exists, and prints the config's lines when the file has another shape.
 
 `Hata::channels()` (`Channels`) is a registry on the shared base ([admin-extensions](admin-extensions.md)) of
@@ -126,13 +131,16 @@ nothing.
 `send()` throws `DeliveryFailed($reason, ?$responseCode, final: false)` to say why: the reason is a translation key (told
 `:code`) or plain text, **is stored and shown, and holds nothing of the message and no token**; `final: true` means that
 trying again cannot help; `retryAfter:` is how many seconds the other side asks to wait. Of any other exception only the class and the line are logged, since its text may hold a
-secret, and the row says "something went wrong". `send()` should end within a minute. `InboxMessage::filledFields()`
-gives the filled in fields as text (a group as "a, b").
+secret, and the row says "something went wrong". `send()` should end within a minute. 
 
-Two helpers for a channel: `MessageText::of($message, ?int $max)`, the message as plain text (the heading, `name: value`
-lines, the page, a link to the message in the admin) in the site's default interface language, the same in the letter's text
-part, Telegram and Slack; with `$max` the fields are cut between whole characters, the page is left out when its address leaves them no room, and the link stays. It escapes nothing.
-`OutgoingRequest::make()` and `post()`: ten seconds, no redirects, "the server did not answer" without the address (it
+**What a channel gets** is a `ChannelMessage`, which says nothing of where it came from, so the same channels serve
+whatever a module has to tell (a shop's order), not only forms: `title`, `fields` (name => text), `url` (in the admin), `pageUrl`, `replyTo`,
+and for programs `event` and `payload`. `text(?int $max)` is all of it as plain text (the title, `name: value` lines, the
+page, the link) in the site's default interface language; with `$max` the fields are cut between whole characters, the page is
+left out when its address leaves them no room, and the link stays. It escapes nothing. A form's message makes its own with
+`InboxMessage::toChannelMessage()` (`filledFields()` gives the filled in fields as text, a group as "a, b").
+
+A helper for a channel: `OutgoingRequest::make()` and `post()`: ten seconds, no redirects, "the server did not answer" without the address (it
 may hold a token), and 429 as a failure with its wait.
 
 **Secrets and their address.** A channel that implements `BindsSecrets` says what its secrets were given for
@@ -144,7 +152,7 @@ deleted, so they cannot be sent to the new address by switching them on later. T
 
 `recipients` (a list; typed one a line, 20 at most). One letter to all of them, through the site's mail settings, in the
 site's default interface language: subject "New message #312: <form>", the filled in fields as a table in HTML and as
-text (`resources/views/mail/form-message*.blade.php`), the page the form is on, Reply-To the first valid address among
+text (`resources/views/mail/channel-message*.blade.php`), the page the form is on, Reply-To the first valid address among
 the fields. A link to the message (`admin.form-messages.edit`; none in a test letter) is built
 on `APP_URL`, since the host of the visitor's request is the visitor's to choose. When the mail server refuses, its code
 is kept and its words are not: they may quote the letter.
@@ -174,7 +182,7 @@ seconds, any 2xx is a success:
 
 ```json
 {"event": "message.created", "form": {"code": "aB3dE6gH", "key": "contact", "name": "Contact"},
- "message": {"number": 312, "created_at": "2026-12-22T10:00:00+00:00", "page_url": "https://…", "data": {"name": "Оля"}}}
+ "message": {"number": 312, "created_at": "2026-12-22T10:00:00+00:00", "page_url": "https://…", "locale": "uk", "data": {"name": "Оля"}}}
 ```
 
 With a secret: `X-Hata-Timestamp` and `X-Hata-Signature`, the HMAC SHA-256 of `<timestamp>.<body>` in hex. A repeated
@@ -189,7 +197,7 @@ attempt sends the same `form.code` and `message.number`, by which a receiver tel
 - The request connects to the checked address (`CURLOPT_RESOLVE`; it needs PHP's curl), past any proxy of the environment,
   and follows no redirect: a 3xx is a failure.
 
-`hata.forms.allow_private_webhooks` lets private addresses through, for development.
+`hata.channels.allow_private_webhooks` lets private addresses through, for development.
 
 `target()` shows the scheme, the host and the port, then `/…`: many services keep their token in the path.
 
@@ -341,8 +349,8 @@ once per request (`FormAddresses`, scoped), whatever the number of forms on the 
 ## Config
 
 `hata.forms`: `path` (`f`), `max_per_minute` (120), `queue` (the queue of the deliveries' jobs, null: the default one),
-`allow_private_webhooks` (false), `prune` (false) and `retention_months` (12), these two set in Site settings, and `channels` (the
-site's own `Channel` classes).
+`prune` (false) and `retention_months` (12), these two set in Site settings. `hata.channels`: `classes` (the site's own
+`Channel` classes) and `allow_private_webhooks` (false).
 
 ## Cost
 

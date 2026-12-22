@@ -1,16 +1,16 @@
 <?php
 
+use Hata\Channels\ChannelEntry;
+use Hata\Channels\DeliveryFailed;
+use Hata\Channels\EmailChannel;
+use Hata\Channels\Receipt;
+use Hata\Channels\WebhookChannel;
 use Hata\Enums\DeliveryStatus;
 use Hata\Enums\MessageStatus;
 use Hata\Hata;
-use Hata\Inbox\Channels\ChannelEntry;
-use Hata\Inbox\Channels\EmailChannel;
-use Hata\Inbox\Channels\Receipt;
-use Hata\Inbox\Channels\WebhookChannel;
 use Hata\Inbox\Deliverer;
 use Hata\Inbox\Deliveries;
 use Hata\Inbox\DeliverMessage;
-use Hata\Inbox\DeliveryFailed;
 use Hata\Models\InboxChannel;
 use Hata\Models\InboxDelivery;
 use Hata\Models\InboxForm;
@@ -521,7 +521,7 @@ describe('the registry', function () {
             ->and(Hata::channels()->channel('gone'))->toBeNull();
 
         Artisan::call('hata:admin');
-        expect(Artisan::output())->toContain('Form channels')->toContain(RecordingChannel::class);
+        expect(Artisan::output())->toContain('Channels')->toContain(RecordingChannel::class);
     });
 
     it('refuses what is no channel', function () {

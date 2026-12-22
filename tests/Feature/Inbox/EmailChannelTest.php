@@ -1,10 +1,9 @@
 <?php
 
+use Hata\Channels\DeliveryFailed;
+use Hata\Channels\EmailChannel;
 use Hata\Forms\Components\Textarea;
 use Hata\Forms\FormPlace;
-use Hata\Inbox\Channels\EmailChannel;
-use Hata\Inbox\DeliveryFailed;
-use Hata\Inbox\MessageText;
 use Hata\Models\InboxForm;
 use Hata\Models\InboxMessage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -27,7 +26,7 @@ function mailedMessage(array $data, array $form = []): InboxMessage
  */
 function sentLetter(InboxMessage $message, array $settings = ['recipients' => ['a@example.com', 'b@example.com']]): Email
 {
-    app(EmailChannel::class)->send($message, $settings);
+    app(EmailChannel::class)->send($message->toChannelMessage(), $settings);
     $letters = Mail::mailer()->getSymfonyTransport()->messages();
     expect($letters)->toHaveCount(1);
 
@@ -59,19 +58,19 @@ it('is written in the site\'s language, not the one of the request', function ()
 
 it('links to the message in the admin on the site\'s own address, a test letter to none', function () {
     $message = mailedMessage(['name' => 'a']);
-    expect(MessageText::adminUrl(new InboxMessage))->toBeNull();
+    expect((new InboxMessage)->setRelation('form', new InboxForm(['name' => 'x']))->forceFill(['number' => 0, 'data' => []])->toChannelMessage()->url)->toBeNull();
 
     config(['app.url' => 'https://site.test/']);
 
     // whatever host the visitor's request named
-    expect(MessageText::adminUrl($message))->toBe("https://site.test/admin/form-messages/{$message->id}/edit")
+    expect($message->toChannelMessage()->url)->toBe("https://site.test/admin/form-messages/{$message->id}/edit")
         ->and(sentLetter($message)->getHtmlBody())->toContain("https://site.test/admin/form-messages/{$message->id}/edit");
 });
 
 it('says what the mail server answered, without its words', function (Throwable $exception, string $reason, ?int $code) {
     Mail::shouldReceive('to->locale->send')->andThrow($exception);
 
-    expect(fn () => app(EmailChannel::class)->send(mailedMessage(['name' => 'a']), ['recipients' => ['a@example.com']]))
+    expect(fn () => app(EmailChannel::class)->send(mailedMessage(['name' => 'a'])->toChannelMessage(), ['recipients' => ['a@example.com']]))
         ->toThrow(fn (DeliveryFailed $failure) => expect($failure->getMessage())->toBe($reason)->and($failure->responseCode)->toBe($code));
 })->with([
     'refused' => [new UnexpectedResponseException('550 the text of the message', 550), 'hata::inbox.errors.mail_refused', 550],
@@ -79,7 +78,7 @@ it('says what the mail server answered, without its words', function (Throwable 
 ]);
 
 it('fails without recipients, for good', function () {
-    expect(fn () => app(EmailChannel::class)->send(mailedMessage(['name' => 'a']), []))
+    expect(fn () => app(EmailChannel::class)->send(mailedMessage(['name' => 'a'])->toChannelMessage(), []))
         ->toThrow(fn (DeliveryFailed $failure) => expect($failure->final)->toBeTrue());
 });
 

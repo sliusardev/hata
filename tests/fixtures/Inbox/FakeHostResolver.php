@@ -2,7 +2,7 @@
 
 namespace Tests\Fixtures\Inbox;
 
-use Hata\Inbox\HostResolver;
+use Hata\Channels\HostResolver;
 
 /**
  * Names and their addresses without DNS; any other name does not resolve.

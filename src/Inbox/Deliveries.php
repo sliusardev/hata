@@ -3,9 +3,9 @@
 namespace Hata\Inbox;
 
 use Closure;
+use Hata\Channels\Channels;
 use Hata\Enums\DeliveryStatus;
 use Hata\Enums\MessageStatus;
-use Hata\Inbox\Channels\Channels;
 use Hata\Models\InboxChannel;
 use Hata\Models\InboxDelivery;
 use Hata\Models\InboxMessage;

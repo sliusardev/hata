@@ -112,10 +112,11 @@ new permissions, and the assets republished.
 - **Public forms**: Admin → Forms, Messages and Channels; `hata_form_url('key')` in a theme; `POST /f/{code}`, from this site's
   pages alone unless the form says otherwise. The
   segment `f` is reserved (`hata.forms.path`): a page already at an address under it is hidden.
+- **For code**: the event `Hata\Events\FormMessageReceived`; a channel gets a `Hata\Channels\ChannelMessage`.
 - **Taken names**: a site's resource or page may not have the key `forms`, `form-messages` or `form-channels`, nor its own
   permissions `forms.*`, `form-messages.*` or `form-channels.*`. Rename such a one before updating.
 - **Behind a proxy or a CDN** set Laravel's trusted proxies, or all visitors share a form's limit ([inbox](inbox.md), "Receiving").
-- **Channels**: email, Telegram, Slack, webhook; `Hata::channels()`, `hata:form-channel`. New scheduled commands
+- **Channels**: email, Telegram, Slack, webhook; `Hata::channels()`, `hata:channel`. New scheduled commands
   `hata:forms-deliver` (every minute) and `hata:forms-prune` (daily).
 - **Permissions**: `forms.*`, `form-messages.*`, `form-channels.*`; the role `admin` gets them.
 - **Resources**: `getContentTabPosition()` puts the form's tab after the relation managers' tabs; `getPages()` takes `false`
@@ -1284,7 +1285,7 @@ Every command Hata ships is `hata:<thing>` (decision 91; no aliases).
 | `hata:media-move-disk {public\|s3} [--restart]` | moves the media files to another disk |
 | `hata:media-prune-deleted` | deletes the replaced and deleted media objects when due (scheduled daily) |
 | `hata:notifications-prune` | deletes the bell's notifications (`type = hata`) read more than `notifications.prune_read_after_days` days ago; unread ones stay ([notifications](notifications.md); scheduled daily) |
-| `hata:form-channel {name}` | writes a way for the public forms' messages to go on into `app/Hata/FormChannels` and lists it in `forms.channels`; refuses a type that exists ([inbox](inbox.md)) |
+| `hata:channel {name}` | writes a channel, a way for messages to leave the site, into `app/Hata/Channels` and lists it in `channels.classes`; refuses a type that exists ([inbox](inbox.md)) |
 | `hata:forms-prune` | deletes the messages of the public forms older than `forms.retention_months`, with their deliveries, 1,000 at a time; nothing while `forms.prune` is off ([inbox](inbox.md); scheduled daily) |
 | `hata:forms-deliver` | sends the form messages that are due: failed ones whose next attempt has come, and what no queue job took ([inbox](inbox.md); scheduled every minute) |
 
@@ -1407,7 +1408,7 @@ register through it.
   with its view in `resources/views/hata/widgets`; `docs/specs/widgets.md`), `Hata::widgets($targets)` (header and
   footer widgets of any admin screen), `Hata::pages()` (a settings page is one too),
   `Hata::resources()`, `Hata::channels()` (the ways a public form's messages go on, a class implementing
-  `Hata\Inbox\Channels\Channel`; [inbox](inbox.md)) and `Hata::assets()`. Every registry has `add`, `remove`, `modify`, `has` and `find`, and
+  `Hata\Channels\Channel`; [inbox](inbox.md)) and `Hata::assets()`. Every registry has `add`, `remove`, `modify`, `has` and `find`, and
   `php artisan hata:admin` lists what they hold (`docs/specs/admin-extensions.md`). Aimed at a target
   (`content.*`, `content.posts`, `profile`, `register`, `resources.*`, `resources.<key>`, `resources.users`): `Hata::columns()`,
   `filters()`, `rowActions` (now `recordActions()`), `bulkActions()` and `formCards()` (with `FormCard::info()` for a card that only shows a

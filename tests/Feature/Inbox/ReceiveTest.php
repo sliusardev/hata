@@ -1,6 +1,7 @@
 <?php
 
 use Hata\Enums\MessageStatus;
+use Hata\Events\FormMessageReceived;
 use Hata\Inbox\ReceiveMessage;
 use Hata\Inbox\SubmissionRefused;
 use Hata\Models\InboxForm;
@@ -11,6 +12,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 
@@ -47,6 +49,35 @@ describe('storing', function () {
             ->and($first->search_text)->toContain('оля')
             ->and($second->number)->toBe(2)
             ->and($form->fresh()->last_number)->toBe(2);
+    });
+
+    it('keeps the language of the page', function (array $headers, ?string $locale) {
+        config(['hata.content.locales' => [['code' => 'en', 'active' => true], ['code' => 'uk', 'active' => true]], 'hata.content.default_locale' => 'en']);
+        $form = InboxForm::factory()->create();
+
+        $this->post("/f/{$form->code}", ['name' => 'a'], $headers);
+
+        expect(storedMessage()->locale)->toBe($locale);
+    })->with([
+        'its prefix' => [['Referer' => 'http://localhost/uk/contacts'], 'uk'],
+        'no prefix' => [['Referer' => 'http://localhost/contacts', 'Accept-Language' => 'uk'], 'en'],
+        'another site' => [['Referer' => 'https://example.com/uk', 'Accept-Language' => 'xx,uk;q=0.8'], 'uk'],
+        'none the site has' => [['Accept-Language' => 'xx'], null],
+    ]);
+
+    it('tells the site\'s code, not about a caught bot, and a listener that fails costs nothing', function () {
+        $heard = [];
+        Event::listen(function (FormMessageReceived $event) use (&$heard): void {
+            $heard[] = [$event->message->form->key, $event->message->number];
+
+            throw new RuntimeException('a listener');
+        });
+        $form = InboxForm::factory()->create(['key' => 'contact']);
+
+        $this->postJson("/f/{$form->code}", ['name' => 'a'])->assertOk();
+        $this->postJson("/f/{$form->code}", ['name' => 'a', '_gotcha' => 'x'])->assertOk();
+
+        expect($heard)->toBe([['contact', 1]]);
     });
 
     it('numbers each form on its own and leaves the form\'s own dates alone', function () {
@@ -319,9 +350,10 @@ describe('a caught bot', function () {
         $other = InboxForm::factory()->create();
         $answer = fn (InboxForm $form, array $data): array => (function () use ($form, $data, $headers): array {
             $response = $this->post("/f/{$form->code}", $data, $headers);
-            $response->headers->remove('Date');
+            // Symfony puts a removed date back, and a second may pass between the two
+            $headers = Arr::except($response->headers->all(), 'date');
 
-            return [$response->status(), str_replace($form->code, 'CODE', serialize($response->headers->all())), str_replace($form->code, 'CODE', (string) $response->getContent())];
+            return [$response->status(), str_replace($form->code, 'CODE', serialize($headers)), str_replace($form->code, 'CODE', (string) $response->getContent())];
         })();
 
         $this->freezeTime();

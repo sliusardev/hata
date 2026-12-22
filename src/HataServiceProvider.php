@@ -9,6 +9,12 @@ use Hata\Actions\Testing\TestsActions;
 use Hata\Blocks\BlockContext;
 use Hata\Blocks\BlockPositions;
 use Hata\Blocks\Blocks;
+use Hata\Channels\ChannelEntry;
+use Hata\Channels\Channels;
+use Hata\Channels\EmailChannel;
+use Hata\Channels\SlackChannel;
+use Hata\Channels\TelegramChannel;
+use Hata\Channels\WebhookChannel;
 use Hata\Console\Commands\AdminRegistriesCommand;
 use Hata\Console\Commands\CheckContentAddresses;
 use Hata\Console\Commands\CreateAdmin;
@@ -16,9 +22,9 @@ use Hata\Console\Commands\DeliverFormMessages;
 use Hata\Console\Commands\InstallCommand;
 use Hata\Console\Commands\LinkThemes;
 use Hata\Console\Commands\MakeAction;
+use Hata\Console\Commands\MakeChannel;
 use Hata\Console\Commands\MakeCluster;
 use Hata\Console\Commands\MakeContentType;
-use Hata\Console\Commands\MakeFormChannel;
 use Hata\Console\Commands\MakeHomeType;
 use Hata\Console\Commands\MakePage;
 use Hata\Console\Commands\MakePanel;
@@ -47,12 +53,6 @@ use Hata\Http\Middleware\ServePanel;
 use Hata\Http\Middleware\SetContentLocale;
 use Hata\Http\Middleware\SetLocale;
 use Hata\Http\Middleware\UseThemeForLivewire;
-use Hata\Inbox\Channels\ChannelEntry;
-use Hata\Inbox\Channels\Channels;
-use Hata\Inbox\Channels\EmailChannel;
-use Hata\Inbox\Channels\SlackChannel;
-use Hata\Inbox\Channels\TelegramChannel;
-use Hata\Inbox\Channels\WebhookChannel;
 use Hata\Inbox\FormAddresses;
 use Hata\Inbox\Messages;
 use Hata\Livewire\Account\AppearancePage;
@@ -270,7 +270,7 @@ class HataServiceProvider extends ServiceProvider
                 ->add(new ChannelEntry('slack', SlackChannel::class, 30))
                 ->add(new ChannelEntry('webhook', WebhookChannel::class, 40));
 
-            foreach ((array) config('hata.forms.channels') as $class) {
+            foreach ((array) config('hata.channels.classes') as $class) {
                 $channels->add($class);
             }
 
@@ -470,7 +470,7 @@ class HataServiceProvider extends ServiceProvider
             MakeHomeType::class,
             MakeWidget::class,
             MakeCluster::class,
-            MakeFormChannel::class,
+            MakeChannel::class,
             MakePage::class,
             MakePanel::class,
             MakeRelationManager::class,

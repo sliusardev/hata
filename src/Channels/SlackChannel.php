@@ -1,12 +1,9 @@
 <?php
 
-namespace Hata\Inbox\Channels;
+namespace Hata\Channels;
 
 use Closure;
 use Hata\Forms\Components\TextInput;
-use Hata\Inbox\DeliveryFailed;
-use Hata\Inbox\MessageText;
-use Hata\Models\InboxMessage;
 use Illuminate\Support\Str;
 
 /**
@@ -62,7 +59,7 @@ final class SlackChannel implements Channel
         return 'hooks.slack.com/…';
     }
 
-    public function send(InboxMessage $message, array $settings): Receipt
+    public function send(ChannelMessage $message, array $settings): Receipt
     {
         $url = is_string($settings['url'] ?? null) ? trim($settings['url']) : '';
 
@@ -72,7 +69,7 @@ final class SlackChannel implements Channel
 
         $response = OutgoingRequest::post(OutgoingRequest::make(), $url, [
             // these three are Slack's own signs: escaped, `<!channel>` and `<@U1>` are only text
-            'text' => strtr(MessageText::of($message, self::TEXT_MAX), ['&' => '&amp;', '<' => '&lt;', '>' => '&gt;']),
+            'text' => strtr($message->text(self::TEXT_MAX), ['&' => '&amp;', '<' => '&lt;', '>' => '&gt;']),
             'mrkdwn' => false,
             'unfurl_links' => false,
             'unfurl_media' => false,

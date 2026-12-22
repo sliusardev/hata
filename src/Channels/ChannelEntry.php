@@ -1,6 +1,6 @@
 <?php
 
-namespace Hata\Inbox\Channels;
+namespace Hata\Channels;
 
 use Closure;
 use Hata\Support\Admin\Registry\Entry;

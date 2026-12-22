@@ -1,13 +1,10 @@
 <?php
 
-namespace Hata\Inbox\Channels;
+namespace Hata\Channels;
 
 use Closure;
 use Hata\Forms\Components\Select;
 use Hata\Forms\Components\TextInput;
-use Hata\Inbox\DeliveryFailed;
-use Hata\Inbox\PublicHttpAddress;
-use Hata\Models\InboxMessage;
 use Illuminate\Http\Client\PendingRequest;
 use InvalidArgumentException;
 use RuntimeException;
@@ -95,7 +92,7 @@ final class WebhookChannel implements BindsSecrets, Channel
         return $matches[1].$matches[2].(in_array($matches[3], ['', '/'], true) ? '' : '/…');
     }
 
-    public function send(InboxMessage $message, array $settings): Receipt
+    public function send(ChannelMessage $message, array $settings): Receipt
     {
         $url = self::text($settings, 'url');
 
@@ -153,23 +150,9 @@ final class WebhookChannel implements BindsSecrets, Channel
         };
     }
 
-    private static function body(InboxMessage $message): string
+    private static function body(ChannelMessage $message): string
     {
-        return json_encode([
-            'event' => 'message.created',
-            'form' => [
-                'code' => $message->form->code,
-                'key' => $message->form->key,
-                'name' => $message->form->name,
-            ],
-            'message' => [
-                'number' => $message->number,
-                'created_at' => $message->created_at?->toIso8601String(),
-                'page_url' => $message->page_url,
-                // an object also when it is empty or its names are numbers
-                'data' => (object) $message->data,
-            ],
-        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        return json_encode(['event' => $message->event, ...$message->payload], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
     /**

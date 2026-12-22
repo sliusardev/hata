@@ -37,6 +37,7 @@ return new class extends Migration
             $table->text('note')->nullable();
             $table->mediumText('search_text')->nullable();
             $table->string('page_url', 2048)->nullable();
+            $table->string('locale', 12)->nullable();
             $table->string('user_agent', 512)->nullable();
             $table->string('ip', 45)->nullable();
             $table->timestamp('created_at')->nullable();

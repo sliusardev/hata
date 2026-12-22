@@ -2,9 +2,9 @@
 
 namespace Hata\Models;
 
+use Hata\Channels\DeliveryFailed;
 use Hata\Database\Factories\InboxDeliveryFactory;
 use Hata\Enums\DeliveryStatus;
-use Hata\Inbox\DeliveryFailed;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;

@@ -5,8 +5,8 @@ namespace Hata;
 use Hata\Actions\ActionPlace;
 use Hata\Actions\Registry\ActionRegistries;
 use Hata\Actions\Registry\ActionScope;
+use Hata\Channels\Channels;
 use Hata\Contracts\HataUser;
-use Hata\Inbox\Channels\Channels;
 use Hata\Models\Concerns\IsHataUser;
 use Hata\Pages\Pages;
 use Hata\Panels\CurrentPanel;
@@ -318,8 +318,8 @@ final class Hata
 
     /**
      * The ways a public form's messages go on: `Hata::channels()->add(DiscordChannel::class)`, a class implementing
-     * `Hata\Inbox\Channels\Channel`. Hata's are `email`, `telegram`, `slack` and
-     * `webhook`; a site lists its own in `hata.forms.channels` (`php artisan hata:form-channel`).
+     * `Hata\Channels\Channel`. Hata's are `email`, `telegram`, `slack` and
+     * `webhook`; a site lists its own in `hata.channels.classes` (`php artisan hata:channel`).
      */
     public static function channels(): Channels
     {

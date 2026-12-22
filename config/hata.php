@@ -510,11 +510,8 @@ return [
     | lowercase letters, digits and hyphens. "max_per_minute" is the ceiling of
     | one form for all its visitors together (each visitor's own limit is set in
     | the form). "queue" names the queue the deliveries go to (null: the
-    | default one). "allow_private_webhooks" lets a webhook call private and
-    | local addresses: for development only. "prune" deletes messages older
-    | than "retention_months"; both are chosen in Site settings. "channels" lists
-    | the site's own ways to pass messages on, one Channel class each, beside
-    | Hata's email, Telegram, Slack and webhook (php artisan hata:form-channel).
+    | default one). "prune" deletes messages older than "retention_months";
+    | both are chosen in Site settings.
     |
     */
 
@@ -522,10 +519,26 @@ return [
         'path' => 'f',
         'max_per_minute' => 120,
         'queue' => null,
-        'allow_private_webhooks' => false,
         'prune' => false,
         'retention_months' => 12,
-        'channels' => [],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Channels
+    |--------------------------------------------------------------------------
+    |
+    | The ways messages leave the site, a public form's among them. "classes"
+    | lists the site's own, one Channel class each, beside Hata's email,
+    | Telegram, Slack and webhook (php artisan hata:channel).
+    | "allow_private_webhooks" lets a webhook call private and local addresses:
+    | for development only.
+    |
+    */
+
+    'channels' => [
+        'classes' => [],
+        'allow_private_webhooks' => false,
     ],
 
     /*

@@ -3,6 +3,7 @@
 namespace Hata\Inbox;
 
 use Hata\Enums\MessageStatus;
+use Hata\Events\FormMessageReceived;
 use Hata\Models\InboxForm;
 use Hata\Models\InboxMessage;
 use Illuminate\Cache\RateLimiter;
@@ -10,6 +11,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
+
+use function Illuminate\Support\defer;
 
 /**
  * Takes one submission of a public form: the checks in the order of docs/specs/inbox.md, then the message stored under
@@ -27,7 +30,7 @@ final class ReceiveMessage
 
     private const int USER_AGENT_MAX = 512;
 
-    public function __construct(private readonly RateLimiter $limiter, private readonly Deliveries $deliveries, private readonly MessageBell $bell) {}
+    public function __construct(private readonly RateLimiter $limiter, private readonly Deliveries $deliveries, private readonly MessageBell $bell, private readonly VisitorLanguage $language) {}
 
     /**
      * @throws SubmissionRefused
@@ -65,6 +68,7 @@ final class ReceiveMessage
         }
 
         $this->bell->ring($form, $message);
+        $this->announce($message);
 
         return $message;
     }
@@ -110,6 +114,14 @@ final class ReceiveMessage
     }
 
     /**
+     * Tells the site's code once the response is sent, so a listener costs the visitor neither time nor the answer.
+     */
+    private function announce(InboxMessage $message): void
+    {
+        defer(fn () => rescue(fn () => FormMessageReceived::dispatch($message)), always: true);
+    }
+
+    /**
      * One transaction: the number is counted up on the form's row, which stays locked to the end, so two submissions at
      * once never get one number on any database.
      *
@@ -132,6 +144,7 @@ final class ReceiveMessage
                 'data' => $submission->data,
                 'status' => $submission->trapped ? MessageStatus::Spam : MessageStatus::New,
                 'page_url' => $this->pageUrl($request),
+                'locale' => $this->language->of($request),
                 'user_agent' => $this->header($request, 'User-Agent', self::USER_AGENT_MAX),
                 'ip' => MaskedIp::of($request->ip()),
             ]);

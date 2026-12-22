@@ -2,8 +2,8 @@
 
 namespace Hata\Console\Commands;
 
+use Hata\Channels\Channels;
 use Hata\Hata;
-use Hata\Inbox\Channels\Channels;
 use Hata\Support\Install\ConfigFileEdits;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -12,17 +12,17 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Throwable;
 
-#[Signature('hata:form-channel
+#[Signature('hata:channel
     {name : The name of the channel, such as Discord or Viber}')]
-#[Description('Create a way for the public forms\' messages to go on: its class in app/Hata/FormChannels and its config entry')]
-class MakeFormChannel extends Command
+#[Description('Create a channel, a way for messages (a public form\'s) to leave the site: its class in app/Hata/Channels and its config entry')]
+class MakeChannel extends Command
 {
     public function handle(Channels $channels, ConfigFileEdits $files): int
     {
         $name = Str::studly(preg_replace('/Channel\z/', '', trim((string) $this->argument('name'))) ?? '');
         $class = $name.'Channel';
         $type = Str::kebab($name);
-        $classFile = app_path("Hata/FormChannels/{$class}.php");
+        $classFile = app_path("Hata/Channels/{$class}.php");
         $configFile = config_path('hata.php');
 
         $problem = match (true) {
@@ -43,11 +43,11 @@ class MakeFormChannel extends Command
         $line = "            {$class}::class,\n";
         $edit = [
             'file' => $configFile,
-            'lines' => "use App\\Hata\\FormChannels\\{$class};\n\n'forms' => [\n    'channels' => [\n        {$class}::class,\n    ],\n],\n",
-            'inserts' => [['section' => 'channels', 'parent' => 'forms', 'lines' => $line]],
-            'import' => "App\\Hata\\FormChannels\\{$class}",
-            'expect' => 'forms.channels',
-            'contains' => "App\\Hata\\FormChannels\\{$class}",
+            'lines' => "use App\\Hata\\Channels\\{$class};\n\n'channels' => [\n    'classes' => [\n        {$class}::class,\n    ],\n],\n",
+            'inserts' => [['section' => 'classes', 'parent' => 'channels', 'lines' => $line]],
+            'import' => "App\\Hata\\Channels\\{$class}",
+            'expect' => 'channels.classes',
+            'contains' => "App\\Hata\\Channels\\{$class}",
         ];
         $created = [];
         $originals = [];
@@ -55,7 +55,7 @@ class MakeFormChannel extends Command
         try {
             $files->ensureFiles([$edit], $configFile, [], $created);
             File::ensureDirectoryExists(dirname($classFile));
-            File::put($classFile, strtr(File::get(Hata::path('stubs/form-channel.stub')), [
+            File::put($classFile, strtr(File::get(Hata::path('stubs/channel.stub')), [
                 '{{ class }}' => $class,
                 '{{ type }}' => $type,
                 '{{ label }}' => Str::headline($name),
@@ -72,7 +72,7 @@ class MakeFormChannel extends Command
             return self::FAILURE;
         }
 
-        $this->components->info("Form channel [{$type}] created.");
+        $this->components->info("Channel [{$type}] created.");
         $this->components->twoColumnDetail($this->relative($classFile), 'created');
 
         if ($listed) {

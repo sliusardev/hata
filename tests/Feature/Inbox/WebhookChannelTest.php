@@ -1,11 +1,11 @@
 <?php
 
+use Hata\Channels\DeliveryFailed;
+use Hata\Channels\HostResolver;
+use Hata\Channels\WebhookChannel;
 use Hata\Enums\DeliveryStatus;
 use Hata\Forms\FormPlace;
-use Hata\Inbox\Channels\WebhookChannel;
 use Hata\Inbox\Deliverer;
-use Hata\Inbox\DeliveryFailed;
-use Hata\Inbox\HostResolver;
 use Hata\Models\InboxChannel;
 use Hata\Models\InboxDelivery;
 use Hata\Models\InboxForm;
@@ -58,7 +58,7 @@ it('posts the message as signed JSON', function () {
             ->and(json_decode($request->body(), true))->toBe([
                 'event' => 'message.created',
                 'form' => ['code' => $form->code, 'key' => 'contact', 'name' => 'Contact'],
-                'message' => ['number' => 7, 'created_at' => $delivery->message->created_at->toIso8601String(), 'page_url' => 'https://example.com/', 'data' => ['name' => 'Оля', 'days' => ['1', '2']]],
+                'message' => ['number' => 7, 'created_at' => $delivery->message->created_at->toIso8601String(), 'page_url' => 'https://example.com/', 'locale' => null, 'data' => ['name' => 'Оля', 'days' => ['1', '2']]],
             ])
             ->and($request->header('X-Hata-Timestamp'))->toBe([$timestamp])
             ->and($request->header('X-Hata-Signature'))->toBe([hash_hmac('sha256', $timestamp.'.'.$request->body(), 'S3CRET')])
@@ -159,7 +159,7 @@ it('checks the address when it is saved', function () {
 });
 
 it('fails for good without an address', function () {
-    expect(fn () => app(WebhookChannel::class)->send(hookDelivery()->message, []))
+    expect(fn () => app(WebhookChannel::class)->send(hookDelivery()->message->toChannelMessage(), []))
         ->toThrow(fn (DeliveryFailed $failure) => expect($failure->final)->toBeTrue());
 });
 

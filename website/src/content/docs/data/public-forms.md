@@ -85,12 +85,28 @@ Refuse an old timestamp as well. A repeated attempt has the same `form.code` and
 ## 5. A channel of your own
 
 ```bash
-php artisan hata:form-channel Discord
+php artisan hata:channel Discord
 ```
 
-writes `app/Hata/FormChannels/DiscordChannel.php`, a working class to change, and lists it in `config/hata.php`. Its
-`schema()` is what the admin asks for, its `send()` passes the message on. The type is then in "Add channel". A package
-adds one with `Hata::channels()->add(DiscordChannel::class)`.
+writes `app/Hata/Channels/DiscordChannel.php`, a working class to change, and lists it in `config/hata.php`. Its
+`schema()` is what the admin asks for, its `send()` passes the message on: `$message->text()` is all of it as plain text,
+`title`, `fields` and `url` are its parts. The type is then in "Add channel". A package adds one with
+`Hata::channels()->add(DiscordChannel::class)`.
+
+### Your own code on a new message
+
+```php
+use Hata\Events\FormMessageReceived;
+
+Event::listen(function (FormMessageReceived $event) {
+    if ($event->message->form->key === 'contact') {
+        Customer::firstOrCreate(['email' => $event->message->data['email']]);
+    }
+});
+```
+
+It runs after the visitor has the answer, once for each message, and never for a caught bot. `$event->message->locale` is the
+language the visitor read the site in. Make a slow listener a queued one.
 
 ## 6. Cron and the queue
 

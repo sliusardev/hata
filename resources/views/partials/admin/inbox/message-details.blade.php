@@ -12,6 +12,7 @@
         'created_at' => $record->created_at?->copy()->tz($timezone)->isoFormat('LL, LT'),
         'read_at' => $record->read_at?->copy()->tz($timezone)->isoFormat('LL, LT'),
         'page_url' => $record->page_url,
+        'locale' => $record->locale === null ? null : app(\Hata\Support\Localization\ContentLocales::class)->language($record->locale)->name,
         'user_agent' => $record->user_agent,
         'ip' => $record->ip,
     ], fn (?string $text): bool => $text !== null);

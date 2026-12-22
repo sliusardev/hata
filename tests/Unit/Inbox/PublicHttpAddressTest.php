@@ -1,7 +1,7 @@
 <?php
 
-use Hata\Inbox\HostResolver;
-use Hata\Inbox\PublicHttpAddress;
+use Hata\Channels\HostResolver;
+use Hata\Channels\PublicHttpAddress;
 use Illuminate\Config\Repository;
 use Illuminate\Container\Container;
 use Tests\Fixtures\Inbox\FakeHostResolver;
@@ -67,7 +67,7 @@ it('never repeats the address in its message', function () {
 });
 
 it('takes private ones in development, still pinned and still well formed', function () {
-    Container::getInstance()->make('config')->set('hata.forms.allow_private_webhooks', true);
+    Container::getInstance()->make('config')->set('hata.channels.allow_private_webhooks', true);
 
     expect(PublicHttpAddress::resolve('http://localhost:3000/')->pin())->toBe(['localhost:3000:127.0.0.1'])
         ->and(PublicHttpAddress::resolve('http://[::1]/')->ip)->toBe('::1')

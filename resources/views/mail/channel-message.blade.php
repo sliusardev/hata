@@ -1,5 +1,5 @@
 {{--
-    The letter about a new message of a public form (FormMessageMail). Receives $heading, $fields (name => text, as typed),
+    A channel's message as a letter (ChannelMail). Receives $heading, $fields (name => text, as typed),
     $pageUrl and $adminUrl (both may be null). Tables and inline styles: mail programs know little else.
 --}}
 <!DOCTYPE html>

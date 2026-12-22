@@ -1,6 +1,6 @@
 <?php
 
-namespace Hata\Inbox\Channels;
+namespace Hata\Channels;
 
 use Hata\Forms\Components\Section;
 use Hata\Forms\Components\TextInput;
@@ -8,8 +8,8 @@ use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\Registry;
 
 /**
- * The registry of the ways a form's messages go on (`Hata::channels()`). Bound as a singleton that holds Hata's own and
- * the site's (`hata.forms.channels`) from the start; no channel is made before somebody asks for it.
+ * The registry of the ways messages leave the site (`Hata::channels()`). Bound as a singleton that holds Hata's own and
+ * the site's (`hata.channels.classes`) from the start; no channel is made before somebody asks for it.
  *
  * @extends Registry<ChannelEntry>
  */
@@ -22,7 +22,7 @@ final class Channels extends Registry
 
     public function name(): string
     {
-        return 'form channel';
+        return 'channel';
     }
 
     /**

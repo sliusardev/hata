@@ -1,6 +1,6 @@
 <?php
 
-namespace Hata\Inbox;
+namespace Hata\Channels;
 
 use GuzzleHttp\Psr7\Uri;
 use InvalidArgumentException;
@@ -8,7 +8,7 @@ use InvalidArgumentException;
 /**
  * An address of the internet a webhook may call. Every address its host resolves to must be public, so the admin
  * cannot reach the server's own network; and the request goes only to the one checked here (`pin()`), whatever the name
- * resolves to a moment later. `hata.forms.allow_private_webhooks` lets private ones through, for development.
+ * resolves to a moment later. `hata.channels.allow_private_webhooks` lets private ones through, for development.
  */
 final class PublicHttpAddress
 {
@@ -64,7 +64,7 @@ final class PublicHttpAddress
             throw self::refused('its host has no address');
         }
 
-        $check = config('hata.forms.allow_private_webhooks') === true
+        $check = config('hata.channels.allow_private_webhooks') === true
             ? fn (string $ip): bool => filter_var($ip, FILTER_VALIDATE_IP) !== false
             : self::isPublic(...);
 

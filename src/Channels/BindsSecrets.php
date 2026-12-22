@@ -1,6 +1,6 @@
 <?php
 
-namespace Hata\Inbox\Channels;
+namespace Hata\Channels;
 
 /**
  * For a channel whose secrets were given for one address: when that changes, the stored ones are not kept, so nobody who

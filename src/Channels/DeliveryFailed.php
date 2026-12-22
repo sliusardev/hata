@@ -1,6 +1,6 @@
 <?php
 
-namespace Hata\Inbox;
+namespace Hata\Channels;
 
 use Hata\Support\Translation\VendorTranslations;
 use RuntimeException;

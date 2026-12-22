@@ -1,12 +1,9 @@
 <?php
 
-namespace Hata\Inbox\Channels;
+namespace Hata\Channels;
 
 use Closure;
 use Hata\Forms\Components\TextInput;
-use Hata\Inbox\DeliveryFailed;
-use Hata\Inbox\MessageText;
-use Hata\Models\InboxMessage;
 use Illuminate\Http\Client\Response;
 
 /**
@@ -64,7 +61,7 @@ final class TelegramChannel implements Channel
         return self::text($settings, 'chat_id').($topic === '' ? '' : ' / '.$topic);
     }
 
-    public function send(InboxMessage $message, array $settings): Receipt
+    public function send(ChannelMessage $message, array $settings): Receipt
     {
         $token = self::text($settings, 'token');
 
@@ -75,7 +72,7 @@ final class TelegramChannel implements Channel
         $response = OutgoingRequest::post(OutgoingRequest::make(), self::API."/bot{$token}/sendMessage", array_filter([
             'chat_id' => self::text($settings, 'chat_id'),
             'message_thread_id' => (int) self::text($settings, 'topic_id'),
-            'text' => MessageText::of($message, self::TEXT_MAX),
+            'text' => $message->text(self::TEXT_MAX),
             // the first link may be the visitor's
             'link_preview_options' => ['is_disabled' => true],
         ]));

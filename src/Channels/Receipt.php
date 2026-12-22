@@ -1,6 +1,6 @@
 <?php
 
-namespace Hata\Inbox\Channels;
+namespace Hata\Channels;
 
 /**
  * What a channel got back for a message it sent: the other side's response code, when there is one.
