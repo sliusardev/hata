@@ -5,6 +5,7 @@ namespace Hata\Inbox;
 use Hata\Channels\Channels;
 use Hata\Channels\DeliveryFailed;
 use Hata\Channels\Receipt;
+use Hata\Channels\SendsToPeople;
 use Hata\Enums\DeliveryStatus;
 use Hata\Models\InboxChannel;
 use Hata\Models\InboxDelivery;
@@ -163,10 +164,34 @@ final class Deliverer
             // no form: many may use the channel, or none yet
             $message->setRelation('form', (new InboxForm)->forceFill(['name' => (string) __('hata::inbox.test.form'), 'code' => 'test']));
 
-            return $this->sendThrough($channel, $message);
+            return $this->testPeople($channel, $message) ?? $this->sendThrough($channel, $message);
         } catch (Throwable $exception) {
             throw $this->failureOf($exception, ['channel' => $channel->type]);
         }
+    }
+
+    /**
+     * The test to each person chosen, whatever happens to the others; the first failure is told with the person's name.
+     * Null when the channel sends to no people, or none is chosen.
+     */
+    private function testPeople(InboxChannel $channel, InboxMessage $message): ?Receipt
+    {
+        if (! $this->channels->channel($channel->type) instanceof SendsToPeople) {
+            return null;
+        }
+
+        $receipt = $failed = null;
+
+        foreach (rescue(fn (): array => $channel->chosenPeople(), [], report: false) as $id => $name) {
+            try {
+                $receipt = $this->sendThrough($channel, $message, (string) $id);
+            } catch (Throwable $exception) {
+                $failure = $this->failureOf($exception, ['channel' => $channel->type]);
+                $failed ??= new DeliveryFailed($name.': '.$failure->text(), $failure->responseCode);
+            }
+        }
+
+        return $failed === null ? $receipt : throw $failed;
     }
 
     private function send(InboxDelivery $delivery): Receipt
@@ -178,10 +203,10 @@ final class Deliverer
             throw new DeliveryFailed('hata::inbox.errors.channel_off', final: true);
         }
 
-        return $this->sendThrough($channel, InboxMessage::query()->with('form')->findOrFail($delivery->message_id));
+        return $this->sendThrough($channel, InboxMessage::query()->with('form')->findOrFail($delivery->message_id), $delivery->person);
     }
 
-    private function sendThrough(InboxChannel $channel, InboxMessage $message): Receipt
+    private function sendThrough(InboxChannel $channel, InboxMessage $message, ?string $person = null): Receipt
     {
         $handler = $this->channels->channel($channel->type)
             ?? throw new DeliveryFailed('hata::inbox.errors.channel_unknown', final: true);
@@ -191,6 +216,15 @@ final class Deliverer
         } catch (DecryptException) {
             // `APP_KEY` was changed
             throw new DeliveryFailed('hata::inbox.errors.settings_unreadable', final: true);
+        }
+
+        if ($handler instanceof SendsToPeople) {
+            // asked anew: who is no longer chosen gets nothing, a repeated attempt included
+            if ($person === null || ! array_key_exists($person, $channel->chosenPeople())) {
+                throw new DeliveryFailed($person === null ? 'hata::inbox.errors.nobody_chosen' : 'hata::inbox.errors.not_chosen', final: true);
+            }
+
+            $settings['person'] = $person;
         }
 
         return $handler->send($message->toChannelMessage(), $settings);

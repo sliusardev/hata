@@ -125,7 +125,7 @@ final class ReceiveMessage
      * One transaction: the number is counted up on the form's row, which stays locked to the end, so two submissions at
      * once never get one number on any database.
      *
-     * @param  list<array{channel_id: int, channel_name: string, type: string, target: string|null}>  $deliveries
+     * @param  list<array{channel_id: int, channel_name: string, type: string, person: string|null, target: string|null}>  $deliveries
      */
     private function store(InboxForm $form, Request $request, Submission $submission, array $deliveries): InboxMessage
     {

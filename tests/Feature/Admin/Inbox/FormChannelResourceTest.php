@@ -3,11 +3,14 @@
 use App\Models\User;
 use Hata\Channels\DeliveryFailed;
 use Hata\Hata;
+use Hata\Inbox\Deliverer;
 use Hata\Models\InboxChannel;
 use Hata\Models\InboxForm;
 use Hata\Models\InboxMessage;
 use Hata\Testing\AssertsListQueries;
+use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -75,9 +78,7 @@ it('checks what Telegram and Slack need', function (string $action, array $data,
     channelsPage()->callAction($action, ['channel_name' => 'x', ...$data], placement: 'header')->assertHasActionErrors([$field]);
     expect(InboxChannel::query()->count())->toBe(0);
 })->with([
-    ['addTelegram', ['token' => '12:ab/cd', 'chat_id' => '1'], 'token'],
-    ['addTelegram', ['token' => '12:abcd', 'chat_id' => 'managers'], 'chat_id'],
-    ['addTelegram', ['token' => '12:abcd', 'chat_id' => '1', 'topic_id' => '0'], 'topic_id'],
+    ['addTelegram', ['token' => '12:ab/cd'], 'token'],
     ['addSlack', ['url' => 'http://hooks.slack.com/services/T1/B1/x'], 'url'],
     ['addSlack', ['url' => 'https://hooks.slack.com.evil.test/services/T1/B1/x'], 'url'],
     ['addSlack', ['url' => 'https://evil.test/services/T1/B1/x'], 'url'],
@@ -96,10 +97,79 @@ it('never sends a stored secret to the browser and keeps it when the field stays
 });
 
 it('keeps a required secret left empty', function () {
-    $channel = InboxChannel::factory()->create(['type' => 'telegram', 'settings' => ['token' => '12:abcd', 'chat_id' => '5']]);
+    $channel = InboxChannel::factory()->create(['type' => 'telegram', 'settings' => ['token' => '12:abcd', 'people' => [['id' => '5', 'name' => 'Olena', 'about' => null, 'chosen' => true]]]]);
 
-    channelsPage()->mountAction('edit', record: $channel)->setActionData(['chat_id' => '@shop_news'])->callMountedAction()->assertHasNoActionErrors();
-    expect($channel->refresh()->readSettings())->toMatchArray(['token' => '12:abcd', 'chat_id' => '@shop_news']);
+    channelsPage()->mountAction('edit', record: $channel)->setActionData(['channel_name' => 'Sales'])->callMountedAction()->assertHasNoActionErrors();
+    expect($channel->refresh()->readSettings())->toMatchArray(['token' => '12:abcd'])->and($channel->chosenPeople())->toBe([5 => 'Olena']);
+});
+
+describe('who gets Telegram\'s messages', function () {
+    /**
+     * @param  list<array{int, string}>  $people
+     */
+    function botHeard(array $people): void
+    {
+        Http::swap(new HttpFactory);
+        Http::preventStrayRequests();
+        Http::fake([
+            '*/getMe' => Http::response(['ok' => true, 'result' => ['username' => 'shop_bot']]),
+            '*/getUpdates' => Http::response(['ok' => true, 'result' => array_map(fn (array $person): array => ['message' => ['chat' => ['id' => $person[0], 'type' => 'private', 'first_name' => $person[1]]]], $people)]),
+            '*/sendMessage' => Http::response(['ok' => true]),
+        ]);
+    }
+
+    it('is asked right after the bot is added', function () {
+        $page = channelsPage()->callAction('addTelegram', ['channel_name' => 'Bot', 'token' => '12:abcd'], placement: 'header')->assertHasNoActionErrors();
+        expect(json_encode($page->effects['xjs'] ?? []))->toContain('people');
+
+        $page = channelsPage(['form-channels.view', 'form-channels.create'])->callAction('addTelegram', ['channel_name' => 'Bot', 'token' => '12:abcd'], placement: 'header');
+        expect($page->effects['xjs'] ?? [])->toBe([]);
+    });
+
+    it('is ticked among those who wrote, found when the dialog opens and on demand', function () {
+        $channel = InboxChannel::factory()->create(['type' => 'telegram', 'settings' => ['token' => '12:abcd']]);
+        botHeard([[5, 'Olena']]);
+        $page = channelsPage()->assertSee(__('hata::inbox.channels.people.nobody'))
+            ->mountAction('people', record: $channel)->assertSee('Olena')->assertSee('https://t.me/shop_bot')->assertActionDataSet(['people' => []]);
+
+        // Telegram has forgotten the first by now
+        botHeard([[6, '<b>Ivan']]);
+        $page->call('mountAction', 'refresh', [], ['placement' => 'field', 'form' => 'mountedActionsData.0', 'path' => 'people'])
+            ->assertSee('Olena')->assertSee('<b>Ivan')->assertDontSeeHtml('<b>Ivan');
+
+        $page->setActionData(['people' => ['5']])->callMountedAction()->assertHasNoActionErrors();
+        expect($channel->refresh()->chosenPeople())->toBe([5 => 'Olena'])->and($channel->people())->toHaveCount(2)
+            ->and($channel->readSettings()['token'])->toBe('12:abcd');
+        channelsPage()->assertSee('Olena')->mountAction('people', record: $channel)->assertActionDataSet(['people' => ['5']]);
+
+        channelsPage()->mountAction('people', record: $channel)->setActionData(['people' => ['99']])->callMountedAction()->assertHasActionErrors();
+    });
+
+    it('stays as it was when Telegram does not answer', function () {
+        $channel = InboxChannel::factory()->create(['type' => 'telegram', 'settings' => ['token' => '12:abcd', 'people' => [['id' => '5', 'name' => 'Olena', 'about' => null, 'chosen' => true]]]]);
+        Http::fake(['*' => Http::response(['ok' => false], 401)]);
+
+        channelsPage()->mountAction('people', record: $channel)->assertSee('Olena')->assertActionDataSet(['people' => ['5']])->assertNotified(toastOf('danger', __('hata::inbox.channels.people.failed')));
+    });
+
+    it('is tested on each of them, a failure told with the name', function () {
+        $person = fn (string $id, string $name): array => ['id' => $id, 'name' => $name, 'about' => null, 'chosen' => true];
+        $channel = InboxChannel::factory()->create(['type' => 'telegram', 'settings' => ['token' => '12:abcd', 'people' => [$person('5', 'Olena'), $person('6', 'Ivan')]]]);
+        Http::fake(fn ($request) => $request['chat_id'] === '5' ? Http::response(['ok' => false], 403) : Http::response(['ok' => true]));
+
+        expect(fn () => app(Deliverer::class)->test($channel))->toThrow(DeliveryFailed::class, 'Olena: '.__('hata::inbox.errors.telegram_access'));
+        Http::assertSentCount(2);
+
+        $channel->choosePeople([])->save();
+        expect(fn () => app(Deliverer::class)->test($channel))->toThrow(DeliveryFailed::class, 'hata::inbox.errors.nobody_chosen');
+    });
+
+    it('is not for who may not edit channels, nor for other types', function () {
+        $telegram = InboxChannel::factory()->create(['type' => 'telegram', 'settings' => ['token' => '12:abcd']]);
+
+        channelsPage()->assertActionHidden('people', record: InboxChannel::factory()->create());
+        channelsPage(['form-channels.view'])->mountAction('people', record: $telegram)->assertForbidden();
+    });
 });
 
 describe('a webhook\'s new address', function () {

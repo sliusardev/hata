@@ -5,12 +5,13 @@ namespace Hata\Channels;
 use Closure;
 use Hata\Forms\Components\TextInput;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Str;
 
 /**
- * The message as plain text to a chat, a group or a channel, from a bot of the site's owner
+ * The message as plain text to each person chosen among who wrote to the bot (a group it is in is one of them), a bot of the site's owner
  * (https://core.telegram.org/bots/api#sendmessage). The token is part of the address, so no error names the address.
  */
-final class TelegramChannel implements Channel
+final class TelegramChannel implements Channel, SendsToPeople
 {
     private const string API = 'https://api.telegram.org';
 
@@ -18,7 +19,7 @@ final class TelegramChannel implements Channel
 
     private const string TOKEN = '/^\d+:[A-Za-z0-9_-]+$/D';
 
-    private const string CHAT = '/^(-?\d{1,16}|@[A-Za-z][A-Za-z0-9_]{3,31})$/D';
+    private const int NAME_MAX = 100;
 
     public static function type(): string
     {
@@ -40,28 +41,84 @@ final class TelegramChannel implements Channel
                 ->revealable()
                 ->required()
                 ->rules([self::matches(self::TOKEN, 'hata::inbox.channels.telegram.token_invalid')]),
-            TextInput::make('chat_id')
-                ->label('hata::inbox.channels.telegram.chat_id')
-                ->helperText('hata::inbox.channels.telegram.chat_id_hint')
-                ->placeholder('-1001234567890')
-                ->required()
-                ->rules([self::matches(self::CHAT, 'hata::inbox.channels.telegram.chat_id_invalid')]),
-            TextInput::make('topic_id')
-                ->label('hata::inbox.channels.telegram.topic_id')
-                ->helperText('hata::inbox.channels.telegram.topic_id_hint')
-                ->integer()
-                ->rules(['min:1']),
         ];
     }
 
+    /**
+     * The names of who is chosen (`InboxChannel::people()`).
+     */
     public function target(array $settings): string
     {
-        $topic = self::text($settings, 'topic_id');
+        $chosen = array_filter((array) ($settings['people'] ?? []), fn (array $person): bool => $person['chosen']);
 
-        return self::text($settings, 'chat_id').($topic === '' ? '' : ' / '.$topic);
+        return $chosen === [] ? (string) __('hata::inbox.channels.people.nobody') : implode(', ', array_column($chosen, 'name'));
+    }
+
+    /**
+     * The chats of the bot's latest updates, which Telegram keeps for a day: who pressed Start or wrote, and the groups and
+     * channels it was added to. What they wrote is not looked at.
+     */
+    public function findPeople(array $settings): FoundPeople
+    {
+        $bot = $this->call($settings, 'getMe')->json('result.username');
+        $people = [];
+
+        // the latest hundred
+        foreach ((array) $this->call($settings, 'getUpdates', ['offset' => -100])->json('result') as $update) {
+            $event = $update['message'] ?? $update['my_chat_member'] ?? $update['channel_post'] ?? null;
+            $id = $event['chat']['id'] ?? null;
+
+            if (! is_int($id)) {
+                continue;
+            }
+
+            // blocked by the person, or put out of the group
+            if (in_array($event['new_chat_member']['status'] ?? null, ['kicked', 'left'], true)) {
+                unset($people[$id]);
+            } else {
+                $people[$id] = self::person($id, $event['chat']);
+            }
+        }
+
+        return new FoundPeople(array_values($people), is_string($bot) ? 'https://t.me/'.$bot : null);
+    }
+
+    /**
+     * @param  array<string, mixed>  $chat
+     */
+    private static function person(int $id, array $chat): Person
+    {
+        $private = ($chat['type'] ?? null) === 'private';
+        $name = Str::limit(Str::squish($private ? ($chat['first_name'] ?? '').' '.($chat['last_name'] ?? '') : (string) ($chat['title'] ?? '')), self::NAME_MAX);
+
+        return new Person(
+            (string) $id,
+            $name === '' ? (string) $id : $name,
+            match (true) {
+                isset($chat['username']) => '@'.$chat['username'],
+                $private => null,
+                default => (string) __('hata::inbox.channels.telegram.group'),
+            },
+        );
     }
 
     public function send(ChannelMessage $message, array $settings): Receipt
+    {
+        return new Receipt($this->call($settings, 'sendMessage', [
+            'chat_id' => self::text($settings, 'person'),
+            'text' => $message->text(self::TEXT_MAX),
+            // the first link may be the visitor's
+            'link_preview_options' => ['is_disabled' => true],
+        ])->status());
+    }
+
+    /**
+     * @param  array<string, mixed>  $settings
+     * @param  array<string, mixed>  $data
+     *
+     * @throws DeliveryFailed
+     */
+    private function call(array $settings, string $method, array $data = []): Response
     {
         $token = self::text($settings, 'token');
 
@@ -69,19 +126,9 @@ final class TelegramChannel implements Channel
             throw new DeliveryFailed('hata::inbox.errors.telegram_token', final: true);
         }
 
-        $response = OutgoingRequest::post(OutgoingRequest::make(), self::API."/bot{$token}/sendMessage", array_filter([
-            'chat_id' => self::text($settings, 'chat_id'),
-            'message_thread_id' => (int) self::text($settings, 'topic_id'),
-            'text' => $message->text(self::TEXT_MAX),
-            // the first link may be the visitor's
-            'link_preview_options' => ['is_disabled' => true],
-        ]));
+        $response = OutgoingRequest::post(OutgoingRequest::make(), self::API."/bot{$token}/{$method}", $data);
 
-        if ($response->successful() && $response->json('ok') === true) {
-            return new Receipt($response->status());
-        }
-
-        throw self::failure($response);
+        return $response->successful() && $response->json('ok') === true ? $response : throw self::failure($response);
     }
 
     /**
@@ -96,7 +143,8 @@ final class TelegramChannel implements Channel
             in_array($response->status(), [401, 404], true) => 'telegram_token',
             $response->json('parameters.migrate_to_chat_id') !== null => 'telegram_moved',
             str_contains($said, 'chat not found') => 'telegram_chat',
-            str_contains($said, 'thread not found') => 'telegram_topic',
+            // another service takes the bot's updates
+            $response->status() === 409 => 'telegram_busy',
             $response->status() === 403, str_contains($said, 'not enough rights'), str_contains($said, 'have no rights') => 'telegram_access',
             default => null,
         };

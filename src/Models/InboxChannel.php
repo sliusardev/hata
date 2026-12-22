@@ -4,6 +4,7 @@ namespace Hata\Models;
 
 use Hata\Channels\BindsSecrets;
 use Hata\Channels\Channels;
+use Hata\Channels\FoundPeople;
 use Hata\Database\Factories\InboxChannelFactory;
 use Hata\Forms\Components\TextInput;
 use Illuminate\Contracts\Encryption\DecryptException;
@@ -36,6 +37,15 @@ class InboxChannel extends Model
 {
     /** @use HasFactory<InboxChannelFactory> */
     use HasFactory;
+
+    /**
+     * Hata's own keys in `settings`, beside the type's.
+     */
+    private const string PEOPLE = 'people';
+
+    private const string PEOPLE_URL = 'people_url';
+
+    private const int OTHERS_MAX = 100;
 
     /**
      * @var array<string, mixed>
@@ -81,6 +91,90 @@ class InboxChannel extends Model
     public function readSettings(): array
     {
         return $this->settings ?? [];
+    }
+
+    /**
+     * Whom a channel that sends to people one by one (`SendsToPeople`) knows, by id: who wrote to it, chosen or not.
+     *
+     * @return array<string, array{name: string, about: string|null, chosen: bool}>
+     *
+     * @throws DecryptException
+     */
+    public function people(): array
+    {
+        $people = [];
+
+        foreach ((array) ($this->readSettings()[self::PEOPLE] ?? []) as $person) {
+            $people[(string) $person['id']] = ['name' => $person['name'], 'about' => $person['about'], 'chosen' => $person['chosen']];
+        }
+
+        return $people;
+    }
+
+    /**
+     * The people chosen, id => name.
+     *
+     * @return array<string, string>
+     *
+     * @throws DecryptException
+     */
+    public function chosenPeople(): array
+    {
+        return array_map(fn (array $person): string => $person['name'], array_filter($this->people(), fn (array $person): bool => $person['chosen']));
+    }
+
+    /**
+     * Where people go to be found.
+     */
+    public function peopleUrl(): ?string
+    {
+        return $this->readSettings()[self::PEOPLE_URL] ?? null;
+    }
+
+    /**
+     * Adds who was found, none of them chosen, and gives the known ones their present names. A messenger tells of a
+     * person for a day only, so who was found once stays; of the ones not chosen the latest hundred.
+     */
+    public function addPeople(FoundPeople $found): static
+    {
+        $people = $this->people();
+
+        foreach ($found->people as $person) {
+            $people[$person->id] = ['name' => $person->name, 'about' => $person->about, 'chosen' => $people[$person->id]['chosen'] ?? false];
+        }
+
+        $others = array_filter($people, fn (array $person): bool => ! $person['chosen']);
+
+        return $this->storePeople(array_diff_key($people, array_slice($others, 0, -self::OTHERS_MAX, true)), $found->url);
+    }
+
+    /**
+     * @param  list<string>  $ids
+     */
+    public function choosePeople(array $ids): static
+    {
+        $people = $this->people();
+
+        foreach ($people as $id => $person) {
+            $people[$id]['chosen'] = in_array((string) $id, $ids, true);
+        }
+
+        return $this->storePeople($people, $this->peopleUrl());
+    }
+
+    /**
+     * @param  array<array-key, array{name: string, about: string|null, chosen: bool}>  $people
+     */
+    private function storePeople(array $people, ?string $url): static
+    {
+        $this->settings = [
+            ...$this->readSettings(),
+            // a list: a number as a key would not stay a string
+            self::PEOPLE => array_map(fn (int|string $id, array $person): array => ['id' => (string) $id, ...$person], array_keys($people), array_values($people)),
+            self::PEOPLE_URL => $url,
+        ];
+
+        return $this;
     }
 
     /**

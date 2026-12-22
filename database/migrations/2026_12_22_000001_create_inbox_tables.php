@@ -73,6 +73,8 @@ return new class extends Migration
             // What the channel was, for when it is deleted.
             $table->string('channel_name')->nullable();
             $table->string('type', 64);
+            // Whom it is for, in a channel that sends to people one by one.
+            $table->string('person', 64)->nullable();
             $table->string('target', 500)->nullable();
             $table->string('status', 16)->default('pending');
             $table->unsignedSmallInteger('attempts')->default(0);

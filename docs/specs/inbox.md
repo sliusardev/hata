@@ -29,7 +29,7 @@ morph map as `inbox_form`, `inbox_message`, `inbox_channel`, `inbox_delivery`.
   connection set up once and used by any number of forms, or by none.
 - **`inbox_channel_form`**: `form_id`, `channel_id` (the primary key; both cascade): which forms use which channels
   (`InboxForm::channels()`, `InboxChannel::forms()`).
-- **`inbox_deliveries`**: `message_id` (cascade), `channel_id` (null when the channel is deleted), `channel_name`, `type`, `target`
+- **`inbox_deliveries`**: `message_id` (cascade), `channel_id` (null when the channel is deleted), `channel_name`, `type`, `person` (see "People"), `target`
   (what the channel was at the time, so the row can be read without it),
   `status` (`DeliveryStatus`: `pending`, `sent`, `failed`), `attempts`, `next_attempt_at`, `response_code`, `error`,
   `sent_at`. `target` and `error` are cut to 500 characters (`InboxDelivery::cut()`); `error` is a translation key or
@@ -148,6 +148,14 @@ may hold a token), and 429 as a failure with its wait.
 no stored `password()` value: one in use must be typed again (a validation error on its field), the others are
 deleted, so they cannot be sent to the new address by switching them on later. The webhook does this for its `url`.
 
+**People.** A messenger's bot may write only to who wrote to it first. A channel that implements `SendsToPeople` says who did
+(`findPeople(): FoundPeople`, a list of `Person` and the address to give out), and the admin has "Who gets messages" for it.
+They are kept in the channel's `settings` (`InboxChannel::people()`), since the messenger soon forgets them, found but **not
+chosen**: a stranger who writes to the bot gets nothing until somebody ticks them. **Each one chosen gets a delivery of their own**
+(`inbox_deliveries.person`, the name in `target`), so a failure is repeated for them alone; `send()` finds the id in
+`$settings['person']`. Who is no longer chosen when an attempt starts gets nothing. With nobody chosen there is one delivery, which fails and says
+so.
+
 ### Email
 
 `recipients` (a list; typed one a line, 20 at most). One letter to all of them, through the site's mail settings, in the
@@ -159,10 +167,15 @@ is kept and its words are not: they may quote the letter.
 
 ### Telegram
 
-`token` (a bot's, secret), `chat_id` (a number, below zero for a group, or `@channel`), `topic_id` (optional, a topic of a
-group). `sendMessage` of the Bot API, as plain text without a parse mode, link previews off, cut to 4096 UTF-16 units. The token
+`token` (a bot's, secret). There is no chat ID to look up: people open the bot and press Start, and are ticked in "Who gets
+messages" (see "People"). `findPeople()` asks `getMe` for the bot's name and `getUpdates` for the latest hundred updates, of
+which only the chat is read, never the words: a person, or a group or a channel the bot is in, which counts as one recipient. Who blocked the bot is
+left out. Telegram keeps updates for a day and gives them to one taker: a bot that another service uses answers 409, which is
+said.
+
+`sendMessage` of the Bot API, as plain text without a parse mode, link previews off, cut to 4096 UTF-16 units. The token
 is part of the address, so no error, log or exception text holds the address. Said and final: the token is wrong (401,
-404), the chat or the topic is not found, the bot may not write there (403), the group has a new ID. They are told by the
+404), the recipient is not found, the bot may not write there (403), the group has a new ID. They are told by the
 words of Telegram's answer, which its documentation does not list: other words give only the code, and are retried.
 
 ### Slack
@@ -294,6 +307,9 @@ pages (`getPages()` gives `false`); everything is in slide-overs.
 - **"Add channel"** is one button with a menu of the registered types (`addEmail`, `addTelegram`, `addSlack`, `addWebhook`; a
   plugin's `acme-chat` is `addAcmeChat`), so many types take no room. The type cannot be changed later. The dialog is the name,
   the channel's `schema()` and a switch; a schema may not use the names `channel_name` and `channel_is_active`.
+- **"Who gets messages"** (`people`, only for a `SendsToPeople` channel; needs `form-channels.edit`) opens by itself after such a channel
+  is added: the bot's link to copy, and everyone who wrote to it with a checkbox. It asks the messenger when it opens and on "Refresh the list"; when
+  that fails the known ones stay.
 - **Edit** (the pencil in the row, the same dialog), **"Send a test"** and **Delete**, whose dialog says how many forms use the
   channel; the forms stay. No bulk delete.
 - **Secrets.** A `password()` field of the schema is never sent to the browser, neither in the page nor in Livewire's

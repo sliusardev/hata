@@ -4,6 +4,7 @@ namespace Hata\Inbox;
 
 use Closure;
 use Hata\Channels\Channels;
+use Hata\Channels\SendsToPeople;
 use Hata\Enums\DeliveryStatus;
 use Hata\Enums\MessageStatus;
 use Hata\Models\InboxChannel;
@@ -19,7 +20,8 @@ use Throwable;
 use function Illuminate\Support\defer;
 
 /**
- * The deliveries of a message: made with it, one for each active channel its form uses, and handed over to `Deliverer`.
+ * The deliveries of a message: made with it, one for each active channel its form uses (or for each person the
+ * channel sends to), and handed over to `Deliverer`.
  */
 final class Deliveries
 {
@@ -29,7 +31,7 @@ final class Deliveries
      * What a message of the form is to be delivered through. Read before the transaction that stores the message: a
      * channel's `target()` is a plugin's code, and nothing it does may cost the message.
      *
-     * @return list<array{channel_id: int, channel_name: string, type: string, target: string|null}>
+     * @return list<array{channel_id: int, channel_name: string, type: string, person: string|null, target: string|null}>
      */
     public function rowsFor(int $formId): array
     {
@@ -39,12 +41,21 @@ final class Deliveries
             ->orderBy('id')
             ->get();
 
-        return array_values($channels->map(fn (InboxChannel $channel): array => [
-            'channel_id' => $channel->id,
-            'channel_name' => $channel->name,
-            'type' => $channel->type,
-            'target' => $this->targetOf($channel),
-        ])->all());
+        $rows = [];
+
+        foreach ($channels as $channel) {
+            foreach ($this->targetsOf($channel) as [$person, $target]) {
+                $rows[] = [
+                    'channel_id' => $channel->id,
+                    'channel_name' => $channel->name,
+                    'type' => $channel->type,
+                    'person' => $person,
+                    'target' => $target === null ? null : InboxDelivery::cut($target),
+                ];
+            }
+        }
+
+        return $rows;
     }
 
     /**
@@ -54,7 +65,7 @@ final class Deliveries
      *
      * @template T
      *
-     * @param  Closure(list<array{channel_id: int, channel_name: string, type: string, target: string|null}>): T  $store  one transaction
+     * @param  Closure(list<array{channel_id: int, channel_name: string, type: string, person: string|null, target: string|null}>): T  $store  one transaction
      * @return T
      */
     public function storeWith(int $formId, Closure $store): mixed
@@ -80,7 +91,7 @@ final class Deliveries
     /**
      * Stores them as due now, in one insert.
      *
-     * @param  list<array{channel_id: int, channel_name: string, type: string, target: string|null}>  $rows
+     * @param  list<array{channel_id: int, channel_name: string, type: string, person: string|null, target: string|null}>  $rows
      */
     public function store(InboxMessage $message, array $rows): void
     {
@@ -150,16 +161,26 @@ final class Deliveries
     }
 
     /**
-     * Null when the channel cannot tell: its plugin is gone, its settings are unreadable, its code fails.
+     * The person and the target of each delivery: one, or one for each person chosen (`SendsToPeople`); with nobody chosen
+     * still one, whose failure says so. The target is null when the channel cannot tell: its plugin is gone, its
+     * settings are unreadable, its code fails.
+     *
+     * @return non-empty-list<array{string|null, string|null}>
      */
-    private function targetOf(InboxChannel $channel): ?string
+    private function targetsOf(InboxChannel $channel): array
     {
         try {
-            $target = $this->channels->channel($channel->type)?->target($channel->readSettings());
-        } catch (Throwable) {
-            return null;
-        }
+            $handler = $this->channels->channel($channel->type);
 
-        return $target === null ? null : InboxDelivery::cut($target);
+            if (! $handler instanceof SendsToPeople) {
+                return [[null, $handler?->target($channel->readSettings())]];
+            }
+
+            $people = $channel->chosenPeople();
+
+            return $people === [] ? [[null, null]] : array_map(fn (int|string $id, string $name): array => [(string) $id, $name], array_keys($people), array_values($people));
+        } catch (Throwable) {
+            return [[null, null]];
+        }
     }
 }

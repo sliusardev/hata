@@ -62,13 +62,27 @@ tick it on the form's Edit tab.
 | Channel | What it needs |
 |---|---|
 | Email | the recipients; the site's mail settings send it, and Reply goes to the visitor |
-| Telegram | a bot's token from @BotFather and the ID of a chat, a group or a channel |
+| Telegram | a bot's token from @BotFather; people are then ticked in a list |
 | Slack | the address of an incoming webhook |
 | Webhook | an address on the public internet, and optionally a token or a password, and a secret to sign with |
 
 Whoever edits forms picks channels by name. Seeing and changing a channel's settings is a permission of its own, and
 tokens and passwords are stored encrypted and never shown again. If the site records its outgoing requests (Telescope,
 Sentry, Nightwatch), hide `api.telegram.org` and `hooks.slack.com` there: the address itself holds the token.
+
+### Telegram: who gets messages
+
+1. In Telegram write `/newbot` to @BotFather and copy the token it gives.
+2. Admin → Channels → Add channel → Telegram: paste the token and save. "Who gets messages" opens.
+3. Give people the bot's link from there. Each opens it and presses Start.
+4. "Refresh the list", tick who gets messages, save.
+
+Who presses Start later is added the same way: "Who gets messages" beside the channel. Telegram remembers them for a day, so open the
+list within that time. Somebody unknown may find the bot and appear in the list too, but gets nothing until ticked.
+
+### Slack
+
+A webhook of Slack belongs to one channel of it, chosen when you create the webhook. Everyone in that channel sees the messages.
 
 ### Checking a webhook's signature
 

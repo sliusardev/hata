@@ -7,7 +7,9 @@ use Hata\Actions\ActionGroup;
 use Hata\Actions\DeleteAction;
 use Hata\Channels\Channels;
 use Hata\Channels\DeliveryFailed;
+use Hata\Channels\SendsToPeople;
 use Hata\Contracts\HataUser;
+use Hata\Forms\Components\CheckboxList;
 use Hata\Forms\Components\Placeholder;
 use Hata\Forms\Components\TextInput;
 use Hata\Forms\Components\Toggle;
@@ -18,7 +20,9 @@ use Hata\Tables\Columns\IconColumn;
 use Hata\Tables\Columns\TextColumn;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Js;
 use Illuminate\Support\Str;
+use Livewire\Component;
 
 /**
  * The connections the public forms' messages go on through: Hata's own (core) resource, at `<admin>/form-channels`, with
@@ -152,6 +156,33 @@ class FormChannelResource extends Resource
 
                     return (string) __('hata::inbox.channels.saved');
                 }),
+            Action::make('people')
+                ->label('hata::inbox.channels.people.action')
+                ->icon('users')
+                ->button()
+                ->visible(fn (?InboxChannel $record): bool => $record !== null && self::sendsToPeople($record->type))
+                ->authorize($mayEdit)
+                ->slideOver()
+                ->modalHeading(fn (InboxChannel $record): string => (string) __('hata::inbox.channels.people.heading', ['channel' => $record->name]))
+                ->modalSubmitActionLabel('hata::common.actions.save')
+                ->schema([
+                    Placeholder::make('how')->blade('hata::partials.admin.inbox.channel-people'),
+                    CheckboxList::make('people')
+                        ->label('hata::inbox.channels.people.label')
+                        ->options(fn (InboxChannel $record): array => array_map(fn (array $person): string => $person['name'], self::peopleOf($record)))
+                        ->descriptions(fn (InboxChannel $record): array => array_filter(array_map(fn (array $person): ?string => $person['about'], self::peopleOf($record))))
+                        ->hintAction(Action::make('refresh')->label('hata::inbox.channels.people.refresh')->icon('arrow-path')->action(fn (InboxChannel $record) => self::findPeople($record))),
+                ])
+                ->fillForm(function (InboxChannel $record): array {
+                    self::findPeople($record);
+
+                    return ['people' => array_map(strval(...), array_keys(array_filter(self::peopleOf($record), fn (array $person): bool => $person['chosen'])))];
+                })
+                ->action(function (InboxChannel $record, array $data): string {
+                    $record->refresh()->choosePeople(array_values(array_map(strval(...), $data['people'] ?? [])))->save();
+
+                    return (string) __('hata::inbox.channels.people.saved');
+                }),
             Action::make('sendTest')
                 ->label('hata::inbox.channels.send_test')
                 ->icon('paper-airplane')
@@ -188,13 +219,20 @@ class FormChannelResource extends Resource
             ->modalHeading(fn (): string => (string) __('hata::inbox.channels.add_type', ['channel' => $label()]))
             ->modalSubmitActionLabel('hata::common.actions.save')
             ->schema(fn (): array => $this->schemaOf($type))
-            ->action(function (array $data) use ($type): string {
-                InboxChannel::query()->create([
+            ->action(function (array $data, Component $livewire, HataUser $user) use ($type): string {
+                $channel = InboxChannel::query()->create([
                     'name' => $data[self::NAME],
                     'type' => $type,
                     'is_active' => (bool) ($data[self::ACTIVE] ?? true),
                     'settings' => array_diff_key($data, self::OWN),
                 ]);
+
+                if (self::sendsToPeople($type) && $this->allows('edit', $user, $channel)) {
+                    // the next step at once: it sends to nobody until they are chosen
+                    $livewire->js('$wire.mountAction("people", {}, '.Js::from(['placement' => 'record', 'record' => $channel->id]).')');
+
+                    return (string) __('hata::inbox.channels.saved');
+                }
 
                 return (string) __('hata::inbox.channels.added');
             });
@@ -223,6 +261,40 @@ class FormChannelResource extends Resource
             ...$fields,
             Toggle::make(self::ACTIVE)->label('hata::inbox.channels.is_active')->default(true),
         ];
+    }
+
+    private static function sendsToPeople(string $type): bool
+    {
+        return app(Channels::class)->channel($type) instanceof SendsToPeople;
+    }
+
+    /**
+     * Asks the channel who wrote to it and keeps them; a failure is a toast, the ones known stay.
+     */
+    private static function findPeople(InboxChannel $channel): void
+    {
+        $handler = app(Channels::class)->channel($channel->type);
+
+        try {
+            if ($handler instanceof SendsToPeople) {
+                $found = $handler->findPeople($channel->readSettings());
+                $channel->refresh()->addPeople($found)->save();
+            }
+        } catch (DeliveryFailed $failure) {
+            Notification::make()->title((string) __('hata::inbox.channels.people.failed'))->body($failure->text())->danger()->send();
+        } catch (DecryptException) {
+            Notification::make()->title((string) __('hata::inbox.channels.unreadable'))->danger()->send();
+        }
+    }
+
+    /**
+     * Read anew: the search beside the list has just changed them.
+     *
+     * @return array<string, array{name: string, about: string|null, chosen: bool}>
+     */
+    private static function peopleOf(InboxChannel $channel): array
+    {
+        return rescue(fn (): array => InboxChannel::query()->findOrFail($channel->id)->people(), [], report: false);
     }
 
     private static function targetOf(InboxChannel $channel): ?string

@@ -1,5 +1,7 @@
 <?php
 
+use Hata\Channels\DeliveryFailed;
+use Hata\Channels\Person;
 use Hata\Channels\SlackChannel;
 use Hata\Channels\TelegramChannel;
 use Hata\Inbox\Deliverer;
@@ -24,7 +26,7 @@ beforeEach(function () {
     config(['app.url' => 'https://site.test']);
 });
 
-function messengerDelivery(string $type, array $settings, array $data = ['name' => 'Оля']): InboxDelivery
+function messengerDelivery(string $type, array $settings, array $data = ['name' => 'Оля'], ?string $person = null): InboxDelivery
 {
     $form = InboxForm::factory()->create(['name' => 'Contact']);
 
@@ -32,12 +34,13 @@ function messengerDelivery(string $type, array $settings, array $data = ['name' 
         'message_id' => InboxMessage::factory()->for($form, 'form')->state(['number' => 7, 'data' => $data, 'page_url' => 'https://example.com/']),
         'channel_id' => InboxChannel::factory()->usedBy($form)->create(['type' => $type, 'settings' => $settings])->id,
         'type' => $type,
+        'person' => $person,
     ]);
 }
 
 function telegramDelivery(array $settings = [], array $data = ['name' => 'Оля']): InboxDelivery
 {
-    return messengerDelivery('telegram', ['token' => BOT_TOKEN, 'chat_id' => '-1001', ...$settings], $data);
+    return messengerDelivery('telegram', ['token' => BOT_TOKEN, 'people' => [['id' => '-1001', 'name' => 'Sales', 'about' => null, 'chosen' => true]], ...$settings], $data, '-1001');
 }
 
 function utf16Length(string $text): int
@@ -80,20 +83,76 @@ describe('the text', function () {
 });
 
 describe('telegram', function () {
-    it('sends plain text to the chat', function () {
+    it('finds who wrote to the bot, the groups it is in, and not who blocked it', function () {
+        $update = fn (string $kind, array $chat, array $more = []): array => ['update_id' => 1, $kind => ['chat' => $chat, 'text' => 'private words', ...$more]];
+        Http::fake([
+            '*/getMe' => Http::response(['ok' => true, 'result' => ['username' => 'shop_bot']]),
+            '*/getUpdates' => Http::response(['ok' => true, 'result' => [
+                $update('message', ['id' => 5, 'type' => 'private', 'first_name' => ' Olena ', 'last_name' => 'K', 'username' => 'olena']),
+                $update('message', ['id' => 5, 'type' => 'private', 'first_name' => 'Olena', 'username' => 'olena']),
+                $update('message', ['id' => 6, 'type' => 'private', 'first_name' => 'Gone']),
+                $update('my_chat_member', ['id' => 6, 'type' => 'private', 'first_name' => 'Gone'], ['new_chat_member' => ['status' => 'kicked']]),
+                $update('my_chat_member', ['id' => -100123, 'type' => 'supergroup', 'title' => 'Sales'], ['new_chat_member' => ['status' => 'member']]),
+                ['update_id' => 2, 'poll' => ['id' => 'x']],
+            ]]),
+        ]);
+
+        $found = app(TelegramChannel::class)->findPeople(['token' => BOT_TOKEN]);
+
+        expect($found->url)->toBe('https://t.me/shop_bot')
+            ->and(array_map(fn (Person $person): array => [$person->id, $person->name, $person->about], $found->people))->toBe([
+                ['5', 'Olena', '@olena'], ['-100123', 'Sales', __('hata::inbox.channels.telegram.group')],
+            ]);
+    });
+
+    it('says when another service uses the bot', function () {
+        Http::fake(['*/getMe' => Http::response(['ok' => true]), '*/getUpdates' => Http::response(['ok' => false, 'description' => 'Conflict'], 409)]);
+
+        expect(fn () => app(TelegramChannel::class)->findPeople(['token' => BOT_TOKEN]))->toThrow(DeliveryFailed::class, 'hata::inbox.errors.telegram_busy');
+    });
+
+    it('gives each person chosen a delivery of their own, and repeats a failure for them alone', function () {
+        Http::fake(fn (Request $request) => $request['chat_id'] === '6' ? Http::response(['ok' => false], 500) : Http::response(['ok' => true]));
+        $form = InboxForm::factory()->create();
+        $person = fn (string $id, bool $chosen): array => ['id' => $id, 'name' => 'P'.$id, 'about' => null, 'chosen' => $chosen];
+        InboxChannel::factory()->usedBy($form)->create(['type' => 'telegram', 'settings' => ['token' => BOT_TOKEN, 'people' => [$person('5', true), $person('6', true), $person('7', false)]]]);
+
+        $this->postJson("/f/{$form->code}", ['name' => 'a'])->assertOk();
+
+        expect(InboxDelivery::query()->orderBy('id')->get()->map(fn (InboxDelivery $row): array => [$row->person, $row->target, $row->status->value])->all())
+            ->toBe([['5', 'P5', 'sent'], ['6', 'P6', 'pending']]);
+
+        $this->travel(2)->minutes();
+        app(Deliverer::class)->due();
+        Http::assertSentCount(3);
+    });
+
+    it('says that nobody is chosen, and sends nothing to who no longer is', function (array $people, ?string $person, string $reason) {
+        Http::fake();
+        $delivery = messengerDelivery('telegram', ['token' => BOT_TOKEN, 'people' => $people], person: $person);
+
+        expect(app(Deliverer::class)->deliver($delivery))->toBeFalse()
+            ->and($delivery->refresh()->status->value)->toBe('failed')->and($delivery->error)->toBe("hata::inbox.errors.{$reason}");
+        Http::assertNothingSent();
+    })->with([
+        [[], null, 'nobody_chosen'],
+        [[['id' => '5', 'name' => 'Olena', 'about' => null, 'chosen' => false]], '5', 'not_chosen'],
+    ]);
+
+    it('sends plain text to the person', function () {
         Http::fake(['*' => Http::response(['ok' => true, 'result' => []])]);
-        $delivery = telegramDelivery(['topic_id' => 12], ['text' => '<b>*x*_&']);
+        $delivery = telegramDelivery([], ['text' => '<b>*x*_&']);
 
         expect(app(Deliverer::class)->deliver($delivery))->toBeTrue();
         Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api.telegram.org/bot'.BOT_TOKEN.'/sendMessage'
-            && $request->data() === ['chat_id' => '-1001', 'message_thread_id' => 12, 'text' => $delivery->message->toChannelMessage()->text(), 'link_preview_options' => ['is_disabled' => true]]);
+            && $request->data() === ['chat_id' => '-1001', 'text' => $delivery->message->toChannelMessage()->text(), 'link_preview_options' => ['is_disabled' => true]]);
     });
 
-    it('leaves out an empty topic and never sends more than 4096', function () {
+    it('never sends more than 4096', function () {
         Http::fake(['*' => Http::response(['ok' => true])]);
         app(Deliverer::class)->deliver(telegramDelivery([], ['text' => str_repeat('😀', 6000)]));
 
-        Http::assertSent(fn (Request $request): bool => ! isset($request['message_thread_id']) && utf16Length($request['text']) <= 4096 && str_contains($request['text'], '/admin/form-messages/'));
+        Http::assertSent(fn (Request $request): bool => utf16Length($request['text']) <= 4096 && str_contains($request['text'], '/admin/form-messages/'));
     });
 
     it('says why, without the token', function (int $status, array $answer, string $reason, bool $final) {
@@ -111,7 +170,6 @@ describe('telegram', function () {
         [401, ['description' => 'Unauthorized'], 'telegram_token', true],
         [404, ['description' => 'Not Found'], 'telegram_token', true],
         [400, ['description' => 'Bad Request: chat not found'], 'telegram_chat', true],
-        [400, ['description' => 'Bad Request: message thread not found'], 'telegram_topic', true],
         [400, ['parameters' => ['migrate_to_chat_id' => -1002]], 'telegram_moved', true],
         [403, ['description' => 'Forbidden: bot was kicked from the group chat'], 'telegram_access', true],
         [400, ['description' => 'Something '.BOT_TOKEN], 'http', false],
@@ -128,8 +186,9 @@ describe('telegram', function () {
         Event::assertNotDispatched(MessageLogged::class);
     });
 
-    it('shows the chat, not the token', function () {
-        expect(app(TelegramChannel::class)->target(['token' => BOT_TOKEN, 'chat_id' => '-1001', 'topic_id' => 3]))->toBe('-1001 / 3');
+    it('shows who is chosen, not the token', function () {
+        $person = fn (string $name, bool $chosen): array => ['id' => '1', 'name' => $name, 'about' => null, 'chosen' => $chosen];
+        expect(app(TelegramChannel::class)->target(['token' => BOT_TOKEN, 'people' => [$person('Olena', true), $person('Eve', false), $person('Ivan', true)]]))->toBe('Olena, Ivan');
     });
 });
 
@@ -172,14 +231,14 @@ describe('slack', function () {
 it('waits as long as it is asked to', function (string $type, array $settings, callable $answer, int $seconds) {
     $this->freezeSecond();
     Http::fake(['*' => $answer()]);
-    $delivery = messengerDelivery($type, $settings);
+    $delivery = $type === 'telegram' ? telegramDelivery() : messengerDelivery($type, $settings);
     app(Deliverer::class)->deliver($delivery);
     $delivery->refresh();
 
     expect($delivery->errorText())->toBe(__('hata::inbox.errors.busy'))
         ->and((int) now()->diffInSeconds($delivery->next_attempt_at))->toBe($seconds);
 })->with([
-    'telegram' => ['telegram', ['token' => BOT_TOKEN, 'chat_id' => '1'], fn () => Http::response(['ok' => false, 'parameters' => ['retry_after' => 300]], 429), 300],
+    'telegram' => ['telegram', [], fn () => Http::response(['ok' => false, 'parameters' => ['retry_after' => 300]], 429), 300],
     'slack' => ['slack', ['url' => SLACK_URL], fn () => Http::response('', 429, ['Retry-After' => '900']), 900],
     'less than the usual minute' => ['slack', ['url' => SLACK_URL], fn () => Http::response('', 429, ['Retry-After' => '5']), 60],
     'longer than a day' => ['slack', ['url' => SLACK_URL], fn () => Http::response('', 429, ['Retry-After' => '9999999']), 86400],
