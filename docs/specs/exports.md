@@ -87,8 +87,8 @@ out, one that leaves the tab meanwhile (a message read) stays in, one deleted fo
 (a download broken off has given rows away too) and at its end: the user, the list, the format, the number of rows, never the data.
 Files are built in `storage/framework/hata-exports` and deleted; the prune clears what a killed process left there.
 
-**Cost:** nothing on a list, but the button. An export reads the keys, then chunks of 500 records, one query per relation each: 100,000 rows took 5
-to 7 seconds and under 2 MB more memory than the request itself, the same as 10,000.
+**Cost:** nothing on a list, but the button. An export reads the keys, then chunks of 500 records, one query per relation each: 100,000 rows took 6
+to 8 seconds and about 5 MB over the request's own memory (the keys and a chunk).
 
 ## Form messages
 
