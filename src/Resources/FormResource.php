@@ -13,6 +13,7 @@ use Hata\Forms\Components\Section;
 use Hata\Forms\Components\Textarea;
 use Hata\Forms\Components\TextInput;
 use Hata\Forms\Components\Toggle;
+use Hata\Inbox\Widgets\FormsOffWidget;
 use Hata\Models\InboxChannel;
 use Hata\Models\InboxForm;
 use Hata\Resources\RelationManagers\ContentTabPosition;
@@ -281,5 +282,15 @@ class FormResource extends Resource
         $lines = array_filter(array_map(trim(...), preg_split('/[\r\n,]+/', is_string($typed) ? $typed : '') ?: []), fn (string $line): bool => $line !== '');
 
         return array_values(array_unique(array_map(fn (string $line): string => InboxForm::hostOf($line) ?? $line, $lines)));
+    }
+
+    public function getHeaderWidgets(): array
+    {
+        return FormsOffWidget::whileOff();
+    }
+
+    public function getRecordHeaderWidgets(): array
+    {
+        return FormsOffWidget::whileOff();
     }
 }

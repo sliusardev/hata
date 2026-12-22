@@ -54,7 +54,7 @@ final class FeaturesPage extends Page
 
     public function navigationIcon(): string
     {
-        return 'adjustments-horizontal';
+        return 'power';
     }
 
     public function navigationGroup(): string

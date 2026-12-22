@@ -69,6 +69,17 @@ group Administration, order 32, no item while no feature is declared.
 
 `php artisan hata:admin` lists the features with their state, default and category.
 
+## Hata's own feature: `forms`
+
+In the category `site`, on by default. While it is off:
+
+- `hata_form_url()` gives an empty string, with no query and no warning; `POST /f/{code}` answers as for a form switched off (410
+  `inactive`); nothing is stored. Deliveries of messages taken before go on.
+- A theme shows its form inside `@hataFeature('forms')`, or only when the address is not empty:
+  `@if ($action = hata_form_url('contact'))`.
+- The admin hides nothing. Over the lists of forms, messages and channels and over a form's page stands a notice
+  (`Hata\Inbox\Widgets\FormsOffWidget`), with a link to the Features page for who has `features.view`.
+
 ## Storage
 
 One site setting, `features`: a map of key to state, only for the features whose state differs from the default. No row
@@ -84,4 +95,5 @@ refuses a key without a switch. It checks no permission. The setting is one of `
 
 ## Tests
 
-`tests/Feature/Features`: `FeaturesTest` (the registry, the checks, storage), `FeaturesPageTest` (the page, the action).
+`tests/Feature/Features`: `FeaturesTest` (the registry, the checks, storage), `FeaturesPageTest` (the page, the action),
+`FormsFeatureTest` (Hata's own feature).

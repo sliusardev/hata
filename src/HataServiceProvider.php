@@ -268,7 +268,8 @@ class HataServiceProvider extends ServiceProvider
         $this->app->singleton(PublicMetaHooks::class);
         $this->app->singleton(DashboardWidgets::class);
         $this->app->singleton(SiteFeatures::class, fn (): SiteFeatures => (new SiteFeatures)
-            ->category(Feature::DEFAULT_CATEGORY, 'hata::features.categories.site', 10));
+            ->category(Feature::DEFAULT_CATEGORY, 'hata::features.categories.site', 10)
+            ->add(Feature::make('forms')->label('hata::features.forms.label')->description('hata::features.forms.description')->order(10)));
         $this->app->singleton(Channels::class, function (): Channels {
             $channels = (new Channels)
                 ->add(new ChannelEntry('email', EmailChannel::class, 10))

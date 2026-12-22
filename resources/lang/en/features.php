@@ -19,6 +19,13 @@ return [
         'body' => 'This part disappears from the site for every visitor at once. Nothing is deleted: you can switch it on again at any time.',
         'submit' => 'Switch off',
     ],
+    'forms' => [
+        'label' => 'Contact forms',
+        'description' => 'Visitors can send messages through the forms on the site. Off, the forms disappear and nothing is accepted; messages you already have stay.',
+        'off_heading' => 'Forms are off for the whole site',
+        'off_message' => 'Visitors do not see the forms, and no messages are accepted. The ones already here stay.',
+        'off_link' => 'Open Features',
+    ],
     'messages' => [
         'turned_on' => '“:feature” is on.',
         'turned_off' => '“:feature” is off.',
