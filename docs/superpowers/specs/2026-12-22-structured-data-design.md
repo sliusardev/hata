@@ -1,6 +1,6 @@
 # Structured data for search engines
 
-Date: 2026-12-22. Target: v0.38.0. Status: **in progress**, the scope approved by the owner; "Call" marks the author's
+Date: 2026-12-22. Target: v0.38.0. Status: **released in v0.38.0**, the scope approved by the owner; "Call" marks the author's
 decision, open to correction. Roadmap item 5.
 
 ## Intent
