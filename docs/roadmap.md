@@ -6,8 +6,8 @@ file and the designs are **living**: see "How the documents are kept".
 | # | What | Release | Status | Design |
 |---|---|---|---|---|
 | 1 | Plugins: a package connects to a panel in one line | v0.34.0 | released | [plugins](superpowers/specs/2026-12-22-plugins-design.md) |
-| 2 | Features: parts of the site switched on and off | v0.35.0 | **next** | [features](superpowers/specs/2026-12-22-features-design.md) |
-| 3 | Redirects: old address → new one, in the admin | v0.36.0 | designed | [redirects](superpowers/specs/2026-12-22-redirects-design.md) |
+| 2 | Features: parts of the site switched on and off | v0.35.0 | released | [features](superpowers/specs/2026-12-22-features-design.md) |
+| 3 | Redirects: old address → new one, in the admin | v0.36.0 | **next** | [redirects](superpowers/specs/2026-12-22-redirects-design.md) |
 | 4 | Analytics and cookie consent | v0.36.0 | designed | [analytics](superpowers/specs/2026-12-22-analytics-consent-design.md) |
 | 5 | Structured data for search engines | v0.36.0 | designed | [structured data](superpowers/specs/2026-12-22-structured-data-design.md) |
 | 6 | Export of lists to CSV and XLSX | v0.37.0, with the shop's orders | designed | [export](superpowers/specs/2026-12-22-export-design.md) |

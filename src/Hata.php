@@ -7,6 +7,7 @@ use Hata\Actions\Registry\ActionRegistries;
 use Hata\Actions\Registry\ActionScope;
 use Hata\Channels\Channels;
 use Hata\Contracts\HataUser;
+use Hata\Features\Features;
 use Hata\Models\Concerns\IsHataUser;
 use Hata\Pages\Pages;
 use Hata\Panels\CurrentPanel;
@@ -324,6 +325,15 @@ final class Hata
     public static function channels(): Channels
     {
         return app(Channels::class);
+    }
+
+    /**
+     * The parts of the site that are switched on and off in the admin: `Hata::features()->add(Feature::make('cart'))` in
+     * a provider's `boot()`, `Hata::features()->active('cart')` where the part is drawn or done.
+     */
+    public static function features(): Features
+    {
+        return app(Features::class);
     }
 
     public static function assets(): AdminAssets

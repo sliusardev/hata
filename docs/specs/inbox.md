@@ -62,7 +62,7 @@ InboxMessage`, which throws `SubmissionRefused` (`status`, `error`). In order:
 
 | # | Check | Refusal |
 |---|---|---|
-| 1 | the form exists; it is on | 404 `not_found`; 410 `inactive` |
+| 1 | the form exists; it is on, and so are the site's forms (the feature `forms`, [features](features.md)) | 404 `not_found`; 410 `inactive` |
 | 2 | unless `own_site_only` is off and `allowed_domains` empty: `Sec-Fetch-Site` is `same-origin`, or the host of `Origin`, else (none, or `null`) of `Referer`, is the site's own (the request's or that of `APP_URL`) or, with `own_site_only` off, in `allowed_domains`; `www.`, the port and the letter case do not count, an international name matches its ASCII form | 403 `domain` |
 | 3 | the body (`Submission::fromRequest()`): 50 fields, 10 KB a value, 64 KB of names and values in all, two levels below a field (`a[b][c]`); a JSON body is an object | 413 `too_large`; 422 `invalid` |
 | 4 | `rate_limit` messages of a visitor in ten minutes, then `hata.forms.max_per_minute` (120) of the form from everyone | 429 `rate_limited` |
@@ -281,6 +281,8 @@ A message's page shows its fields, and beside them, in the tab JSON, the same as
 - What a visitor typed is escaped everywhere. A link is made only of a whole value that is a valid address, a phone, or an
   `http(s)` page (`Contacts::href()`); an address is encoded in `mailto:`, since a valid one may hold `?` and `&`.
 
+While the feature `forms` is off, the lists and a form's page stay open under a notice that says so.
+
 ### Forms
 
 **A form's page has two tabs** (`hasCombinedRelationManagerTabsWithContent()`, `ContentTabPosition::After`): Messages
@@ -350,7 +352,9 @@ the prefix of the `Referer` when it is this site (no prefix: the default languag
 ## In a theme
 
 `hata_form_url('contact')` (`src/Inbox/helpers.php`) gives the address by the form's `key`: the code differs between
-databases, the key does not. An unknown key gives an empty string and one warning in the log per request. The keys are read
+databases, the key does not. An unknown key gives an empty string and one warning in the log per request; while the
+feature `forms` is off ([features](features.md)) every key gives an empty string, so a theme shows its form inside
+`@if ($action = hata_form_url('contact'))` or `@hataFeature('forms')`. The keys are read
 once per request (`FormAddresses`, scoped), whatever the number of forms on the page.
 
 ```html

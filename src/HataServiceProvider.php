@@ -45,7 +45,10 @@ use Hata\Console\Commands\SyncPermissions;
 use Hata\Content\BlocksCluster;
 use Hata\Content\Pages\BlockPositionsPage;
 use Hata\Contracts\HataUser;
+use Hata\Features\Feature;
+use Hata\Features\Features as SiteFeatures;
 use Hata\Http\Middleware\AuthorizeResourcePage;
+use Hata\Http\Middleware\EnsureFeatureIsActive;
 use Hata\Http\Middleware\EnsureRegistrationIsEnabled;
 use Hata\Http\Middleware\LookUpContent;
 use Hata\Http\Middleware\RedirectToLanguagePrefix;
@@ -59,6 +62,7 @@ use Hata\Livewire\Account\AppearancePage;
 use Hata\Livewire\Account\LanguagePage;
 use Hata\Livewire\Account\ProfilePage;
 use Hata\Livewire\Account\SecurityPage;
+use Hata\Livewire\Admin\FeaturesPage;
 use Hata\Livewire\Admin\Maintenance\MaintenanceActionsPage;
 use Hata\Livewire\Admin\Maintenance\MaintenanceCluster;
 use Hata\Livewire\Admin\Maintenance\MaintenanceJournalPage;
@@ -195,7 +199,7 @@ class HataServiceProvider extends ServiceProvider
      *
      * @var list<class-string<Page>>
      */
-    private const array OWN_PAGES = [MediaLibraryPage::class, MediaOptimizePage::class, MediaMovePage::class, ThemesPage::class, BlockPositionsPage::class, MaintenanceActionsPage::class, MaintenanceJournalPage::class, MaintenanceLogsPage::class, SiteSettingsPage::class, AccessSettingsPage::class, MailSettingsPage::class, FormsSettingsPage::class, LanguagesSettingsPage::class, ContentTypesSettingsPage::class, AppearanceSettingsPage::class, MediaSettingsPage::class, LanguagePage::class, SecurityPage::class, AppearancePage::class];
+    private const array OWN_PAGES = [MediaLibraryPage::class, MediaOptimizePage::class, MediaMovePage::class, ThemesPage::class, FeaturesPage::class, BlockPositionsPage::class, MaintenanceActionsPage::class, MaintenanceJournalPage::class, MaintenanceLogsPage::class, SiteSettingsPage::class, AccessSettingsPage::class, MailSettingsPage::class, FormsSettingsPage::class, LanguagesSettingsPage::class, ContentTypesSettingsPage::class, AppearanceSettingsPage::class, MediaSettingsPage::class, LanguagePage::class, SecurityPage::class, AppearancePage::class];
 
     /**
      * The account's Profile page class from `hata.account.profile_page` (default `ProfilePage`), refused unless it is
@@ -263,6 +267,9 @@ class HataServiceProvider extends ServiceProvider
         $this->app->singleton(PublicViewData::class);
         $this->app->singleton(PublicMetaHooks::class);
         $this->app->singleton(DashboardWidgets::class);
+        $this->app->singleton(SiteFeatures::class, fn (): SiteFeatures => (new SiteFeatures)
+            ->category(Feature::DEFAULT_CATEGORY, 'hata::features.categories.site', 10)
+            ->add(Feature::make('forms')->label('hata::features.forms.label')->description('hata::features.forms.description')->order(10)));
         $this->app->singleton(Channels::class, function (): Channels {
             $channels = (new Channels)
                 ->add(new ChannelEntry('email', EmailChannel::class, 10))
@@ -429,6 +436,9 @@ class HataServiceProvider extends ServiceProvider
         $settings->define('content_prefix_default', 'hata.content.prefix_default', 'bool');
         $settings->define('content_disabled_types', 'hata.content.disabled_types');
 
+        // The features switched away from their defaults
+        $settings->define(SiteFeatures::SETTING, 'hata.features', 'array');
+
         // Search and sharing
         $settings->define('site_description', 'hata.seo.description', 'array');
         $settings->define('og_image', 'hata.seo.image', 'int');
@@ -502,6 +512,8 @@ class HataServiceProvider extends ServiceProvider
         Livewire::addPersistentMiddleware(ServePanel::class);
         // A resource's replaced page keeps its resource's permission check on its update requests.
         Livewire::addPersistentMiddleware(AuthorizeResourcePage::class);
+        // A component on the page of a feature stops answering once the feature is switched off.
+        Livewire::addPersistentMiddleware(EnsureFeatureIsActive::class);
         // The browser calls only the actions of Hata's engine components (pages, resource screens, widgets), never their declaration or records (`BrowserCalls`).
         before('call', fn (mixed $component, mixed $method) => BrowserCalls::guard($component, $method));
         // A Hata page's own `save()` of its form runs only through the form's Save (`Page::guardFormSave()`).
@@ -919,6 +931,7 @@ class HataServiceProvider extends ServiceProvider
         Blade::directive('hataLanguages', fn (string $classes): string => "<?php echo view('hata::partials.site.language-switcher', ['classes' => ".(trim($classes) === '' ? '[]' : $classes).'])->render(); ?>');
         Blade::directive('hataBlocks', fn (string $position): string => '<?php echo app(\\'.Blocks::class."::class)->render({$position}); ?>");
         Blade::directive('hataBuilder', fn (string $arguments): string => '<?php echo app(\\'.BuilderBlocks::class."::class)->render({$arguments}); ?>");
+        Blade::if('hataFeature', fn (string $key): bool => Hata::features()->active($key));
         Blade::directive('hataFonts', fn (): string => '<?php echo \\'.HataAssets::class.'::fonts(); ?>');
     }
 
@@ -931,6 +944,8 @@ class HataServiceProvider extends ServiceProvider
     {
         /** @var Kernel $kernel */
         $kernel = $this->app->make(HttpKernel::class);
+
+        Route::aliasMiddleware('hata.feature', EnsureFeatureIsActive::class);
 
         $kernel->appendMiddlewareToGroup('web', SetLocale::class);
         $kernel->appendMiddlewareToGroup('web', UseThemeForLivewire::class);

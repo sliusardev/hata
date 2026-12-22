@@ -14,6 +14,7 @@ use Hata\Forms\Components\Placeholder;
 use Hata\Forms\Components\TextInput;
 use Hata\Forms\Components\Toggle;
 use Hata\Inbox\Deliverer;
+use Hata\Inbox\Widgets\FormsOffWidget;
 use Hata\Models\InboxChannel;
 use Hata\Notifications\Notification;
 use Hata\Tables\Columns\IconColumn;
@@ -317,5 +318,10 @@ class FormChannelResource extends Resource
         } catch (DecryptException) {
             return null;
         }
+    }
+
+    public function getHeaderWidgets(): array
+    {
+        return FormsOffWidget::whileOff();
     }
 }

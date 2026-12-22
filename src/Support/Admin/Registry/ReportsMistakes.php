@@ -29,7 +29,7 @@ trait ReportsMistakes
         unset(self::$warned[static::class]);
     }
 
-    private function report(string $message): void
+    protected function report(string $message): void
     {
         if (app()->environment('local', 'testing')) {
             throw new LogicException($message);

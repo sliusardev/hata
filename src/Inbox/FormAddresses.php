@@ -2,6 +2,7 @@
 
 namespace Hata\Inbox;
 
+use Hata\Hata;
 use Hata\Models\InboxForm;
 use Illuminate\Support\Facades\Log;
 
@@ -22,10 +23,15 @@ final class FormAddresses
     private array $warned = [];
 
     /**
-     * The address, or an empty string with one warning in the log for a key no form has.
+     * The address, or an empty string: while the feature `forms` is off, and, with one warning in the log, for a key no
+     * form has.
      */
     public function url(string $key): string
     {
+        if (Hata::features()->inactive('forms')) {
+            return '';
+        }
+
         $this->codes ??= InboxForm::query()->whereNotNull('key')->pluck('code', 'key')->all();
 
         if (isset($this->codes[$key])) {

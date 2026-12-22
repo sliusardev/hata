@@ -11,6 +11,7 @@ return [
         'form-messages' => 'Form messages',
         'form-channels' => 'Form channels',
         'settings' => 'Site settings',
+        'features' => 'Features',
         'maintenance' => 'Maintenance',
         'themes' => 'Themes',
         'home' => 'Home page',
@@ -65,6 +66,10 @@ return [
         ],
         'settings' => [
             'edit' => 'Editing site settings',
+        ],
+        'features' => [
+            'view' => 'See which parts of the site are on',
+            'edit' => 'Switch parts of the site on and off',
         ],
         'maintenance' => [
             'run' => 'Run migrations, seeders and cache commands',

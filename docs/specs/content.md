@@ -1433,7 +1433,7 @@ content type is on), then the other resources', then a module source's (each `<u
   scheduled record goes live without a write), the latest `entry_groups.updated_at` (linking and unlinking a translation
   touch the groups, not the records, since that is not an edit) and the `updated_at` of the settings that change the
   sitemap (`Sitemap::SETTINGS`: `content_locales`, `content_default_locale`, `content_prefix_default`,
-  `content_disabled_types`, `theme`; the media probe's stored-only settings are left out) and of the marker
+  `content_disabled_types`, `features`, `theme`; the media probe's stored-only settings are left out) and of the marker
   `sitemap_changed_at`, which `SiteSettings::put()` rewrites whenever one of those is stored or removed (a removed row,
   such as a language's address prefix reset, leaves no `updated_at` behind), and the latest of the
   other sources' `lastModified()` (content types are covered by that query and skipped; the other resources' is one query per public

@@ -4,6 +4,7 @@ namespace Hata\Inbox;
 
 use Hata\Enums\MessageStatus;
 use Hata\Events\FormMessageReceived;
+use Hata\Hata;
 use Hata\Models\InboxForm;
 use Hata\Models\InboxMessage;
 use Illuminate\Cache\RateLimiter;
@@ -37,7 +38,7 @@ final class ReceiveMessage
      */
     public function handle(InboxForm $form, Request $request): InboxMessage
     {
-        if (! $form->is_active) {
+        if (! $form->is_active || Hata::features()->inactive('forms')) {
             throw new SubmissionRefused(410, 'inactive');
         }
 

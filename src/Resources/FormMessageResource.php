@@ -17,6 +17,7 @@ use Hata\Forms\Components\Textarea;
 use Hata\Inbox\Contacts;
 use Hata\Inbox\Deliveries;
 use Hata\Inbox\Messages;
+use Hata\Inbox\Widgets\FormsOffWidget;
 use Hata\Models\InboxMessage;
 use Hata\Resources\RelationManagers\DeliveriesRelationManager;
 use Hata\Support\Admin\Lists\ListContext;
@@ -314,5 +315,10 @@ class FormMessageResource extends Resource
     private function mayEdit(): Closure
     {
         return fn (HataUser $user): bool => $this->allows('edit', $user);
+    }
+
+    public function getHeaderWidgets(): array
+    {
+        return FormsOffWidget::whileOff();
     }
 }

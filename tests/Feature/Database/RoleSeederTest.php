@@ -15,6 +15,8 @@ test('it creates the system roles with their default permissions', function () {
         ->and($roles['admin']->permissions->pluck('name')->sort()->values()->all())->toBe([
             'admin.access',
             'company.view',
+            'features.edit',
+            'features.view',
             'form-channels.create',
             'form-channels.delete',
             'form-channels.edit',

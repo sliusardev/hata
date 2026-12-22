@@ -9,6 +9,8 @@ test('it creates every registered permission', function () {
     expect(Permission::pluck('name')->sort()->values()->all())->toBe([
         'admin.access',
         'company.view',
+        'features.edit',
+        'features.view',
         'form-channels.create',
         'form-channels.delete',
         'form-channels.edit',
@@ -58,7 +60,7 @@ test('running it again does not duplicate permissions', function () {
 
     $this->artisan('hata:permissions-sync')->assertSuccessful();
 
-    expect(Permission::count())->toBe(43);
+    expect(Permission::count())->toBe(45);
 });
 
 test('it creates permissions registered by modules', function () {
