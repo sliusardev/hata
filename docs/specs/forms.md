@@ -447,7 +447,8 @@ TextInput::make('stock')->integer()->rules(['min:0']);
 
 Several lines of plain text.
 
-- **Stores** the text trimmed, null when empty. **Validates** `string|max:5000`.
+- **Stores** the text trimmed, null when empty. **Validates** `string|max:5000`, or its `maxLength(int $length)`.
+- **`rows(int $rows)`**: the lines the input shows, 3 by default (both Filament's names).
 - **Everywhere** (as `TextInput`). A view prints it escaped; `displayFields()` marks it `multiline` (print with
   `white-space: pre-line`).
 - **`recommendedLength(?int $length)`** (Hata's own; Filament has no such method, its limits are `maxLength()` and

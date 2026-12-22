@@ -207,6 +207,7 @@ class RedirectResource extends Resource
                         ->label('hata::redirects.paste.label')
                         ->helperText('hata::redirects.paste.hint')
                         ->placeholder("/old-page.html → /new-page\n/shop/item?id=5 → /shop/item-5")
+                        ->rows(12)
                         ->maxLength(self::LIST_MAX)
                         ->rules([self::linesRule()])
                         ->required(),

@@ -6,7 +6,7 @@
 @if ($recommended !== null)
     <div x-data="{ get count() { return Array.from(String($wire.$get(@js($model)) ?? '')).length } }">
 @endif
-<flux:textarea wire:model="{{ $model }}" :label="$field->isLabelHidden ? null : ($fieldLabel ?? $field->labelText())" :aria-label="$field->isLabelHidden ? ($fieldLabel ?? $field->labelText()) : null" :description-trailing="$field->getHelperText()" :placeholder="(method_exists($field, 'getPlaceholder') ? $field->getPlaceholder() : null)" :disabled="$readOnly" rows="3" resize="vertical" />
+<flux:textarea wire:model="{{ $model }}" :label="$field->isLabelHidden ? null : ($fieldLabel ?? $field->labelText())" :aria-label="$field->isLabelHidden ? ($fieldLabel ?? $field->labelText()) : null" :description-trailing="$field->getHelperText()" :placeholder="(method_exists($field, 'getPlaceholder') ? $field->getPlaceholder() : null)" :disabled="$readOnly" :rows="$field->rows ?? 3" resize="vertical" />
 @if ($recommended !== null)
         <p class="mt-1 text-end text-xs tabular-nums text-zinc-500 dark:text-zinc-400" x-bind:class="count > {{ $recommended }} && 'text-amber-600! dark:text-amber-400!'" data-test="recommended-length">
             <span x-text="count">{{ mb_strlen((string) data_get($this, $model)) }}</span> / {{ $recommended }}

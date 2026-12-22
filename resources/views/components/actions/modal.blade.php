@@ -30,6 +30,7 @@
                 '6xl' => 'md:w-[72rem]',
                 default => 'md:w-[80rem]',
             };
+            // md:max-w-full below: Flux holds a centred modal at max-w-xl otherwise
             $modalIcon = $modalAction->getModalIcon();
             $iconTone = match ($modalAction->getModalIconColor()) {
                 'danger' => 'bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-400',
@@ -50,7 +51,7 @@
         <flux:modal
             wire:key="hata-action-modal-{{ $modalIndex }}"
             :variant="$flyout ? 'flyout' : null"
-            :class="'w-full '.$modalWidth"
+            :class="'w-full '.$modalWidth.($flyout ? '' : ' md:max-w-full')"
             x-init="$nextTick(() => $el.querySelector('dialog')?.showModal())"
             x-on:close="$wire.mountedActions.length > {{ $modalIndex }} && $wire.unmountAction()"
             data-test="action-modal-{{ $modalAction->getName() }}"

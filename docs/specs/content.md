@@ -1092,7 +1092,7 @@ ContentRouter::PATH_PATTERN)->middleware(LookUpContent::class)->fallback()->name
 `localized.content` (`{locale}/{path}`).
 `PATH_PATTERN` is lowercase slugs joined by `/` (`[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)*`): any other
 address (`/favicon.ico`, `/wp-login.php`, `/.env`, `/about_us`, `/про-нас`, `/about//team`, `/About`, `/en/favicon.ico`)
-matches neither copy and stays the router's own 404, before any middleware: no session, no query (asserted, also in the
+matches neither copy and stays the router's own 404, before any middleware: no session, and the one query for a redirect ([redirects](redirects.md)) (asserted, also in the
 cached table). Every path the application can store fits it, so `Entry::url()` never fails the route's parameter check.
 Both copies are fallbacks:
 every explicit route (admin, Fortify, settings, media, `up`, Livewire, the home page) is tried first, and the prefixed
@@ -1458,7 +1458,7 @@ load, so a site serving its own files gets 404 from Hata).
 
 `tests/Feature/Content/PublicContentTest.php`: a page in the default language and its translation under the prefix, a
 nested path, a record under a type's base and the bare base, the trailing slash, addresses that cannot be content (the
-router's 404 with no query and no session), `GET /logout`, `url()` for the deepest and longest stored shapes, the cost
+router's 404 with one query for a redirect and no session), `GET /logout`, `url()` for the deepest and longest stored shapes, the cost
 on a one-language site, the hidden record's 404 equal to a missing one, the image, the SEO title, the
 rendered body, no Livewire or script files, the public stylesheet instead of the admin's; preview (draft, scheduled and trashed are 404 for a guest and a user without
 `pages.edit`; the strip, `noindex`, `no-store` and the edit link for an editor; the scheduled date in the site's

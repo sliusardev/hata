@@ -164,6 +164,7 @@ name to this index, in the same commit.
 126. The migrations are folded once more, before the first real site
 127. A package connects to a panel through a plugin; a panel's lists add up; `translationPrefix()` on resources and pages
 128. Features: parts of the site switched on and off, declared in code, for the whole site
+129. Redirects are looked up at the 404, and kept one hop long as they are saved
 
 ## Conventions
 
@@ -181,4 +182,4 @@ What is built next, in which order, with a design each: [docs/roadmap.md](docs/r
 
 Read the spec of a section before changing it. **Every change to a section's routes, permissions, forms, actions or rules updates its spec in the same commit; a new section gets a new spec, linked here.**
 
-`docs/specs/`: [account](docs/specs/account.md), [panels](docs/specs/panels.md), [users](docs/specs/users.md), [roles](docs/specs/roles.md), [languages](docs/specs/languages.md), [content](docs/specs/content.md), [site-settings](docs/specs/site-settings.md), [media](docs/specs/media.md), [admin-menu](docs/specs/admin-menu.md), [admin-extensions](docs/specs/admin-extensions.md), [package](docs/specs/package.md), [maintenance](docs/specs/maintenance.md), [themes](docs/specs/themes.md), [resources](docs/specs/resources.md), [forms](docs/specs/forms.md), [hata-pages](docs/specs/hata-pages.md), [blocks](docs/specs/blocks.md), [widgets](docs/specs/widgets.md), [notifications](docs/specs/notifications.md), [inbox](docs/specs/inbox.md) (public forms, messages, channels), [features](docs/specs/features.md) (parts of the site switched on and off); the step-by-step [theme guide](docs/theme-guide.md) (keep in step with the starter).
+`docs/specs/`: [account](docs/specs/account.md), [panels](docs/specs/panels.md), [users](docs/specs/users.md), [roles](docs/specs/roles.md), [languages](docs/specs/languages.md), [content](docs/specs/content.md), [site-settings](docs/specs/site-settings.md), [media](docs/specs/media.md), [admin-menu](docs/specs/admin-menu.md), [admin-extensions](docs/specs/admin-extensions.md), [package](docs/specs/package.md), [maintenance](docs/specs/maintenance.md), [themes](docs/specs/themes.md), [resources](docs/specs/resources.md), [forms](docs/specs/forms.md), [hata-pages](docs/specs/hata-pages.md), [blocks](docs/specs/blocks.md), [widgets](docs/specs/widgets.md), [notifications](docs/specs/notifications.md), [inbox](docs/specs/inbox.md) (public forms, messages, channels), [features](docs/specs/features.md) (parts of the site switched on and off), [redirects](docs/specs/redirects.md) (old address → new one); the step-by-step [theme guide](docs/theme-guide.md) (keep in step with the starter).

@@ -95,6 +95,7 @@ it('adds a pasted list after showing what becomes of it', function () {
     $list = redirectsList()->call('mountAction', 'paste', [], ['placement' => 'header'])
         ->set('mountedActionsData.0.pairs', $text)
         ->assertDontSeeHtml('redirects-preview')
+        ->assertSeeHtml(['rows="12"', 'md:w-[48rem] md:max-w-full'])
         ->call('mountedActionStep', 1)
         ->assertSeeHtml('redirects-preview')
         ->assertSee([__('hata::redirects.paste.states.added').': 2', __('hata::redirects.paste.states.repeated').': 1', __('hata::redirects.paste.states.wrong').': 1', __('hata::redirects.problems.target_empty')]);

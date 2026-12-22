@@ -113,6 +113,10 @@ Three fixed items in a group of their own, `forms` (150, after the content, [inb
 `forms.view`), `form-messages` ("Messages", icon `inbox`, 20, for `form-messages.view`), whose badge is the count of new
 messages (one cache read), and `form-channels` ("Channels", icon `paper-airplane`, 30, for `form-channels.view`).
 
+## The redirects item
+
+`redirects` ("Redirects", icon `arrow-uturn-right`, Administration, 25, for `redirects.view`; [redirects](redirects.md)).
+
 ## The site settings item
 
 The "Site settings" item (Administration group, the cluster `settings`, `admin.clusters.settings`, `/admin/settings`) has

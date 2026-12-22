@@ -1,6 +1,6 @@
 # Redirects: old address → new one
 
-Date: 2026-12-22. Target: v0.36.0. Status: **designed**, the scope approved by the owner; "Call" marks the author's
+Date: 2026-12-22. Target: v0.36.0. Status: **in progress**, the scope approved by the owner; "Call" marks the author's
 decision, open to correction. Roadmap item 3.
 
 ## Intent
@@ -95,3 +95,16 @@ A page that opens: nothing. A 404: one indexed query, and one deferred update wh
 ## Changes
 
 - 2026-12-22: written.
+- 2026-12-22, while building:
+  - **A column `target_path_hash`**: without it, finding what points at a new source would read the whole table. And
+    `search_index`, which a core resource's search needs.
+  - **A middleware for two kinds of addresses.** `/index.php?id=5`, the design's own example, never becomes a 404: PHP takes
+    `index.php` for this site's front controller and the home page opens. An address without its language's prefix is
+    first sent to the prefixed one, where no redirect is written. Both are looked up before that; one query, only for them.
+  - **The visitor's query is carried only when the redirect was found by the path alone.** Found with its query, that query
+    has done its work, and carrying it on could lead back to the same redirect.
+  - **The rules are in the model**, not in the resource, so any code that saves a redirect keeps them.
+  - **"Never used" is a tab**, not a filter: a filter compares a column with a value, and a tab shows its count.
+  - **`put()` never overwrites** an old address that has a redirect, so an import run again keeps what an editor changed.
+  - **Not covered: `/?p=12`** (WordPress without pretty addresses). It opens the home page, and looking it up would cost a
+    query on every visit of the home page with a query, an advertisement's among them.

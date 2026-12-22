@@ -945,7 +945,7 @@ class HataServiceProvider extends ServiceProvider
 
     /**
      * `SetLocale` runs on the whole `web` group; `RedirectToLanguagePrefix` and then `LookUpContent` before the
-     * session starts (routes/web.php), so a prefix redirect looks nothing up. What a public form sends is stored as it
+     * session starts (routes/web.php), so a prefix redirect looks up nothing but an old address (`RedirectOldAddresses`). What a public form sends is stored as it
      * was typed, so Laravel's global trimming and emptying of input leave its address alone.
      */
     private function configureMiddleware(): void

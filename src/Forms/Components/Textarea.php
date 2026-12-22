@@ -14,6 +14,21 @@ class Textarea extends Field
     public ?int $recommendedLength = null;
 
     /**
+     * How many lines the input shows (`rows()`).
+     */
+    public int $rows = 3;
+
+    /**
+     * The lines the input shows before it scrolls (Filament's name); it may be dragged taller.
+     */
+    public function rows(int $rows): static
+    {
+        $this->rows = max(1, $rows);
+
+        return $this;
+    }
+
+    /**
      * The most characters a text may have (`maxLength()`).
      */
     public int $maxLength = 5000;
