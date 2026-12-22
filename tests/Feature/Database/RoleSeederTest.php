@@ -23,6 +23,7 @@ test('it creates the system roles with their default permissions', function () {
             'form-channels.view',
             'form-messages.delete',
             'form-messages.edit',
+            'form-messages.export',
             'form-messages.view',
             'forms.create',
             'forms.delete',
