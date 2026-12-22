@@ -314,7 +314,7 @@ describe('a message', function () {
         $message = inboxMessage();
         inboxReader();
 
-        messagePage($message)->set('data.note', 'Call on Monday')->call('save')->assertHasNoErrors();
+        messagePage($message)->assertDontSee('hata_resources.')->set('data.note', 'Call on Monday')->call('save')->assertHasNoErrors();
         expect($message->refresh()->note)->toBe('Call on Monday')->and($message->data)->toBe(['name' => 'Olena']);
     });
 

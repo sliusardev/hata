@@ -165,7 +165,8 @@ class FormMessageResource extends Resource
                 Placeholder::make('fields')->blade('hata::partials.admin.inbox.message-fields'),
             ]),
             Section::make('hata::inbox.messages.sections.note')->description('hata::inbox.messages.note_hint')->schema([
-                Textarea::make('note')->label(false),
+                // the first label is for screen readers
+                Textarea::make('note')->label('hata::inbox.messages.sections.note')->label(false),
             ]),
             Section::make('hata::inbox.messages.sections.details')->aside()->schema([
                 Placeholder::make('details')->blade('hata::partials.admin.inbox.message-details'),

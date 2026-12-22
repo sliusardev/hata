@@ -23,7 +23,7 @@
 
         <div data-menu-parent="{{ $item->key }}" @if ($holdsCurrent) data-menu-current @endif class="grid">
             <div class="relative">
-                <flux:sidebar.item :icon="$item->icon" :icon:variant="$holdsCurrent ? 'solid' : 'outline'" :href="$item->url()" :current="$isCurrent" :badge="$item->badgeText()" wire:navigate wire:key="nav-{{ $item->key }}" class="pe-9">
+                <flux:sidebar.item :icon="$item->icon" :icon:variant="$holdsCurrent ? 'solid' : 'outline'" :href="$item->url()" :current="$isCurrent" :badge="$item->badgeText()" wire:navigate wire:key="nav-{{ $item->key }}" class="pe-9 not-in-data-flux-sidebar-collapsed-desktop:pe-9!">
                     {{ \Hata\Support\Translation\VendorTranslations::label($item->label) }}
                 </flux:sidebar.item>
 
