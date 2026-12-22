@@ -25,5 +25,6 @@ return [
         'spam' => 'Spam',
     ],
     'page' => 'Sent from the page',
+    'form_fields' => 'Form fields',
     'other_fields' => 'Other fields',
 ];

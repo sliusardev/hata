@@ -200,7 +200,8 @@ on the model (below).
 - A resource's relation managers (`getRelations()`, and a module's `Hata::relations()`) are checked when the resource is
   first used, not at registration ("Relation managers"), so a related resource may register later, from another
   provider.
-- Each resource registers its permissions (`view`, `create`, `edit`, `delete`; `view` alone for a read-only one) with
+- Each resource registers its permissions (`view`, `create`, `edit`, `delete`; `view` alone for a read-only one; `export` too with an
+  exporter, [exports](exports.md)) with
   `PermissionRegistry` under its key, labelled by the site's `hata_permissions.php`. Run
   `php artisan hata:permissions-sync`, then give them to roles.
 
@@ -914,6 +915,7 @@ through its member; a site may use one in its own map (`DeleteAction::make()` re
 | bulk | `delete`, `publish`, `unpublish`; trash: `restore`, `forceDelete` | each selected record the user may act on; the toast counts the done and the kept ones |
 | toolbar | `emptyTrash` | in the Trash tab without a search, while it holds something the user may delete |
 | header (`index`) | `create` | a primary button to the create page (labelled by `createLabel()`), for a user who may `create`; not on a group's list, which keeps its members' own create control (`createMembers()`) |
+| header (`index`), bulk | `export` | with an exporter (`$exporter`), for users with `<key>.export`: the list or the ticked rows in a file ([exports](exports.md)) |
 | header (`edit`) | `viewOnSite`, `replicate` (off until turned on), `delete`; trash: `restore`, `forceDelete` | the record page's title row ("Header actions" under the form); since v0.32.0 each but Restore stands in the header's "⋮" ("The header's "⋮" menu") |
 | form | `save`, `cancel` | the bar under the record form: `SaveAction` submits the form (labelled as the header's Save: Publish, Schedule, Save draft on a publishing form), `CancelAction` (`data-test="cancel-record"`) links back to the list, or to the parent's page when a relation manager opened the form |
 
@@ -1543,7 +1545,7 @@ The generic pages, actions and registries build addresses through `getUrl()` / `
 
 `readOnly()` returning true makes a resource that only shows its records: no Add, no Delete, no bulk actions, the
 form opens for viewing only, and `SaveRecord`/`DeleteRecord` refuse every write whatever the user's permissions
-(`allows()`). Only `<key>.view` is registered. Hata's `edit` row action reads "View" (with the eye icon) for a user who
+(`allows()`). Only `<key>.view` is registered, and `<key>.export` with an exporter. Hata's `edit` row action reads "View" (with the eye icon) for a user who
 may view; a site's own row action with the key `edit` is relabelled too. Delete stays registered but allows nothing, so
 a forged row delete is a 403; a forged bulk delete is a 404, because the bulk bar names only the actions it shows. A
 site that removed Hata's `edit` sees the relabel as an unmatched `modify()` in `hata:admin`.

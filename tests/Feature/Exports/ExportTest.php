@@ -269,7 +269,7 @@ it('gives each field of one form\'s messages a column, and spam only on its tab'
 
     InboxMessage::factory()->create(['data' => ['city' => 'Львів']]);
 
-    expect(array_column($rows(['tab' => 'all']), 0))->toContain(__('hata::inbox.messages.sections.fields'), 'city: Львів', "name: Оля\nphone: +380441234567");
+    expect(array_column($rows(['tab' => 'all']), 0))->toContain(__('hata::exports.form_fields'), 'city: Львів', "name: Оля\nphone: +380441234567");
 });
 
 it('gathers a stranger\'s many fields in one column past the limit', function () {

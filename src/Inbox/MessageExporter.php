@@ -26,7 +26,7 @@ final class MessageExporter extends Exporter
             ExportColumn::make('number')->label('hata::inbox.messages.columns.number'),
             ExportColumn::make('created_at')->label('hata::inbox.messages.columns.created_at'),
             ExportColumn::make('form.name')->label('hata::inbox.messages.columns.form'),
-            ExportColumn::make('data')->label('hata::inbox.messages.sections.fields')
+            ExportColumn::make('data')->label('hata::exports.form_fields')
                 ->state(fn (InboxMessage $record): string => self::asText($record->filledFields()))
                 ->columnsUsing(self::fieldColumns(...)),
             ExportColumn::make('status')->label('hata::exports.status')

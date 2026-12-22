@@ -6,7 +6,7 @@ This file is a map. The detail lives in the specs and decisions below: read the 
 
 ## Stack (verified 2026-12-22)
 
-PHP `^8.4` (local 8.4; CI 8.5), Laravel `^13.48`, Livewire `^4.4.13` (SFC, no Volt), Flux `~2.22.0` **free only** (pinned to the minor: its CSS is compiled into `dist/`), Blaze 1.0, spatie/laravel-permission 8.6, Fortify 1.45, Testbench 11.5, Pest 5.5, Larastan 3.16 level 7, Pint 1.33, intervention/image 4.4, flysystem-aws-s3-v3 3.35, symfony/html-sanitizer 8.2.2, Tailwind 4 built by vite-plus, Tiptap 3.35 and CodeMirror 6 (npm, lazy-loaded chunks). Exact versions: `composer.json`, `package.json`.
+PHP `^8.4` (local 8.4; CI 8.5), Laravel `^13.48`, Livewire `^4.4.13` (SFC, no Volt), Flux `~2.22.0` **free only** (pinned to the minor: its CSS is compiled into `dist/`), Blaze 1.0, spatie/laravel-permission 8.6, Fortify 1.45, Testbench 11.5, Pest 5.5, Larastan 3.16 level 7, Pint 1.33, intervention/image 4.4, flysystem-aws-s3-v3 3.35, symfony/html-sanitizer 8.2.2, openspout 5.16, Tailwind 4 built by vite-plus, Tiptap 3.35 and CodeMirror 6 (npm, lazy-loaded chunks). Exact versions: `composer.json`, `package.json`.
 
 **Flux free:** `table` (sortable, paginate), `pagination`, `modal`, native `select`, `checkbox`, `badge`, `callout`, `dropdown`. Never a Pro component (`select variant="listbox"`, date pickers, `autocomplete`).
 
@@ -168,6 +168,7 @@ name to this index, in the same commit.
 130. Trackers load in the browser, after the visitor's yes, and the server prints one page for all
 131. A page describes itself to search engines through `PageMeta::schema()`, and says only what is true and visible
 132. The whole site has fields as a page has, and the site declares them in code
+133. An export is the list itself, written to a file, and a resource switches it on by naming an exporter
 
 ## Conventions
 
@@ -185,4 +186,4 @@ What is built next, in which order, with a design each: [docs/roadmap.md](docs/r
 
 Read the spec of a section before changing it. **Every change to a section's routes, permissions, forms, actions or rules updates its spec in the same commit; a new section gets a new spec, linked here.**
 
-`docs/specs/`: [account](docs/specs/account.md), [panels](docs/specs/panels.md), [users](docs/specs/users.md), [roles](docs/specs/roles.md), [languages](docs/specs/languages.md), [content](docs/specs/content.md), [site-settings](docs/specs/site-settings.md), [media](docs/specs/media.md), [admin-menu](docs/specs/admin-menu.md), [admin-extensions](docs/specs/admin-extensions.md), [package](docs/specs/package.md), [maintenance](docs/specs/maintenance.md), [themes](docs/specs/themes.md), [resources](docs/specs/resources.md), [forms](docs/specs/forms.md), [hata-pages](docs/specs/hata-pages.md), [blocks](docs/specs/blocks.md), [widgets](docs/specs/widgets.md), [notifications](docs/specs/notifications.md), [inbox](docs/specs/inbox.md) (public forms, messages, channels), [features](docs/specs/features.md) (parts of the site switched on and off), [redirects](docs/specs/redirects.md) (old address → new one), [analytics](docs/specs/analytics.md) (counters and cookie consent), [global-fields](docs/specs/global-fields.md) (fields of the whole site); the step-by-step [theme guide](docs/theme-guide.md) (keep in step with the starter).
+`docs/specs/`: [account](docs/specs/account.md), [panels](docs/specs/panels.md), [users](docs/specs/users.md), [roles](docs/specs/roles.md), [languages](docs/specs/languages.md), [content](docs/specs/content.md), [site-settings](docs/specs/site-settings.md), [media](docs/specs/media.md), [admin-menu](docs/specs/admin-menu.md), [admin-extensions](docs/specs/admin-extensions.md), [package](docs/specs/package.md), [maintenance](docs/specs/maintenance.md), [themes](docs/specs/themes.md), [resources](docs/specs/resources.md), [forms](docs/specs/forms.md), [hata-pages](docs/specs/hata-pages.md), [blocks](docs/specs/blocks.md), [widgets](docs/specs/widgets.md), [notifications](docs/specs/notifications.md), [inbox](docs/specs/inbox.md) (public forms, messages, channels), [features](docs/specs/features.md) (parts of the site switched on and off), [redirects](docs/specs/redirects.md) (old address → new one), [analytics](docs/specs/analytics.md) (counters and cookie consent), [global-fields](docs/specs/global-fields.md) (fields of the whole site), [exports](docs/specs/exports.md) (lists to XLSX and CSV); the step-by-step [theme guide](docs/theme-guide.md) (keep in step with the starter).
