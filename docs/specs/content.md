@@ -1378,6 +1378,10 @@ replace or remove each by its key:
 - A page (hierarchical) has no breadcrumbs: `Entry::breadcrumbs()` makes no query, so its parents are not known. A list has none
   either: its trail is one step.
 - A page replaced by `getPublicPages()` gets only what its hooks add.
+- A home drawn without a home record (the theme's own home, Hata's plain home) runs no `publicMeta()` and no hooks: its view
+  changes a block itself, `app(PageMeta::class)->schema('organization', …)`. A site with a route of its own for `/` gets neither
+  `organization` nor `website`, since `HomeController` does not run.
+- A block that cannot be written as JSON (`NAN`) is reported to the log, and the page prints no structured data.
 - **Cost:** no query; on the home page the site logo's, shared with the layout that prints the logo.
 
 ```php

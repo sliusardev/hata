@@ -72,6 +72,6 @@ public function publicMeta(Model $record, PageMeta $meta): void
 A package does the same from outside with `Hata::publicMeta()->on('resources.products')->add(…)`.
 
 The same key replaces a block and `null` removes it, Hata's own included: `organization`, `website`, `breadcrumbs`, `article`. Empty
-values are left out. Describe only what the visitor sees on the page: search engines treat the rest as cheating.
+values are left out. A theme's home page without a home record runs no hooks: call `schema()` in its view. Describe only what the visitor sees on the page: search engines treat the rest as cheating.
 
 To check a page, paste its code into Google's Rich Results Test or the validator of schema.org.

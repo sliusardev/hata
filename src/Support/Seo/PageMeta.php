@@ -5,6 +5,7 @@ namespace Hata\Support\Seo;
 use Hata\Models\Media;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Media\MediaAcceptance;
+use JsonException;
 
 /**
  * What the head of one public page says about it (title, description, canonical address, share image, type,
@@ -204,10 +205,17 @@ class PageMeta
             return null;
         }
 
-        return json_encode(
-            ['@context' => 'https://schema.org', '@graph' => array_values($this->schemas)],
-            JSON_HEX_TAG | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE,
-        ) ?: null;
+        try {
+            return json_encode(
+                ['@context' => 'https://schema.org', '@graph' => array_values($this->schemas)],
+                JSON_HEX_TAG | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR,
+            );
+        } catch (JsonException $e) {
+            // a value JSON has no word for (NAN): the page still opens, and the log says why it describes nothing
+            report($e);
+
+            return null;
+        }
     }
 
     /**

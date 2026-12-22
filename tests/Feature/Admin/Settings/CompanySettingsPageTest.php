@@ -52,6 +52,12 @@ it('stores a value per line and a text per language', function () {
     expect(Setting::query()->where('key', 'company_phones')->exists())->toBeFalse();
 });
 
+it('takes a phone copied from a web page', function () {
+    Livewire::test(CompanySettingsPage::class)->set('data.company_phones', "+380\u{A0}44\u{202F}123\u{2011}45\u{2013}67")->call('save')->assertHasNoErrors();
+
+    expect(config('hata.company.phones'))->toBe(['+380 44 123-45-67']);
+});
+
 it('refuses what is no phone, email, address or country', function (string $field, string $value) {
     Livewire::test(CompanySettingsPage::class)->set("data.{$field}", $value)->call('save')->assertHasErrors("data.{$field}");
 })->with([

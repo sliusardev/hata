@@ -119,13 +119,17 @@ final class CompanySettingsPage extends SettingsPage
     }
 
     /**
+     * The field's lines, without blanks and repeats. The spaces and dashes a text editor or a web page puts into a
+     * number (non-breaking, narrow, long) become plain ones: they look right, so nobody could see why they are refused.
+     *
      * @return list<string>
      */
     private static function lines(mixed $text): array
     {
-        $lines = is_string($text) ? preg_split('/\R/u', $text) : [];
+        $text = is_string($text) ? (string) preg_replace(['/\R/u', '/\p{Zs}/u', '/[\x{2010}-\x{2015}\x{2212}]/u'], ["\n", ' ', '-'], $text) : '';
+        $lines = explode("\n", $text);
 
-        return array_values(array_unique(array_filter(array_map(trim(...), $lines ?: []), fn (string $line): bool => $line !== '')));
+        return array_values(array_unique(array_filter(array_map(trim(...), $lines), fn (string $line): bool => $line !== '')));
     }
 
     /**
