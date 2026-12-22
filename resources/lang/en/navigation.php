@@ -21,6 +21,7 @@ return [
     'form_messages' => 'Messages',
     'forms' => 'Forms',
     'media' => 'Media',
+    'redirects' => 'Redirects',
     'roles' => 'Roles',
 
 ];

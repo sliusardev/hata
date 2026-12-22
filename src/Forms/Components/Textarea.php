@@ -14,6 +14,21 @@ class Textarea extends Field
     public ?int $recommendedLength = null;
 
     /**
+     * The most characters a text may have (`maxLength()`).
+     */
+    public int $maxLength = 5000;
+
+    /**
+     * The most characters the text may have, instead of 5000 (Filament's name); the column must have the room.
+     */
+    public function maxLength(int $length): static
+    {
+        $this->maxLength = max(1, $length);
+
+        return $this;
+    }
+
+    /**
      * Shows "N / <length>" under the field as one types, turning amber past it: a recommendation, not a rule (Hata's
      * own; Filament has no such method: a limit is `maxLength()`/`rules(['max:…'])`). Counted in the browser by
      * Alpine from the field's state, with no request.
@@ -27,7 +42,7 @@ class Textarea extends Field
 
     protected function typeRules(): array
     {
-        return ['string', 'max:5000'];
+        return ['string', 'max:'.$this->maxLength];
     }
 
     public function toStorage(mixed $formValue): mixed

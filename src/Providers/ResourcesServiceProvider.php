@@ -14,6 +14,7 @@ use Hata\Panels\Panels;
 use Hata\Resources\FormChannelResource;
 use Hata\Resources\FormMessageResource;
 use Hata\Resources\FormResource;
+use Hata\Resources\RedirectResource;
 use Hata\Resources\RelationManagers\RelationManagerRegistry;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceGroup;
@@ -78,6 +79,7 @@ class ResourcesServiceProvider extends ServiceProvider
             $resources->register($this->app->make(FormMessageResource::class));
             $resources->register($this->app->make(FormResource::class));
             $resources->register($this->app->make(FormChannelResource::class));
+            $resources->register($this->app->make(RedirectResource::class));
 
             /** @var list<class-string<\Hata\Resources\Resource>> $classes */
             $classes = config('hata.resources') ?? [];

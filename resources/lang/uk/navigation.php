@@ -21,6 +21,7 @@ return [
     'form_messages' => 'Повідомлення',
     'forms' => 'Форми',
     'media' => 'Медіа',
+    'redirects' => 'Редіректи',
     'roles' => 'Ролі',
 
 ];
