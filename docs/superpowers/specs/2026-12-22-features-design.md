@@ -1,6 +1,6 @@
 # Features: parts of the site switched on and off
 
-Date: 2026-12-22. Target: v0.35.0. Status: **designed**, the idea and the outline approved by the owner; "Call" marks the
+Date: 2026-12-22. Target: v0.35.0. Status: **in progress** (Task 1 done), the idea and the outline approved by the owner; "Call" marks the
 author's decision, open to correction. Roadmap item 2.
 
 ## Intent
@@ -106,4 +106,11 @@ A check: one look into an array read already. No feature asked: nothing. Asserte
 ## Changes
 
 - 2026-12-22: written.
+- 2026-12-22, Task 1:
+  - The setting is a map of key to state, not a list of keys: with a list, a release that changes a default would turn the
+    owner's choice around.
+  - It reaches `config('hata.features')` like the other settings, which gives cached config and workers for free.
+  - `remove()` leaves the feature known, at its default, and `modify()` still works on it: a site can fix a package's feature as off.
+  - A check while the application starts throws in `local` and `testing`, not only advice in the guide.
+  - The middleware takes several features and holds on Livewire's update requests too.
 - 2026-12-22: a page of its own instead of a tab of Site settings, and categories (owner).
