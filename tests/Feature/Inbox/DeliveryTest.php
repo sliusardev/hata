@@ -80,6 +80,26 @@ describe('receiving', function () {
         Queue::assertPushed(DeliverMessage::class, 1);
     });
 
+    it('costs five queries and one insert before the answer, whatever the number of channels', function () {
+        Queue::fake();
+        $form = recordingForm();
+        InboxChannel::factory()->count(4)->usedBy($form)->create();
+        $queries = [];
+        $answered = false;
+        Event::listen(RequestHandled::class, function () use (&$answered): void {
+            $answered = true;
+        });
+        DB::listen(function ($query) use (&$queries, &$answered): void {
+            if (! $answered) {
+                $queries[] = $query->sql;
+            }
+        });
+
+        $this->postJson("/f/{$form->code}", ['name' => 'a'])->assertOk();
+
+        expect($queries)->toHaveCount(6)->and(InboxDelivery::query()->count())->toBe(5);
+    });
+
     it('stores the message without deliveries when the channels keep changing', function () {
         Queue::fake();
         $form = recordingForm();
