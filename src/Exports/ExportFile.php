@@ -33,6 +33,11 @@ final class ExportFile
     private const int CELL_MAX = 32767;
 
     /**
+     * In characters: a date and time fits, where a spreadsheet's own width shows `#####`.
+     */
+    private const float COLUMN_WIDTH = 20;
+
+    /**
      * @param  iterable<list<mixed>>  $rows
      * @param  string  $path  a file, or `php://output` for a CSV
      * @param  string|null  $workFolder  where an XLSX keeps its parts until it is whole; the caller deletes it
@@ -48,14 +53,15 @@ final class ExportFile
      */
     private static function xlsx(iterable $rows, string $path, ?string $workFolder): int
     {
-        $writer = new Writer(new Options(tempFolder: $workFolder));
+        $writer = new Writer(new Options(DEFAULT_COLUMN_WIDTH: self::COLUMN_WIDTH, tempFolder: $workFolder));
         $writer->openToFile($path);
         $time = new Style()->withFormat('yyyy-mm-dd hh:mm');
         $day = new Style()->withFormat('yyyy-mm-dd');
+        $heading = new Style(fontBold: true);
         $written = -1;
 
         foreach ($rows as $row) {
-            $writer->addRow(new Row(array_map(fn (mixed $value): Cell => self::cell(self::plain($value), $time, $day), $row)));
+            $writer->addRow(new Row(array_map(fn (mixed $value): Cell => $written < 0 ? new StringCell((string) $value, $heading) : self::cell(self::plain($value), $time, $day), $row)));
             $written++;
         }
 

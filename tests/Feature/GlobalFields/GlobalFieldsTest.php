@@ -6,6 +6,8 @@ use Hata\Forms\Components\MediaFile;
 use Hata\Forms\Components\Repeater;
 use Hata\Forms\Components\RichEditor;
 use Hata\Forms\Components\Section;
+use Hata\Forms\Components\Tab;
+use Hata\Forms\Components\Tabs;
 use Hata\Forms\Components\Textarea;
 use Hata\Forms\Components\TextInput;
 use Hata\Forms\Components\Toggle;
@@ -312,3 +314,37 @@ it('is listed by hata:admin with its mistakes too', function () {
 
     $this->artisan('hata:admin')->expectsOutputToContain('fields [hours]')->assertSuccessful();
 });
+
+it('lays the fields out in tabs and saves them all with one Save', function () {
+    Hata::globalFields()->add('company', fn (): array => [
+        Tabs::make()->tabs([
+            Tab::make('Company')->id('company')->schema([TextInput::make('legal_name')]),
+            Tab::make('Phones')->id('phones')->schema([Textarea::make('phones')->translatable(), TextInput::make('hours')->required()]),
+        ]),
+    ]);
+
+    $page = Livewire::test(GlobalFieldsSettingsPage::class)->assertSee('Company')->assertSee('Phones');
+    $page->set('data.legal_name', 'Hata LLC')->set('data.hours', '')->call('save')->assertHasErrors('data.hours');
+    $page->set('data.hours', '9-18')->set('data.phones.uk', '044')->call('save')->assertHasNoErrors();
+
+    expect(freshField('legal_name'))->toBe('Hata LLC')
+        ->and(freshField('hours'))->toBe('9-18')
+        ->and(freshField('phones', 'uk'))->toBe('044');
+});
+
+it('comes back to the open tab after Save', function (string $from, string $to) {
+    contactFields();
+
+    // Livewire's test client sends no headers with an update
+    $forget = \Livewire\on('call', fn () => request()->headers->set('referer', url($from)));
+
+    try {
+        Livewire::test(GlobalFieldsSettingsPage::class)->set('data.hours', '10-19')->call('save')->assertRedirect(url($to));
+    } finally {
+        $forget();
+    }
+})->with([
+    ['/admin/settings/global-fields?tab=phones', '/admin/settings/global-fields?tab=phones'],
+    ['/admin/settings/global-fields', '/admin/settings/global-fields'],
+    ['/elsewhere?tab=phones', '/admin/settings/global-fields'],
+]);

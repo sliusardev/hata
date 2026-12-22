@@ -103,6 +103,11 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.39.1
+
+- A settings page (global fields included) comes back to the open tab after Save, when its `Tabs` have `persistTabInQueryString()`.
+- An exported XLSX has a bold heading and wider columns: dates were shown as `#####` until one widened the column.
+
 ### What changed for v0.39.0 (exports)
 
 Decision 133; the reference is [exports](exports.md). To update: `composer update sliusardev/hata` (it brings `openspout/openspout`), then

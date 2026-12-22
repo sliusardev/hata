@@ -444,3 +444,12 @@ it('clears what a dead export left behind', function () {
     expect(array_map(basename(...), glob("{$folder}/*")))->toBe(['new.xlsx']);
     File::deleteDirectory($folder);
 });
+
+it('makes the columns of an XLSX wide enough for a date', function () {
+    $path = written(ExportFormat::Xlsx, [['Added'], [now()]]);
+    $zip = new ZipArchive;
+    $zip->open($path);
+
+    expect($zip->getFromName('xl/worksheets/sheet1.xml'))->toMatch('/defaultColWidth="20(\.0)?"/')
+        ->and($zip->getFromName('xl/styles.xml'))->toContain('<b/>');
+});
