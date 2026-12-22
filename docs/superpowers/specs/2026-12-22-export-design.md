@@ -1,6 +1,6 @@
 # Export of lists to CSV and XLSX
 
-Date: 2026-12-22. Target: v0.36.0, with the shop's orders. Status: **designed**. Roadmap item 5.
+Date: 2026-12-22. Target: v0.37.0, with the shop's orders. Status: **designed**. Roadmap item 6.
 
 The design was approved by the owner on 2026-12-18 and put off: [actions](2026-12-18-actions-design.md), "Part 5" and "Streamed
 export". It stands. This document repeats its outline, and adds what the forms and the shop have taught since. Where the two

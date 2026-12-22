@@ -6,13 +6,14 @@ file and the designs are **living**: see "How the documents are kept".
 | # | What | Release | Status | Design |
 |---|---|---|---|---|
 | 1 | Plugins: a package connects to a panel in one line | v0.34.0 | **next** | [plugins](superpowers/specs/2026-12-22-plugins-design.md) |
-| 2 | Redirects: old address → new one, in the admin | v0.35.0 | designed | [redirects](superpowers/specs/2026-12-22-redirects-design.md) |
-| 3 | Analytics and cookie consent | v0.35.0 | designed | [analytics](superpowers/specs/2026-12-22-analytics-consent-design.md) |
-| 4 | Structured data for search engines | v0.35.0 | designed | [structured data](superpowers/specs/2026-12-22-structured-data-design.md) |
-| 5 | Export of lists to CSV and XLSX | v0.36.0, with the shop's orders | designed | [export](superpowers/specs/2026-12-22-export-design.md) |
+| 2 | Features: parts of the site switched on and off | v0.35.0 | designed | [features](superpowers/specs/2026-12-22-features-design.md) |
+| 3 | Redirects: old address → new one, in the admin | v0.36.0 | designed | [redirects](superpowers/specs/2026-12-22-redirects-design.md) |
+| 4 | Analytics and cookie consent | v0.36.0 | designed | [analytics](superpowers/specs/2026-12-22-analytics-consent-design.md) |
+| 5 | Structured data for search engines | v0.36.0 | designed | [structured data](superpowers/specs/2026-12-22-structured-data-design.md) |
+| 6 | Export of lists to CSV and XLSX | v0.37.0, with the shop's orders | designed | [export](superpowers/specs/2026-12-22-export-design.md) |
 
-After item 1 the shop (a separate package, `hata-shop`) may begin; items 2 to 4 are needed before the first real site opens,
-item 5 when there are orders to export.
+After items 1 and 2 the shop (a separate package, `hata-shop`) may begin; items 3 to 5 are needed before the first real site
+opens, item 6 when there are orders to export.
 
 **Not planned now**, each may come later without breaking anything: a date-time field and a multiple `Select` (when
 something needs them), SMS as a channel (with the shop), Viber and WhatsApp (only when a client asks), a load test of the
