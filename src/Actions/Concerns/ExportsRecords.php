@@ -110,7 +110,7 @@ trait ExportsRecords
         );
 
         if ($this->isQueued) {
-            ExportRecords::dispatch($request->toArray())->onQueue(config('hata.exports.queue'));
+            ExportRecords::dispatch($request->toArray());
 
             return (string) __('hata::exports.queued');
         }

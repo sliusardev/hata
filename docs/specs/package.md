@@ -111,7 +111,9 @@ migration, no assets.
 
 - **Form messages** export to XLSX or CSV: the whole list as it is filtered, or the ticked ones.
 - **A site's own lists**: `protected static ?string $exporter` on a resource or a content type.
-- **Config** `hata.exports` (`disk`, `queue`, `keep_days`), the command `hata:exports-prune` in the daily schedule, the addresses
+- **Queue workers** read roles and permissions anew before each job, so a permission given now needs no restart. Restart them after
+  the update as always (`queue:restart`).
+- **Config** `hata.exports` (`disk`, `connection`, `queue`, `keep_days`), the command `hata:exports-prune` in the daily schedule, the addresses
   `/exports/…`.
 
 ### What changed for v0.38.0 (structured data and global fields)

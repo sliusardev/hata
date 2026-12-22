@@ -189,6 +189,7 @@ use Illuminate\View\Compilers\BladeCompiler;
 use InvalidArgumentException;
 use Laravel\Fortify\Features;
 use Livewire\Livewire;
+use Spatie\Permission\PermissionRegistrar;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
@@ -830,6 +831,8 @@ class HataServiceProvider extends ServiceProvider
 
             $this->app->make(SiteSettings::class)->apply();
             $this->app->make(DirectServing::class)->refresh();
+            // a role changed since the worker started
+            $this->app->make(PermissionRegistrar::class)->clearPermissionsCollection();
             Mail::forgetMailers();
         });
     }

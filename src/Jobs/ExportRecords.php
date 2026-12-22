@@ -3,6 +3,7 @@
 namespace Hata\Jobs;
 
 use Hata\Actions\Action;
+use Hata\Actions\Media\MoveMediaToDisk;
 use Hata\Contracts\HataUser;
 use Hata\Exports\ExportRequest;
 use Hata\Exports\Exports;
@@ -29,12 +30,22 @@ class ExportRecords implements ShouldQueue
 
     public int $tries = 1;
 
-    public int $timeout = 1800;
+    /**
+     * The most a job may take, seconds; less on a queue that hands a job out again sooner (`retry_after`).
+     */
+    private const int SECONDS = 1800;
+
+    public int $timeout;
 
     /**
      * @param  array<string, mixed>  $export  `ExportRequest::toArray()`
      */
-    public function __construct(public array $export) {}
+    public function __construct(public array $export)
+    {
+        $connection = config('hata.exports.connection');
+        $this->onConnection($connection)->onQueue(config('hata.exports.queue'));
+        $this->timeout = app(MoveMediaToDisk::class)->clampToRetryWindow(self::SECONDS, $connection);
+    }
 
     public function handle(Exports $exports): void
     {
@@ -48,10 +59,9 @@ class ExportRecords implements ShouldQueue
         $this->as($user, $export->locale, function () use ($exports, $export, $user): void {
             $resource = $exports->authorize($export, $user);
             $file = Str::ulid().'.'.$export->format->extension();
-            $path = (string) tempnam(sys_get_temp_dir(), 'hata-export');
+            [$path, $rows] = $exports->writeFile($export, $resource);
 
             try {
-                $rows = $exports->write($export, $resource, $path);
                 $stream = fopen($path, 'r');
 
                 if ($stream === false || ! Storage::disk((string) config('hata.exports.disk'))->writeStream(Exports::FOLDER.'/'.$file, $stream)) {
@@ -71,6 +81,8 @@ class ExportRecords implements ShouldQueue
                     Action::make('download')->label('hata::exports.download')->url(URL::temporarySignedRoute('exports.file', now()->addDays($days), [
                         'file' => $file,
                         'user' => $export->userId,
+                        'panel' => $export->panel,
+                        'resource' => $export->resource,
                         'name' => $resource->getExporter()::getFileName($resource).'.'.$export->format->extension(),
                     ])),
                 ])

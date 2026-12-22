@@ -13,6 +13,7 @@ use OpenSpout\Common\Entity\Cell\NumericCell;
 use OpenSpout\Common\Entity\Cell\StringCell;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Common\Entity\Style\Style;
+use OpenSpout\Writer\XLSX\Options;
 use OpenSpout\Writer\XLSX\Writer;
 use RuntimeException;
 use Stringable;
@@ -34,25 +35,27 @@ final class ExportFile
     /**
      * @param  iterable<list<mixed>>  $rows
      * @param  string  $path  a file, or `php://output` for a CSV
+     * @param  string|null  $workFolder  where an XLSX keeps its parts until it is whole; the caller deletes it
      * @return int the number of rows, the heading aside
      */
-    public static function write(ExportFormat $format, iterable $rows, string $path): int
+    public static function write(ExportFormat $format, iterable $rows, string $path, ?string $workFolder = null): int
     {
-        return $format === ExportFormat::Xlsx ? self::xlsx($rows, $path) : self::csv($rows, $path, $format === ExportFormat::Csv);
+        return $format === ExportFormat::Xlsx ? self::xlsx($rows, $path, $workFolder) : self::csv($rows, $path, $format === ExportFormat::Csv);
     }
 
     /**
      * @param  iterable<list<mixed>>  $rows
      */
-    private static function xlsx(iterable $rows, string $path): int
+    private static function xlsx(iterable $rows, string $path, ?string $workFolder): int
     {
-        $writer = new Writer;
+        $writer = new Writer(new Options(tempFolder: $workFolder));
         $writer->openToFile($path);
-        $date = new Style()->withFormat('yyyy-mm-dd hh:mm');
+        $time = new Style()->withFormat('yyyy-mm-dd hh:mm');
+        $day = new Style()->withFormat('yyyy-mm-dd');
         $written = -1;
 
         foreach ($rows as $row) {
-            $writer->addRow(new Row(array_map(fn (mixed $value): Cell => self::cell(self::plain($value), $date), $row)));
+            $writer->addRow(new Row(array_map(fn (mixed $value): Cell => self::cell(self::plain($value), $time, $day), $row)));
             $written++;
         }
 
@@ -61,11 +64,12 @@ final class ExportFile
         return max(0, $written);
     }
 
-    private static function cell(string|int|float|DateTimeInterface $value, Style $date): Cell
+    private static function cell(string|int|float|DateTimeInterface|DateOnly $value, Style $time, Style $day): Cell
     {
         return match (true) {
             is_string($value) => new StringCell(mb_substr($value, 0, self::CELL_MAX)),
-            $value instanceof DateTimeInterface => new DateTimeCell($value, $date),
+            $value instanceof DateTimeInterface => new DateTimeCell($value, $time),
+            $value instanceof DateOnly => new DateTimeCell($value->date, $day),
             // a spreadsheet keeps 15 digits of a number: a longer one is a code
             is_int($value) && abs($value) >= 10 ** 15 => new StringCell((string) $value),
             default => new NumericCell($value),
@@ -86,10 +90,17 @@ final class ExportFile
         }
 
         foreach ($rows as $row) {
-            fputcsv($file, array_map(function (mixed $value): string {
+            fputcsv($file, array_map(function (mixed $value) use ($forExcel): string {
                 $value = self::plain($value);
 
-                return $value instanceof DateTimeInterface ? $value->format('Y-m-d H:i') : (is_string($value) ? self::harmless($value) : (string) $value);
+                return match (true) {
+                    $value instanceof DateTimeInterface => $value->format('Y-m-d H:i'),
+                    $value instanceof DateOnly => $value->date->format('Y-m-d'),
+                    is_string($value) => self::harmless($value),
+                    // where lists are separated by semicolons, numbers have a decimal comma
+                    is_float($value) && $forExcel => str_replace('.', ',', (string) $value),
+                    default => (string) $value,
+                };
             }, $row), $forExcel ? ';' : ',', '"', '', "\r\n");
             $written++;
 
@@ -106,10 +117,10 @@ final class ExportFile
     /**
      * A value as a cell takes it; a date in the site's timezone.
      */
-    private static function plain(mixed $value): string|int|float|DateTimeInterface
+    private static function plain(mixed $value): string|int|float|DateTimeInterface|DateOnly
     {
         return match (true) {
-            is_int($value), is_string($value) => $value,
+            is_int($value), is_string($value), $value instanceof DateOnly => $value,
             is_float($value) => is_finite($value) ? $value : '',
             $value === null => '',
             is_bool($value) => (string) __('hata::exports.'.($value ? 'yes' : 'no')),
@@ -123,8 +134,21 @@ final class ExportFile
         };
     }
 
+    /**
+     * An apostrophe before whatever a spreadsheet would run as a formula: at the start, and after a separator or a line
+     * break inside, where the text splits when the file is opened with the other separator.
+     */
     private static function harmless(string $value): string
     {
-        return preg_match('/^[=+\-@\t\r]/', $value) === 1 && preg_match('/^[+-]?[\d\s().,-]+\z/', $value) !== 1 ? "'".$value : $value;
+        if (strpbrk($value, "=+-@\t\r") === false) {
+            return $value;
+        }
+
+        if (preg_match('/^[\t\r]/', $value) === 1) {
+            $value = "'".$value;
+        }
+
+        // a phone or a number is left whole
+        return (string) preg_replace('/(?:^|(?<=[;,\t\r\n]))(?![+-]?[\d ().-]+(?:[;,\t\r\n]|\z))(?= *=|[+\-@])/', "'", $value);
     }
 }

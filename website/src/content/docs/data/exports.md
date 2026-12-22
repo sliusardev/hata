@@ -58,7 +58,8 @@ public function getHeaderActions(string $page): array
 }
 ```
 
-This needs a queue worker and the panel's notifications. Files are deleted after seven days (`hata.exports.keep_days`).
+This needs a queue worker and the panel's notifications. An export that takes over 80 seconds needs a greater
+`retry_after` on its queue connection (`config/queue.php`). Files are deleted after seven days (`hata.exports.keep_days`).
 
 ## Which format
 

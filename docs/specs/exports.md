@@ -31,7 +31,7 @@ final class OrderExporter extends Exporter
 
 That adds the built-in actions `export` in the list's title row and in the selection bar, and the permission `<key>.export`:
 run `php artisan hata:permissions-sync` and give it to roles. It is apart from `view`, since a file leaves the site. Its label is
-"Export" until the site writes one in `hata_permissions.php`. A read-only resource may have an export. Without an exporter nothing
+"Export" until the site writes one in `hata_permissions.php`. A site's subclass of a core resource (`UserResource`) gets it the same way. A read-only resource may have an export. Without an exporter nothing
 changes and nothing is asked. A group of resources (`ResourceGroup`) and a relation manager's list have no export.
 
 The actions are changed as any built-in: `getHeaderActions('index')` and `bulkActions()` with
@@ -46,11 +46,13 @@ The actions are changed as any built-in: `getHeaderActions('index')` and `bulkAc
 | `ExportColumn` | |
 |---|---|
 | `make('maker.name')` | the attribute, or a relation's through a dot (one query per chunk of rows) |
-| `label()` | the heading; else the resource's `fields.<name>` line, as in the list (`maker.name` is headed by `fields.maker`), else the name in words |
+| `label()` | the heading; else the resource's `fields.<name>` line, as in the list (`maker.name` is headed by `fields.maker`), else the name in words; `label($text, translate: false)` prints a text from data as it is |
 | `state(fn (Order $record) => …)` | the value itself. Load what it reads in `modifyQuery()`, or each row costs a query |
 | `formatStateUsing(fn ($state, $record) => …)` | changes the value; not called for null |
 | `enabledByDefault(false)` | not ticked when the dialog opens |
 | `columnsUsing(fn (Builder $query) => [...])` | several columns known only from the records, in place of this one |
+
+A narrower list belongs in the resource's `getEloquentQuery()`: what a site's own list page adds in `recordQuery()` the export does not see.
 
 `Exporter::modifyQuery($query)` narrows the list's query or loads relations; `getFileName($resource)` names the file.
 
@@ -58,10 +60,11 @@ The actions are changed as any built-in: `getHeaderActions('index')` and `bulkAc
 
 - **CSV for Excel** is UTF-8 with a byte order mark and `;` between values, which Excel opens by a double click where its list
   separator is a semicolon; **for other programs**, commas and no mark.
-- Dates are in the site's timezone (`Y-m-d H:i`; real dates in XLSX), yes and no in words, a list of values as "a, b", an enum as its
+- Dates are in the site's timezone (`Y-m-d H:i`; real dates in XLSX); an attribute with a `date` cast is a day, never shifted
+  (`state()` that returns one formats it itself). Decimals are numbers, with a comma in CSV for Excel. Yes and no in words, a list of values as "a, b", an enum as its
   value. A whole number of 16 digits or more is text in XLSX: a spreadsheet would round it.
-- **Formulas:** a text starting with `=`, `+`, `-`, `@`, a tab or a carriage return stays text: a text cell in XLSX, a leading apostrophe
-  in CSV. Phones and numbers (`+380 44 123-45-67`, `-5`) stay as they are.
+- **Formulas:** a text starting with `=`, `+`, `-`, `@`, a tab or a carriage return stays text: a text cell in XLSX, an apostrophe
+  before it in CSV, inside a text too after a separator or a line break (the file may be opened with the other separator). Phones and numbers (`+380 44 123-45-67`, `-5`) stay as they are.
 
 ## How it runs
 
@@ -72,14 +75,19 @@ on the server.
   `/exports/{token}` (`exports.show`). A CSV is written as it downloads; an XLSX through a temporary file.
 - **`queued()`**: the job `Hata\Jobs\ExportRecords` runs as the user, in their language, writes to `hata-exports/<ulid>` on
   `hata.exports.disk` and notifies them, of a failure too. The link (`exports.file`) is signed and opens for that user alone. Files
-  are deleted after `hata.exports.keep_days` by `hata:exports-prune`, daily.
+  are deleted after `hata.exports.keep_days` by `hata:exports-prune`, daily. The job is stopped 10 seconds before the connection's
+  `retry_after` (90 on a stock site), or a second worker would take it and report a failure: for longer exports raise it, or name a
+  connection of their own in `hata.exports.connection`.
 
-`Exports::authorize()` asks everything again in both: the user, the panel, the resource in it, the list's permission and `export`.
+`Exports::authorize()` asks everything again in both: the user, the panel, the resource in it, the list's permission and `export`;
+a queued file asks again at each download. The panel's `authMiddleware()` runs on both addresses, and `verified`.
 The rows come from `ResourceListQuery`, which shares the list page's own code (`QueriesResourceList`), so a filter, a scope or a tab
-narrows the file as it does the screen. A record added while the file is written stays out. Every export is logged: the user, the list,
-the number of rows, the format, never the data.
+narrows the file as it does the screen. The list is fixed by its keys at the start: a record added stays
+out, one that leaves the tab meanwhile (a message read) stays in, one deleted for good is left out. Every export is logged, at its start
+(a download broken off has given rows away too) and at its end: the user, the list, the format, the number of rows, never the data.
+Files are built in `storage/framework/hata-exports` and deleted; the prune clears what a killed process left there.
 
-**Cost:** nothing on a list, but the button. An export reads chunks of 500 records and holds one row at a time: 100,000 rows took 5
+**Cost:** nothing on a list, but the button. An export reads the keys, then chunks of 500 records, one query per relation each: 100,000 rows took 5
 to 7 seconds and under 2 MB more memory than the request itself, the same as 10,000.
 
 ## Form messages
@@ -90,7 +98,7 @@ column holds all the fields as text. Spam is exported from its own tab only.
 
 ## Config
 
-`hata.exports`: `disk` (`local`; keep it private), `queue` (null: the default one), `keep_days` (7).
+`hata.exports`: `disk` (`local`; keep it private), `connection` and `queue` (null: the default ones), `keep_days` (7).
 
 ## Tests
 

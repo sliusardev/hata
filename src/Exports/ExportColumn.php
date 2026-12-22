@@ -3,12 +3,12 @@
 namespace Hata\Exports;
 
 use Closure;
+use DateTimeInterface;
 use Hata\Resources\Resource;
 use Hata\Support\Evaluator;
 use Hata\Support\Translation\VendorTranslations;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Str;
 
 /**
@@ -19,6 +19,8 @@ use Illuminate\Support\Str;
 final class ExportColumn
 {
     private ?string $label = null;
+
+    private bool $translatesLabel = true;
 
     private ?Closure $state = null;
 
@@ -38,10 +40,12 @@ final class ExportColumn
     /**
      * The column's heading, a translation key or a text; without one the resource's `fields.<name>` line, as in the
      * list (`maker.name` is headed by `fields.maker`), else the name in words.
+     * `translate: false` prints the text as it is: for a heading that comes from data.
      */
-    public function label(string $label): self
+    public function label(string $label, bool $translate = true): self
     {
         $this->label = $label;
+        $this->translatesLabel = $translate;
 
         return $this;
     }
@@ -97,15 +101,15 @@ final class ExportColumn
     public function heading(Resource $resource): string
     {
         if ($this->label !== null) {
-            return VendorTranslations::label($this->label);
+            return $this->translatesLabel ? VendorTranslations::label($this->label) : $this->label;
         }
 
         // a relation's column is headed by the relation's line, as in the list
         foreach ([$this->name, Str::beforeLast($this->name, '.')] as $name) {
-            $key = $resource->translationKey("fields.{$name}");
+            $line = VendorTranslations::labelAt($resource->translationKey("fields.{$name}"));
 
-            if (Lang::has($key)) {
-                return (string) __($key);
+            if ($line !== null) {
+                return $line;
             }
         }
 
@@ -128,9 +132,30 @@ final class ExportColumn
             ? Evaluator::evaluate($this->state, ['record' => $record], [Model::class => $record, $record::class => $record])
             : data_get($record, $this->name);
 
-        return $value !== null && $this->format !== null
+        if ($value === null) {
+            return null;
+        }
+
+        return $this->format !== null
             ? Evaluator::evaluate($this->format, ['state' => $value, 'record' => $record], [Model::class => $record, $record::class => $record])
-            : $value;
+            : ($this->state !== null ? $value : $this->asCast($record, $value));
+    }
+
+    /**
+     * What only the attribute's cast tells: a `date` has no time to shift, a `decimal` is a number though Laravel keeps it
+     * as a text (a longer one than a spreadsheet's 15 digits stays a text).
+     */
+    private function asCast(Model $record, mixed $value): mixed
+    {
+        $owner = str_contains($this->name, '.') ? data_get($record, Str::beforeLast($this->name, '.')) : $record;
+        $cast = $owner instanceof Model ? ($owner->getCasts()[Str::afterLast($this->name, '.')] ?? null) : null;
+
+        return match (true) {
+            ! is_string($cast) => $value,
+            $value instanceof DateTimeInterface && preg_match('/^(immutable_)?date(:|$)/', $cast) === 1 => new DateOnly($value),
+            is_string($value) && str_starts_with($cast, 'decimal') && is_numeric($value) && strlen($value) <= 16 => (float) $value,
+            default => $value,
+        };
     }
 
     /**

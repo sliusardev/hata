@@ -73,9 +73,11 @@ A list with the action: nothing. An export: chunks of 500, one row in memory at 
   One code for the screen and the file, and nothing rewritten: the existing suites pass unchanged.
 - 2026-12-23: a resource names its exporter in `$exporter`, which adds both actions and the permission, instead of listing the action by
   hand: the permission must be known before any list is drawn.
-- 2026-12-23: `lazyById` would lose the list's order, so rows are read by `lazy()`, up to the last key there was at the start: a new
-  message cannot shift the pages and repeat a row.
+- 2026-12-23: `lazyById` would lose the list's order, and pages by offset drop rows when others leave the list (found by the review), so
+  the keys are read first, in order, and the records by chunks of them.
 - 2026-12-23: messages get a column per field when all of them are of one form, whether by the filter, the search or the ticks.
 - 2026-12-23: **relation managers' lists have no export yet**: whose permission it is (the parent's or the related resource's) is not
   settled, and nothing needs it. Opening the related resource's own list and filtering it gives the same file.
 - 2026-12-23: measured on SQLite: 100,000 rows, CSV 5.4 s, XLSX 7 s, 1.4 MB over the request's memory in both, as with 10,000.
+- 2026-12-23: after the review: exports are logged at the start too, days are not shifted by the timezone, a queued file asks for the
+  permission at each download, formulas are caught after separators inside a text, and the job ends before `retry_after`.

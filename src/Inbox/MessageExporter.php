@@ -59,7 +59,7 @@ final class MessageExporter extends Exporter
         $names = array_keys($names);
         $own = array_slice($names, 0, self::MAX_FIELDS);
         $columns = array_map(fn (int|string $name): ExportColumn => ExportColumn::make('data')
-            ->label((string) $name)
+            ->label((string) $name, translate: false)
             ->state(fn (InboxMessage $record): ?string => $record->filledFields()[$name] ?? null), $own);
 
         if (count($names) > self::MAX_FIELDS) {
