@@ -3,9 +3,11 @@
 namespace Hata\Features;
 
 use Closure;
+use Hata\Models\Setting;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\Registry;
 use Hata\Support\Settings\SiteSettings;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 /**
@@ -144,21 +146,24 @@ final class Features extends Registry
     public function switch(array $states): void
     {
         foreach (array_keys($states) as $key) {
-            if (! $this->has($key)) {
+            if (! $this->has((string) $key)) {
                 throw new InvalidArgumentException("The feature [{$key}] has no switch: it is not declared, or it was removed.");
             }
         }
 
-        $settings = app(SiteSettings::class);
-        $declared = $this->declared();
+        DB::transaction(function () use ($states): void {
+            $stored = $this->lockStored();
 
-        $changed = array_filter(
-            [...(array) $settings->value(self::SETTING), ...$states],
-            fn (bool $on, string $key): bool => ! isset($declared[$key]) || $on !== $declared[$key]->default,
-            ARRAY_FILTER_USE_BOTH,
-        );
+            foreach ($states as $key => $on) {
+                if ($on === $this->declared()[$key]->default) {
+                    unset($stored[$key]);
+                } else {
+                    $stored[$key] = $on;
+                }
+            }
 
-        $settings->put([self::SETTING => $changed === [] ? null : $changed]);
+            app(SiteSettings::class)->put([self::SETTING => $stored === [] ? null : $stored]);
+        });
     }
 
     /**
@@ -215,5 +220,20 @@ final class Features extends Registry
     private function declared(): array
     {
         return $this->declared ??= parent::resolve()['entries'];
+    }
+
+    /**
+     * The stored states straight from the table, their row locked until the transaction ends, so two people who switch
+     * at once keep both changes. The row is made first: a missing one cannot be locked.
+     *
+     * @return array<array-key, bool>
+     */
+    private function lockStored(): array
+    {
+        Setting::query()->insertOrIgnore(['key' => self::SETTING, 'value' => json_encode('[]'), 'created_at' => now(), 'updated_at' => now()]);
+
+        $value = Setting::query()->where('key', self::SETTING)->lockForUpdate()->first()?->value;
+
+        return is_string($value) ? (array) json_decode($value, true) : [];
     }
 }

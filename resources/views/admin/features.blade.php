@@ -77,7 +77,7 @@
                                         <x-hata::admin.switch
                                             :on="$active"
                                             :label="__('hata::features.switch', ['feature' => $label])"
-                                            wire:click="toggle('{{ $feature->key }}')"
+                                            wire:click="toggle('{{ $feature->key }}', {{ $active ? 'false' : 'true' }})"
                                             wire:loading.attr="disabled"
                                             wire:target="toggle, turnOff"
                                             data-test="feature-switch-{{ $feature->key }}"

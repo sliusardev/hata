@@ -106,13 +106,15 @@ is chosen in Site settings → Languages and stored in `content.locales`. See `d
 ### What changed for v0.35.0 (features)
 
 Decision 128; the reference is [features](features.md). To update: `composer update sliusardev/hata` (a new helper file is
-autoloaded) and `php artisan hata:permissions-sync` for the new permissions. No migrations, no assets changed.
+autoloaded) and `php artisan db:seed --class='Hata\Database\Seeders\HataSeeder' --force`, which makes the new permissions and
+gives them to the role `admin`; `hata:permissions-sync` alone only makes them, to be ticked in Roles. No migrations, no assets
+changed.
 
 - **`Hata::features()`**: a site or a package declares parts of the site that its owner switches on and off in Administration →
   Features. Checks: `hata_feature('cart')`, `@hataFeature('cart')`, the middleware `hata.feature:cart`.
 - **The feature `forms`** switches every public form of the site off: `hata_form_url()` then gives an empty string, so show a form
   inside `@if ($action = hata_form_url('contact'))` or `@hataFeature('forms')`.
-- **Permissions**: `features.view`, `features.edit`; the role `admin` gets them.
+- **Permissions**: `features.view`, `features.edit`.
 - **Taken names**: a site's page or resource may not have the key `features`, nor its own permissions `features.*`.
 
 ### What changed for v0.34.0 (plugins)

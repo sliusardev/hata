@@ -61,13 +61,13 @@ test('a feature is switched on at once, and off after a confirmation', function 
     declareFeatures();
     $this->actingAs(featuresUser('features.view', 'features.edit'));
 
-    Livewire::test(FeaturesPage::class)->call('toggle', 'wishlist')->assertRedirect(route('admin.pages.features'));
+    Livewire::test(FeaturesPage::class)->call('toggle', 'wishlist', true)->assertRedirect(route('admin.pages.features'));
     expect(Hata::features()->active('wishlist'))->toBeTrue();
     Notification::assertNotified(__('hata::features.messages.turned_on', ['feature' => 'Wish list']));
 
     $page = Livewire::test(FeaturesPage::class, ['category' => 'shop'])
         ->set('category', 'shop')
-        ->call('toggle', 'cart')
+        ->call('toggle', 'cart', false)
         ->assertSet('showOffModal', true)
         ->assertNoRedirect();
     expect(Hata::features()->active('cart'))->toBeTrue();
@@ -76,13 +76,33 @@ test('a feature is switched on at once, and off after a confirmation', function 
     expect(Hata::features()->active('cart'))->toBeFalse();
 });
 
+test('a click on a page that is out of date never does the opposite', function () {
+    declareFeatures();
+    $this->actingAs(featuresUser('features.view', 'features.edit'));
+    $page = Livewire::test(FeaturesPage::class);
+    Hata::features()->switch(['cart' => false]);
+
+    // the page still shows it on, and the click means off
+    $page->call('toggle', 'cart', false)->assertSet('showOffModal', false)->assertRedirect(route('admin.pages.features'));
+
+    expect(Hata::features()->active('cart'))->toBeFalse();
+});
+
+test('a tab that is gone shows every category', function () {
+    declareFeatures();
+    $this->actingAs(featuresUser('features.view'));
+
+    Livewire::withQueryParams(['category' => 'gone'])->test(FeaturesPage::class)->assertSet('category', '');
+    Livewire::withQueryParams(['category' => 'shop'])->test(FeaturesPage::class)->assertSet('category', 'shop');
+});
+
 test('without features.edit the switches are disabled and the server refuses', function () {
     declareFeatures();
     $this->actingAs(featuresUser('features.view'));
 
     Livewire::test(FeaturesPage::class)
         ->assertDontSeeHtml('data-test="feature-switch-wishlist"')
-        ->call('toggle', 'wishlist')
+        ->call('toggle', 'wishlist', true)
         ->assertForbidden();
 
     expect(Hata::features()->active('wishlist'))->toBeFalse()

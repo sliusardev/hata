@@ -86,18 +86,19 @@ final class FeaturesPage extends Page
     }
 
     /**
-     * Switches a feature on at once; switching one off asks first, as a part of the site goes away.
+     * Switches a feature to the state the click asked for, never to the opposite of what is stored: the page may be out
+     * of date. On goes at once; off asks first, as a part of the site goes away.
      */
-    public function toggle(string $key, SwitchFeature $switchFeature): void
+    public function toggle(string $key, bool $on, SwitchFeature $switchFeature): void
     {
-        if (Hata::features()->has($key) && Hata::features()->active($key)) {
+        if (! $on && Hata::features()->has($key) && Hata::features()->active($key)) {
             $this->turningOff = $key;
             $this->showOffModal = true;
 
             return;
         }
 
-        $this->change($switchFeature, $key, true);
+        $this->change($switchFeature, $key, $on);
     }
 
     public function turnOff(SwitchFeature $switchFeature): void
@@ -113,10 +114,14 @@ final class FeaturesPage extends Page
     {
         $categories = Hata::features()->categories();
 
+        // a tab that is gone (its package was removed) shows everything
+        if (! isset($categories[$this->category])) {
+            $this->category = '';
+        }
+
         return view('hata::admin.features', [
             'categories' => $categories,
-            // a tab that is gone (its package was removed) shows everything
-            'open' => isset($categories[$this->category]) ? $this->category : '',
+            'open' => $this->category,
             'searchable' => array_sum(array_map(fn (array $category): int => count($category['features']), $categories)) > self::SEARCH_ABOVE,
             'editable' => Auth::user()?->can('features.edit') === true,
             'off' => Hata::features()->find($this->turningOff),

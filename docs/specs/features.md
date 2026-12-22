@@ -63,6 +63,7 @@ group Administration, order 32, no item while no feature is declared.
   with the Content types tab).
 - **A switch applies at once**, without Save. Switching off asks first. The change is `Hata\Actions\Settings\SwitchFeature` (checks
   `features.edit`, refuses a feature with no switch); then the page reloads, because the menu may follow a feature.
+- A click sends the state it asks for, so a page that is out of date never does the opposite.
 - With more than one category there are tabs, "All" first; the open one is in the address (`?category=shop`) and survives the
   reload. With more than ten features there is a search by name and description, inside the open tab. Both work in the browser.
 - No query of its own.
@@ -89,7 +90,7 @@ worker reads it again before each job. A state, not a mark "not the default": wh
 somebody switched off stays off. The choice for a feature whose package is gone is kept for its return.
 
 `Hata::features()->switch(['cart' => false])` stores and applies at once, leaves the features it does not name as they are, and
-refuses a key without a switch. It checks no permission. The setting is one of `Sitemap::SETTINGS`, since a feature may hide pages.
+refuses a key without a switch. It reads the row fresh and locks it, so two people who switch at once keep both changes. It checks no permission. The setting is one of `Sitemap::SETTINGS`, since a feature may hide pages.
 
 **Cost:** a check reads an array in memory, with no query; a page that asks nothing pays nothing.
 

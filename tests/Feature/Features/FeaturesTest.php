@@ -74,6 +74,32 @@ it('keeps the choice of a feature whose package is gone', function () {
     expect(Hata::features()->active('gone'))->toBeFalse();
 });
 
+it('keeps a switch another request made since the settings were read', function () {
+    expect(app(SiteSettings::class)->stored())->not->toHaveKey('features');
+
+    // written behind this request's copy of the settings and the cache
+    Setting::query()->create(['key' => 'features', 'value' => json_encode(['cart' => false])]);
+    Hata::features()->switch(['sale' => true]);
+
+    expect(storedFeatures())->toBe(['cart' => false, 'sale' => true])
+        ->and(Hata::features()->active('cart'))->toBeFalse();
+});
+
+it('leaves the choices it is not asked about, though a default now equals one', function () {
+    Hata::features()->switch(['cart' => false]);
+    Hata::features()->modify('cart', fn (Feature $feature): Feature => $feature->default(false));
+    Hata::features()->switch(['sale' => true]);
+
+    expect(storedFeatures())->toBe(['cart' => false, 'sale' => true]);
+});
+
+it('switches a feature whose key is a number', function () {
+    Hata::features()->add(Feature::make('2026'))->switch(['2026' => false, 'cart' => false]);
+
+    expect(Hata::features()->active('2026'))->toBeFalse()
+        ->and(Hata::features()->active('cart'))->toBeFalse();
+});
+
 it('refuses to switch a feature nobody declared', function () {
     Hata::features()->switch(['nothing' => false]);
 })->throws(InvalidArgumentException::class, '[nothing]');
@@ -182,6 +208,22 @@ it('answers 404 on a route of a feature that is off', function () {
 
 it('keeps the middleware on the update requests of a Livewire component', function () {
     expect(Livewire::getPersistentMiddleware())->toContain(EnsureFeatureIsActive::class);
+});
+
+it('works with cached routes', function () {
+    Route::get('cart-page', fn (): string => 'cart')->middleware('hata.feature:cart')->name('cart-page');
+    $routes = Route::getRoutes();
+    $routes->refreshNameLookups();
+
+    foreach ($routes as $route) {
+        $route->prepareForSerialization();
+    }
+
+    app('router')->setCompiledRoutes($routes->compile());
+
+    $this->get('cart-page')->assertOk();
+    Hata::features()->switch(['cart' => false]);
+    $this->get('cart-page')->assertNotFound();
 });
 
 it('reads a switch made elsewhere before the next job of a worker', function () {
