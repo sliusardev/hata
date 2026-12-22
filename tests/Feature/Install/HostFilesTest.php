@@ -382,8 +382,8 @@ describe('addHataProvider', function () {
                 ->and(class_exists($imported))->toBeTrue();
         }
 
-        $uncommented = preg_replace('/^(\s*)\/\/ (?=Hata::|    |\)\);)/m', '$1', File::get($provider));
-        expect($uncommented)->toContain('Hata::columns(', 'Hata::filters(', 'Hata::recordActions(', 'Hata::bulkActions(', 'Hata::formCards(')
+        $uncommented = preg_replace('/^(\s*)\/\/ (?=Hata::|    |\)\);|\]\);)/m', '$1', File::get($provider));
+        expect($uncommented)->toContain('Hata::columns(', 'Hata::filters(', 'Hata::recordActions(', 'Hata::bulkActions(', 'Hata::formCards(', 'Hata::globalFields()')
             ->not->toContain('// Hata::columns(');
         $copy = $this->hostDirectory.'/Uncommented.php';
         File::put($copy, $uncommented);
