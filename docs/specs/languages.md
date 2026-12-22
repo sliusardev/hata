@@ -148,8 +148,8 @@ are reserved slugs, so a first segment equal to one is always a language.
 `{locale}` parameter (none on the plain copy) with `ContentLocales::canonicalPrefix()` and, when they differ, puts the
 right first segment in front of the rest of the path. `HataServiceProvider::configureMiddleware()` puts it in the middleware priority list before
 `StartSession` and `LookUpContent` (`addToMiddlewarePriorityBefore()`), so the router sorts it ahead of the session
-although the routes sit in the `web` group: a redirect starts no session, sets no cookie and runs no query (asserted
-for every redirect of the table). It is not a Livewire persistent middleware, so Livewire's update requests never
+although the routes sit in the `web` group: a redirect starts no session, sets no cookie and runs one query at most, for an old
+address with a redirect of its own ([redirects](redirects.md), `RedirectOldAddresses`; asserted for every redirect of the table). It is not a Livewire persistent middleware, so Livewire's update requests never
 run it.
 
 `SetContentLocale`, per request: decides the language (above; through `ContentLocales::codeForPrefix()`, which
@@ -287,7 +287,7 @@ exits with failure when it finds either.
 A public request adds config reads and one comparison with the session value; the session value changes only
 when the visitor changes language and rides on the session write Laravel already makes. No query and no
 cookie of its own. Each public route exists twice in the route table. A prefix redirect is answered from the
-`{locale}` parameter and config alone, before the session: no session started, no cookie set, no query (so with the
+`{locale}` parameter and config alone, before the session: no session started, no cookie set, one query for a redirect on a content address (so with the
 switch on a bot's `/wp-admin` costs a 301 and then the content route's sessionless 404, never a session row). The
 variants are computed once per `LanguageCatalog` (a singleton) from config, and the entries once per `ContentLocales`
 (a singleton): each later call reads three config values (`hata.content`, `hata.languages`, `app.locale`) and
@@ -321,7 +321,7 @@ Address prefixes, in `tests/Feature/Localization`:
   each case, `route()` with the switch off and on and for another language, and the switch stored as a site setting
   that moves the sitemap marker.
 - `LanguagePrefixAddressesTest.php`: every row of the address table (status and `Location`, the cache header, no
-  cookie), an unchosen variant redirected to the chosen prefix, every redirect without a session and with no query, a
+  cookie), an unchosen variant redirected to the chosen prefix, every redirect without a session and with one query at most, a
   page under the default language's prefix in that language, the sitemap's prefixed addresses, a 404 in the prefix's
   language (a theme's error page, also with no route matched), a change of the default language and of a prefix
   without a redirect loop, empty path segments and a first segment with a scheme (`mailto:x`) kept inside the site,
