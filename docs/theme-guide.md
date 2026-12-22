@@ -780,6 +780,8 @@ around the blocks and runs one query for all their files, whatever their number.
 - Do not query the database and do not write `@php` blocks with logic: other records come from `records()`,
   `resource_records()`, `$entry->subpages()` and `$entry->parentPage()` (Steps 8 and 11), so a theme made by this guide
   writes no PHP.
+- A part the site's owner may switch off (Admin → Features) stands inside `@hataFeature('key') … @endhataFeature`; a public form inside
+  `@if ($action = hata_form_url('contact')) … @endif`, since its address is empty while the site's forms are off.
 - Do not use Flux (`flux:`): it is the admin's component library and its styles are not loaded on the site.
 - In this guide's way, style with Tailwind classes in the views: one CSS file, `resources/css/theme.css` from Step 2,
   with no rules beyond `.prose`.

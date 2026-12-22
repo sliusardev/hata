@@ -103,6 +103,18 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.35.0 (features)
+
+Decision 128; the reference is [features](features.md). To update: `composer update sliusardev/hata` (a new helper file is
+autoloaded) and `php artisan hata:permissions-sync` for the new permissions. No migrations, no assets changed.
+
+- **`Hata::features()`**: a site or a package declares parts of the site that its owner switches on and off in Administration →
+  Features. Checks: `hata_feature('cart')`, `@hataFeature('cart')`, the middleware `hata.feature:cart`.
+- **The feature `forms`** switches every public form of the site off: `hata_form_url()` then gives an empty string, so show a form
+  inside `@if ($action = hata_form_url('contact'))` or `@hataFeature('forms')`.
+- **Permissions**: `features.view`, `features.edit`; the role `admin` gets them.
+- **Taken names**: a site's page or resource may not have the key `features`, nor its own permissions `features.*`.
+
 ### What changed for v0.34.0 (plugins)
 
 Decision 127; the reference is [panels](panels.md), "Plugins". Nothing to migrate, no assets changed.
@@ -1424,7 +1436,8 @@ register through it.
   with its view in `resources/views/hata/widgets`; `docs/specs/widgets.md`), `Hata::widgets($targets)` (header and
   footer widgets of any admin screen), `Hata::pages()` (a settings page is one too),
   `Hata::resources()`, `Hata::channels()` (the ways a public form's messages go on, a class implementing
-  `Hata\Channels\Channel`; [inbox](inbox.md)) and `Hata::assets()`. Every registry has `add`, `remove`, `modify`, `has` and `find`, and
+  `Hata\Channels\Channel`; [inbox](inbox.md)), `Hata::features()` (parts of the site switched on and off; [features](features.md))
+  and `Hata::assets()`. Every registry has `add`, `remove`, `modify`, `has` and `find`, and
   `php artisan hata:admin` lists what they hold (`docs/specs/admin-extensions.md`). Aimed at a target
   (`content.*`, `content.posts`, `profile`, `register`, `resources.*`, `resources.<key>`, `resources.users`): `Hata::columns()`,
   `filters()`, `rowActions` (now `recordActions()`), `bulkActions()` and `formCards()` (with `FormCard::info()` for a card that only shows a

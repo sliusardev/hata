@@ -31,6 +31,8 @@ itself (`/f/aB3dE6gH`) is different in every database.
 - No `@csrf`: the address takes messages from other sites and from cached pages too.
 - Leave `_gotcha` in. People do not see it, simple bots fill it in, and their messages go to Spam.
 - On another site or in a static page switch off "Only from this site" on the form's Edit tab, and use the full address: the form's page has it with a copy button, and an example.
+- All forms of the site can be switched off at once in Admin → [Features](/hata/data/features/). The address is then empty, so
+  put the form inside `@if (hata_form_url('contact')) … @endif`.
 - Files are not taken. A form may have 50 fields, 10 KB in one (about 5,000 Cyrillic letters) and 64 KB in all.
 
 After sending, the visitor sees the form's "Page after sending", or Hata's thank-you page. A theme draws its own in

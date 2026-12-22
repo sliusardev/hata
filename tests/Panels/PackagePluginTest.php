@@ -160,3 +160,13 @@ it('lets a theme replace a view of a package\'s own public route', function () {
     app(SiteSettings::class)->put(['theme' => 'shopfront']);
     $this->get('/our-reviews')->assertOk()->assertSee('Theme: 3');
 });
+
+it('shows a package\'s feature on the Features page, declared by its own provider', function () {
+    withReviews($this, ReviewsAdminPanelProvider::class, function () {
+        $this->get('/admin/features')->assertOk()
+            ->assertSeeInOrder(['data-test="feature-group-reviews"', 'Customer reviews', 'Ask for a review'], false)
+            ->assertDontSee('acme-reviews::');
+
+        expect(hata_feature('ask-for-review'))->toBeTrue();
+    });
+});

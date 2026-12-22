@@ -25,6 +25,7 @@ export default defineConfig({
                         { label: 'Contact forms', slug: 'data/public-forms' },
                         { label: 'Widgets and dashboards', slug: 'data/widgets' },
                         { label: 'Notifications', slug: 'data/notifications' },
+                        { label: 'Features to switch on and off', slug: 'data/features' },
                         { label: 'Packages and plugins', slug: 'data/plugins' },
                     ],
                 },
