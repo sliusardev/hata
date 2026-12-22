@@ -51,6 +51,7 @@ use Hata\Http\Middleware\AuthorizeResourcePage;
 use Hata\Http\Middleware\EnsureFeatureIsActive;
 use Hata\Http\Middleware\EnsureRegistrationIsEnabled;
 use Hata\Http\Middleware\LookUpContent;
+use Hata\Http\Middleware\RedirectOldAddresses;
 use Hata\Http\Middleware\RedirectToLanguagePrefix;
 use Hata\Http\Middleware\ServePanel;
 use Hata\Http\Middleware\SetContentLocale;
@@ -88,6 +89,7 @@ use Hata\Models\InboxForm;
 use Hata\Models\InboxMessage;
 use Hata\Models\Role;
 use Hata\Models\Setting;
+use Hata\Models\UrlRedirect;
 use Hata\Notifications\BellRefresh;
 use Hata\Notifications\Testing\LivewireAssertions;
 use Hata\Notifications\Testing\SentNotifications;
@@ -105,6 +107,7 @@ use Hata\Policies\UserPolicy;
 use Hata\Providers\ContentServiceProvider;
 use Hata\Providers\FortifyServiceProvider;
 use Hata\Providers\ResourcesServiceProvider;
+use Hata\Redirects\AnswerMisses;
 use Hata\Support\Admin\AdminAssets;
 use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Admin\AdminMenuItem;
@@ -180,6 +183,7 @@ use InvalidArgumentException;
 use Laravel\Fortify\Features;
 use Livewire\Livewire;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
 
 use function Livewire\before;
@@ -558,6 +562,7 @@ class HataServiceProvider extends ServiceProvider
             ->add(new AdminMenuItem('form-channels', 'hata::navigation.form_channels', 'paper-airplane', 'admin.form-channels.index', $admin('form-channels.view'), 'forms', 30, 'admin.form-channels.*'))
             ->add(new AdminMenuItem('users', 'hata::navigation.users', 'users', 'admin.users.index', $admin('users.view'), 'administration', 10, 'admin.users.*'))
             ->add(new AdminMenuItem('roles', 'hata::navigation.roles', 'shield-check', 'admin.roles.index', $admin('roles.view'), 'administration', 20, 'admin.roles.*'))
+            ->add(new AdminMenuItem('redirects', 'hata::navigation.redirects', 'arrow-uturn-right', 'admin.redirects.index', $admin('redirects.view'), 'administration', 25, 'admin.redirects.*'))
             ->add(new AdminMenuItem('profile', 'hata::navigation.my_profile', 'user-circle', 'account.profile', null, 'account', 10, 'account.*'));
     }
 
@@ -646,6 +651,7 @@ class HataServiceProvider extends ServiceProvider
             'inbox_message' => InboxMessage::class,
             'inbox_channel' => InboxChannel::class,
             'inbox_delivery' => InboxDelivery::class,
+            'url_redirect' => UrlRedirect::class,
         ]);
     }
 
@@ -719,13 +725,13 @@ class HataServiceProvider extends ServiceProvider
         Route::macro('localized', function (Closure $routes): void {
             // The prefixed copy first: a wildcard route of the default language ("{slug}/{child}") would
             // otherwise take "/de/about" for itself.
-            Route::middleware([RedirectToLanguagePrefix::class, SetContentLocale::class])
+            Route::middleware([RedirectOldAddresses::class, RedirectToLanguagePrefix::class, SetContentLocale::class])
                 ->prefix('{locale}')
                 ->name(ContentLocales::ROUTE_PREFIX)
                 ->where(['locale' => app(LanguageCatalog::class)->pattern()])
                 ->group($routes);
 
-            Route::middleware([RedirectToLanguagePrefix::class, SetContentLocale::class])->group($routes);
+            Route::middleware([RedirectOldAddresses::class, RedirectToLanguagePrefix::class, SetContentLocale::class])->group($routes);
         });
     }
 
@@ -738,6 +744,8 @@ class HataServiceProvider extends ServiceProvider
     {
         $this->callAfterResolving(ExceptionHandler::class, function (ExceptionHandler $handler): void {
             if ($handler instanceof Handler) {
+                // before the error page: an old address with a redirect is not an error
+                $handler->renderable(fn (NotFoundHttpException $e, Request $request): ?Response => app(AnswerMisses::class)->answer($request));
                 $handler->renderable(fn (Throwable $e, Request $request): ?Response => ThemeErrorPages::render($e, $request));
             }
         });
@@ -937,7 +945,7 @@ class HataServiceProvider extends ServiceProvider
 
     /**
      * `SetLocale` runs on the whole `web` group; `RedirectToLanguagePrefix` and then `LookUpContent` before the
-     * session starts (routes/web.php), so a prefix redirect looks nothing up. What a public form sends is stored as it
+     * session starts (routes/web.php), so a prefix redirect looks up nothing but an old address (`RedirectOldAddresses`). What a public form sends is stored as it
      * was typed, so Laravel's global trimming and emptying of input leave its address alone.
      */
     private function configureMiddleware(): void
@@ -956,6 +964,7 @@ class HataServiceProvider extends ServiceProvider
 
         $kernel->addToMiddlewarePriorityBefore(StartSession::class, LookUpContent::class);
         $kernel->addToMiddlewarePriorityBefore([StartSession::class, LookUpContent::class], RedirectToLanguagePrefix::class);
+        $kernel->addToMiddlewarePriorityBefore(RedirectToLanguagePrefix::class, RedirectOldAddresses::class);
     }
 
     private function configureRoutes(): void

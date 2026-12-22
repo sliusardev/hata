@@ -101,7 +101,7 @@ Details, `AdminMenuItem` and the group API: `docs/specs/admin-menu.md`. Hata's o
 | Item | `blocks` | 800 (`BlocksCluster::navigationSort()`) | group `content`, lazy, no children: the entry of Hata's own Blocks cluster ([blocks](blocks.md), "Admin"); shown to those who may open one of its tabs; route `admin.clusters.blocks` (the redirect to All blocks or Positions); current on both tabs and on block forms (`BlocksResource::activatesClusterMenu()`) |
 | Item | `pages.media` | 900 | group `content`, lazy: the media library is Hata's own Hata page ([media](media.md)), current on crop and the two batch pages too |
 | Item | `forms` / `form-messages` / `form-channels` | 10 / 20 / 30 | group `forms` |
-| Item | `users` / `roles` / `settings` | 10 / 20 / 30 | group `administration` |
+| Item | `users` / `roles` / `redirects` / `settings` | 10 / 20 / 25 / 30 | group `administration` |
 | Item | `pages.features` | 32 | group `administration`, lazy: Hata's own Hata page ([features](features.md)), there once a feature is declared |
 | Item | `pages.themes` / `maintenance` | 35 / 40 | group `administration`, lazy: the Themes page is Hata's own Hata page, current on `admin.pages.themes.*`; `maintenance` is the menu entry of Hata's own Maintenance cluster (its three pages, [hata-pages](hata-pages.md)), current on its pages |
 | Item | `profile` | 10 | group `account` |

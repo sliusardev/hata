@@ -108,7 +108,7 @@ require __DIR__.'/admin.php';
 | Content records (pages, later posts) at their public addresses. A fallback in both copies, so every other route
 | (admin, Fortify, media, Livewire, the home page) wins; ContentRouter resolves the path from code-defined bases.
 | Only slug-shaped paths match, so anything else (`/favicon.ico`, `/.env`) stays the router's 404, with no session
-| and no query. LookUpContent (ordered before the session) answers a slug-shaped address with nothing at it with 404,
+| and one query for a redirect. LookUpContent (ordered before the session) answers a slug-shaped address with nothing at it with 404,
 | also without a session.
 */
 Route::localized(function () {

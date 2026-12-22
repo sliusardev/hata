@@ -554,11 +554,11 @@ describe('routing', function () {
 });
 
 describe('addresses that cannot be content', function () {
-    it('leaves them to the router\'s own 404, with no query and no session', function (string $uri) {
+    it('leaves them to the router\'s own 404, with one query for a redirect and no session', function (string $uri) {
         aboutPages();
 
         expect(fn () => Route::getRoutes()->match(Request::create($uri)))->toThrow(NotFoundHttpException::class)
-            ->and(publicQueriesOf(fn () => $this->get($uri)->assertNotFound()))->toBe(0)
+            ->and(publicQueriesOf(fn () => $this->get($uri)->assertNotFound()))->toBe(1) // the redirects
             ->and(session()->has(ContentLocales::SESSION_KEY))->toBeFalse();
     })->with([
         '/favicon.ico',
@@ -640,7 +640,8 @@ describe('cost', function () {
             $response = $this->get($uri)->assertNotFound();
         });
 
-        expect($queries)->toBeLessThanOrEqual(2)
+        // the last one looks for a redirect
+        expect($queries)->toBeLessThanOrEqual(3)
             ->and($response->headers->getCookies())->toBe([])
             ->and(session()->has(ContentLocales::SESSION_KEY))->toBeFalse();
     })->with(['/wp-admin', '/xmlrpc', '/en/no-such-page', '/about/no-such-page']);

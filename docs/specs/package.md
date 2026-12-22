@@ -103,6 +103,19 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.36.0 (redirects)
+
+Decision 129; the reference is [redirects](redirects.md). To update: `composer update sliusardev/hata`, `php artisan migrate`
+(the table `url_redirects`; until then every 404 reports an error), `php artisan db:seed
+--class='Hata\Database\Seeders\HataSeeder' --force` for the new permissions, and the assets republished.
+
+- **Administration → Redirects**: old address → new one, one at a time or a pasted list; `Hata\Redirects\Redirects::put()` for
+  import commands. A 404 costs one more query, a page that opens none.
+- **Permissions**: `redirects.*`; the role `admin` gets them.
+- **Taken names**: a site's page or resource may not have the key `redirects`, nor its own permissions `redirects.*`.
+- **Fields**: `Textarea::rows()` and `maxLength()`.
+- **Fixed**: an action's `modalWidth()` above `xl` had no effect on a centred dialog.
+
 ### What changed for v0.35.0 (features)
 
 Decision 128; the reference is [features](features.md). To update: `composer update sliusardev/hata` (a new helper file is

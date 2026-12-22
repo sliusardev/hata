@@ -41,6 +41,10 @@ test('it creates every registered permission', function () {
         'pages.delete',
         'pages.edit',
         'pages.view',
+        'redirects.create',
+        'redirects.delete',
+        'redirects.edit',
+        'redirects.view',
         'reports.view',
         'roles.create',
         'roles.delete',
@@ -60,7 +64,7 @@ test('running it again does not duplicate permissions', function () {
 
     $this->artisan('hata:permissions-sync')->assertSuccessful();
 
-    expect(Permission::count())->toBe(45);
+    expect(Permission::count())->toBe(49);
 });
 
 test('it creates permissions registered by modules', function () {

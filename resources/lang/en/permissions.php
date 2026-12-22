@@ -10,6 +10,7 @@ return [
         'forms' => 'Forms',
         'form-messages' => 'Form messages',
         'form-channels' => 'Form channels',
+        'redirects' => 'Redirects',
         'settings' => 'Site settings',
         'features' => 'Features',
         'maintenance' => 'Maintenance',
@@ -63,6 +64,12 @@ return [
             'create' => 'Add form channels',
             'edit' => 'Edit and test form channels',
             'delete' => 'Delete form channels',
+        ],
+        'redirects' => [
+            'view' => 'View redirects',
+            'create' => 'Add redirects, one or a list',
+            'edit' => 'Edit redirects',
+            'delete' => 'Delete redirects',
         ],
         'settings' => [
             'edit' => 'Editing site settings',
