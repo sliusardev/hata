@@ -60,7 +60,7 @@ return [
             'token_hint' => 'In Telegram, write /newbot to @BotFather, answer its questions and copy the token it gives you.',
             'token_invalid' => 'This is not a bot token. It looks like 123456789:AAE…',
             'chat_id' => 'Chat ID',
-            'chat_id_hint' => 'For yourself: press Start in your bot, then ask @userinfobot for your number. For a group: add the bot to it and open the group at web.telegram.org/a: the number with a minus is at the end of the address. For a channel: make the bot an administrator and enter @name of the channel.',
+            'chat_id_hint' => 'For yourself: press Start in your bot, write it anything and open api.telegram.org/bot<token>/getUpdates: your number is after "chat":{"id":. For a group: add the bot to it and open the group at web.telegram.org/a: the number with a minus is at the end of the address. For a channel: make the bot an administrator and enter @name of the channel.',
             'chat_id_invalid' => 'Enter a number, such as 123456789 or -1001234567890, or @name of a channel.',
             'topic_id' => 'Topic ID',
             'topic_id_hint' => 'Only for a group with topics: the middle number in the link to a message of the topic. Empty: the general topic.',
