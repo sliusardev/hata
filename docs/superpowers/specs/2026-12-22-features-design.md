@@ -1,6 +1,6 @@
 # Features: parts of the site switched on and off
 
-Date: 2026-12-22. Target: v0.35.0. Status: **in progress** (all tasks done, before the release), the idea and the outline approved by the owner; "Call" marks the
+Date: 2026-12-22. Target: v0.35.0. Status: **released in v0.35.0**, the idea and the outline approved by the owner; "Call" marks the
 author's decision, open to correction. Roadmap item 2.
 
 ## Intent
