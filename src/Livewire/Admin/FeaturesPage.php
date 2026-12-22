@@ -9,6 +9,7 @@ use Hata\Features\Feature;
 use Hata\Hata;
 use Hata\Notifications\Notification;
 use Hata\Pages\Page;
+use Hata\Pages\SubNavigationPosition;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
@@ -82,7 +83,8 @@ final class FeaturesPage extends Page
 
     protected function naturalContentWidth(): string
     {
-        return '3xl';
+        // room for the list of categories at the side
+        return Hata::features()->getSubNavigationPosition() === SubNavigationPosition::Start ? '5xl' : '3xl';
     }
 
     /**
@@ -122,6 +124,7 @@ final class FeaturesPage extends Page
         return view('hata::admin.features', [
             'categories' => $categories,
             'open' => $this->category,
+            'vertical' => count($categories) > 1 && Hata::features()->getSubNavigationPosition() === SubNavigationPosition::Start,
             'searchable' => array_sum(array_map(fn (array $category): int => count($category['features']), $categories)) > self::SEARCH_ABOVE,
             'editable' => Auth::user()?->can('features.edit') === true,
             'off' => Hata::features()->find($this->turningOff),

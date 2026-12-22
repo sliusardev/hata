@@ -8,6 +8,7 @@ use Hata\Features\Features;
 use Hata\Hata;
 use Hata\Livewire\Admin\FeaturesPage;
 use Hata\Notifications\Notification;
+use Hata\Pages\SubNavigationPosition;
 use Illuminate\Auth\Access\AuthorizationException;
 use Livewire\Livewire;
 
@@ -86,6 +87,23 @@ test('a click on a page that is out of date never does the opposite', function (
     $page->call('toggle', 'cart', false)->assertSet('showOffModal', false)->assertRedirect(route('admin.pages.features'));
 
     expect(Hata::features()->active('cart'))->toBeFalse();
+});
+
+test('the categories are tabs above, or a list at the side when the site says so', function () {
+    declareFeatures();
+    $this->actingAs(featuresUser('features.view'));
+
+    Livewire::test(FeaturesPage::class)
+        ->assertDontSeeHtml('data-tabs-vertical')
+        ->assertSeeHtml('data-test="feature-category-shop"')
+        ->assertSeeHtml('max-w-3xl');
+
+    Hata::features()->subNavigationPosition(SubNavigationPosition::Start);
+
+    Livewire::test(FeaturesPage::class)
+        ->assertSeeHtml('data-tabs-vertical')
+        ->assertSeeHtml('data-test="feature-category-shop"')
+        ->assertSeeHtml('max-w-5xl');
 });
 
 test('a tab that is gone shows every category', function () {

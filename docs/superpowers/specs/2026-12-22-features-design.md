@@ -117,6 +117,8 @@ A check: one look into an array read already. No feature asked: nothing. Asserte
   one decision, and a form with tabs and a search would hide unsaved changes.
 - 2026-12-22, Task 3: a theme needs no `@hataFeature('forms')` when it already checks the address (`@if ($action = hata_form_url('contact'))`),
   which is empty while forms are off. The example HTML in the admin stays plain: it is for other sites too.
+- 2026-12-22 (owner): there may be many categories, so a site chooses tabs above (the default) or a list at the side, by the clusters' own
+  `subNavigationPosition()`.
 - 2026-12-22, the final review: a switch locks the stored row and merges into what is there; a click sends the wanted state; an unknown
   `?category=` opens "All".
 - 2026-12-22: a page of its own instead of a tab of Site settings, and categories (owner).

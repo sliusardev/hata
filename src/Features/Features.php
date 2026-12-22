@@ -4,6 +4,7 @@ namespace Hata\Features;
 
 use Closure;
 use Hata\Models\Setting;
+use Hata\Pages\SubNavigationPosition;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\Registry;
 use Hata\Support\Settings\SiteSettings;
@@ -48,6 +49,8 @@ final class Features extends Registry
      */
     private ?array $declared = null;
 
+    private SubNavigationPosition $position = SubNavigationPosition::Top;
+
     public function name(): string
     {
         return 'feature';
@@ -67,6 +70,22 @@ final class Features extends Registry
         $this->categories[$key] = ['label' => $label, 'order' => $order];
 
         return $this;
+    }
+
+    /**
+     * Where the Features page draws its categories: tabs above (`Top`, the default) or a list at the side (`Start`), as
+     * `Cluster::subNavigationPosition()` does for a cluster.
+     */
+    public function subNavigationPosition(SubNavigationPosition $position): static
+    {
+        $this->position = $position;
+
+        return $this;
+    }
+
+    public function getSubNavigationPosition(): SubNavigationPosition
+    {
+        return $this->position;
     }
 
     public function add(Entry $entry): static

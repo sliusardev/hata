@@ -64,7 +64,9 @@ group Administration, order 32, no item while no feature is declared.
 - **A switch applies at once**, without Save. Switching off asks first. The change is `Hata\Actions\Settings\SwitchFeature` (checks
   `features.edit`, refuses a feature with no switch); then the page reloads, because the menu may follow a feature.
 - A click sends the state it asks for, so a page that is out of date never does the opposite.
-- With more than one category there are tabs, "All" first; the open one is in the address (`?category=shop`) and survives the
+- With more than one category there are tabs, "All" first: a row above that scrolls sideways when there are many, or, with
+  `Hata::features()->subNavigationPosition(SubNavigationPosition::Start)` in a provider, a list at the side (on a phone the row
+  again), as clusters have it; the open one is in the address (`?category=shop`) and survives the
   reload. With more than ten features there is a search by name and description, inside the open tab. Both work in the browser.
 - No query of its own.
 

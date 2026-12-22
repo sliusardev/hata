@@ -76,6 +76,18 @@ In Admin → Roles tick "Features": seeing the page and switching are two permis
 Hata has one feature of its own, "Contact forms". Off, no [contact form](/hata/data/public-forms/) of the site takes messages, and
 `hata_form_url()` gives an empty string. The messages you have stay in the admin.
 
+## Many categories
+
+The categories are tabs above the list. When a site has many of them, put them at the side:
+
+```php
+use Hata\Pages\SubNavigationPosition;
+
+Hata::features()->subNavigationPosition(SubNavigationPosition::Start);
+```
+
+A package's features and categories, such as the shop's, appear here by themselves once it is installed.
+
 ## Change a package's feature
 
 ```php
