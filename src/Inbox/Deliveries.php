@@ -22,7 +22,7 @@ use function Illuminate\Support\defer;
  */
 final class Deliveries
 {
-    public function __construct(private readonly Channels $channels) {}
+    public function __construct(private readonly Channels $channels, private readonly Messages $messages) {}
 
     /**
      * What a message of the form is to be delivered through. Read before the transaction that stores the message: a
@@ -133,6 +133,7 @@ final class Deliveries
 
         if ($released) {
             $message->forceFill(['status' => MessageStatus::New, 'read_at' => null])->syncOriginalAttributes(['status', 'read_at']);
+            $this->messages->forgetCount();
         }
 
         if ($made) {

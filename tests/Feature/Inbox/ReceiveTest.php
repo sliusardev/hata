@@ -5,10 +5,12 @@ use Hata\Inbox\ReceiveMessage;
 use Hata\Inbox\SubmissionRefused;
 use Hata\Models\InboxForm;
 use Hata\Models\InboxMessage;
+use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 
 uses(RefreshDatabase::class);
 
@@ -127,13 +129,18 @@ describe('storing', function () {
             ->toThrow(fn (SubmissionRefused $refusal) => expect($refusal->status)->toBe(404));
     });
 
-    it('costs at most five queries', function () {
+    it('costs at most five queries before the answer', function () {
         $form = InboxForm::factory()->create();
+        $queries = null;
+        // the bell's come after it
+        Event::listen(function (RequestHandled $event) use (&$queries): void {
+            $queries = count(DB::getQueryLog());
+        });
         DB::enableQueryLog();
 
         $this->post("/f/{$form->code}", ['name' => 'a']);
 
-        expect(count(DB::getQueryLog()))->toBeLessThanOrEqual(5);
+        expect($queries)->toBeGreaterThan(0)->toBeLessThanOrEqual(5);
     });
 });
 

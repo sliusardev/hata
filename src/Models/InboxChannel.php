@@ -76,4 +76,25 @@ class InboxChannel extends Model
     {
         return $this->settings ?? [];
     }
+
+    /**
+     * Sets the given settings over the stored ones, which stay where nothing is given (a secret left empty in its
+     * form). Settings that cannot be read are replaced.
+     *
+     * @param  array<string, mixed>  $changes
+     */
+    public function mergeSettings(array $changes): static
+    {
+        try {
+            $stored = $this->readSettings();
+        } catch (DecryptException) {
+            $stored = [];
+            // a save compares the new value with the old one, which would try to read it again
+            $this->original['settings'] = null;
+        }
+
+        $this->settings = [...$stored, ...$changes];
+
+        return $this;
+    }
 }

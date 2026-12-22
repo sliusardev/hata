@@ -48,6 +48,14 @@ final class Channels extends Registry
         return $entry === null ? null : app($entry->channel);
     }
 
+    /**
+     * The name of a type for the admin; the type itself when none is registered.
+     */
+    public function label(string $type): string
+    {
+        return $this->channel($type)?->label() ?? $type;
+    }
+
     protected function validate(Entry $entry): ?string
     {
         return match (true) {

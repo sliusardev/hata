@@ -95,7 +95,7 @@ of a one-line sentence naming the method and the fix, and each place refuses on 
 | `dehydrated()`, `dehydrateStateUsing()` | yes | yes | refused | yes |
 | `formatStateUsing()`, `afterStateHydrated()`, `beforeStateDehydrated()`, `live()`, `afterStateUpdated()` | yes | yes (through `SaveRecord`, as a resource's) | refused | yes |
 | `Section`, `Tabs` (any container) | yes | yes (`ContentType::fields()`; the type then places its own part) | the settings' own tabs only (`Section::visibleJs()`/`columns()` refused) | yes |
-| `TextInput::password()`, `confirmed()` | yes | refused | refused | yes (`confirmed()` not with `translatable()`) |
+| `TextInput::password()`, `confirmed()` | yes | refused | refused | yes (`confirmed()` not with `translatable()`; an action's form takes `password()` alone) |
 | relationship `Select`/`Repeater`/`CheckboxList` | yes (a `CheckboxList` neither `shared()` nor `searchable()`) | refused | refused | refused |
 | `Link`, `MenuItems`, a `Repeater` with a `Link`, a `Builder` with a `Link` in a block | refused | yes | refused (the settings page cannot edit them) | refused |
 | `Builder` | yes (a JSON column, `array` cast) | yes (also a block type's) | refused | yes |
@@ -407,7 +407,7 @@ One line of text, or a number.
 | `numeric()` | a number: the `numeric` rule, stored as an int or a float, drawn as a number input |
 | `integer()` | a whole number: `numeric()` with the `integer` rule |
 | `unique()` | resource only (refused elsewhere): no other record of the model may hold the value as it would be stored (the input through `toStorage()` and `dehydrateStateUsing()`: a lowercased e-mail is checked lowercased, so `A@x.com` against a stored `a@x.com` is a validation error, never a database error), the record itself excepted, within the resource's `scopeFor()`; one query when the value is not empty |
-| `password(bool $condition = true)` | a masked input (`type="password"`, `autocomplete="new-password"` unless `autocomplete()` says otherwise, and then with the site's `passwordrules` hint from `Password::defaults()`) that never shows the stored value: the form starts empty (`toForm()` gives `''`), so a saved password never reaches the page. Stored as typed (not trimmed, as Laravel's `TrimStrings` leaves passwords), empty → null, and written only when typed: `password()` sets `dehydrated(fn ($state) => filled($state))` unless a `dehydrated()` of a condition of its own came before, and a `dehydrated()` after it replaces that, so an empty input on edit never wipes the stored one. Resource and page form only |
+| `password(bool $condition = true)` | a masked input (`type="password"`, `autocomplete="new-password"` unless `autocomplete()` says otherwise, and then with the site's `passwordrules` hint from `Password::defaults()`) that never shows the stored value: the form starts empty (`toForm()` gives `''`), so a saved password never reaches the page. Stored as typed (not trimmed, as Laravel's `TrimStrings` leaves passwords), empty → null, and written only when typed: `password()` sets `dehydrated(fn ($state) => filled($state))` unless a `dehydrated()` of a condition of its own came before, and a `dehydrated()` after it replaces that, so an empty input on edit never wipes the stored one. A resource's, a page's and an action's form only; an empty one has no key in the action's `$data`, so the action merges it over what is stored |
 | `autocomplete(?string $value)` | the browser's autofill hint (`'name'`, `'email'`, `'current-password'`, `'off'`); null (the default) leaves a password input at `new-password` and any other without one. Only drawn, so it applies everywhere; a `confirmed()` password's second input stays `new-password` |
 | `revealable(bool $condition = true)` | a button in a password input that shows and hides what was typed (Flux's `viewable`) |
 | `confirmed(bool $condition = true)` | the value is typed twice: a second input "<label> again" (`hata::forms.confirmation`) binds `data.<name>_confirmation`, which the form starts empty and never stores; Laravel's `confirmed` rule, its error under the first input. Resource and page form only, not with `translatable()` |
@@ -415,7 +415,7 @@ One line of text, or a number.
 - **Stores** text trimmed, an empty value as null; a number as an int or a float, null when empty; a password as typed.
 - **Validates** `string|max:255` (or its `maxLength()`; plus `email` or the URL rule, and `confirmed`), or `numeric` (plus `integer`).
 - **Everywhere**: resource, content type, a repeater's row, a relationship `Repeater`'s row, theme setting
-  (`password()` and `confirmed()`: a resource and a page form only, never in a row).
+  (`password()`: a resource, a page and an action's form only; `confirmed()`: a resource and a page form only; never in a row).
 - **A password** that may stay as it is on edit: required on create only, written only when typed (`password()`'s
   own default), hashed by the model's `hashed` cast (or by `dehydrateStateUsing()`):
 

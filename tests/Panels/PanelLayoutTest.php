@@ -85,6 +85,19 @@ it('puts the menu across the top for a panel with top navigation', function () {
         ->assertDontSee('href="/admin/media"', false);
 });
 
+it('shows a menu badge in the top navigation, in a dropdown too', function () {
+    app(Panels::class)->get('partners')->topNavigation();
+    Hata::panel('partners')->menu()->group('extra', 'Extra', 900)
+        ->add(new AdminMenuItem('one', 'One', 'star', 'partners.dashboard', null, 'extra', badge: fn (): int => 41))
+        ->add(new AdminMenuItem('two', 'Two', 'star', 'partners.dashboard', null, 'extra', parent: 'one', badge: fn (): int => 42));
+    $this->actingAs(User::factory()->create(['email' => 'ann@partner.test']));
+
+    $html = (string) $this->get('/partners')->assertOk()->getContent();
+    $top = substr($html, 0, (int) strpos($html, '<!-- Mobile menu -->'));
+
+    expect($top)->toMatch('~>\s*41\s*</span>~')->toMatch('~>\s*42\s*</span>~');
+});
+
 it('prints the panel\'s colours, and the site\'s scheme elsewhere', function () {
     config(['hata.panel.colors.scheme' => 'rose']);
     app(Panels::class)->get('partners')->colors(['accent' => 'emerald']);

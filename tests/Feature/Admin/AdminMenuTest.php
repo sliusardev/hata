@@ -83,6 +83,8 @@ it('shows hata\'s sections to a super admin in today\'s order', function () {
         'Content' => [
             sidebarItem('Pages', '/admin/content/pages', 'document-text'),
             sidebarItem('Media', '/admin/media', 'photo'),
+            sidebarItem('Messages', '/admin/form-messages', 'inbox'),
+            sidebarItem('Forms', '/admin/forms', 'clipboard-document-list'),
         ],
         'Administration' => [
             sidebarItem('Users', '/admin/users', 'users'),
@@ -102,6 +104,23 @@ it('shows hata\'s sections to a super admin in today\'s order', function () {
             sidebarItem('Own view form', '/admin/own-view-form', 'document-chart-bar'),
         ],
     ]);
+});
+
+it('shows an item\'s badge after its label, none for null, zero or an empty text', function (int|string|null $badge, ?string $shown) {
+    app(AdminMenu::class)->add(new AdminMenuItem('orders', 'Orders', 'star', 'admin.dashboard', null, 'platform', badge: fn (): int|string|null => $badge));
+    $this->actingAs(User::factory()->withRole('super-admin')->create());
+
+    $html = (string) $this->get(route('admin.dashboard'))->getContent();
+    preg_match_all('~<[a-z]+[^>]*\sdata-flux-navlist-badge[^>]*>(.*?)</~s', $html, $badges);
+
+    expect(array_map(trim(...), $badges[1]))->toBe($shown === null ? [] : [$shown]);
+})->with([[3, '3'], [99, '99'], [100, '99+'], ['new', 'new'], [0, null], ['', null], [null, null]]);
+
+it('asks for no badge of an item the user may not see', function () {
+    app(AdminMenu::class)->add(new AdminMenuItem('orders', 'Orders', 'star', 'admin.dashboard', fn (): bool => false, 'platform', badge: fn () => throw new RuntimeException('asked')));
+    $this->actingAs(User::factory()->withRole('super-admin')->create());
+
+    $this->get(route('admin.dashboard'))->assertOk();
 });
 
 it('marks the current item of each section', function (string $url, string $label) {
@@ -288,11 +307,11 @@ it('shows each kind of user only the items they may open', function (callable $u
 })->with([
     'super admin' => [
         fn () => User::factory()->withRole('super-admin')->create(),
-        ['Dashboard', 'Pages', 'Media', 'Users', 'Roles', 'Site settings', 'Themes', 'Maintenance', 'My profile', 'Makers', 'Machines', 'Offices', 'Reports', 'Company', 'Own view form'],
+        ['Dashboard', 'Pages', 'Media', 'Messages', 'Forms', 'Users', 'Roles', 'Site settings', 'Themes', 'Maintenance', 'My profile', 'Makers', 'Machines', 'Offices', 'Reports', 'Company', 'Own view form'],
     ],
     'admin (maintenance is reserved)' => [
         fn () => User::factory()->withRole('admin')->create(),
-        ['Dashboard', 'Pages', 'Media', 'Users', 'Roles', 'Site settings', 'Themes', 'My profile', 'Makers', 'Machines', 'Offices', 'Reports', 'Company', 'Own view form'],
+        ['Dashboard', 'Pages', 'Media', 'Messages', 'Forms', 'Users', 'Roles', 'Site settings', 'Themes', 'My profile', 'Makers', 'Machines', 'Offices', 'Reports', 'Company', 'Own view form'],
     ],
     'users.view without roles.view' => [
         fn () => User::factory()->withPermissions(['admin.access', 'users.view'])->create(),
@@ -328,7 +347,7 @@ it('nests taxonomies under their type', function () {
 
     $content = renderedSidebar($this->get(route('admin.dashboard')))['Content'];
 
-    expect(collect($content)->pluck('label')->all())->toBe(['Pages', 'Posts', 'Categories', 'Tags', 'Media']);
+    expect(collect($content)->pluck('label')->all())->toBe(['Pages', 'Posts', 'Categories', 'Tags', 'Media', 'Messages', 'Forms']);
 
     $items = app(AdminMenu::class)->for(auth()->user())['content']['items'];
     $byKey = collect($items)->keyBy->key;
@@ -344,7 +363,7 @@ it('hides a type that is switched off together with its taxonomies', function ()
 
     $labels = collect(renderedSidebar($this->get(route('admin.dashboard')))['Content'])->pluck('label')->all();
 
-    expect($labels)->toBe(['Pages', 'Media']);
+    expect($labels)->toBe(['Pages', 'Media', 'Messages', 'Forms']);
 });
 
 it('remove hides a lazy item', function () {

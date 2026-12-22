@@ -67,7 +67,8 @@ class TextInput extends Field
      * (the form starts empty), stored as typed (not trimmed; empty → null), and written only when something was typed:
      * it is `dehydrated(fn (?string $state) => filled($state))` unless a `dehydrated()` of a condition of its own was
      * called before, or one is called after, so an empty input never wipes the stored one. Hash it in the model (the `hashed` cast) or with
-     * `dehydrateStateUsing()`. A resource's and a page's field only.
+     * `dehydrateStateUsing()`. A resource's, a page's and an action's field only (an action's `$data` has no key for an
+     * empty one).
      */
     public function password(bool $condition = true): static
     {
@@ -248,8 +249,8 @@ class TextInput extends Field
 
         $formOnly = $place === FormPlace::Resource || $place === FormPlace::Page || $place === FormPlace::RelationManager;
 
-        if ($this->isPassword && ! $formOnly) {
-            return "uses password(): only a resource's or a page's field may (a stored password is never shown, so only a form that keeps a value it does not write may hold one). Remove password().";
+        if ($this->isPassword && ! $formOnly && $place !== FormPlace::Action) {
+            return "uses password(): only a resource's, a page's or an action's field may (a stored password is never shown, so only a form that keeps a value it does not write may hold one). Remove password().";
         }
 
         if ($this->isConfirmed && (! $formOnly || $this->isTranslatable)) {

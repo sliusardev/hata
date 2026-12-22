@@ -1494,8 +1494,8 @@ without reading its model (no `Entry` is made at registration, so registering co
 without the form and column checks of a site's resource. It is left out of `Resources::pattern()`, of `forModel()`, of
 `searchable()`, of the panel routes and of the Data menu group: content's routes `admin.content.create|edit` serve it
 on the same Livewire pages (`hata::admin.resources.create|edit`, route default `resource` = the type's key), and its
-menu items are content's. The trash prune, the search reindex and `hata:admin` leave it to content's own. Hata's are `UserResource` (`docs/specs/users.md`) and `RoleResource` (`docs/specs/roles.md`). Hata registers
-its core resources before the config's (`ResourcesServiceProvider`: users, then roles); a site never lists one in
+menu items are content's. The trash prune, the search reindex and `hata:admin` leave it to content's own. Hata's are `UserResource` (`docs/specs/users.md`), `RoleResource` (`docs/specs/roles.md`), and `FormMessageResource` and `FormResource` (`docs/specs/inbox.md`; without a config key for a subclass). Hata registers
+its core resources before the config's (`ResourcesServiceProvider`: users, roles, form messages, forms); a site never lists one in
 `resources`, and changes it by naming a subclass in its own config key (`hata.users.resource`, `hata.roles.resource`,
 refused at boot unless it is Hata's class or a subclass of it).
 
@@ -1506,7 +1506,7 @@ refused at boot unless it is Hata's class or a subclass of it).
 | Menu item | `resources.<key>`, lazy, in `navigationGroup()` | Hata's own item (`users`, `roles` in `administration`) |
 | Labels | `hata_resources.<key>.*` | Hata's own (`hata::users.*`, `hata::roles.*`) |
 | Model | `$model`, checked when it registers | `getModel()`, resolved when first asked for; at registration only its key is checked, when the model can be read yet: an auto-incrementing integer, as the pages address a record by id (a ULID or UUID user model is refused with a message naming `hata.users.resource` and the model) |
-| Search | needs the `Searchable` trait | the list searches the model's own index (`HasSearchIndex`, which fills `search_index` itself); a `searchable()` column or `searchableInList()` field is refused at registration unless the model uses `Searchable` (only that index is filled from them), checked when the model can be read |
+| Search | needs the `Searchable` trait | the list searches the model's own index (`HasSearchIndex`, which fills `search_index` itself, or the column its `searchIndexColumn()` names); a `searchable()` column or `searchableInList()` field is refused at registration unless the model uses `Searchable` (only that index is filled from them), checked when the model can be read |
 | Trash | a `SoftDeletes` model has one | never (`trashes()` is false): a soft-deleting host model deletes through its own `delete()`, and no Trash tab, Empty trash, delete for good or prune touches its rows |
 | Public pages | optional | none: `publicAddress()` is refused |
 | Content width section | `resources.<key>` | the key (`users`, `roles`), as before |

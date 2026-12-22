@@ -7,6 +7,8 @@ return [
         'users' => 'Users',
         'roles' => 'Roles',
         'media' => 'Media library',
+        'forms' => 'Forms',
+        'form-messages' => 'Form messages',
         'settings' => 'Site settings',
         'maintenance' => 'Maintenance',
         'themes' => 'Themes',
@@ -42,6 +44,17 @@ return [
             'upload' => 'Upload files',
             'edit' => 'Edit files and folders',
             'delete' => 'Delete files and folders',
+        ],
+        'forms' => [
+            'view' => 'View forms and their channels',
+            'create' => 'Create forms',
+            'edit' => 'Edit forms and their channels',
+            'delete' => 'Delete forms',
+        ],
+        'form-messages' => [
+            'view' => 'Read messages and get notified about new ones',
+            'edit' => 'Mark, archive and annotate messages, send them again',
+            'delete' => 'Delete messages',
         ],
         'settings' => [
             'edit' => 'Editing site settings',

@@ -12,6 +12,8 @@ test('it loads the permissions from the configuration, the content types, the re
         'users' => ['users.view', 'users.create', 'users.edit', 'users.delete'],
         'roles' => ['roles.view', 'roles.create', 'roles.edit', 'roles.delete'],
         'media' => ['media.view', 'media.upload', 'media.edit', 'media.delete'],
+        'forms' => ['forms.view', 'forms.create', 'forms.edit', 'forms.delete'],
+        'form-messages' => ['form-messages.view', 'form-messages.edit', 'form-messages.delete'],
         'settings' => ['settings.edit'],
         'maintenance' => ['maintenance.run'],
         'themes' => ['themes.manage'],

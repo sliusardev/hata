@@ -1,0 +1,73 @@
+<?php
+
+namespace Hata\Resources\RelationManagers;
+
+use Hata\Actions\Action;
+use Hata\Contracts\HataUser;
+use Hata\Enums\DeliveryStatus;
+use Hata\Inbox\Channels\Channels;
+use Hata\Inbox\Deliverer;
+use Hata\Models\InboxDelivery;
+use Hata\Notifications\Notification;
+use Hata\Tables\Columns\TextColumn;
+use Hata\Tables\Columns\ViewColumn;
+
+/**
+ * Where a message of a public form went, under it: each channel's type and target with the result, and "Send again".
+ * It reads the deliveries alone, never a channel's settings, which are not for who may only view messages.
+ */
+class DeliveriesRelationManager extends RelationManager
+{
+    protected static string $relationship = 'deliveries';
+
+    protected static ?string $title = 'hata::inbox.deliveries.title';
+
+    protected static ?string $icon = 'paper-airplane';
+
+    protected static bool $automaticActions = false;
+
+    public function table(): array
+    {
+        return [
+            TextColumn::make('type')->label('hata::inbox.deliveries.columns.channel')->formatStateUsing(fn (string $state): string => app(Channels::class)->label($state)),
+            TextColumn::make('target')->label('hata::inbox.deliveries.columns.target')->visibleFrom('md'),
+            ViewColumn::make('status')->view('hata::partials.admin.inbox.delivery-status-cell')->label('hata::inbox.deliveries.columns.status'),
+        ];
+    }
+
+    public function defaultSort(): array
+    {
+        return ['id', 'asc'];
+    }
+
+    public function emptyStateHeading(): string
+    {
+        return 'hata::inbox.deliveries.empty.heading';
+    }
+
+    public function emptyStateDescription(): string
+    {
+        return 'hata::inbox.deliveries.empty.text';
+    }
+
+    public function recordActions(): array
+    {
+        return [
+            Action::make('sendAgain')
+                ->label('hata::inbox.deliveries.send_again')
+                ->icon('arrow-path')
+                ->button()
+                ->visible(fn (?InboxDelivery $record): bool => $record !== null
+                    && ($record->status === DeliveryStatus::Failed || ($record->status === DeliveryStatus::Pending && $record->error !== null)))
+                ->authorize(fn (HataUser $user): bool => $this->mayOnParent('edit', $user))
+                ->action(function (InboxDelivery $record): void {
+                    app(Deliverer::class)->again($record);
+                    $record->refresh();
+
+                    $record->status === DeliveryStatus::Sent
+                        ? Notification::make()->title((string) __('hata::inbox.deliveries.sent'))->success()->send()
+                        : Notification::make()->title((string) __('hata::inbox.deliveries.not_sent'))->body($record->errorText())->danger()->send();
+                }),
+        ];
+    }
+}

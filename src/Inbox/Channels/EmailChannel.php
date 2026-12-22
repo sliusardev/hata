@@ -5,6 +5,7 @@ namespace Hata\Inbox\Channels;
 use Closure;
 use Hata\Forms\Components\Textarea;
 use Hata\Hata;
+use Hata\Inbox\Contacts;
 use Hata\Inbox\DeliveryFailed;
 use Hata\Models\InboxMessage;
 use Hata\Support\Localization\ContentLocales;
@@ -12,8 +13,6 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Route;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
-use Symfony\Component\Mime\Address;
-use Throwable;
 
 /**
  * A letter to the people who answer the form, through the site's mail settings.
@@ -49,7 +48,7 @@ final class EmailChannel implements Channel
                 ->rules([function (string $attribute, mixed $value, Closure $fail): void {
                     $recipients = self::recipients($value);
 
-                    if ($recipients === [] || count($recipients) > self::MAX_RECIPIENTS || ! array_all($recipients, self::isEmail(...))) {
+                    if ($recipients === [] || count($recipients) > self::MAX_RECIPIENTS || ! array_all($recipients, Contacts::isEmail(...))) {
                         $fail(__('hata::inbox.channels.email.recipients_invalid', ['max' => self::MAX_RECIPIENTS]));
                     }
                 }])
@@ -65,7 +64,7 @@ final class EmailChannel implements Channel
 
     public function send(InboxMessage $message, array $settings): Receipt
     {
-        $recipients = array_values(array_filter(self::recipients($settings['recipients'] ?? null), self::isEmail(...)));
+        $recipients = array_values(array_filter(self::recipients($settings['recipients'] ?? null), Contacts::isEmail(...)));
 
         if ($recipients === []) {
             throw new DeliveryFailed('hata::inbox.errors.recipients', final: true);
@@ -75,7 +74,7 @@ final class EmailChannel implements Channel
             // the site's language: the request may be in the visitor's
             Mail::to($recipients)
                 ->locale($this->locales->interfaceDefault())
-                ->send(new FormMessageMail($message, $this->replyTo($message), $this->adminUrl($message)));
+                ->send(new FormMessageMail($message, Contacts::email($message), $this->adminUrl($message)));
         } catch (TransportExceptionInterface $exception) {
             // its text may quote the letter or the mail settings
             $code = $exception->getCode();
@@ -99,38 +98,6 @@ final class EmailChannel implements Channel
         return $message->exists && Route::has($panel->routeName(self::MESSAGE_ROUTE))
             ? rtrim((string) config('app.url'), '/').$panel->route(self::MESSAGE_ROUTE, ['record' => $message->id], absolute: false)
             : null;
-    }
-
-    /**
-     * The first valid address among the fields.
-     */
-    private function replyTo(InboxMessage $message): ?string
-    {
-        foreach (Arr::flatten($message->data) as $value) {
-            if (is_string($value) && self::isEmail(trim($value))) {
-                return trim($value);
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * Valid for PHP and for the mailer, which refuses a letter with an address it does not like.
-     */
-    private static function isEmail(string $value): bool
-    {
-        if (filter_var($value, FILTER_VALIDATE_EMAIL) === false) {
-            return false;
-        }
-
-        try {
-            new Address($value);
-        } catch (Throwable) {
-            return false;
-        }
-
-        return true;
     }
 
     /**

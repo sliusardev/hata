@@ -3,6 +3,8 @@
 namespace Hata\Models;
 
 use Hata\Database\Factories\InboxFormFactory;
+use Hata\Enums\MessageStatus;
+use Hata\Inbox\Messages;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -59,6 +61,8 @@ class InboxForm extends Model
         static::creating(function (InboxForm $form): void {
             $form->code ??= self::freshCode();
         });
+        // the database deletes its messages, with no event of theirs
+        static::deleted(fn () => app(Messages::class)->forgetCount());
     }
 
     /**
@@ -81,6 +85,16 @@ class InboxForm extends Model
     public function messages(): HasMany
     {
         return $this->hasMany(InboxMessage::class, 'form_id');
+    }
+
+    /**
+     * The messages nobody has read, for a list's count.
+     *
+     * @return HasMany<InboxMessage, $this>
+     */
+    public function newMessages(): HasMany
+    {
+        return $this->messages()->where('status', MessageStatus::New);
     }
 
     /**

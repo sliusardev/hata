@@ -8,7 +8,6 @@ use Hata\Models\InboxForm;
 use Hata\Models\InboxMessage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Validator;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
@@ -57,12 +56,10 @@ it('is written in the site\'s language, not the one of the request', function ()
         ->and(app()->getLocale())->toBe('en');
 });
 
-it('links to the message only when the admin has its page, on the site\'s own address', function () {
+it('links to the message in the admin on the site\'s own address, a test letter to none', function () {
     $message = mailedMessage(['name' => 'a']);
-    expect(app(EmailChannel::class)->adminUrl($message))->toBeNull();
+    expect(app(EmailChannel::class)->adminUrl(new InboxMessage))->toBeNull();
 
-    Route::get('/admin/form-messages/{record}/edit', fn () => '')->name('admin.form-messages.edit');
-    Route::getRoutes()->refreshNameLookups();
     config(['app.url' => 'https://site.test/']);
 
     // whatever host the visitor's request named

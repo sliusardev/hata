@@ -174,6 +174,17 @@ return [
         'test_failed' => 'Could not send the email: :error',
     ],
 
+    'forms' => [
+        'heading' => 'Forms',
+        'prune' => 'Delete old messages',
+        'prune_hint' => 'Once a day, the messages of every form older than this are deleted for good, the archive and spam too.',
+        'months' => 'Keep messages for, months',
+        'months_hint' => 'From 1 to 120.',
+        'would_delete' => 'Deleting is off. With :months months, the next run would delete :count message.|Deleting is off. With :months months, the next run would delete :count messages.',
+        'will_delete' => 'With :months months, the next run will delete :count message.|With :months months, the next run will delete :count messages.',
+        'cron' => 'Counted with the saved settings. Deleting runs with the site\'s scheduler, so the server needs cron.',
+    ],
+
     'appearance' => [
         'heading' => 'Appearance',
         'logo_requirements' => 'PNG, JPG, WebP or SVG from the media library. A logo is saved with the Save button. Best: transparent background, height at least 64 px.',

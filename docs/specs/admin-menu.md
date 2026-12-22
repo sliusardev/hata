@@ -1,7 +1,7 @@
 # Admin menu
 
 The admin sidebar is built from a registry, `Hata\Support\Admin\AdminMenu` (a singleton, on the shared base of `docs/specs/admin-extensions.md`; reached as `Hata::menu()`). Hata's own sections
-(dashboard, the home page, content types with their taxonomies, blocks, media, users, roles, site settings, themes,
+(dashboard, the home page, content types with their taxonomies, blocks, media, form messages and forms, users, roles, site settings, themes,
 maintenance, the account link)
 register through it in `HataServiceProvider::registerAdminMenu()` and `ContentServiceProvider`; a module registers
 its own in a provider's `boot()`. The sidebar (`layouts/app/sidebar.blade.php`) renders `AdminMenu::for($user)`.
@@ -34,7 +34,7 @@ declaration or created implicitly; the admin's own menu still leaves out an item
 - `for(HataUser $user)`: the groups in order, each with the items the user may see; empty groups are dropped.
 
 `AdminMenuItem(key, label, icon, route, permission, group, order = 100, activePattern = null, parent = null,
-routeParameters = [], current = null)`:
+routeParameters = [], current = null, badge = null)`:
 
 - `key`: lowercase letters, digits, hyphens and underscores, in segments joined by dots (`content.blog_posts`): wider than other
   registries, because content type keys have that alphabet.
@@ -54,6 +54,10 @@ routeParameters = [], current = null)`:
   cannot tell apart: Blocks is current on the forms of
   block types, which share `admin.content.create|edit` with every type. It runs on every admin page, so it must not
   query.
+- `badge` (Filament's navigation badge): a `Closure(): int|string|null`, a number or a short text drawn after the label, in
+  the sidebar and in a panel's top navigation; null, 0 and an empty text draw none, a number above 99 is "99+"
+  (`badgeText()`). Asked only when the item is drawn, so never for a user who does not see it, but on every admin page: it
+  reads a cache, not the database. The menu is drawn with the page, so a badge follows a change on the next page.
 
 ## Submenus
 
@@ -102,6 +106,12 @@ adds `content.home` ("Home page", `hata::content.types.home.plural`, icon `home`
 `HomeType::navigationSort()`: first in the content group, before every content type's item, which start at 100) to
 `admin.content.index` with `resource=home`, whose list address opens the home form. It is shown to a user with
 `admin.access` and `home.view` (or `home.edit`); none while the type is off. No query.
+
+## The items of the public forms
+
+Two fixed items after the media library, in the group `content` ([inbox](inbox.md)): `form-messages` ("Messages", icon
+`inbox`, order 950, for `form-messages.view`), whose badge is the count of new messages (one cache read), and under it
+`forms` ("Forms", order 951, for `forms.view`), a row of its own for a user who may not view messages.
 
 ## The site settings item
 

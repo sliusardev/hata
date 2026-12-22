@@ -33,6 +33,7 @@ it('folds a type\'s taxonomies into its row', function () {
         'content.pages' => [],
         'content.posts' => ['content.categories', 'content.tags'],
         'pages.media' => [],
+        'form-messages' => ['forms'],
     ]);
 });
 

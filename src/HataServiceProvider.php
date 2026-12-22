@@ -27,6 +27,7 @@ use Hata\Console\Commands\MakeTheme;
 use Hata\Console\Commands\MakeWidget;
 use Hata\Console\Commands\MoveMediaDisk;
 use Hata\Console\Commands\OptimizeMedia;
+use Hata\Console\Commands\PruneFormMessages;
 use Hata\Console\Commands\PruneMediaDeletions;
 use Hata\Console\Commands\PruneNotificationsCommand;
 use Hata\Console\Commands\ReindexContentSearch;
@@ -50,6 +51,7 @@ use Hata\Inbox\Channels\Channels;
 use Hata\Inbox\Channels\EmailChannel;
 use Hata\Inbox\Channels\WebhookChannel;
 use Hata\Inbox\FormAddresses;
+use Hata\Inbox\Messages;
 use Hata\Livewire\Account\AppearancePage;
 use Hata\Livewire\Account\LanguagePage;
 use Hata\Livewire\Account\ProfilePage;
@@ -64,6 +66,7 @@ use Hata\Livewire\Admin\Media\MediaOptimizePage;
 use Hata\Livewire\Admin\Settings\AccessSettingsPage;
 use Hata\Livewire\Admin\Settings\AppearanceSettingsPage;
 use Hata\Livewire\Admin\Settings\ContentTypesSettingsPage;
+use Hata\Livewire\Admin\Settings\FormsSettingsPage;
 use Hata\Livewire\Admin\Settings\LanguagesSettingsPage;
 use Hata\Livewire\Admin\Settings\MailSettingsPage;
 use Hata\Livewire\Admin\Settings\MediaSettingsPage;
@@ -189,7 +192,7 @@ class HataServiceProvider extends ServiceProvider
      *
      * @var list<class-string<Page>>
      */
-    private const array OWN_PAGES = [MediaLibraryPage::class, MediaOptimizePage::class, MediaMovePage::class, ThemesPage::class, BlockPositionsPage::class, MaintenanceActionsPage::class, MaintenanceJournalPage::class, MaintenanceLogsPage::class, SiteSettingsPage::class, AccessSettingsPage::class, MailSettingsPage::class, LanguagesSettingsPage::class, ContentTypesSettingsPage::class, AppearanceSettingsPage::class, MediaSettingsPage::class, LanguagePage::class, SecurityPage::class, AppearancePage::class];
+    private const array OWN_PAGES = [MediaLibraryPage::class, MediaOptimizePage::class, MediaMovePage::class, ThemesPage::class, BlockPositionsPage::class, MaintenanceActionsPage::class, MaintenanceJournalPage::class, MaintenanceLogsPage::class, SiteSettingsPage::class, AccessSettingsPage::class, MailSettingsPage::class, FormsSettingsPage::class, LanguagesSettingsPage::class, ContentTypesSettingsPage::class, AppearanceSettingsPage::class, MediaSettingsPage::class, LanguagePage::class, SecurityPage::class, AppearancePage::class];
 
     /**
      * The account's Profile page class from `hata.account.profile_page` (default `ProfilePage`), refused unless it is
@@ -361,6 +364,10 @@ class HataServiceProvider extends ServiceProvider
         $settings->define('mail_from_address', 'mail.from.address');
         $settings->define('mail_from_name', 'mail.from.name');
 
+        // Forms
+        $settings->define('forms_prune', 'hata.forms.prune', 'bool');
+        $settings->define('forms_retention_months', 'hata.forms.retention_months', 'int');
+
         // Logo
         $settings->define('logo_light', 'hata.panel.logo.light', 'int');
         $settings->define('logo_dark', 'hata.panel.logo.dark', 'int');
@@ -458,6 +465,7 @@ class HataServiceProvider extends ServiceProvider
             MoveMediaDisk::class,
             OptimizeMedia::class,
             PruneNotificationsCommand::class,
+            PruneFormMessages::class,
             PruneMediaDeletions::class,
             ResourcesPathsCommand::class,
             ResourcesPruneTrashCommand::class,
@@ -468,6 +476,7 @@ class HataServiceProvider extends ServiceProvider
             $schedule->command('hata:media-prune-deleted')->daily();
             $schedule->command('hata:resources-prune-trash')->daily();
             $schedule->command('hata:notifications-prune')->daily();
+            $schedule->command('hata:forms-prune')->daily();
             // the lock of a killed run ends after five minutes; the default is a day
             $schedule->command('hata:forms-deliver')->everyMinute()->withoutOverlapping(5);
         });
@@ -517,6 +526,8 @@ class HataServiceProvider extends ServiceProvider
             ->group('administration', 'hata::navigation.administration', 200, collapsible: true)
             ->group('account', 'hata::navigation.account', 300)
             ->add(new AdminMenuItem('dashboard', 'hata::navigation.dashboard', 'home', 'admin.dashboard', $admin(), 'platform'))
+            ->add(new AdminMenuItem('form-messages', 'hata::navigation.form_messages', 'inbox', 'admin.form-messages.index', $admin('form-messages.view'), 'content', 950, 'admin.form-messages.*', badge: fn (): ?int => $this->app->make(Messages::class)->newCount()))
+            ->add(new AdminMenuItem('forms', 'hata::navigation.forms', 'clipboard-document-list', 'admin.forms.index', $admin('forms.view'), 'content', 951, 'admin.forms.*', parent: 'form-messages'))
             ->add(new AdminMenuItem('users', 'hata::navigation.users', 'users', 'admin.users.index', $admin('users.view'), 'administration', 10, 'admin.users.*'))
             ->add(new AdminMenuItem('roles', 'hata::navigation.roles', 'shield-check', 'admin.roles.index', $admin('roles.view'), 'administration', 20, 'admin.roles.*'))
             ->add(new AdminMenuItem('profile', 'hata::navigation.my_profile', 'user-circle', 'account.profile', null, 'account', 10, 'account.*'));

@@ -17,6 +17,8 @@ return [
     'site_settings' => 'Налаштування сайту',
     'content' => 'Контент',
     'blocks' => 'Блоки',
+    'form_messages' => 'Повідомлення',
+    'forms' => 'Форми',
     'media' => 'Медіа',
     'roles' => 'Ролі',
 

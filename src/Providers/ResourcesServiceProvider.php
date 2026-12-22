@@ -11,6 +11,8 @@ use Hata\Pages\Pages;
 use Hata\Pages\ResourceClusterEntry;
 use Hata\Panels\Panel;
 use Hata\Panels\Panels;
+use Hata\Resources\FormMessageResource;
+use Hata\Resources\FormResource;
 use Hata\Resources\RelationManagers\RelationManagerRegistry;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceGroup;
@@ -71,6 +73,9 @@ class ResourcesServiceProvider extends ServiceProvider
             // or a site's subclass of it).
             $resources->register($this->app->make(self::userResourceClass()));
             $resources->register($this->app->make(self::roleResourceClass()));
+            // the public forms and their messages
+            $resources->register($this->app->make(FormMessageResource::class));
+            $resources->register($this->app->make(FormResource::class));
 
             /** @var list<class-string<\Hata\Resources\Resource>> $classes */
             $classes = config('hata.resources') ?? [];

@@ -1265,6 +1265,7 @@ Every command Hata ships is `hata:<thing>` (decision 91; no aliases).
 | `hata:media-move-disk {public\|s3} [--restart]` | moves the media files to another disk |
 | `hata:media-prune-deleted` | deletes the replaced and deleted media objects when due (scheduled daily) |
 | `hata:notifications-prune` | deletes the bell's notifications (`type = hata`) read more than `notifications.prune_read_after_days` days ago; unread ones stay ([notifications](notifications.md); scheduled daily) |
+| `hata:forms-prune` | deletes the messages of the public forms older than `forms.retention_months`, with their deliveries, 1,000 at a time; nothing while `forms.prune` is off ([inbox](inbox.md); scheduled daily) |
 | `hata:forms-deliver` | sends the form messages that are due: failed ones whose next attempt has come, and what no queue job took ([inbox](inbox.md); scheduled every minute) |
 
 ## Languages
@@ -1311,8 +1312,8 @@ These are Hata features, not defaults a site can opt out of:
   it (`App\Policies\UserPolicy`) and the model's `#[UsePolicy]`. A site that needs its own user policy extends
   `Hata\Policies\UserPolicy` (Hata's admin calls its abilities) and registers it with `Gate::policy()` in its own
   `AppServiceProvider::boot()`, which runs after Hata's.
-- The schedule entries `hata:media-prune-deleted`, `hata:resources-prune-trash` and `hata:notifications-prune`
-  (daily).
+- The schedule entries `hata:media-prune-deleted`, `hata:resources-prune-trash`, `hata:notifications-prune`
+  and `hata:forms-prune` (daily), and `hata:forms-deliver` (every minute).
 - Laravel's `notifications` table, created by Hata's migration `2026_12_18_000001_create_notifications_table` only
   when the site has none (its `down()` leaves it); the bell lists, counts and prunes only its rows of type `hata`, so
   the site's own database notifications are left alone ([notifications](notifications.md)).

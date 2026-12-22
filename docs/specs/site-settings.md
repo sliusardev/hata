@@ -15,6 +15,7 @@ The cluster is `Hata\Pages\SettingsCluster` (key `settings`, title "Site setting
 | Content types | `ContentTypesSettingsPage` | `content-types` | 30 | switches for the registered content types (applied at once, no Save) |
 | Access | `AccessSettingsPage` | `access` | 40 | public registration, role of new users |
 | Email | `MailSettingsPage` | `mail` | 50 | sending method, SMTP, sender, test email |
+| Forms | `FormsSettingsPage` | `forms` | 55 | deleting old messages of the public forms |
 | Appearance | `AppearanceSettingsPage` | `appearance` | 60 | the light and dark logo, the color scheme (the admin's only) |
 | Media | `MediaSettingsPage` | `media` | 70 | optimization, limits, storage (this server or S3) |
 
@@ -22,10 +23,10 @@ The old addresses (`/admin/settings?tab=<key>`, the `general`, `logo` and `color
 
 **Widgets.** Every tab is a page, so it draws header and footer widgets (v0.27.0, [widgets](widgets.md)):
 `Hata::widgets('pages.<key>')` (`pages.site-settings`, `pages.languages-settings`, `pages.content-types-settings`,
-`pages.access-settings`, `pages.mail-settings`, `pages.appearance-settings`, `pages.media-settings`), or a site
+`pages.access-settings`, `pages.mail-settings`, `pages.forms-settings`, `pages.appearance-settings`, `pages.media-settings`), or a site
 page's own `getHeaderWidgets()`.
 
-**Access is per page.** `SettingsPage::permission()` is `settings.edit` for all seven (the `admin` system role has it through `*`); a site's page may name another (the fixture's `shop.settings`). The cluster rules apply: a tab the user may not open is not in the bar and answers 403, the menu entry shows while the user may open at least one tab (decided from permissions alone, no query), and every request of a page re-checks its permission (`GuardsPage`). Hata's own tabs are changed through the pages registry: `Hata::pages()->remove('mail-settings')` hides one, `modify()` changes its order; their permission and cluster are Hata's own for good (a `modify()` of either throws, [hata-pages](hata-pages.md)). A site's or module's page may name any permission.
+**Access is per page.** `SettingsPage::permission()` is `settings.edit` for all eight (the `admin` system role has it through `*`); a site's page may name another (the fixture's `shop.settings`). The cluster rules apply: a tab the user may not open is not in the bar and answers 403, the menu entry shows while the user may open at least one tab (decided from permissions alone, no query), and every request of a page re-checks its permission (`GuardsPage`). Hata's own tabs are changed through the pages registry: `Hata::pages()->remove('mail-settings')` hides one, `modify()` changes its order; their permission and cluster are Hata's own for good (a `modify()` of either throws, [hata-pages](hata-pages.md)). A site's or module's page may name any permission.
 
 **Saving** (`Hata\Pages\SettingsPage`; the contract is in [hata-pages](hata-pages.md#site-settings-settingscluster-and-settingspage)). Each tab has its own Save. The form opens with the **values in effect** (a key over a config path: that config, the stored settings applied over it; a stored-only key: `SiteSettings::value()`), passed through `mutateFormDataBeforeFill()`, and keeps a locked copy (`$loaded`). Save validates (`getState()`), runs `mutateFormDataBeforeSave()`, and stores **only the keys whose value differs from `$loaded`** (`changedData()`), so a value that comes from `.env` or a config default and was left alone is never frozen into the database (decision 36), and a save that changes nothing writes nothing. A secret is a `TextInput::password()` field (the SMTP password, the S3 secret): it starts empty, is never loaded or rendered, is stored whenever something is typed, and a blank value never removes a stored secret; an encrypted key on any other field is refused when the form is built. A field named by a key that is not defined (`SiteSettings::define()`) is a `LogicException` in `local` and `testing`, and elsewhere is left out and logged once. `beforeSave()` may stop the save (Media asks for a confirmation), `persist()` stores it (Hata's pages call their actions) and runs, with everything it does, in **one transaction**: a field error thrown there (a `ValidationException` keyed `data.<name>`) rolls everything back, so a tab saves all or nothing (Appearance's logos and colours, Site's share image and the rest). After the commit: a success toast and a **full reload** of the page, so the layout shows the new site name or colours. "Save and go" (the leave dialog) saves without the reload. Settings written by something other than the form (the logo's usage, the direct-serving probe) go through the actions listed below.
 
@@ -58,6 +59,7 @@ page's own `getHeaderWidgets()`.
 | `mail_mailer` | `mail.default` (only `smtp` is stored) | Email |
 | `mail_host`, `mail_port`, `mail_scheme`, `mail_username`, `mail_password` | `mail.mailers.smtp.*` | Email |
 | `mail_from_address`, `mail_from_name` | `mail.from.*` | Email |
+| `forms_prune`, `forms_retention_months` | `hata.forms.prune`, `hata.forms.retention_months` | Forms |
 | `logo_light`, `logo_dark` | `hata.panel.logo.light`, `hata.panel.logo.dark` (media ids, cast to int) | Appearance |
 | `color_scheme`, `color_accent`, `color_gray`, `color_tint_sidebar` | `hata.panel.colors.*` | Appearance |
 | `media_optimize`, `media_max_side`, `media_quality`, `media_format`, `media_strip_exif`, `media_client_resize`, `media_keep_originals` | `hata.media.optimize.*` | Media |
@@ -87,6 +89,7 @@ page's own `getHeaderWidgets()`.
 - **Email:** sender address (required, email) and name (required). Sending method "Server settings (.env)" or "SMTP server" (a `Select`; the SMTP card is shown by `visibleJs()`, with no request when the method changes, and its fields are required by `required_if` rules). With SMTP: host and port (1–65535) required, encryption STARTTLS (`smtp`) or SSL/TLS (`smtps`), username, password. The password is stored encrypted with `APP_KEY` (a row that can't be decrypted is ignored), is never sent to the browser (`TextInput::password()->revealable()`), and an empty field keeps the stored one. Choosing the server method deletes every SMTP setting.
   - Layout: the SMTP card is a six-column grid (`Section::columns(6)`, `columnSpan()` per field): server 3, port 1 and encryption 2 on one row, login 3 and password 3 below; one column on a phone. "Send a test email" is its own block under the form (`partials/admin/settings/test-email`).
 - **Send a test email** (Email page only): to the current user's address with the saved settings (not the unsaved form). A transport error is shown in a danger toast.
+- **Forms:** the switch "Delete old messages" (off on a new site) and the number of months (1 to 120, asked and checked only while the switch is on: `visibleJs()`, `exclude_unless`). A callout counts what the next run of `hata:forms-prune` deletes, or would delete, with the saved settings, and says it needs cron ([inbox](inbox.md)). One count by index.
 - **Mail fields are stored together.** Choosing the SMTP method stores the whole connection (host, port, encryption, username) because `MailSettingsPage::changedData()` adds them to the changed keys, not only the fields that differ from the form's start, so it never half-follows `.env`.
 
 ## Appearance: logo

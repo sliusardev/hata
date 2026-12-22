@@ -4,6 +4,8 @@ namespace Hata\Models;
 
 use Hata\Database\Factories\InboxMessageFactory;
 use Hata\Enums\MessageStatus;
+use Hata\Inbox\Messages;
+use Hata\Models\Concerns\HasSearchIndex;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -12,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 
 /**
  * What a visitor sent to a public form. `data` holds the fields as they were typed, never escaped: whatever shows them
@@ -37,6 +40,13 @@ class InboxMessage extends Model
     /** @use HasFactory<InboxMessageFactory> */
     use HasFactory;
 
+    use HasSearchIndex;
+
+    /**
+     * How much of the first field `senderName()` keeps.
+     */
+    private const int SENDER_MAX = 80;
+
     public const null UPDATED_AT = null;
 
     /**
@@ -46,11 +56,13 @@ class InboxMessage extends Model
 
     protected static function booted(): void
     {
-        static::saving(function (InboxMessage $message): void {
-            if ($message->isDirty('data')) {
-                $message->search_text = self::searchText($message->data);
+        // whatever changes the count of new messages; an update past the models clears it itself (`Messages`)
+        static::saved(function (InboxMessage $message): void {
+            if ($message->wasRecentlyCreated ? $message->status === MessageStatus::New : $message->wasChanged('status')) {
+                app(Messages::class)->forgetCount();
             }
         });
+        static::deleted(fn () => app(Messages::class)->forgetCount());
     }
 
     /**
@@ -99,13 +111,25 @@ class InboxMessage extends Model
     }
 
     /**
-     * Every value in lowercase, a line each. Lowercased here, since `LOWER` on SQLite knows only Latin letters; without
-     * null bytes, which PostgreSQL's text refuses.
-     *
-     * @param  array<array-key, mixed>  $data
+     * Who wrote, as a list shows it: the first field that was filled in, on one line, not escaped. Null when none was.
      */
-    private static function searchText(array $data): string
+    public function senderName(): ?string
     {
-        return str_replace("\0", '', mb_strtolower(implode("\n", array_filter(Arr::flatten($data), fn (mixed $value): bool => $value !== ''))));
+        $first = Arr::first($this->filledFields());
+
+        return $first === null ? null : Str::limit(Str::squish($first), self::SENDER_MAX);
+    }
+
+    protected function searchIndexColumn(): string
+    {
+        return 'search_text';
+    }
+
+    /**
+     * Every value, a line each; without null bytes, which PostgreSQL's text refuses.
+     */
+    protected function searchIndexSource(): string
+    {
+        return str_replace("\0", '', implode("\n", array_filter(Arr::flatten($this->data), fn (mixed $value): bool => $value !== '')));
     }
 }

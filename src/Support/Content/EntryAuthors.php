@@ -3,17 +3,14 @@
 namespace Hata\Support\Content;
 
 use Hata\Contracts\HataUser;
-use Hata\Enums\SystemRole;
-use Hata\Hata;
 use Hata\Resources\Resource;
+use Hata\Support\Permissions\UsersWithPermission;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 
 /**
  * The users who may be a record's author: those who may create the type (directly or through a role), and
- * super admins.
- *
- * The super-admin check by role name mirrors `Gate::before`, the one place the project checks a role name.
+ * super admins (`UsersWithPermission`).
  */
 final class EntryAuthors
 {
@@ -22,14 +19,7 @@ final class EntryAuthors
      */
     public static function query(Resource $type): Builder
     {
-        $permission = $type->permission('create');
-        $named = fn (Builder $query) => $query->where('name', $permission);
-
-        return Hata::userModel()::query()->where(fn (Builder $query) => $query
-            ->whereHas('permissions', $named)
-            ->orWhereHas('roles', fn (Builder $roles) => $roles
-                ->where('name', SystemRole::SuperAdmin->value)
-                ->orWhereHas('permissions', $named)));
+        return UsersWithPermission::query($type->permission('create'));
     }
 
     /**

@@ -39,6 +39,12 @@ return [
         'password' => 'Password',
     ],
 
+    'copy' => [
+        'action' => 'Copy',
+        'done' => 'Copied',
+        'failed' => 'The browser did not allow copying. Select the text and copy it.',
+    ],
+
     'content_width' => [
         'label' => 'Page width: :state',
         'left' => 'Aligned left. Click to center',

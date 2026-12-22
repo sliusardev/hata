@@ -21,6 +21,9 @@ use WeakMap;
  * `$current`, when given, makes the item current also where it returns true (asked only where `activePattern` and
  * `routeParameters` do not): for pages a route name cannot tell apart, such as the Blocks entry on the forms of block
  * types. It runs on every admin page, so it must not query.
+ * `$badge` (Filament's navigation badge), when given, returns a number or a short text to show after the label; null, 0
+ * and an empty text show none. Asked only when the item is drawn, so for who may see it, but on every admin page: it must
+ * read a cache, not the database.
  */
 final readonly class AdminMenuItem implements Entry
 {
@@ -30,6 +33,7 @@ final readonly class AdminMenuItem implements Entry
      * @param  string|Closure(HataUser): bool|null  $permission
      * @param  array<string, string>  $routeParameters
      * @param  (Closure(): bool)|null  $current
+     * @param  (Closure(): (int|string|null))|null  $badge
      */
     public function __construct(
         public string $key,
@@ -43,6 +47,7 @@ final readonly class AdminMenuItem implements Entry
         public ?string $parent = null,
         public array $routeParameters = [],
         public ?Closure $current = null,
+        public ?Closure $badge = null,
     ) {}
 
     public function isVisibleTo(HataUser $user): bool
@@ -74,6 +79,20 @@ final readonly class AdminMenuItem implements Entry
     public function isCurrent(): bool
     {
         return $this->matchesRoute() || ($this->current !== null && ($this->current)());
+    }
+
+    /**
+     * The badge's text, a number above 99 as "99+", or null for none.
+     */
+    public function badgeText(): ?string
+    {
+        $badge = $this->badge === null ? null : ($this->badge)();
+
+        return match (true) {
+            $badge === null, $badge === '', $badge === 0 => null,
+            is_int($badge) && $badge > 99 => '99+',
+            default => (string) $badge,
+        };
     }
 
     private function matchesRoute(): bool

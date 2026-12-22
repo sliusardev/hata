@@ -4,6 +4,7 @@ use App\Models\User;
 use Hata\Actions\Action;
 use Hata\Forms\Components\CheckboxList;
 use Hata\Forms\Components\Select;
+use Hata\Forms\Components\TextInput;
 use Hata\Forms\FormPlace;
 use Hata\Hata;
 use Hata\Resources\Resources;
@@ -70,4 +71,26 @@ it('refuses disableOptionWhen() in an action\'s form, whose kept values are the 
     expect(Select::make('size')->options(['s' => 'S'])->disableOptionWhen(fn (): bool => true)->problemIn(FormPlace::Action))->toContain('disableOptionWhen()')
         ->and(CheckboxList::make('colors')->options(['red' => 'Red'])->disableOptionWhen(fn (): bool => true)->problemIn(FormPlace::Action))->toContain('disableOptionWhen()')
         ->and(CheckboxList::make('colors')->options(['red' => 'Red'])->bulkToggleable()->problemIn(FormPlace::Action))->toBeNull();
+});
+
+it('takes a password in an action\'s form: masked, never filled, and absent from the data when left empty', function () {
+    $note = Note::query()->create(['title' => 'First']);
+    $got = [];
+    Hata::recordActions('resources.notes')->add(
+        Action::make('connect')
+            ->schema([TextInput::make('host'), TextInput::make('token')->password()])
+            ->fillForm(['host' => 'example.com', 'token' => 'stored-secret'])
+            ->action(function (array $data) use (&$got): void {
+                $got[] = $data;
+            }),
+    );
+    $list = fn () => Livewire::test('hata::admin.resources.index', ['resource' => 'notes'])->mountAction('connect', record: $note->id);
+
+    $mounted = $list()->assertActionDataSet(['host' => 'example.com', 'token' => '']);
+    expect($mounted->html().json_encode($mounted->snapshot))->toContain('type="password"')->not->toContain('stored-secret');
+    $mounted->callMountedAction();
+    $list()->setActionData(['token' => 'typed'])->callMountedAction();
+
+    expect($got)->toBe([['host' => 'example.com'], ['host' => 'example.com', 'token' => 'typed']])
+        ->and(TextInput::make('a')->password()->confirmed()->problemIn(FormPlace::Action))->toContain('confirmed()');
 });

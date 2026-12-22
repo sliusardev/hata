@@ -23,6 +23,8 @@ return [
         'users' => ['view', 'create', 'edit', 'delete'],
         'roles' => ['view', 'create', 'edit', 'delete'],
         'media' => ['view', 'upload', 'edit', 'delete'],
+        'forms' => ['view', 'create', 'edit', 'delete'],
+        'form-messages' => ['view', 'edit', 'delete'],
         'settings' => ['edit'],
         'maintenance' => ['run'],
         'themes' => ['manage'],

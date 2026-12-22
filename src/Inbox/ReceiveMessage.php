@@ -25,7 +25,7 @@ final class ReceiveMessage
 
     private const int USER_AGENT_MAX = 512;
 
-    public function __construct(private readonly RateLimiter $limiter, private readonly Deliveries $deliveries) {}
+    public function __construct(private readonly RateLimiter $limiter, private readonly Deliveries $deliveries, private readonly MessageBell $bell) {}
 
     /**
      * @throws SubmissionRefused
@@ -61,6 +61,8 @@ final class ReceiveMessage
         if ($delivers) {
             $this->deliveries->dispatch($message);
         }
+
+        $this->bell->ring($form, $message);
 
         return $message;
     }

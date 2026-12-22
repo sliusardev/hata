@@ -1,7 +1,7 @@
 # Forms and messages
 
 > Design and plan: `docs/superpowers/specs/2026-12-22-forms-design.md` (v0.33.0). In progress: this spec describes what
-> is built, the address that receives and stores, and the channels that pass the messages on.
+> is built; the website's guide is still to come.
 
 A public form is an address that goes into the `action` of any HTML form, on this site or another. What is sent is
 stored as a message under the form's next number. The admin and the documentation say "Forms" and "Messages"; the code is
@@ -20,7 +20,8 @@ morph map as `inbox_form`, `inbox_message`, `inbox_channel`, `inbox_delivery`.
   `read`, `archived`, `spam`), `note`, `search_text`, `page_url` (the `Referer`, http or https only, cut to 2048),
   `user_agent` (cut to 512), `ip` (masked), `created_at`, `read_at`; no `updated_at`. `data` is JSON in a **text**
   column, because MySQL's JSON type puts the keys in an order of its own and the order of the fields is shown.
-  `search_text`, every value in lowercase, follows `data` when the model is saved. Indexes `(form_id, status,
+  `search_text`, every value in lowercase, follows `data` when the model is saved (`HasSearchIndex` on that column).
+  Indexes `(form_id, status,
   created_at)` and `(status, created_at)`, the second for lists and counts over every form.
 - **`inbox_channels`**: `form_id` (cascade), `type`, `is_active`, `settings` (encrypted JSON, hidden from arrays).
 - **`inbox_deliveries`**: `message_id` (cascade), `channel_id` (null when the channel is deleted), `type`, `target`,
@@ -119,7 +120,7 @@ gives the filled in fields as text (a group as "a, b").
 `recipients` (a list; typed one a line, 20 at most). One letter to all of them, through the site's mail settings, in the
 site's default interface language: subject "New message #312: <form>", the filled in fields as a table in HTML and as
 text (`resources/views/mail/form-message*.blade.php`), the page the form is on, Reply-To the first valid address among
-the fields. A link to the message is there only when the admin has the route `admin.form-messages.edit`, and is built
+the fields. A link to the message (`admin.form-messages.edit`; none in a test letter) is built
 on `APP_URL`, since the host of the visitor's request is the visitor's to choose. When the mail server refuses, its code
 is kept and its words are not: they may quote the letter.
 
@@ -175,6 +176,83 @@ The row is the truth, not the queue's job. `Deliverer` sends, whoever asks:
 stores nothing; it throws `DeliveryFailed`, whose `text()` is safe to show. `Deliveries::release(InboxMessage)` is "Not
 spam": `spam` becomes `new`, and the deliveries are made and sent unless the message had some before.
 
+## The admin
+
+Two core resources ([resources](resources.md)) in the menu's group `content` ([admin-menu](admin-menu.md)), "Messages" and,
+under it, "Forms". Both are ordinary resources, so a module extends them on `resources.form-messages` and
+`resources.forms`, and `relations.forms.channels` and `relations.form-messages.deliveries`.
+
+| Permission | Lets |
+|---|---|
+| `forms.view`, `create`, `edit`, `delete` | the forms and their channels; adding, changing, testing and deleting a channel need `edit` on the form |
+| `form-messages.view` | read messages and their deliveries (the type, `target` and result, never a channel's settings); get them under the bell |
+| `form-messages.edit` | mark, archive, spam and back, the note, "Send again" |
+| `form-messages.delete` | delete messages, and a form that has some |
+
+`admin` has them all, `editor` none. An existing site gets them as any new permission: `hata:permissions-sync` and
+`RoleSeeder`. Every action checks its permission on the server, when it opens and when it runs.
+
+### Messages
+
+`FormMessageResource`, `/admin/form-messages`; nobody creates a message here (`can('create')` is false for a super admin too).
+
+- **Tabs**, each with its count: New (the first), All (new and read), Archive, Spam. The newest first, 25 a page; a filter
+  by form (`?filter[form]=<id>`); the search reads the text of every field, whatever the letter case.
+- **A row:** who wrote (`InboxMessage::senderName()`, the first field that was filled in), the contact (the first valid
+  address, else phone), the form, the number, the time. A new one is bold with a dot. On a phone the contact stands under
+  the name.
+- **Actions:** Archive and "Take out of the archive" (it becomes read), Spam and "Not spam" (`Deliveries::release()`), Delete;
+  of many: Mark as read, Archive, Delete. The changes are `Hata\Inbox\Messages`: one `UPDATE` of the rows still in the status it
+  starts from.
+- **A message** is a page of the fields with their line breaks, a note for the admin, where it came from, and its
+  deliveries (`DeliveriesRelationManager`) with "Send again" on one that failed or waits for a retry. In the header: Reply
+  (`mailto:` the first address), Archive, and in the "⋮" Spam and Delete.
+- **Opening a new one marks it read**, with `read_at`, when the page opens (`beforeFill()`), not on its later requests. Only
+  for a user with `form-messages.edit`: "read" is one mark for everyone, so who may only look leaves it new.
+- What a visitor typed is escaped everywhere. A link is made only of a whole value that is a valid address, a phone, or an
+  `http(s)` page (`Contacts::href()`); an address is encoded in `mailto:`, since a valid one may hold `?` and `&`.
+
+### Forms
+
+`FormResource`, `/admin/forms`: the name, the address with a copy button, on or off, the new and all messages. A form's page
+holds the address, the settings, an example of HTML to copy (with `_gotcha`), the switches and the channels.
+
+- `key` against `KEY_PATTERN` and unique; `redirect_url` is `http(s)://` or a page of this site (`/thanks`; `//host` and
+  `javascript:` are refused); `allowed_domains`, one a line, are stored as hosts (`https://www.example.com/a` becomes
+  `example.com`), 50 at most; `rate_limit` 1 to 65535.
+- Delete says how many messages go with the form. A form with messages is deleted only by who may delete messages. There is
+  no bulk delete.
+- **Channels** (`ChannelsRelationManager`): a button for each registered type (`addEmail`, `addWebhook`; a plugin's
+  `telegram` is `addTelegram`, labelled `hata::inbox.channels.<type>.add` when there is such a line, else "Add <label>"), and for
+  each channel Edit, "Send a test" and Delete. The dialog is the channel's `schema()` and a switch, whose name
+  `channel_is_active` a schema may not use.
+- **Secrets.** A `password()` field of the schema is never sent to the browser, neither in the page nor in Livewire's
+  state; one left empty keeps what is stored, since the typed values are merged into `settings`
+  (`InboxChannel::mergeSettings()`), with keys the schema does not know kept too. A channel's secrets belong in `password()`
+  fields: any other field is shown to who may edit the form.
+- Settings that cannot be read (`APP_KEY` changed) are said so in the list and in the dialog, which opens empty and
+  replaces them; the page works. A channel of a type no longer registered shows its type and can only be deleted.
+
+### The bell and the badge
+
+- **The bell** ([notifications](notifications.md)): a new message is put under the bell of everyone who may view messages, super
+  admins included (`MessageBell`, `UsersWithPermission`), after the response is sent, each in their own language. Not for spam, not
+  when the form's `notifies` is off, not on "Not spam". It names the form and the number and nothing the visitor wrote,
+  because a notification outlives the message. A failure is a warning in the log without the message.
+- **The badge** of the menu item is the count of new messages (`Messages::newCount()`): one cache read, a query only after a
+  change. Cleared once the change is committed: by the model's events (a message stored, its status changed, deleted; a form
+  deleted) and by what goes past them (`Messages`, "Not spam", the pruning). A count that was read just before a change and
+  cached just after it is wrong for ten minutes at most. A cache that is down costs no message; before the migrations have run
+  there is no badge.
+
+## Personal data
+
+Nothing is deleted by itself on a new site. Site settings → Forms (`FormsSettingsPage`, [site settings](site-settings.md)): the
+switch "Delete old messages" (`forms_prune`, off) and the number of months (`forms_retention_months`, 12; 1 to 120), one
+setting for every form. `hata:forms-prune`, daily, deletes what is older, whatever its status, with its deliveries, 1,000 at a
+time; off, it does nothing; with months out of range it deletes nothing and fails. The page shows how many the next run
+deletes and says that it needs cron.
+
 ## The thank-you page
 
 `theme::forms.thanks` (gets `$form`), else `hata::site.form-thanks` (`ThemeViews::formThanks()`, [themes](themes.md)).
@@ -200,14 +278,18 @@ once per request (`FormAddresses`, scoped), whatever the number of forms on the 
 ## Config
 
 `hata.forms`: `path` (`f`), `max_per_minute` (120), `queue` (the queue of the deliveries' jobs, null: the default one),
-`allow_private_webhooks` (false); `prune` and `retention_months` are declared for the pruning and read by nothing yet.
+`allow_private_webhooks` (false), `prune` (false) and `retention_months` (12), the last two set in Site settings.
 
 ## Cost
 
 Public pages: nothing, or one query on a page that calls `hata_form_url()`. A submission: five queries (the form, its
 channels, the number counted up and read, the message) and one insert of the deliveries, plus the cache store's own when
-the cache is in the database; a caught bot four. After the response: one query and the push of a job for each delivery,
-when there are any. An attempt: four or five queries. `hata:forms-deliver` with nothing due: one, by index.
+the cache is in the database; a caught bot four. One cache delete for the badge. After the response: one query and the push of a job for each delivery,
+when there are any, and for the bell one query and an insert for each user who may view messages. An attempt: four or five queries. `hata:forms-deliver` with nothing due: one, by index.
+
+In the admin, outside the section: one cache read, for a user who may view messages. The lists cost a fixed number of
+queries: messages the page, its count, the tabs' counts (one query), the forms' names and the filter's; forms the page with its
+two counts, and its count.
 
 ## Tests
 
@@ -215,5 +297,8 @@ when there are any. An attempt: four or five queries. `hata:forms-deliver` with 
 `ThanksPageTest.php` (languages, the theme's view), `FormAddressTest.php` (the helper, codes, hosts, the path),
 `DeliveryTest.php` (the rows, after the response, retries, one send of two, the command, the job on a real queue, "Send
 again", "Not spam", a test, the registry), `EmailChannelTest.php`, `WebhookChannelTest.php`,
+`tests/Feature/Admin/Inbox/{FormMessageResourceTest,FormResourceTest,FormsSettingsPageTest}.php` (permissions and forged
+actions, tabs, search, queries, reading, links and escaping, deliveries, the bell, the badge; the form's rules, channels and
+their secrets; the settings), `tests/Feature/Console/PruneFormMessagesTest.php`,
 `tests/Unit/Inbox/{MaskedIpTest,PublicHttpAddressTest}.php`. No test needs DNS or the network: `HostResolver` is replaced
 in the container (`Tests\Fixtures\Inbox\FakeHostResolver`).
