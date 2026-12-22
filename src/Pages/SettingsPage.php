@@ -148,6 +148,14 @@ abstract class SettingsPage extends Page
     }
 
     /**
+     * The setting a field is stored in: the one it is named by.
+     */
+    protected function settingKey(Field $field): string
+    {
+        return $field->name;
+    }
+
+    /**
      * The values the form opens with, by key (Filament's name): `$data` holds the values in effect; a page changes
      * their shape for its fields (an id as the option's string, a text per language).
      *
@@ -227,7 +235,7 @@ abstract class SettingsPage extends Page
     {
         $settings = app(SiteSettings::class);
         $keep = function (Field $field) use ($settings): bool {
-            if (! $field->holdsValue() || $settings->isDefined($field->name)) {
+            if (! $field->holdsValue() || $settings->isDefined($this->settingKey($field))) {
                 return true;
             }
 
@@ -236,7 +244,7 @@ abstract class SettingsPage extends Page
             return false;
         };
         $check = function (Field $field) use ($settings): void {
-            if ($field->holdsValue() && $settings->definition($field->name)?->encrypted === true && ! ($field instanceof TextInput && $field->isPassword)) {
+            if ($field->holdsValue() && $settings->definition($this->settingKey($field))?->encrypted === true && ! ($field instanceof TextInput && $field->isPassword)) {
                 throw new LogicException("The settings page [{$this->key()}]: the field [{$field->name}] holds an encrypted setting, so it must be a TextInput::password(): any other field would send the secret to the browser.");
             }
         };
@@ -260,7 +268,7 @@ abstract class SettingsPage extends Page
      *
      * @return array<string, mixed>
      */
-    private function valuesInEffect(): array
+    protected function valuesInEffect(): array
     {
         $settings = app(SiteSettings::class);
         $values = [];
@@ -270,13 +278,13 @@ abstract class SettingsPage extends Page
                 continue;
             }
 
-            $definition = $settings->definition($field->name);
+            $definition = $settings->definition($this->settingKey($field));
 
             if ($definition === null) {
                 continue;
             }
 
-            $values[$field->name] = $definition->config !== null ? config($definition->config) : $settings->value($field->name);
+            $values[$field->name] = $definition->config !== null ? config($definition->config) : $settings->value($this->settingKey($field));
         }
 
         return $values;

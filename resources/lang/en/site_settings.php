@@ -185,33 +185,10 @@ return [
         'cron' => 'Counted with the saved settings. Deleting runs with the site\'s scheduler, so the server needs cron.',
     ],
 
-    'company' => [
-        'heading' => 'Company',
-        'about' => 'About the company',
-        'about_hint' => 'Search engines read this on the home page, and the theme may show it in the header and footer. Every field is optional; fill in only what is true and public.',
-        'type' => 'Kind',
-        'type_hint' => 'A place customers come to (a shop, a café, an office) also needs its street and city below.',
-        'types' => [
-            'organization' => 'Company or organization',
-            'local_business' => 'A place customers come to',
-        ],
-        'legal_name' => 'Legal name',
-        'legal_name_hint' => 'As registered, when it differs from the site name.',
-        'contacts' => 'Contacts',
-        'phones' => 'Phones',
-        'phones_hint' => 'One per line, the main one first, with the country code: +380 44 123 45 67.',
-        'phones_invalid' => 'This is not a phone number: :value.',
-        'email' => 'Email',
-        'links' => 'Pages on social networks',
-        'links_hint' => 'Full addresses, one per line, such as https://www.instagram.com/name.',
-        'links_invalid' => 'Enter a full address that starts with https://: :value.',
-        'address' => 'Address',
-        'address_hint' => 'One main address. A language left empty uses the default language\'s text.',
-        'street' => 'Street and building',
-        'city' => 'City',
-        'region' => 'Region',
-        'postal_code' => 'Postal code',
-        'country' => 'Country',
+    'global_fields' => [
+        'heading' => 'Global fields',
+        'description' => 'Texts, contacts and files the whole site uses. The site\'s code says what is here.',
+        'usage' => 'Global field: :label',
     ],
 
     'analytics' => [

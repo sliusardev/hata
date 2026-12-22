@@ -18,42 +18,29 @@ final class SiteSchema
 {
     /**
      * The blocks of a language's home page. `WebSite` names the whole domain, and a search engine reads it at the
-     * domain's root alone, so only the default language's home has it.
+     * domain's root alone, so only the default language's home has it. Contacts are the site's to add: Hata does not
+     * know which of its global fields hold them.
      */
     public static function home(PageMeta $meta): void
     {
         $locales = app(ContentLocales::class);
-        $company = Company::for();
         $url = self::siteUrl();
         $id = $url.'#organization';
         $logo = SiteLogo::url('light');
 
         $meta->schema('organization', [
-            // a place without an address is no LocalBusiness to a search engine
-            '@type' => $company->hasAddress() ? $company->type : 'Organization',
+            '@type' => 'Organization',
             '@id' => $id,
-            'name' => $company->name,
-            'legalName' => $company->legalName,
+            'name' => SiteName::current(),
             'url' => $url,
             'logo' => $logo === null ? null : url($logo),
-            'telephone' => count($company->phones) === 1 ? $company->phone() : $company->phones,
-            'email' => $company->email,
-            'address' => $company->hasAddress() ? [
-                '@type' => 'PostalAddress',
-                'streetAddress' => $company->street,
-                'addressLocality' => $company->city,
-                'addressRegion' => $company->region,
-                'postalCode' => $company->postalCode,
-                'addressCountry' => $company->country,
-            ] : null,
-            'sameAs' => $company->links,
         ]);
 
         if ($locales->current()->code === $locales->defaultCode()) {
             $meta->schema('website', [
                 '@type' => 'WebSite',
                 '@id' => $url.'#website',
-                'name' => $company->name,
+                'name' => SiteName::current(),
                 'url' => $url,
                 'inLanguage' => $locales->current()->hreflang(),
                 'publisher' => ['@id' => $id],

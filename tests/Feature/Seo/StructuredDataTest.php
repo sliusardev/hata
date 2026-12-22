@@ -2,6 +2,8 @@
 
 use App\Models\User;
 use Hata\Content\Types\PostsType;
+use Hata\Forms\Components\TextInput;
+use Hata\GlobalFields\GlobalFieldValues;
 use Hata\Hata;
 use Hata\Models\Entry;
 use Hata\Models\Media;
@@ -54,52 +56,31 @@ function schemaPost(array $attributes = []): Entry
     return Entry::factory()->published()->inLocale('uk')->create(['type' => 'posts', 'title' => 'Стілець', 'slug' => 'chair', 'path' => 'chair', ...$attributes]);
 }
 
-it('describes the company and the site on the home page', function () {
+it('describes the organization and the site on the home page', function () {
     $this->useHomeType();
     homeRecord('uk');
-    app(SiteSettings::class)->put([
-        'company_type' => 'LocalBusiness',
-        'company_legal_name' => 'ТОВ «Хата»',
-        'company_phones' => ['+380 44 123 45 67', '+380 50 000 00 00'],
-        'company_email' => 'hello@example.com',
-        'company_street' => ['uk' => 'вул. Садова, 1'],
-        'company_city' => ['uk' => 'Київ'],
-        'company_postal_code' => '01001',
-        'company_country' => 'UA',
-        'company_links' => ['https://www.instagram.com/hata'],
-    ]);
 
     $schema = schemaOf($this->get('/'));
 
-    expect($schema['LocalBusiness'])->toMatchArray([
-        'name' => 'Hata',
-        'legalName' => 'ТОВ «Хата»',
-        'url' => route('home'),
-        'telephone' => ['+380 44 123 45 67', '+380 50 000 00 00'],
-        'email' => 'hello@example.com',
-        'address' => ['@type' => 'PostalAddress', 'streetAddress' => 'вул. Садова, 1', 'addressLocality' => 'Київ', 'postalCode' => '01001', 'addressCountry' => 'UA'],
-        'sameAs' => ['https://www.instagram.com/hata'],
-    ])->and($schema['WebSite'])->toMatchArray([
-        'name' => 'Hata',
-        'url' => route('home'),
-        'inLanguage' => 'uk',
-        'publisher' => ['@id' => $schema['LocalBusiness']['@id']],
-    ]);
+    expect($schema['Organization'])->toBe(['@type' => 'Organization', '@id' => route('home').'#organization', 'name' => 'Hata', 'url' => route('home')])
+        ->and($schema['WebSite'])->toMatchArray([
+            'name' => 'Hata',
+            'url' => route('home'),
+            'inLanguage' => 'uk',
+            'publisher' => ['@id' => $schema['Organization']['@id']],
+        ]);
 });
 
-it('says only the name and the address of a site without company data', function () {
+it('lets the site add its contacts from the global fields', function () {
     $this->useHomeType();
     homeRecord('uk');
+    Hata::globalFields()->add('contacts', fn (): array => [TextInput::make('phone')]);
+    app(GlobalFieldValues::class)->fields();
+    app(SiteSettings::class)->put(['field.phone' => '+380 44 123 45 67']);
+    Hata::publicMeta()->on('content.home')->add('contacts', fn (PageMeta $meta) => $meta
+        ->schema('organization', [...$meta->schemas()['organization'], 'telephone' => global_field('phone')]));
 
-    expect(array_keys(schemaOf($this->get('/'))['Organization']))->toBe(['@type', '@id', 'name', 'url']);
-});
-
-it('calls a place without an address an organization', function () {
-    $this->useHomeType();
-    homeRecord('uk');
-    app(SiteSettings::class)->put(['company_type' => 'LocalBusiness', 'company_country' => 'UA']);
-
-    expect(schemaOf($this->get('/')))->toHaveKey('Organization')->not->toHaveKey('LocalBusiness');
+    expect(schemaOf($this->get('/'))['Organization'])->toMatchArray(['name' => 'Hata', 'telephone' => '+380 44 123 45 67']);
 });
 
 it('describes the site itself on the default language\'s home only', function () {

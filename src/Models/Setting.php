@@ -4,6 +4,7 @@ namespace Hata\Models;
 
 use Hata\Contracts\HataUser;
 use Hata\Contracts\UsesMedia;
+use Hata\GlobalFields\GlobalFieldValues;
 use Hata\Support\Settings\SiteLogo;
 use Hata\Support\Settings\SiteSettings;
 use Hata\Themes\ThemeSettings;
@@ -42,6 +43,10 @@ class Setting extends Model implements UsesMedia
             return app(ThemeSettings::class)->usageLabel($this, $field);
         }
 
+        if (GlobalFieldValues::isUsage($this, $field)) {
+            return app(GlobalFieldValues::class)->usageLabel($field);
+        }
+
         if ($field === 'og_image') {
             return __('hata::site_settings.seo.usage');
         }
@@ -55,14 +60,18 @@ class Setting extends Model implements UsesMedia
             return app(ThemeSettings::class)->usageUrl($this, $field, $viewer);
         }
 
-        $route = $field === 'og_image' ? 'admin.pages.site-settings' : 'admin.pages.appearance-settings';
+        $route = match (true) {
+            GlobalFieldValues::isUsage($this, $field) => 'admin.pages.global-fields-settings',
+            $field === 'og_image' => 'admin.pages.site-settings',
+            default => 'admin.pages.appearance-settings',
+        };
 
         // a site may remove a settings page: then the usage names the setting without a link
         return $viewer?->can('settings.edit') && Route::has($route) ? route($route) : null;
     }
 
     /**
-     * Stop using a logo, the share image (`og_image`) or a theme's file setting (`theme.<key>.<name>`) whose file is
+     * Stop using a logo, the share image (`og_image`) a theme's file setting (`theme.<key>.<name>`) or a global field (`field.<name>`) whose file is
      * being deleted. Runs inside the delete's transaction; the settings cache and the config are refreshed only after
      * it commits (see SiteSettings::put()).
      */
@@ -70,6 +79,12 @@ class Setting extends Model implements UsesMedia
     {
         if (ThemeSettings::isUsage($this, $field)) {
             app(ThemeSettings::class)->forgetMedia($this, $field, $mediaId);
+
+            return;
+        }
+
+        if (GlobalFieldValues::isUsage($this, $field)) {
+            app(GlobalFieldValues::class)->forgetMedia($this, $mediaId);
 
             return;
         }

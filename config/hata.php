@@ -502,33 +502,6 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Company
-    |--------------------------------------------------------------------------
-    |
-    | Who the site belongs to: printed for search engines on the home page and
-    | given to themes by hata_company(). "type" is Organization or
-    | LocalBusiness (a place customers come to; it needs the address).
-    | "street", "city" and "region" are per content language (['en' => '…']),
-    | "country" a two-letter code, "links" the company's pages on social
-    | networks. All are chosen in Site settings.
-    |
-    */
-
-    'company' => [
-        'type' => 'Organization',
-        'legal_name' => null,
-        'phones' => [],
-        'email' => null,
-        'street' => [],
-        'city' => [],
-        'region' => [],
-        'postal_code' => null,
-        'country' => null,
-        'links' => [],
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
     | Forms
     |--------------------------------------------------------------------------
     |
