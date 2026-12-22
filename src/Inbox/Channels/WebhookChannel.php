@@ -62,6 +62,7 @@ final class WebhookChannel implements Channel
                     'basic' => 'hata::inbox.channels.webhook.authorization_basic',
                 ])
                 ->default('none')
+                ->selectablePlaceholder(false)
                 ->required(),
             TextInput::make('token')->label('hata::inbox.channels.webhook.token')->maxLength(self::TOKEN_MAX)->password()->revealable()->visibleJs("\$get('authorization') === 'bearer'"),
             TextInput::make('username')->label('hata::inbox.channels.webhook.username')->visibleJs("\$get('authorization') === 'basic'"),

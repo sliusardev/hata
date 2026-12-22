@@ -14,12 +14,13 @@
     $inputLabel = $fieldLabel ?? $field->labelText();
     $revealable = $isPassword && ($field->isRevealable ?? false);
     $confirmationLabel = ($field->isConfirmed ?? false) ? __('hata::forms.confirmation', ['label' => $inputLabel]) : null;
+    $maxLength = $field->maxLength ?? 255;
 @endphp
 @if ($field->isConfirmed ?? false)
 <div class="space-y-6">
 @endif
 @if (($suffixActions ?? []) !== [])
-<flux:input wire:model="{{ $model }}" :type="$inputType" :label="$field->isLabelHidden ? null : $inputLabel" :aria-label="$field->isLabelHidden ? $inputLabel : null" :description:trailing="$field->getHelperText()" :placeholder="(method_exists($field, 'getPlaceholder') ? $field->getPlaceholder() : null)" :disabled="$readOnly" :viewable="$revealable" :autocomplete="$autocomplete" :passwordrules="$passwordRules" maxlength="255">
+<flux:input wire:model="{{ $model }}" :type="$inputType" :label="$field->isLabelHidden ? null : $inputLabel" :aria-label="$field->isLabelHidden ? $inputLabel : null" :description-trailing="$field->getHelperText()" :placeholder="(method_exists($field, 'getPlaceholder') ? $field->getPlaceholder() : null)" :disabled="$readOnly" :viewable="$revealable" :autocomplete="$autocomplete" :passwordrules="$passwordRules" :maxlength="$maxLength">
     <x-slot name="iconTrailing">
         <div class="-me-1 flex items-center gap-0.5" data-test="field-suffix-actions">
             @foreach ($suffixActions as $suffixAction)
@@ -29,9 +30,9 @@
     </x-slot>
 </flux:input>
 @else
-<flux:input wire:model="{{ $model }}" :type="$inputType" :label="$field->isLabelHidden ? null : $inputLabel" :aria-label="$field->isLabelHidden ? $inputLabel : null" :description:trailing="$field->getHelperText()" :placeholder="(method_exists($field, 'getPlaceholder') ? $field->getPlaceholder() : null)" :disabled="$readOnly" :viewable="$revealable" :autocomplete="$autocomplete" :passwordrules="$passwordRules" maxlength="255" />
+<flux:input wire:model="{{ $model }}" :type="$inputType" :label="$field->isLabelHidden ? null : $inputLabel" :aria-label="$field->isLabelHidden ? $inputLabel : null" :description-trailing="$field->getHelperText()" :placeholder="(method_exists($field, 'getPlaceholder') ? $field->getPlaceholder() : null)" :disabled="$readOnly" :viewable="$revealable" :autocomplete="$autocomplete" :passwordrules="$passwordRules" :maxlength="$maxLength" />
 @endif
 @if ($field->isConfirmed ?? false)
-    <flux:input wire:model="{{ $model }}_confirmation" :type="$inputType" :label="$confirmationLabel" :disabled="$readOnly" :viewable="$revealable" :autocomplete="$isPassword ? 'new-password' : null" :passwordrules="$passwordRules" maxlength="255" data-test="confirmation-input" />
+    <flux:input wire:model="{{ $model }}_confirmation" :type="$inputType" :label="$confirmationLabel" :disabled="$readOnly" :viewable="$revealable" :autocomplete="$isPassword ? 'new-password' : null" :passwordrules="$passwordRules" :maxlength="$maxLength" data-test="confirmation-input" />
 </div>
 @endif

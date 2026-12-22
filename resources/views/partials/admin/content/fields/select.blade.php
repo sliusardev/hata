@@ -16,8 +16,10 @@
     $drawnOptions = $isSelect && ! $field->isTranslatable && ($remote !== null || $field->optionLabelCallback !== null) ? $field->optionsFor(data_get($this, $model), $record ?? null, $context ?? null) : $field->options;
 @endphp
 <x-hata::admin.searchable-select :searchable="$remote !== null ? true : ($field->searchableOptions ?? null)" :search="$remote" :search-form="isset($form) ? $form->getStatePath() : Hata\Forms\Form::STATE_PATH">
-    <flux:select wire:model="{{ $model }}" :label="$field->isLabelHidden ? null : ($fieldLabel ?? $field->labelText())" :aria-label="$field->isLabelHidden ? ($fieldLabel ?? $field->labelText()) : null" :description:trailing="$field->getHelperText()" :disabled="$readOnly" class="max-w-xs">
-        <flux:select.option value="">{{ (method_exists($field, 'getPlaceholder') ? $field->getPlaceholder() : null) ?? __('hata::content.form.select_none') }}</flux:select.option>
+    <flux:select wire:model="{{ $model }}" :label="$field->isLabelHidden ? null : ($fieldLabel ?? $field->labelText())" :aria-label="$field->isLabelHidden ? ($fieldLabel ?? $field->labelText()) : null" :description-trailing="$field->getHelperText()" :disabled="$readOnly" class="max-w-xs">
+        @if ($field->hasSelectablePlaceholder ?? true)
+            <flux:select.option value="">{{ (method_exists($field, 'getPlaceholder') ? $field->getPlaceholder() : null) ?? __('hata::content.form.select_none') }}</flux:select.option>
+        @endif
         @foreach ($drawnOptions as $value => $optionKey)
             <flux:select.option :value="$value" :disabled="in_array((string) $value, $disabledOptions, true)" wire:key="{{ $model }}-{{ $value }}">{{ ! array_key_exists($value, $field->options) ? $optionKey : (isset($optionLabel) ? $optionLabel($optionKey) : __($optionKey)) }}</flux:select.option>
         @endforeach
