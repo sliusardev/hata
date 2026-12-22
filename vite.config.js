@@ -11,6 +11,7 @@ export default defineConfig(({ command }) => ({
                 'resources/css/site.css',
                 'resources/js/app.js',
                 'resources/js/passkeys.js',
+                'resources/js/consent.js',
             ],
             publicDirectory: '.',
             buildDirectory: 'dist',

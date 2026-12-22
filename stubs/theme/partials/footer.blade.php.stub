@@ -1,7 +1,8 @@
 {{--
     The site's footer: the blocks placed in the 'footer' position (contacts, a menu, a text; nothing until a block is
     placed there), then the theme's 'footer_text' setting in the page's language (it falls back to the default
-    language's), else a copyright line.
+    language's), else a copyright line, and Hata's
+    "Cookie settings" button (only while the site has a counter and asks for consent).
 --}}
 @php($footerText = $theme->setting('footer_text'))
 <footer class="site-footer">
@@ -13,5 +14,7 @@
         @else
             <p>{{ __('theme::trans.copyright', ['year' => now()->year, 'name' => site_name()]) }}</p>
         @endif
+
+        @hataConsent
     </div>
 </footer>

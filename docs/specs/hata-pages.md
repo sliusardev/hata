@@ -331,11 +331,11 @@ clusters: Site settings, Maintenance, the account's, and Blocks (All blocks, a r
 
 Hata's own Site settings are a cluster (`Hata\Pages\SettingsCluster`, key `settings`: `/admin/settings` redirects to
 the first tab the user may open; title `hata::site_settings.title`, icon `adjustments-horizontal`, group
-`administration`, sort 30, `SubNavigationPosition::Start`), registered with `addOwnCluster()`. Its seven pages are
+`administration`, sort 30, `SubNavigationPosition::Start`), registered with `addOwnCluster()`. Its pages are
 `Hata\Livewire\Admin\Settings\{SiteSettingsPage, LanguagesSettingsPage, ContentTypesSettingsPage, AccessSettingsPage,
-MailSettingsPage, AppearanceSettingsPage, MediaSettingsPage}` (keys `site-settings`, `languages-settings`,
-`content-types-settings`, `access-settings`, `mail-settings`, `appearance-settings`, `media-settings`; addresses
-`/admin/settings/{site,languages,content-types,access,mail,appearance,media}`; routes `admin.pages.<key>`), Hata's own
+MailSettingsPage, FormsSettingsPage, AnalyticsSettingsPage, AppearanceSettingsPage, MediaSettingsPage}` (keys `site-settings`, `languages-settings`,
+`content-types-settings`, `access-settings`, `mail-settings`, `forms-settings`, `analytics-settings`, `appearance-settings`, `media-settings`; addresses
+`/admin/settings/{site,languages,content-types,access,mail,forms,analytics,appearance,media}`; routes `admin.pages.<key>`), Hata's own
 pages (`addOwn()`: permission and cluster locked). There is no other settings page and no registry of settings
 sections (decision 105). Details of each page: [site-settings](site-settings.md).
 

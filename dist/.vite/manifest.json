@@ -54,7 +54,7 @@
     "isEntry": true
   },
   "resources/css/site.css": {
-    "file": "assets/site-BIDpCVQY.css",
+    "file": "assets/site-DCjr5ai4.css",
     "name": "site",
     "names": [
       "site.css"
@@ -80,6 +80,12 @@
     "name": "chart",
     "src": "resources/js/chart.js",
     "isDynamicEntry": true
+  },
+  "resources/js/consent.js": {
+    "file": "assets/consent-CTxF-oUz.js",
+    "name": "consent",
+    "src": "resources/js/consent.js",
+    "isEntry": true
   },
   "resources/js/passkeys.js": {
     "file": "assets/passkeys-CfuG1GLi.js",

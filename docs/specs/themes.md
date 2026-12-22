@@ -1012,6 +1012,7 @@ positions (`@hataBlocks('key')`). It does not validate, parse, query or build ar
 | a type's label and the address of its list, the home page | `content_type('posts')?->pluralModelLabel()`, `list_url('posts')`, `home_url()` |
 | the site's name in the page's language | `site_name()` |
 | the address of a public form, by its key, for your own form's `action` | `hata_form_url('contact')`, empty while the site's forms are off ([inbox](inbox.md)) |
+| "Cookie settings", so a visitor may change their answer | `@hataConsent('classes')` in the footer; the banner is `hata::site.consent` or the theme's `consent.blade.php` (gets `$text`, `$privacyUrl`), its colours `--hata-consent-*` ([analytics](analytics.md)) |
 | a part of the site its owner may switch off | `@hataFeature('cart') … @else … @endhataFeature`, `hata_feature('cart')` ([features](features.md)) |
 
 When a view needs something every theme would need and it is not in this table, it is added to Hata, not written into

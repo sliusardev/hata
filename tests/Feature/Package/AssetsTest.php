@@ -70,6 +70,7 @@ it('builds dynamic chunks that resolve under the published directory', function 
 
     expect($entries)->toEqualCanonicalizing([
         'resources/css/app.css', 'resources/css/site.css', 'resources/js/app.js', 'resources/js/passkeys.js',
+        'resources/js/consent.js',
     ]);
 
     $app = file_get_contents(Hata::path('dist/'.$manifest['resources/js/app.js']['file']));

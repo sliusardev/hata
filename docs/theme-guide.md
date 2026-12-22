@@ -356,6 +356,7 @@ Replace the sample parts with these:
 | a language switcher | `@hataLanguages([...])` with the classes of each part (below) |
 | footer columns, contacts | `@hataBlocks('footer')` |
 | the current year | `{{ now()->year }}` |
+| a "cookie settings" link | `@hataConsent('classes')`, always in the footer: it prints nothing while the site has no counters |
 
 The language switcher is Hata's markup (a `<details>` with a `<summary>` and a list of links) and has no look of its
 own. Give each part its Tailwind classes in the call, by the part's name: `class` (the `<details>`), `current` (the
@@ -780,6 +781,8 @@ around the blocks and runs one query for all their files, whatever their number.
 - Do not query the database and do not write `@php` blocks with logic: other records come from `records()`,
   `resource_records()`, `$entry->subpages()` and `$entry->parentPage()` (Steps 8 and 11), so a theme made by this guide
   writes no PHP.
+- Never paste the code of Google Analytics, Tag Manager or the Meta Pixel: they are connected in Admin → Site settings →
+  Analytics, which asks the visitor first. Keep `@hataConsent` in the footer.
 - A part the site's owner may switch off (Admin → Features) stands inside `@hataFeature('key') … @endhataFeature`; a public form inside
   `@if ($action = hata_form_url('contact')) … @endif`, since its address is empty while the site's forms are off.
 - Do not use Flux (`flux:`): it is the admin's component library and its styles are not loaded on the site.

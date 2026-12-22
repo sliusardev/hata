@@ -106,7 +106,7 @@ class InboxController extends Controller
 
         $this->useLanguageOf($request);
         // resolved here, not held: scoped to the request
-        app(PageMeta::class)->setTitle(__('hata::inbox.refused.title'))->setNoindex();
+        app(PageMeta::class)->setTitle(__('hata::inbox.refused.title'))->setNoindex()->withoutTrackers();
 
         return response()->view('hata::site.form-refused', ['error' => $refusal->error, 'errors' => new ViewErrorBag], $refusal->status);
     }

@@ -27,6 +27,7 @@ export default defineConfig({
                         { label: 'Notifications', slug: 'data/notifications' },
                         { label: 'Features to switch on and off', slug: 'data/features' },
                         { label: 'Redirects', slug: 'data/redirects' },
+                        { label: 'Analytics and consent', slug: 'data/analytics' },
                         { label: 'Packages and plugins', slug: 'data/plugins' },
                     ],
                 },
