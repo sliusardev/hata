@@ -327,6 +327,7 @@ describe('Hata\'s own pages', function () {
         'site settings' => [fn () => route('admin.pages.site-settings'), 'pages.site-settings', 'max-w-3xl', 'left'],
         'media' => [fn () => route('admin.pages.media'), 'pages.media', 'max-w-7xl', 'full'],
         'optimizing media' => [fn () => route('admin.pages.media-optimize'), 'pages.media-optimize', 'max-w-3xl', 'left'],
+        'features' => [fn () => route('admin.pages.features'), 'pages.features', 'max-w-3xl', 'left'],
         'themes' => [fn () => route('admin.pages.themes'), 'themes', 'max-w-7xl', 'left'],
         'maintenance actions' => [fn () => route('admin.pages.maintenance-actions'), 'pages.maintenance-actions', 'max-w-5xl', 'left'],
         'maintenance journal' => [fn () => route('admin.pages.maintenance-journal'), 'pages.maintenance-journal', 'max-w-5xl', 'left'],

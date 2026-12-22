@@ -62,6 +62,7 @@ use Hata\Livewire\Account\AppearancePage;
 use Hata\Livewire\Account\LanguagePage;
 use Hata\Livewire\Account\ProfilePage;
 use Hata\Livewire\Account\SecurityPage;
+use Hata\Livewire\Admin\FeaturesPage;
 use Hata\Livewire\Admin\Maintenance\MaintenanceActionsPage;
 use Hata\Livewire\Admin\Maintenance\MaintenanceCluster;
 use Hata\Livewire\Admin\Maintenance\MaintenanceJournalPage;
@@ -198,7 +199,7 @@ class HataServiceProvider extends ServiceProvider
      *
      * @var list<class-string<Page>>
      */
-    private const array OWN_PAGES = [MediaLibraryPage::class, MediaOptimizePage::class, MediaMovePage::class, ThemesPage::class, BlockPositionsPage::class, MaintenanceActionsPage::class, MaintenanceJournalPage::class, MaintenanceLogsPage::class, SiteSettingsPage::class, AccessSettingsPage::class, MailSettingsPage::class, FormsSettingsPage::class, LanguagesSettingsPage::class, ContentTypesSettingsPage::class, AppearanceSettingsPage::class, MediaSettingsPage::class, LanguagePage::class, SecurityPage::class, AppearancePage::class];
+    private const array OWN_PAGES = [MediaLibraryPage::class, MediaOptimizePage::class, MediaMovePage::class, ThemesPage::class, FeaturesPage::class, BlockPositionsPage::class, MaintenanceActionsPage::class, MaintenanceJournalPage::class, MaintenanceLogsPage::class, SiteSettingsPage::class, AccessSettingsPage::class, MailSettingsPage::class, FormsSettingsPage::class, LanguagesSettingsPage::class, ContentTypesSettingsPage::class, AppearanceSettingsPage::class, MediaSettingsPage::class, LanguagePage::class, SecurityPage::class, AppearancePage::class];
 
     /**
      * The account's Profile page class from `hata.account.profile_page` (default `ProfilePage`), refused unless it is

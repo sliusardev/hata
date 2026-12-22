@@ -52,6 +52,23 @@ A resource, a page, a menu item, an action or a widget asks inside its own `isAv
   file): a worker starts once and cached routes are not built again, so the answer would outlive the switch. Such a check
   throws in `local` and `testing` and logs one warning elsewhere. Register the route always and give it the middleware.
 
+## The Features page
+
+`<admin>/features` (`admin.pages.features`), Hata's own page `Hata\Livewire\Admin\FeaturesPage`, view `hata::admin.features`; menu
+group Administration, order 32, no item while no feature is declared.
+
+- **Permissions** `features.view` and `features.edit`, in `config/internal/permissions.php`; not `settings.edit`, so a role may be
+  given the switches alone. With `features.view` only, the switches are shown disabled.
+- A card per category, a row per feature: name, description, "Off" beside one that is off, the switch (`x-hata::admin.switch`, shared
+  with the Content types tab).
+- **A switch applies at once**, without Save. Switching off asks first. The change is `Hata\Actions\Settings\SwitchFeature` (checks
+  `features.edit`, refuses a feature with no switch); then the page reloads, because the menu may follow a feature.
+- With more than one category there are tabs, "All" first; the open one is in the address (`?category=shop`) and survives the
+  reload. With more than ten features there is a search by name and description, inside the open tab. Both work in the browser.
+- No query of its own.
+
+`php artisan hata:admin` lists the features with their state, default and category.
+
 ## Storage
 
 One site setting, `features`: a map of key to state, only for the features whose state differs from the default. No row
@@ -67,4 +84,4 @@ refuses a key without a switch. It checks no permission. The setting is one of `
 
 ## Tests
 
-`tests/Feature/Features/FeaturesTest.php`.
+`tests/Feature/Features`: `FeaturesTest` (the registry, the checks, storage), `FeaturesPageTest` (the page, the action).

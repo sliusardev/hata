@@ -102,6 +102,7 @@ Details, `AdminMenuItem` and the group API: `docs/specs/admin-menu.md`. Hata's o
 | Item | `pages.media` | 900 | group `content`, lazy: the media library is Hata's own Hata page ([media](media.md)), current on crop and the two batch pages too |
 | Item | `forms` / `form-messages` / `form-channels` | 10 / 20 / 30 | group `forms` |
 | Item | `users` / `roles` / `settings` | 10 / 20 / 30 | group `administration` |
+| Item | `pages.features` | 32 | group `administration`, lazy: Hata's own Hata page ([features](features.md)), there once a feature is declared |
 | Item | `pages.themes` / `maintenance` | 35 / 40 | group `administration`, lazy: the Themes page is Hata's own Hata page, current on `admin.pages.themes.*`; `maintenance` is the menu entry of Hata's own Maintenance cluster (its three pages, [hata-pages](hata-pages.md)), current on its pages |
 | Item | `profile` | 10 | group `account` |
 | Item | `resources.<key>` | the resource's `navigationSort()` (100) | group `data` by default, lazy; one per resource ([resources](resources.md)) |
