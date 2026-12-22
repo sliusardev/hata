@@ -7,8 +7,8 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration
 {
     /**
-     * The public forms (an address that takes what any HTML form sends), the messages received, the channels a form's
-     * messages go on through, and one row per message and channel: the truth about its delivery.
+     * The public forms (an address that takes what any HTML form sends), the messages received, the channels (each set up
+     * once, picked by any number of forms) and one row per message and channel: the truth about its delivery.
      */
     public function up(): void
     {
@@ -49,7 +49,7 @@ return new class extends Migration
 
         Schema::create('inbox_channels', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('form_id')->index()->constrained('inbox_forms')->cascadeOnDelete();
+            $table->string('name');
             $table->string('type', 64);
             $table->boolean('is_active')->default(true);
             // Encrypted JSON: a webhook's tokens are in it.
@@ -57,10 +57,19 @@ return new class extends Migration
             $table->timestamps();
         });
 
+        Schema::create('inbox_channel_form', function (Blueprint $table) {
+            $table->foreignId('form_id')->constrained('inbox_forms')->cascadeOnDelete();
+            $table->foreignId('channel_id')->index()->constrained('inbox_channels')->cascadeOnDelete();
+
+            $table->primary(['form_id', 'channel_id']);
+        });
+
         Schema::create('inbox_deliveries', function (Blueprint $table) {
             $table->id();
             $table->foreignId('message_id')->index()->constrained('inbox_messages')->cascadeOnDelete();
             $table->foreignId('channel_id')->nullable()->index()->constrained('inbox_channels')->nullOnDelete();
+            // What the channel was, for when it is deleted.
+            $table->string('channel_name')->nullable();
             $table->string('type', 64);
             $table->string('target', 500)->nullable();
             $table->string('status', 16)->default('pending');
@@ -79,6 +88,7 @@ return new class extends Migration
     public function down(): void
     {
         Schema::dropIfExists('inbox_deliveries');
+        Schema::dropIfExists('inbox_channel_form');
         Schema::dropIfExists('inbox_channels');
         Schema::dropIfExists('inbox_messages');
         Schema::dropIfExists('inbox_forms');

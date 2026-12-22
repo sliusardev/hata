@@ -317,8 +317,9 @@ final class Hata
     }
 
     /**
-     * The ways a public form's messages go on: `Hata::channels()->add(TelegramChannel::class)`, a class implementing
-     * `Hata\Inbox\Channels\Channel`. Hata's are `email` and `webhook`.
+     * The ways a public form's messages go on: `Hata::channels()->add(DiscordChannel::class)`, a class implementing
+     * `Hata\Inbox\Channels\Channel`. Hata's are `email`, `telegram`, `slack` and
+     * `webhook`; a site lists its own in `hata.forms.channels` (`php artisan hata:form-channel`).
      */
     public static function channels(): Channels
     {

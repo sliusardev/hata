@@ -23,8 +23,12 @@ morph map as `inbox_form`, `inbox_message`, `inbox_channel`, `inbox_delivery`.
   `search_text`, every value in lowercase, follows `data` when the model is saved (`HasSearchIndex` on that column).
   Indexes `(form_id, status,
   created_at)` and `(status, created_at)`, the second for lists and counts over every form.
-- **`inbox_channels`**: `form_id` (cascade), `type`, `is_active`, `settings` (encrypted JSON, hidden from arrays).
-- **`inbox_deliveries`**: `message_id` (cascade), `channel_id` (null when the channel is deleted), `type`, `target`,
+- **`inbox_channels`**: `name`, `type`, `is_active`, `settings` (encrypted JSON, hidden from arrays). A channel is a named
+  connection set up once and used by any number of forms, or by none.
+- **`inbox_channel_form`**: `form_id`, `channel_id` (the primary key; both cascade): which forms use which channels
+  (`InboxForm::channels()`, `InboxChannel::forms()`).
+- **`inbox_deliveries`**: `message_id` (cascade), `channel_id` (null when the channel is deleted), `channel_name`, `type`, `target`
+  (what the channel was at the time, so the row can be read without it),
   `status` (`DeliveryStatus`: `pending`, `sent`, `failed`), `attempts`, `next_attempt_at`, `response_code`, `error`,
   `sent_at`. `target` and `error` are cut to 500 characters (`InboxDelivery::cut()`); `error` is a translation key or
   plain text, shown by `errorText()`.
@@ -71,7 +75,7 @@ InboxMessage`, which throws `SubmissionRefused` (`status`, `error`). In order:
   IPv6 /48); in full it is stored nowhere.
 - Storing is one transaction: `last_number` is counted up with an `UPDATE`, which locks the form's row to the end, and
   read back, so two submissions at once never get one number. The same transaction inserts a `pending` delivery for each
-  active channel, all in one insert. The channels and their `target()` are read before it, so a plugin's code cannot
+  active channel its form uses, all in one insert. The channels and their `target()` are read before it, so a plugin's code cannot
   cost the message: one that fails gives a delivery without a target. A channel deleted between the two makes the
   database refuse the insert: the message is stored again with the channels read anew, and if that fails too, without
   deliveries and with a warning in the log (`Deliveries::storeWith()`, also under "Not spam").
@@ -94,26 +98,42 @@ A channel is a class implementing `Hata\Inbox\Channels\Channel`, made by the con
 ```php
 interface Channel
 {
-    public static function type(): string;                                   // 'telegram', at most 64 characters
+    public static function type(): string;                                   // 'discord', at most 64 characters
     public function label(): string;                                         // translated
     public function schema(): array;                                         // its settings, Hata's form fields
     public function target(array $settings): string;                         // what the admin shows, no secrets
     public function send(InboxMessage $message, array $settings): Receipt;   // throws on failure
 }
 
-Hata::channels()->add(TelegramChannel::class);   // in a provider's boot()
+Hata::channels()->add(DiscordChannel::class);   // a plugin, in its provider's boot()
 ```
 
+**In a site** `php artisan hata:form-channel Discord` writes `app/Hata/FormChannels/DiscordChannel.php` (a working class to
+change) and lists it in `hata.forms.channels`. Either way the type is then in "Add channel" by itself. The command
+refuses a type that exists, and prints the config's lines when the file has another shape.
+
 `Hata::channels()` (`Channels`) is a registry on the shared base ([admin-extensions](admin-extensions.md)) of
-`ChannelEntry` (the type as the key, the class, the order); Hata's are `email` (10) and `webhook` (20).
+`ChannelEntry` (the type as the key, the class, the order); Hata's are `email` (10), `telegram` (20), `slack` (30) and
+`webhook` (40). `types()` gives the types in order without loading their classes.
 `channel($type)` gives the channel itself, or null. It is built when something first asks for it, so a public page pays
 nothing.
 
 `send()` throws `DeliveryFailed($reason, ?$responseCode, final: false)` to say why: the reason is a translation key (told
 `:code`) or plain text, **is stored and shown, and holds nothing of the message and no token**; `final: true` means that
-trying again cannot help. Of any other exception only the class and the line are logged, since its text may hold a
+trying again cannot help; `retryAfter:` is how many seconds the other side asks to wait. Of any other exception only the class and the line are logged, since its text may hold a
 secret, and the row says "something went wrong". `send()` should end within a minute. `InboxMessage::filledFields()`
 gives the filled in fields as text (a group as "a, b").
+
+Two helpers for a channel: `MessageText::of($message, ?int $max)`, the message as plain text (the heading, `name: value`
+lines, the page, a link to the message in the admin) in the site's default interface language, the same in the letter's text
+part, Telegram and Slack; with `$max` the fields are cut between whole characters and the link stays. It escapes nothing.
+`OutgoingRequest::make()` and `post()`: ten seconds, no redirects, "the server did not answer" without the address (it
+may hold a token), and 429 as a failure with its wait.
+
+**Secrets and their address.** A channel that implements `BindsSecrets` says what its secrets were given for
+(`secretsAreFor()`) and which are in use (`secretsInUse()`). When the first changes, `InboxChannel::mergeSettings()` keeps
+no stored `password()` value: one in use must be typed again (a validation error on its field), the others are
+deleted, so they cannot be sent to the new address by switching them on later. The webhook does this for its `url`.
 
 ### Email
 
@@ -123,6 +143,21 @@ text (`resources/views/mail/form-message*.blade.php`), the page the form is on, 
 the fields. A link to the message (`admin.form-messages.edit`; none in a test letter) is built
 on `APP_URL`, since the host of the visitor's request is the visitor's to choose. When the mail server refuses, its code
 is kept and its words are not: they may quote the letter.
+
+### Telegram
+
+`token` (a bot's, secret), `chat_id` (a number, below zero for a group, or `@channel`), `topic_id` (optional, a topic of a
+group). `sendMessage` of the Bot API, as plain text without a parse mode, link previews off, cut to 4096 UTF-16 units. The token
+is part of the address, so no error, log or exception text holds the address. Said and final: the token is wrong (401,
+404), the chat or the topic is not found, the bot may not write there (403), the group has a new ID. They are told by the
+words of Telegram's answer, which its documentation does not list: other words give only the code, and are retried.
+
+### Slack
+
+`url`, an incoming webhook's address, which is itself the secret: a password field, `target` is `hooks.slack.com/…`. Only
+`https://hooks.slack.com/services/…` is taken, when saving and again when sending. `&`, `<` and `>` are escaped and
+`link_names` is not sent, so nothing a visitor writes becomes a mention or a disguised link. Cut to 4,000 characters, as
+Slack advises. Said and final: the webhook is gone, the channel is in the archive, the workspace does not allow it.
 
 ### Webhook
 
@@ -164,7 +199,8 @@ The row is the truth, not the queue's job. `Deliverer` sends, whoever asks:
   `pending`, due, and still at the attempt that was read. Whoever changes no row does not send. While an attempt runs the
   row is `pending` with no `error`; a process killed in it leaves it so, and the command takes it after the two minutes.
   A channel that sends for longer than that may be sent twice.
-- **A failure** sets the next attempt after 1 minute, 5, 30, 120 and 720; the sixth is `failed`. One killed during the
+- **A failure** sets the next attempt after 1 minute, 5, 30, 120 and 720, or later when the other side asked for it (429,
+  `Retry-After` or Telegram's `retry_after`; a day at most); the sixth is `failed`. One killed during the
   sixth is ended by the command as `failed` ("interrupted"), never sent a seventh time.
 - **At once `failed`**, with the reason: the channel is switched off or deleted, its type is no longer registered, its
   settings cannot be read (`APP_KEY` changed), or the channel says the failure is final.
@@ -178,14 +214,15 @@ spam": `spam` becomes `new`, and the deliveries are made and sent unless the mes
 
 ## The admin
 
-Two core resources ([resources](resources.md)) in a menu group of their own, `forms` ([admin-menu](admin-menu.md)): "Forms" and
-"Messages". Both are ordinary resources, so a module extends them on `resources.form-messages` and
-`resources.forms`, and `relations.forms.messages`, `relations.forms.channels` and `relations.form-messages.deliveries`.
+Three core resources ([resources](resources.md)) in a menu group of their own, `forms` ([admin-menu](admin-menu.md)): "Forms",
+"Messages" and "Channels". All are ordinary resources, so a module extends them on `resources.forms`,
+`resources.form-messages` and `resources.form-channels`, and `relations.forms.messages` and `relations.form-messages.deliveries`.
 
 | Permission | Lets |
 |---|---|
-| `forms.view`, `create`, `edit`, `delete` | the forms and their channels; adding, changing, testing and deleting a channel need `edit` on the form |
-| `form-messages.view` | read messages and their deliveries (the type, `target` and result, never a channel's settings); get them under the bell |
+| `forms.view`, `create`, `edit`, `delete` | the forms; with `create` or `edit`, picking a form's channels by name and type, without seeing their settings or address |
+| `form-channels.view`, `create`, `edit`, `delete` | the channels, their targets among it; a test needs `edit` |
+| `form-messages.view` | read messages and their deliveries (the channel's name and type, `target` and result, never a channel's settings); get them under the bell |
 | `form-messages.edit` | mark, archive, spam and back, the note, "Send again" |
 | `form-messages.delete` | delete messages, and a form that has some |
 
@@ -207,7 +244,8 @@ A message's page shows its fields, and beside them, in the tab JSON, the same as
   of many: Mark as read, Archive, Delete. The changes are `Hata\Inbox\Messages`: one `UPDATE` of the rows still in the status it
   starts from.
 - **A message** is a page of the fields with their line breaks, a note for the admin, where it came from, and its
-  deliveries (`DeliveriesRelationManager`) with "Send again" on one that failed or waits for a retry. In the header: Reply
+  deliveries (`DeliveriesRelationManager`) with "Send again" on one that failed or waits for a retry. The list follows "Not
+  spam" at once (`hata-relations-refresh`); an empty one says whether the message was spam or the form had no channels. In the header: Reply
   (`mailto:` the first address), Archive, and in the "⋮" Spam and Delete.
 - **Opening a new one marks it read**, with `read_at`, when the page opens (`beforeFill()`), not on its later requests. Only
   for a user with `form-messages.edit`: "read" is one mark for everyone, so who may only look leaves it new.
@@ -216,29 +254,39 @@ A message's page shows its fields, and beside them, in the tab JSON, the same as
 
 ### Forms
 
-**A form's page has tabs** (`hasCombinedRelationManagerTabsWithContent()`, `ContentTabPosition::After`): Messages
+**A form's page has two tabs** (`hasCombinedRelationManagerTabsWithContent()`, `ContentTabPosition::After`): Messages
 (`MessagesRelationManager`: the messages' own list, tabs and actions, of this form alone, opening on All; its badge counts the
-new ones; for who may view messages), Channels, and Edit, the settings with one field a row. A new form opens on Edit, where its
+new ones; for who may view messages) and Edit, the settings with one field a row. A new form opens on Edit, where its
 address is.
 
 `FormResource`, `/admin/forms`: the name, the address with a copy button, on or off, the new and all messages. A form's page
-holds the address, the settings, an example of HTML to copy (with `_gotcha`), the switches and the channels.
+holds the address, the settings, an example of HTML to copy (with `_gotcha`), the switches and the channels it uses.
 
 - `key` against `KEY_PATTERN` and unique; `redirect_url` is `http(s)://` or a page of this site (`/thanks`; `//host` and
   `javascript:` are refused); `allowed_domains`, one a line, are stored as hosts (`https://www.example.com/a` becomes
   `example.com`), 50 at most; `rate_limit` 1 to 65535.
 - Delete says how many messages go with the form. A form with messages is deleted only by who may delete messages. There is
   no bulk delete.
-- **Channels** (`ChannelsRelationManager`): a button for each registered type (`addEmail`, `addWebhook`; a plugin's
-  `telegram` is `addTelegram`, labelled `hata::inbox.channels.<type>.add` when there is such a line, else "Add <label>"), and for
-  each channel Edit, "Send a test" and Delete. The dialog is the channel's `schema()` and a switch, whose name
-  `channel_is_active` a schema may not use.
+- **Channels**: a list of checkboxes, each with the channel's name and type ("switched off" beside one that is). Nothing of a
+  channel's settings is read. With no channels in the site it says what they are for; a link opens their page for who may view it.
+
+### Channels
+
+`FormChannelResource`, `/admin/form-channels`: the name, the type, where to, on or off, how many forms use it. It has no form
+pages (`getPages()` gives `false`); everything is in slide-overs.
+
+- **"Add channel"** is one button with a menu of the registered types (`addEmail`, `addTelegram`, `addSlack`, `addWebhook`; a
+  plugin's `acme-chat` is `addAcmeChat`), so many types take no room. The type cannot be changed later. The dialog is the name,
+  the channel's `schema()` and a switch; a schema may not use the names `channel_name` and `channel_is_active`.
+- **Edit** (the pencil in the row, the same dialog), **"Send a test"** and **Delete**, whose dialog says how many forms use the
+  channel; the forms stay. No bulk delete.
 - **Secrets.** A `password()` field of the schema is never sent to the browser, neither in the page nor in Livewire's
-  state; one left empty keeps what is stored, since the typed values are merged into `settings`
-  (`InboxChannel::mergeSettings()`), with keys the schema does not know kept too. A channel's secrets belong in `password()`
-  fields: any other field is shown to who may edit the form.
+  state. One left empty keeps what is stored, also when it is required, and its input says so: the typed values are merged into
+  `settings` (`InboxChannel::mergeSettings()`), with keys the schema does not know kept too. A channel's secrets belong in
+  `password()` fields: any other field is shown to who may edit channels. For a new address see "Secrets and their address".
 - Settings that cannot be read (`APP_KEY` changed) are said so in the list and in the dialog, which opens empty and
-  replaces them; the page works. A channel of a type no longer registered shows its type and can only be deleted.
+  replaces them; the page works, and so do the forms'. A channel of a type no longer registered shows its type and can only be
+  deleted.
 
 ### The bell and the badge
 
@@ -285,7 +333,8 @@ once per request (`FormAddresses`, scoped), whatever the number of forms on the 
 ## Config
 
 `hata.forms`: `path` (`f`), `max_per_minute` (120), `queue` (the queue of the deliveries' jobs, null: the default one),
-`allow_private_webhooks` (false), `prune` (false) and `retention_months` (12), the last two set in Site settings.
+`allow_private_webhooks` (false), `prune` (false) and `retention_months` (12), these two set in Site settings, and `channels` (the
+site's own `Channel` classes).
 
 ## Cost
 
@@ -296,16 +345,17 @@ when there are any, and for the bell one query and an insert for each user who m
 
 In the admin, outside the section: one cache read, for a user who may view messages. The lists cost a fixed number of
 queries: messages the page, its count, the tabs' counts (one query), the forms' names and the filter's; forms the page with its
-two counts, and its count.
+two counts, and its count; channels the page with its count of forms, and its count. A form's Edit adds four small queries for
+the channels to pick.
 
 ## Tests
 
 `tests/Feature/Inbox/ReceiveTest.php` (storing, each refusal, domains and CORS, a caught bot, the redirect),
 `ThanksPageTest.php` (languages, the theme's view), `FormAddressTest.php` (the helper, codes, hosts, the path),
 `DeliveryTest.php` (the rows, after the response, retries, one send of two, the command, the job on a real queue, "Send
-again", "Not spam", a test, the registry), `EmailChannelTest.php`, `WebhookChannelTest.php`,
-`tests/Feature/Admin/Inbox/{FormMessageResourceTest,FormResourceTest,FormsSettingsPageTest}.php` (permissions and forged
-actions, tabs, search, queries, reading, links and escaping, deliveries, the bell, the badge; the form's rules, channels and
-their secrets; the settings), `tests/Feature/Console/PruneFormMessagesTest.php`,
+again", "Not spam", a test, the registry), `EmailChannelTest.php`, `WebhookChannelTest.php`, `MessengerChannelsTest.php` (Telegram, Slack, the text, the waits),
+`tests/Feature/Admin/Inbox/{FormMessageResourceTest,FormResourceTest,FormChannelResourceTest,FormsSettingsPageTest}.php` (permissions and forged
+actions, tabs, search, queries, reading, links and escaping, deliveries, the bell, the badge; the form's rules and the
+channels it picks; the channels and their secrets; the settings), `tests/Feature/Console/{PruneFormMessagesTest,MakeFormChannelTest}.php`,
 `tests/Unit/Inbox/{MaskedIpTest,PublicHttpAddressTest}.php`. No test needs DNS or the network: `HostResolver` is replaced
 in the container (`Tests\Fixtures\Inbox\FakeHostResolver`).

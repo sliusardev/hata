@@ -8,19 +8,15 @@ use Hata\Forms\Components\TextInput;
 use Hata\Inbox\DeliveryFailed;
 use Hata\Inbox\PublicHttpAddress;
 use Hata\Models\InboxMessage;
-use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
-use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
 use RuntimeException;
 
 /**
  * The message as JSON to an address of another system, signed when there is a secret (docs/specs/inbox.md, "Webhook").
  */
-final class WebhookChannel implements Channel
+final class WebhookChannel implements BindsSecrets, Channel
 {
-    private const int TIMEOUT_SECONDS = 10;
-
     private const int URL_MAX = 2048;
 
     /**
@@ -71,6 +67,20 @@ final class WebhookChannel implements Channel
         ];
     }
 
+    public function secretsAreFor(array $settings): string
+    {
+        return self::text($settings, 'url');
+    }
+
+    public function secretsInUse(array $settings): array
+    {
+        return match (self::text($settings, 'authorization')) {
+            'bearer' => ['token', 'secret'],
+            'basic' => ['password', 'secret'],
+            default => ['secret'],
+        };
+    }
+
     /**
      * The scheme, the host and the port. The rest is left out: many services have their token in the path.
      */
@@ -106,13 +116,7 @@ final class WebhookChannel implements Channel
         }
 
         $body = self::body($message);
-
-        try {
-            $response = $this->request($address, $settings, $body)->post($address->url);
-        } catch (ConnectionException) {
-            // its text holds the address
-            throw new DeliveryFailed('hata::inbox.errors.unreachable');
-        }
+        $response = OutgoingRequest::post($this->request($address, $settings, $body), $address->url);
 
         return $response->successful()
             ? new Receipt($response->status())
@@ -124,12 +128,9 @@ final class WebhookChannel implements Channel
      */
     private function request(PublicHttpAddress $address, array $settings, string $body): PendingRequest
     {
-        $request = Http::withBody($body, 'application/json')
-            ->timeout(self::TIMEOUT_SECONDS)
-            ->connectTimeout(self::TIMEOUT_SECONDS)
-            ->withUserAgent('Hata')
+        $request = OutgoingRequest::make()
+            ->withBody($body, 'application/json')
             ->withOptions([
-                'allow_redirects' => false,
                 // a proxy from the environment would look the name up itself
                 'proxy' => '',
                 'curl' => $address->pin() === [] ? [] : [CURLOPT_RESOLVE => $address->pin()],

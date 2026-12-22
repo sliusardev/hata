@@ -38,7 +38,7 @@ beforeEach(function () {
 function recordingForm(array $channel = []): InboxForm
 {
     $form = InboxForm::factory()->create(['name' => 'Contact']);
-    InboxChannel::factory()->for($form, 'form')->create(['type' => 'recording', 'settings' => ['room' => 'one'], ...$channel]);
+    InboxChannel::factory()->usedBy($form)->create(['type' => 'recording', 'settings' => ['room' => 'one'], ...$channel]);
 
     return $form;
 }
@@ -67,7 +67,7 @@ describe('receiving', function () {
     it('keeps the message when a channel is deleted while it is being stored', function () {
         Queue::fake();
         $form = recordingForm();
-        $email = InboxChannel::factory()->for($form, 'form')->create(['settings' => ['recipients' => ['a@example.com']]]);
+        $email = InboxChannel::factory()->usedBy($form)->create(['settings' => ['recipients' => ['a@example.com']]]);
         RecordingChannel::$onTarget = function (): string {
             InboxChannel::query()->where('type', 'recording')->delete();
 
@@ -85,7 +85,7 @@ describe('receiving', function () {
         $form = recordingForm();
         RecordingChannel::$onTarget = function () use ($form): string {
             $form->channels()->delete();
-            InboxChannel::factory()->for($form, 'form')->create(['type' => 'recording']);
+            InboxChannel::factory()->usedBy($form)->create(['type' => 'recording']);
 
             return 'gone';
         };
@@ -116,8 +116,8 @@ describe('receiving', function () {
         $this->freezeSecond();
         config(['hata.forms.queue' => 'forms']);
         $form = recordingForm();
-        InboxChannel::factory()->for($form, 'form')->create(['settings' => ['recipients' => ['a@example.com', 'b@example.com']]]);
-        InboxChannel::factory()->for($form, 'form')->create(['is_active' => false]);
+        InboxChannel::factory()->usedBy($form)->create(['settings' => ['recipients' => ['a@example.com', 'b@example.com']]]);
+        InboxChannel::factory()->usedBy($form)->create(['is_active' => false]);
         InboxChannel::factory()->create();
 
         $this->postJson("/f/{$form->code}", ['name' => 'a'])->assertOk();
@@ -148,7 +148,7 @@ describe('receiving', function () {
     it('keeps the message when a channel cannot name its target', function (Closure $break) {
         Queue::fake();
         $form = recordingForm();
-        InboxChannel::factory()->for($form, 'form')->create();
+        InboxChannel::factory()->usedBy($form)->create();
         $break($form->channels()->orderBy('id')->first());
 
         $this->postJson("/f/{$form->code}", ['name' => 'a'])->assertOk();
@@ -199,7 +199,7 @@ describe('receiving', function () {
     it('costs five queries and one insert of the deliveries', function () {
         Queue::fake();
         $form = recordingForm();
-        InboxChannel::factory()->count(3)->for($form, 'form')->create();
+        InboxChannel::factory()->count(3)->usedBy($form)->create();
         $count = null;
         Event::listen(function (RequestHandled $event) use (&$count): void {
             $count = count(DB::getQueryLog());
@@ -494,11 +494,11 @@ describe('a test', function () {
 });
 
 describe('the registry', function () {
-    it('holds Hata\'s two channels and a plugin\'s', function () {
-        expect(array_map(fn (ChannelEntry $entry): string => $entry->key, Hata::channels()->all()))->toBe(['email', 'webhook', 'recording'])
+    it('holds Hata\'s channels and a plugin\'s', function () {
+        expect(array_map(fn (ChannelEntry $entry): string => $entry->key, Hata::channels()->all()))->toBe(['email', 'telegram', 'slack', 'webhook', 'recording'])
             ->and(Hata::channels()->channel('email'))->toBeInstanceOf(EmailChannel::class)
             ->and(Hata::channels()->channel('webhook'))->toBeInstanceOf(WebhookChannel::class)
-            ->and(Hata::channels()->channel('telegram'))->toBeNull();
+            ->and(Hata::channels()->channel('gone'))->toBeNull();
 
         Artisan::call('hata:admin');
         expect(Artisan::output())->toContain('Form channels')->toContain(RecordingChannel::class);

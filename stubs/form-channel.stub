@@ -1,0 +1,72 @@
+<?php
+
+namespace App\Hata\FormChannels;
+
+use Hata\Forms\Components\TextInput;
+use Hata\Inbox\Channels\Channel;
+use Hata\Inbox\Channels\OutgoingRequest;
+use Hata\Inbox\Channels\Receipt;
+use Hata\Inbox\DeliveryFailed;
+use Hata\Inbox\MessageText;
+use Hata\Models\InboxMessage;
+
+/**
+ * A way the public forms' messages go on, in "Add channel" at <admin path>/form-channels.
+ */
+class {{ class }} implements Channel
+{
+    /**
+     * Stored with every channel of this kind: do not change it.
+     */
+    public static function type(): string
+    {
+        return '{{ type }}';
+    }
+
+    /**
+     * Its name in the admin: plain text, or `__()` with a key of the site's language files.
+     */
+    public function label(): string
+    {
+        return '{{ label }}';
+    }
+
+    /**
+     * What is asked when a channel is added. A `password()` field is never shown again, and one left empty keeps what is
+     * stored.
+     */
+    public function schema(): array
+    {
+        return [
+            TextInput::make('chat')->label('Chat')->required(),
+            TextInput::make('token')->label('Token')->password()->revealable()->required(),
+        ];
+    }
+
+    /**
+     * Where the message goes, as the admin shows it: no token and no password in it.
+     */
+    public function target(array $settings): string
+    {
+        return (string) ($settings['chat'] ?? '');
+    }
+
+    /**
+     * Sends the message. A failure is tried again later; the reason of a `DeliveryFailed` is shown in the admin, so it
+     * must hold no secret. `final: true` when trying again cannot help.
+     */
+    public function send(InboxMessage $message, array $settings): Receipt
+    {
+        $response = OutgoingRequest::post(
+            OutgoingRequest::make()->withToken((string) ($settings['token'] ?? '')),
+            'https://api.example.com/messages',
+            ['chat' => $settings['chat'] ?? '', 'text' => MessageText::of($message)],
+        );
+
+        if (! $response->successful()) {
+            throw new DeliveryFailed('hata::inbox.errors.http', $response->status());
+        }
+
+        return new Receipt($response->status());
+    }
+}

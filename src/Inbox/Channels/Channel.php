@@ -8,7 +8,7 @@ use Hata\Inbox\DeliveryFailed;
 use Hata\Models\InboxMessage;
 
 /**
- * A way a form's messages go on (email, a webhook, a messenger): `Hata::channels()->add(TelegramChannel::class)` in a
+ * A way a form's messages go on (email, a webhook, a messenger): `Hata::channels()->add(DiscordChannel::class)` in a
  * provider's `boot()`. Made by the container when it is needed; `$settings` are what `schema()`'s fields stored.
  */
 interface Channel

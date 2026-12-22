@@ -10,6 +10,7 @@ use Hata\Models\InboxChannel;
 use Hata\Models\InboxDelivery;
 use Hata\Models\InboxMessage;
 use Illuminate\Contracts\Bus\Dispatcher;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -18,7 +19,7 @@ use Throwable;
 use function Illuminate\Support\defer;
 
 /**
- * The deliveries of a message: made with it, one for each active channel of its form, and handed over to `Deliverer`.
+ * The deliveries of a message: made with it, one for each active channel its form uses, and handed over to `Deliverer`.
  */
 final class Deliveries
 {
@@ -28,14 +29,19 @@ final class Deliveries
      * What a message of the form is to be delivered through. Read before the transaction that stores the message: a
      * channel's `target()` is a plugin's code, and nothing it does may cost the message.
      *
-     * @return list<array{channel_id: int, type: string, target: string|null}>
+     * @return list<array{channel_id: int, channel_name: string, type: string, target: string|null}>
      */
     public function rowsFor(int $formId): array
     {
-        $channels = InboxChannel::query()->where('form_id', $formId)->where('is_active', true)->orderBy('id')->get();
+        $channels = InboxChannel::query()
+            ->whereIn('id', fn (QueryBuilder $query) => $query->select('channel_id')->from('inbox_channel_form')->where('form_id', $formId))
+            ->where('is_active', true)
+            ->orderBy('id')
+            ->get();
 
         return array_values($channels->map(fn (InboxChannel $channel): array => [
             'channel_id' => $channel->id,
+            'channel_name' => $channel->name,
             'type' => $channel->type,
             'target' => $this->targetOf($channel),
         ])->all());
@@ -48,7 +54,7 @@ final class Deliveries
      *
      * @template T
      *
-     * @param  Closure(list<array{channel_id: int, type: string, target: string|null}>): T  $store  one transaction
+     * @param  Closure(list<array{channel_id: int, channel_name: string, type: string, target: string|null}>): T  $store  one transaction
      * @return T
      */
     public function storeWith(int $formId, Closure $store): mixed
@@ -74,7 +80,7 @@ final class Deliveries
     /**
      * Stores them as due now, in one insert.
      *
-     * @param  list<array{channel_id: int, type: string, target: string|null}>  $rows
+     * @param  list<array{channel_id: int, channel_name: string, type: string, target: string|null}>  $rows
      */
     public function store(InboxMessage $message, array $rows): void
     {

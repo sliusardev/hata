@@ -7,6 +7,7 @@ use Hata\Inbox\Channels\Channels;
 use Hata\Inbox\Channels\Receipt;
 use Hata\Models\InboxChannel;
 use Hata\Models\InboxDelivery;
+use Hata\Models\InboxForm;
 use Hata\Models\InboxMessage;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Builder;
@@ -26,6 +27,11 @@ final class Deliverer
      * @var list<int>
      */
     public const array RETRY_MINUTES = [1, 5, 30, 120, 720];
+
+    /**
+     * The longest wait another server may ask for: a day.
+     */
+    private const int RETRY_AFTER_MAX = 86400;
 
     private const int CLAIM_MINUTES = 2;
 
@@ -144,7 +150,6 @@ final class Deliverer
     public function test(InboxChannel $channel): Receipt
     {
         $message = (new InboxMessage)->forceFill([
-            'form_id' => $channel->form_id,
             'number' => 0,
             'data' => [
                 (string) __('hata::inbox.test.name') => 'Hata',
@@ -154,7 +159,8 @@ final class Deliverer
         ]);
 
         try {
-            $message->setRelation('form', $channel->form()->firstOrFail());
+            // no form: many may use the channel, or none yet
+            $message->setRelation('form', (new InboxForm)->forceFill(['name' => (string) __('hata::inbox.test.form'), 'code' => 'test']));
 
             return $this->sendThrough($channel, $message);
         } catch (Throwable $exception) {
@@ -195,7 +201,7 @@ final class Deliverer
 
         $this->change($delivery, [
             'status' => $minutes === null ? DeliveryStatus::Failed : DeliveryStatus::Pending,
-            'next_attempt_at' => $minutes === null ? null : now()->addMinutes($minutes),
+            'next_attempt_at' => $minutes === null ? null : now()->addSeconds(max($minutes * 60, min($failure->retryAfter ?? 0, self::RETRY_AFTER_MAX))),
             'response_code' => self::storableCode($failure->responseCode),
             'error' => InboxDelivery::cut($failure->getMessage()),
         ]);

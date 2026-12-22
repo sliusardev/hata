@@ -18,6 +18,7 @@ use Hata\Console\Commands\LinkThemes;
 use Hata\Console\Commands\MakeAction;
 use Hata\Console\Commands\MakeCluster;
 use Hata\Console\Commands\MakeContentType;
+use Hata\Console\Commands\MakeFormChannel;
 use Hata\Console\Commands\MakeHomeType;
 use Hata\Console\Commands\MakePage;
 use Hata\Console\Commands\MakePanel;
@@ -49,6 +50,8 @@ use Hata\Http\Middleware\UseThemeForLivewire;
 use Hata\Inbox\Channels\ChannelEntry;
 use Hata\Inbox\Channels\Channels;
 use Hata\Inbox\Channels\EmailChannel;
+use Hata\Inbox\Channels\SlackChannel;
+use Hata\Inbox\Channels\TelegramChannel;
 use Hata\Inbox\Channels\WebhookChannel;
 use Hata\Inbox\FormAddresses;
 use Hata\Inbox\Messages;
@@ -260,9 +263,19 @@ class HataServiceProvider extends ServiceProvider
         $this->app->singleton(PublicViewData::class);
         $this->app->singleton(PublicMetaHooks::class);
         $this->app->singleton(DashboardWidgets::class);
-        $this->app->singleton(Channels::class, fn (): Channels => (new Channels)
-            ->add(ChannelEntry::make(EmailChannel::class, order: 10))
-            ->add(ChannelEntry::make(WebhookChannel::class, order: 20)));
+        $this->app->singleton(Channels::class, function (): Channels {
+            $channels = (new Channels)
+                ->add(new ChannelEntry('email', EmailChannel::class, 10))
+                ->add(new ChannelEntry('telegram', TelegramChannel::class, 20))
+                ->add(new ChannelEntry('slack', SlackChannel::class, 30))
+                ->add(new ChannelEntry('webhook', WebhookChannel::class, 40));
+
+            foreach ((array) config('hata.forms.channels') as $class) {
+                $channels->add($class);
+            }
+
+            return $channels;
+        });
         // built once every provider has booted (`boot()`), never here: see `Panels`
         $this->app->singleton(Panels::class);
         $this->app->scoped(CurrentPanel::class);
@@ -457,6 +470,7 @@ class HataServiceProvider extends ServiceProvider
             MakeHomeType::class,
             MakeWidget::class,
             MakeCluster::class,
+            MakeFormChannel::class,
             MakePage::class,
             MakePanel::class,
             MakeRelationManager::class,
@@ -529,6 +543,7 @@ class HataServiceProvider extends ServiceProvider
             ->add(new AdminMenuItem('dashboard', 'hata::navigation.dashboard', 'home', 'admin.dashboard', $admin(), 'platform'))
             ->add(new AdminMenuItem('forms', 'hata::navigation.forms', 'clipboard-document-list', 'admin.forms.index', $admin('forms.view'), 'forms', 10, 'admin.forms.*'))
             ->add(new AdminMenuItem('form-messages', 'hata::navigation.form_messages', 'inbox', 'admin.form-messages.index', $admin('form-messages.view'), 'forms', 20, 'admin.form-messages.*', badge: fn (): ?int => $this->app->make(Messages::class)->newCount()))
+            ->add(new AdminMenuItem('form-channels', 'hata::navigation.form_channels', 'paper-airplane', 'admin.form-channels.index', $admin('form-channels.view'), 'forms', 30, 'admin.form-channels.*'))
             ->add(new AdminMenuItem('users', 'hata::navigation.users', 'users', 'admin.users.index', $admin('users.view'), 'administration', 10, 'admin.users.*'))
             ->add(new AdminMenuItem('roles', 'hata::navigation.roles', 'shield-check', 'admin.roles.index', $admin('roles.view'), 'administration', 20, 'admin.roles.*'))
             ->add(new AdminMenuItem('profile', 'hata::navigation.my_profile', 'user-circle', 'account.profile', null, 'account', 10, 'account.*'));

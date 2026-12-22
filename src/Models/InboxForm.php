@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
@@ -98,11 +99,13 @@ class InboxForm extends Model
     }
 
     /**
-     * @return HasMany<InboxChannel, $this>
+     * The channels picked for it.
+     *
+     * @return BelongsToMany<InboxChannel, $this>
      */
-    public function channels(): HasMany
+    public function channels(): BelongsToMany
     {
-        return $this->hasMany(InboxChannel::class, 'form_id');
+        return $this->belongsToMany(InboxChannel::class, 'inbox_channel_form', 'form_id', 'channel_id');
     }
 
     /**

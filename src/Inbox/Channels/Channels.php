@@ -2,12 +2,14 @@
 
 namespace Hata\Inbox\Channels;
 
+use Hata\Forms\Components\Section;
+use Hata\Forms\Components\TextInput;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\Registry;
 
 /**
- * The registry of the ways a form's messages go on (`Hata::channels()`). Bound as a singleton that holds Hata's own two
- * from the start, so nothing is made before somebody asks for it.
+ * The registry of the ways a form's messages go on (`Hata::channels()`). Bound as a singleton that holds Hata's own and
+ * the site's (`hata.forms.channels`) from the start; no channel is made before somebody asks for it.
  *
  * @extends Registry<ChannelEntry>
  */
@@ -36,6 +38,40 @@ final class Channels extends Registry
     public function describe(Entry $entry): string
     {
         return "class [{$entry->channel}]";
+    }
+
+    /**
+     * The types in order, without loading their classes: the admin's "Add channel" is made of them.
+     *
+     * @return list<string>
+     */
+    public function types(): array
+    {
+        $entries = $this->resolve()['entries'];
+        uasort($entries, fn (ChannelEntry $a, ChannelEntry $b): int => $a->order <=> $b->order);
+
+        return array_keys($entries);
+    }
+
+    /**
+     * The secrets among a channel's fields: its `password()` inputs.
+     *
+     * @param  array<mixed>  $schema
+     * @return list<TextInput>
+     */
+    public static function secretFields(array $schema): array
+    {
+        $secrets = [];
+
+        foreach ($schema as $item) {
+            if ($item instanceof Section) {
+                array_push($secrets, ...self::secretFields($item->fields));
+            } elseif ($item instanceof TextInput && $item->isPassword) {
+                $secrets[] = $item;
+            }
+        }
+
+        return $secrets;
     }
 
     /**

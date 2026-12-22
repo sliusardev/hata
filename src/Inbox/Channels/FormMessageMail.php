@@ -2,6 +2,7 @@
 
 namespace Hata\Inbox\Channels;
 
+use Hata\Inbox\MessageText;
 use Hata\Models\InboxMessage;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Address;
@@ -16,14 +17,13 @@ final class FormMessageMail extends Mailable
     public function __construct(
         private readonly InboxMessage $message,
         private readonly ?string $replyToAddress,
-        private readonly ?string $adminUrl,
     ) {}
 
     public function envelope(): Envelope
     {
         return new Envelope(
             replyTo: $this->replyToAddress === null ? [] : [new Address($this->replyToAddress)],
-            subject: $this->heading(),
+            subject: MessageText::heading($this->message),
         );
     }
 
@@ -33,16 +33,12 @@ final class FormMessageMail extends Mailable
             view: 'hata::mail.form-message',
             text: 'hata::mail.form-message-text',
             with: [
-                'heading' => $this->heading(),
+                'heading' => MessageText::heading($this->message),
                 'fields' => $this->message->filledFields(),
                 'pageUrl' => $this->message->page_url,
-                'adminUrl' => $this->adminUrl,
+                'adminUrl' => MessageText::adminUrl($this->message),
+                'text' => MessageText::of($this->message),
             ],
         );
-    }
-
-    private function heading(): string
-    {
-        return (string) __('hata::inbox.mail.subject', ['number' => $this->message->number, 'form' => $this->message->form->name]);
     }
 }

@@ -512,7 +512,9 @@ return [
     | the form). "queue" names the queue the deliveries go to (null: the
     | default one). "allow_private_webhooks" lets a webhook call private and
     | local addresses: for development only. "prune" deletes messages older
-    | than "retention_months"; both are chosen in Site settings.
+    | than "retention_months"; both are chosen in Site settings. "channels" lists
+    | the site's own ways to pass messages on, one Channel class each, beside
+    | Hata's email, Telegram, Slack and webhook (php artisan hata:form-channel).
     |
     */
 
@@ -523,6 +525,7 @@ return [
         'allow_private_webhooks' => false,
         'prune' => false,
         'retention_months' => 12,
+        'channels' => [],
     ],
 
     /*

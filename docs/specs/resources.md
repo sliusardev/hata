@@ -103,7 +103,7 @@ on the model (below).
 | `readOnly()` | the resource only shows its records (below); false by default |
 | `can(string $action, HataUser $user, ?Model $record = null)` | whether the user may `view`, `create`, `edit` or `delete`: the permission `<key>.<action>` by default; a site narrows it here |
 | `allows(...)` (final) | what Hata asks before it shows or takes an action: `can()`, and only `view` on a read-only resource, even for a super admin |
-| `getPages()` | Livewire components that replace Hata's `index`, `create` or `edit` page (below) |
+| `getPages()` | Livewire components that replace Hata's `index`, `create` or `edit` page, or `false` to do without `create` or `edit` (below) |
 | `getTabs()`, `getDefaultActiveTab()`, `$automaticTabs` | the list's tabs: an override map over the built-in ones, the tab it opens on, and whether the built-in ones are there (true); "The list", "Tabs" |
 | `getHeaderWidgets()`, `getFooterWidgets()` | widgets over and under the list (Filament's names), each told the list's active filters as `$tableFilters`; none by default ("Header and footer widgets") |
 | `getCreateHeaderWidgets()`, `getCreateFooterWidgets()` | widgets over and under the create page; they get no record |
@@ -520,6 +520,8 @@ runs the related resource's `DeleteRecord` (its hooks, its refusals, the trash),
 others back and is named in a danger toast; any other database error stays one). `detach` removes the pivot rows and
 `dissociate` sets the foreign key (and morph type) to null, in one transaction: the records stay; a key that cannot be
 null is refused with "cannot be left without a parent". Every change dispatches `hata-relations-changed`, on which the edit page reads its tab badges again. The
+other way, an action of the edit page that changes what a manager lists dispatches `hata-relations-refresh` from its
+`$livewire`, and the open manager reads its records again. The
 name of delete for good is `forceDelete`, as on a resource's trash tab (names are camelCase).
 
 **The override maps** (Filament's names, as a resource's): `getHeaderActions()`, `recordActions()` and
@@ -1380,6 +1382,10 @@ go through `recordQuery()` (`getEloquentQuery()`, then the panel's scope, [panel
   component extends: `index` with any of `view`, `edit`, `create`; `create` with `create`; `edit` with `view` on the
   record (read within `getEloquentQuery()`, 404 when it is not there; one more query). A replaced page that extends
   `ResourceFormPage` reads the record twice.
+- **Doing without a page.** `'create' => false` or `'edit' => false` leaves the page out, for a resource whose records are made
+  and changed in actions of its list (Filament's simple resource): `hasPage()` is false, so the built-in Create and Edit and the
+  rows' links go, a core or clustered resource gets no route, and the generic address answers 404. The list cannot be left
+  out. Hata's own is `FormChannelResource`.
 - **A host route can shadow them.** A site's own catch-all route with several segments under the admin path,
   registered before the resource routes, answers their addresses first.
 
@@ -1496,8 +1502,8 @@ without reading its model (no `Entry` is made at registration, so registering co
 without the form and column checks of a site's resource. It is left out of `Resources::pattern()`, of `forModel()`, of
 `searchable()`, of the panel routes and of the Data menu group: content's routes `admin.content.create|edit` serve it
 on the same Livewire pages (`hata::admin.resources.create|edit`, route default `resource` = the type's key), and its
-menu items are content's. The trash prune, the search reindex and `hata:admin` leave it to content's own. Hata's are `UserResource` (`docs/specs/users.md`), `RoleResource` (`docs/specs/roles.md`), and `FormMessageResource` and `FormResource` (`docs/specs/inbox.md`; without a config key for a subclass). Hata registers
-its core resources before the config's (`ResourcesServiceProvider`: users, roles, form messages, forms); a site never lists one in
+menu items are content's. The trash prune, the search reindex and `hata:admin` leave it to content's own. Hata's are `UserResource` (`docs/specs/users.md`), `RoleResource` (`docs/specs/roles.md`), and `FormMessageResource`, `FormResource` and `FormChannelResource` (`docs/specs/inbox.md`; without a config key for a subclass). Hata registers
+its core resources before the config's (`ResourcesServiceProvider`: users, roles, form messages, forms, form channels); a site never lists one in
 `resources`, and changes it by naming a subclass in its own config key (`hata.users.resource`, `hata.roles.resource`,
 refused at boot unless it is Hata's class or a subclass of it).
 

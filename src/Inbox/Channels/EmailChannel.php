@@ -4,14 +4,12 @@ namespace Hata\Inbox\Channels;
 
 use Closure;
 use Hata\Forms\Components\Textarea;
-use Hata\Hata;
 use Hata\Inbox\Contacts;
 use Hata\Inbox\DeliveryFailed;
 use Hata\Models\InboxMessage;
 use Hata\Support\Localization\ContentLocales;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Route;
 use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 /**
@@ -20,11 +18,6 @@ use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 final class EmailChannel implements Channel
 {
     private const int MAX_RECIPIENTS = 20;
-
-    /**
-     * The admin's page of a message, when it has one.
-     */
-    private const string MESSAGE_ROUTE = 'form-messages.edit';
 
     public function __construct(private readonly ContentLocales $locales) {}
 
@@ -74,7 +67,7 @@ final class EmailChannel implements Channel
             // the site's language: the request may be in the visitor's
             Mail::to($recipients)
                 ->locale($this->locales->interfaceDefault())
-                ->send(new FormMessageMail($message, Contacts::email($message), $this->adminUrl($message)));
+                ->send(new FormMessageMail($message, Contacts::email($message)));
         } catch (TransportExceptionInterface $exception) {
             // its text may quote the letter or the mail settings
             $code = $exception->getCode();
@@ -85,19 +78,6 @@ final class EmailChannel implements Channel
         }
 
         return new Receipt;
-    }
-
-    /**
-     * The message in the admin, or null when there is no such page. On the site's own address (`app.url`): the request
-     * may be the visitor's, who chooses its host.
-     */
-    public function adminUrl(InboxMessage $message): ?string
-    {
-        $panel = Hata::panel('admin');
-
-        return $message->exists && Route::has($panel->routeName(self::MESSAGE_ROUTE))
-            ? rtrim((string) config('app.url'), '/').$panel->route(self::MESSAGE_ROUTE, ['record' => $message->id], absolute: false)
-            : null;
     }
 
     /**

@@ -3,28 +3,33 @@
 namespace Hata\Models;
 
 use Hata\Database\Factories\InboxChannelFactory;
+use Hata\Forms\Components\TextInput;
+use Hata\Inbox\Channels\BindsSecrets;
+use Hata\Inbox\Channels\Channels;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Validation\ValidationException;
 
 /**
- * A way a form's messages go on (`type`: `email`, `webhook`, …). `settings` is encrypted: it may hold tokens.
+ * A connection the forms' messages go on through, set up once ("Managers' Telegram") and picked by any number of forms.
+ * `type` (`email`, `webhook`, …) names its `Channel` class. `settings` is encrypted: it may hold tokens.
  *
  * @property int $id
- * @property int $form_id
+ * @property string $name
  * @property string $type
  * @property bool $is_active
  * @property array<string, mixed>|null $settings
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['form_id', 'type', 'is_active', 'settings'])]
+#[Fillable(['name', 'type', 'is_active', 'settings'])]
 #[Hidden(['settings'])]
 #[UseFactory(InboxChannelFactory::class)]
 class InboxChannel extends Model
@@ -43,18 +48,19 @@ class InboxChannel extends Model
     protected function casts(): array
     {
         return [
-            'form_id' => 'integer',
             'is_active' => 'boolean',
             'settings' => 'encrypted:array',
         ];
     }
 
     /**
-     * @return BelongsTo<InboxForm, $this>
+     * The forms that use it.
+     *
+     * @return BelongsToMany<InboxForm, $this>
      */
-    public function form(): BelongsTo
+    public function forms(): BelongsToMany
     {
-        return $this->belongsTo(InboxForm::class, 'form_id');
+        return $this->belongsToMany(InboxForm::class, 'inbox_channel_form', 'channel_id', 'form_id');
     }
 
     /**
@@ -79,9 +85,12 @@ class InboxChannel extends Model
 
     /**
      * Sets the given settings over the stored ones, which stay where nothing is given (a secret left empty in its
-     * form). Settings that cannot be read are replaced.
+     * form). Settings that cannot be read are replaced. Where the secrets belong to an address (`BindsSecrets`) and it
+     * changes, none is kept: one still in use must be among the changes.
      *
      * @param  array<string, mixed>  $changes
+     *
+     * @throws ValidationException naming the secrets to type again
      */
     public function mergeSettings(array $changes): static
     {
@@ -93,8 +102,32 @@ class InboxChannel extends Model
             $this->original['settings'] = null;
         }
 
-        $this->settings = [...$stored, ...$changes];
+        $this->settings = [...$this->withoutStaleSecrets($stored, $changes), ...$changes];
 
         return $this;
+    }
+
+    /**
+     * @param  array<string, mixed>  $stored
+     * @param  array<string, mixed>  $changes
+     * @return array<string, mixed>
+     */
+    private function withoutStaleSecrets(array $stored, array $changes): array
+    {
+        $channel = app(Channels::class)->channel($this->type);
+        $settings = [...$stored, ...$changes];
+
+        if ($stored === [] || ! $channel instanceof BindsSecrets || $channel->secretsAreFor($stored) === $channel->secretsAreFor($settings)) {
+            return $stored;
+        }
+
+        $kept = array_filter(array_map(fn (TextInput $field): string => $field->name, Channels::secretFields($channel->schema())), fn (string $name): bool => filled($stored[$name] ?? null) && ! filled($changes[$name] ?? null));
+        $missing = array_intersect($kept, $channel->secretsInUse($settings));
+
+        if ($missing !== []) {
+            throw ValidationException::withMessages(array_fill_keys($missing, (string) __('hata::inbox.channels.secret_again')));
+        }
+
+        return array_diff_key($stored, array_flip($kept));
     }
 }

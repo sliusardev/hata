@@ -99,7 +99,7 @@ class AdminRegistriesCommand extends Command
             $shown = false;
 
             foreach ($resource->getPages() as $page => $component) {
-                $this->line("{$key}: the {$page} page is replaced by [{$component}]");
+                $this->line($component === false ? "{$key}: no {$page} page" : "{$key}: the {$page} page is replaced by [{$component}]");
             }
 
             $public = $registered->address($resource) !== null;

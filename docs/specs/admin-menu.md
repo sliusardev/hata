@@ -16,7 +16,7 @@ declaration or created implicitly; the admin's own menu still leaves out an item
 
 - `group(string $key, string $label, int $order, bool $collapsible = false)`: declares a group (a heading). A collapsible group
   can be folded in the sidebar; its state is kept per browser (see "Collapsible groups"). Hata's groups: `platform` 10,
-  `content` 100 (collapsible), `administration` 200 (collapsible), `account` 300, and `data` 700 (collapsible,
+  `content` 100 (collapsible), `forms` 150 (collapsible), `administration` 200 (collapsible), `account` 300, and `data` 700 (collapsible,
   "Data", the resources and Hata pages, drawn only when it has items: [resources](resources.md),
   [hata-pages](hata-pages.md)); a module picks a number between them.
 - `modifyGroup(string $key, Closure $change)`: changes a declared group (`label`, `order`, `collapsible`) when the menu is built,
@@ -109,9 +109,9 @@ adds `content.home` ("Home page", `hata::content.types.home.plural`, icon `home`
 
 ## The items of the public forms
 
-Two fixed items after the media library, in the group `content` ([inbox](inbox.md)): `form-messages` ("Messages", icon
-`inbox`, order 950, for `form-messages.view`), whose badge is the count of new messages (one cache read), and under it
-`forms` ("Forms", order 951, for `forms.view`), a row of its own for a user who may not view messages.
+Three fixed items in a group of their own, `forms` (150, after the content, [inbox](inbox.md)): `forms` ("Forms", 10, for
+`forms.view`), `form-messages` ("Messages", icon `inbox`, 20, for `form-messages.view`), whose badge is the count of new
+messages (one cache read), and `form-channels` ("Channels", icon `paper-airplane`, 30, for `form-channels.view`).
 
 ## The site settings item
 

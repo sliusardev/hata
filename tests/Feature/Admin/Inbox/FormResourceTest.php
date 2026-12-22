@@ -1,12 +1,9 @@
 <?php
 
 use App\Models\User;
-use Hata\Hata;
-use Hata\Inbox\DeliveryFailed;
 use Hata\Models\InboxChannel;
 use Hata\Models\InboxForm;
 use Hata\Models\InboxMessage;
-use Hata\Resources\RelationManagers\ChannelsRelationManager;
 use Hata\Resources\RelationManagers\MessagesRelationManager;
 use Hata\Testing\AssertsListQueries;
 use Illuminate\Support\Facades\DB;
@@ -14,15 +11,11 @@ use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
-use Tests\Fixtures\Inbox\RecordingChannel;
 
 uses(AssertsListQueries::class);
 
 beforeEach(function () {
     seedRolesAndPermissions();
-    RecordingChannel::reset();
-    Hata::channels()->add(RecordingChannel::class);
-    config(['hata.forms.allow_private_webhooks' => true]);
 });
 
 function formsUser(array $permissions = ['forms.view', 'forms.create', 'forms.edit', 'forms.delete']): User
@@ -41,21 +34,6 @@ function newFormPage(): Testable
 function formPage(InboxForm $form): Testable
 {
     return Livewire::test('hata::admin.resources.edit', ['resource' => 'forms', 'record' => $form->id]);
-}
-
-function channelsOf(InboxForm $form): Testable
-{
-    return Livewire::test(ChannelsRelationManager::class, ['ownerResource' => 'forms', 'ownerKey' => $form->id]);
-}
-
-/**
- * Settings nobody can read any more: `APP_KEY` was changed.
- */
-function unreadable(InboxChannel $channel): InboxChannel
-{
-    DB::table('inbox_channels')->where('id', $channel->id)->update(['settings' => 'not encrypted']);
-
-    return $channel->refresh();
 }
 
 describe('forms', function () {
@@ -130,12 +108,12 @@ describe('forms', function () {
         InboxMessage::factory()->create(['data' => ['name' => 'Stranger']]);
 
         formsUser();
-        formPage($form)->assertSet('relation', 'channels');
+        formPage($form)->assertDontSeeHtml('relation-tab-messages');
 
         formsUser(['forms.view', 'forms.edit', 'form-messages.view']);
         $this->get("/admin/forms/{$form->id}/edit")->assertSeeHtml('data-test="relation-manager-loading-messages"');
         $this->get("/admin/forms/{$form->id}/edit?relation=")->assertDontSeeHtml('data-test="relation-manager-loading-messages"');
-        formPage($form)->assertSet('relation', 'messages')->assertSeeHtmlInOrder(['relation-tab-messages', 'relation-tab-channels', 'relation-tab-form']);
+        formPage($form)->assertSet('relation', 'messages')->assertSeeHtmlInOrder(['relation-tab-messages', 'relation-tab-form']);
         Livewire::test(MessagesRelationManager::class, ['ownerResource' => 'forms', 'ownerKey' => $form->id])
             ->assertSee('Olena')->assertDontSee('Stranger')->assertDontSee('Robot')
             ->set('activeTab', 'spam')->assertSee('Robot')->assertDontSee('Olena');
@@ -164,102 +142,38 @@ describe('forms', function () {
     });
 });
 
-describe('channels', function () {
-    it('has an action for each registered type', function () {
+describe('its channels', function () {
+    it('picks them when it is new and later, by name and type alone', function () {
+        [$telegram, $email] = [InboxChannel::factory()->create(['name' => 'Managers', 'type' => 'telegram', 'settings' => ['token' => 'TOPSECRET', 'chat_id' => '-100777']]), InboxChannel::factory()->create(['name' => 'Owner', 'is_active' => false])];
         formsUser();
-        $form = InboxForm::factory()->create();
 
-        channelsOf($form)
-            ->assertSee([__('hata::inbox.channels.empty.heading'), __('hata::inbox.channels.email.add'), __('hata::inbox.channels.webhook.add'), 'Recording'])
-            ->assertActionExists('addEmail', placement: 'header')->assertActionExists('addWebhook', placement: 'header')->assertActionExists('addRecording', placement: 'header');
+        newFormPage()->assertSee(['Managers', 'Telegram', 'Owner', __('hata::inbox.forms.channel_off')])
+            ->set('data.name', 'Contact')->set('data.channels', [(string) $telegram->id])->call('save')->assertHasNoErrors();
+        $form = InboxForm::query()->sole();
+        expect($form->channels()->pluck('name')->all())->toBe(['Managers']);
+
+        $page = formPage($form)->assertSet('data.channels', [(string) $telegram->id]);
+        expect($page->html().json_encode($page->snapshot))->not->toContain('TOPSECRET')->not->toContain('-100777')->not->toContain('owner@example.com');
+
+        $page->set('data.channels', [(string) $email->id])->call('save')->assertHasNoErrors();
+        expect($form->channels()->pluck('name')->all())->toBe(['Owner']);
+        formPage($form)->set('data.channels', ['999'])->call('save')->assertHasErrors();
     });
 
-    it('adds one', function () {
+    it('stays usable when a channel\'s settings cannot be read', function () {
+        $channel = InboxChannel::factory()->create(['name' => 'Managers']);
+        DB::table('inbox_channels')->update(['settings' => 'not encrypted']);
         formsUser();
-        $form = InboxForm::factory()->create();
 
-        channelsOf($form)->mountAction('addEmail', placement: 'header')->callMountedAction()->assertHasActionErrors(['recipients']);
-        channelsOf($form)->callAction('addEmail', ['recipients' => "a@example.com\nb@example.com"], placement: 'header')->assertHasNoActionErrors()->assertSee('a@example.com, b@example.com');
-
-        $channel = $form->channels()->sole();
-        expect($channel->type)->toBe('email')->and($channel->is_active)->toBeTrue()->and($channel->readSettings())->toBe(['recipients' => ['a@example.com', 'b@example.com']]);
+        newFormPage()->assertSee('Managers')->set('data.name', 'Contact')->set('data.channels', [(string) $channel->id])->call('save')->assertHasNoErrors();
     });
 
-    it('never sends a stored secret to the browser and keeps it when the field stays empty', function () {
+    it('links to their page for who may open it', function () {
         formsUser();
-        $form = InboxForm::factory()->create();
-        $channel = InboxChannel::factory()->for($form, 'form')->create(['type' => 'webhook', 'settings' => ['url' => 'http://127.0.0.1/a', 'authorization' => 'bearer', 'token' => 'top-secret', 'secret' => 'sign-secret', 'extra' => 'kept']]);
+        newFormPage()->assertSee(__('hata::inbox.channels.empty.text'))->assertDontSeeHtml('form-channels-link');
 
-        $manager = channelsOf($form)->mountAction('edit', record: $channel)->assertActionDataSet(['url' => 'http://127.0.0.1/a', 'token' => '', 'secret' => '']);
-        expect($manager->html().json_encode($manager->snapshot))->not->toContain('top-secret')->not->toContain('sign-secret');
-        expect(formPage($form)->html())->not->toContain('top-secret');
-
-        $manager->setActionData(['url' => 'http://127.0.0.1/b', 'secret' => 'new-secret', 'channel_is_active' => false])->callMountedAction()->assertHasNoActionErrors();
-        expect($channel->refresh()->readSettings())->toMatchArray(['url' => 'http://127.0.0.1/b', 'token' => 'top-secret', 'secret' => 'new-secret', 'extra' => 'kept'])
-            ->and($channel->is_active)->toBeFalse()
-            ->and($manager->html().json_encode($manager->snapshot))->not->toContain('new-secret');
-    });
-
-    it('stays usable when the settings cannot be read', function () {
-        formsUser();
-        $form = InboxForm::factory()->create();
-        $channel = unreadable(InboxChannel::factory()->for($form, 'form')->create(['type' => 'webhook']));
-
-        $this->get("/admin/forms/{$form->id}/edit")->assertOk();
-        channelsOf($form)->assertSee(__('hata::inbox.channels.unreadable'))
-            ->mountAction('edit', record: $channel)->assertSee(__('hata::inbox.channels.unreadable_help'))
-            ->setActionData(['url' => 'http://127.0.0.1/a', 'token' => 'again'])->callMountedAction()->assertHasNoActionErrors();
-        expect($channel->refresh()->readSettings())->toMatchArray(['url' => 'http://127.0.0.1/a', 'token' => 'again']);
-
-        channelsOf($form)->callAction('delete', record: unreadable($channel));
-        expect($form->channels()->count())->toBe(0);
-    });
-
-    it('shows a type nobody registers any more, to be deleted only', function () {
-        formsUser();
-        $form = InboxForm::factory()->create();
-        $channel = InboxChannel::factory()->for($form, 'form')->create(['type' => 'gone', 'settings' => ['a' => 'b']]);
-
-        channelsOf($form)->assertSee('gone')->assertActionHidden('edit', record: $channel)->assertActionHidden('sendTest', record: $channel)->assertActionVisible('delete', record: $channel);
-    });
-
-    it('sends a test and says how it went, without secrets', function () {
-        formsUser();
-        $form = InboxForm::factory()->create();
-        $channel = InboxChannel::factory()->for($form, 'form')->create(['type' => 'recording', 'settings' => ['room' => 'one']]);
-
-        channelsOf($form)->callAction('sendTest', record: $channel)->assertNotified(__('hata::inbox.channels.test_sent'));
-        expect(RecordingChannel::$sent)->toHaveCount(1);
-
-        RecordingChannel::$onSend = fn () => throw new RuntimeException('top-secret');
-        channelsOf($form)->callAction('sendTest', record: $channel)->assertNotified(toastOf('danger', __('hata::inbox.channels.test_failed')));
-
-        RecordingChannel::$onSend = fn () => throw new DeliveryFailed('hata::inbox.errors.unreachable');
-        channelsOf($form)->callAction('sendTest', record: $channel)->assertDontSee('top-secret');
-        expect(InboxMessage::query()->count())->toBe(0);
-    });
-
-    it('refuses each forged action without forms.edit', function () {
-        formsUser(['forms.view']);
-        $form = InboxForm::factory()->create();
-        $channel = InboxChannel::factory()->for($form, 'form')->create(['type' => 'recording', 'settings' => ['room' => 'one']]);
-
-        channelsOf($form)->mountAction('addEmail', placement: 'header')->assertForbidden();
-
-        foreach (['edit', 'sendTest', 'delete'] as $action) {
-            channelsOf($form)->mountAction($action, record: $channel)->assertForbidden();
-        }
-
-        expect(RecordingChannel::$sent)->toBe([])->and($form->channels()->count())->toBe(1);
-    });
-
-    it('is closed to who may only read messages, and never reaches another form\'s channel', function () {
-        $form = InboxForm::factory()->create();
-        $other = InboxChannel::factory()->create();
-        formsUser(['form-messages.view', 'form-messages.edit', 'form-messages.delete']);
-        channelsOf($form)->assertForbidden();
-
-        formsUser();
-        channelsOf($form)->mountAction('edit', record: $other)->assertActionNotMounted();
+        formsUser(['forms.view', 'forms.create', 'form-channels.view']);
+        InboxChannel::factory()->create();
+        newFormPage()->assertDontSee(__('hata::inbox.channels.empty.text'))->assertSeeHtml('form-channels-link');
     });
 });

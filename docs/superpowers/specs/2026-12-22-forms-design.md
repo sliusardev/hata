@@ -4,6 +4,12 @@ Date: 2026-12-22. Branch `forms` from main `5e8eec82`. Target: v0.33.0. Status: 
 owner 2026-12-22**, with two changes (old messages are kept unless switched on; the load section). "Call"
 marks the author's decision, open to correction.
 
+> **Changed 2026-12-22, approved by the owner after seeing the admin.** Channels are no longer a form's own: they are named
+> connections with a page and permissions of their own (`form-channels`), and a form picks them from a list. Telegram and
+> Slack are built in beside email and webhook, and `hata:form-channel` writes a site's own type. A webhook's new address needs
+> its secrets typed again. What is below about channels under a form, and Telegram as a non-goal, no longer holds;
+> `docs/specs/inbox.md` describes what is built.
+
 ## Intent
 
 Every site needs a contact form, and today each one writes its own controller, table and mail. In Hata an editor creates

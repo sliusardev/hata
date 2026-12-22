@@ -303,6 +303,8 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
         // type): checked on the page and on every update of an open form (the first read of the request)
         // a group (`ResourceGroup`) has no form: its records are created and edited on their members' pages
         abort_unless($resource !== null && ! $resource->isGroup() && in_array($this->panelId, $resources->panelsOf($resource), true) && $resource->isAvailable(), 404);
+        // a page the resource does without (`getPages()`)
+        abort_if(($resource->getPages()[$this->recordId === null ? 'create' : 'edit'] ?? null) === false, 404);
 
         return $resource;
     }

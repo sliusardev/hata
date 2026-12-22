@@ -5,15 +5,17 @@ namespace Hata\Resources\RelationManagers;
 use Hata\Actions\Action;
 use Hata\Contracts\HataUser;
 use Hata\Enums\DeliveryStatus;
+use Hata\Enums\MessageStatus;
 use Hata\Inbox\Channels\Channels;
 use Hata\Inbox\Deliverer;
 use Hata\Models\InboxDelivery;
+use Hata\Models\InboxMessage;
 use Hata\Notifications\Notification;
 use Hata\Tables\Columns\TextColumn;
 use Hata\Tables\Columns\ViewColumn;
 
 /**
- * Where a message of a public form went, under it: each channel's type and target with the result, and "Send again".
+ * Where a message of a public form went, under it: each channel's name, type and target with the result, and "Send again".
  * It reads the deliveries alone, never a channel's settings, which are not for who may only view messages.
  */
 class DeliveriesRelationManager extends RelationManager
@@ -29,7 +31,8 @@ class DeliveriesRelationManager extends RelationManager
     public function table(): array
     {
         return [
-            TextColumn::make('type')->label('hata::inbox.deliveries.columns.channel')->formatStateUsing(fn (string $state): string => app(Channels::class)->label($state)),
+            TextColumn::make('channel_name')->label('hata::inbox.deliveries.columns.channel'),
+            TextColumn::make('type')->label('hata::inbox.deliveries.columns.type')->formatStateUsing(fn (string $state): string => app(Channels::class)->label($state))->visibleFrom('md'),
             TextColumn::make('target')->label('hata::inbox.deliveries.columns.target')->visibleFrom('md'),
             ViewColumn::make('status')->view('hata::partials.admin.inbox.delivery-status-cell')->label('hata::inbox.deliveries.columns.status'),
         ];
@@ -47,7 +50,11 @@ class DeliveriesRelationManager extends RelationManager
 
     public function emptyStateDescription(): string
     {
-        return 'hata::inbox.deliveries.empty.text';
+        $message = $this->ownerRecord();
+
+        return $message instanceof InboxMessage && $message->status === MessageStatus::Spam
+            ? 'hata::inbox.deliveries.empty.spam'
+            : 'hata::inbox.deliveries.empty.text';
     }
 
     public function recordActions(): array

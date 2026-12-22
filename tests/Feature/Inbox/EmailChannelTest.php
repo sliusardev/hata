@@ -4,6 +4,7 @@ use Hata\Forms\Components\Textarea;
 use Hata\Forms\FormPlace;
 use Hata\Inbox\Channels\EmailChannel;
 use Hata\Inbox\DeliveryFailed;
+use Hata\Inbox\MessageText;
 use Hata\Models\InboxForm;
 use Hata\Models\InboxMessage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -58,12 +59,12 @@ it('is written in the site\'s language, not the one of the request', function ()
 
 it('links to the message in the admin on the site\'s own address, a test letter to none', function () {
     $message = mailedMessage(['name' => 'a']);
-    expect(app(EmailChannel::class)->adminUrl(new InboxMessage))->toBeNull();
+    expect(MessageText::adminUrl(new InboxMessage))->toBeNull();
 
     config(['app.url' => 'https://site.test/']);
 
     // whatever host the visitor's request named
-    expect(app(EmailChannel::class)->adminUrl($message))->toBe("https://site.test/admin/form-messages/{$message->id}/edit")
+    expect(MessageText::adminUrl($message))->toBe("https://site.test/admin/form-messages/{$message->id}/edit")
         ->and(sentLetter($message)->getHtmlBody())->toContain("https://site.test/admin/form-messages/{$message->id}/edit");
 });
 

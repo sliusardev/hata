@@ -6,13 +6,15 @@ use Closure;
 use Hata\Actions\DeleteAction;
 use Hata\Blocks\MenuLink;
 use Hata\Contracts\HataUser;
+use Hata\Forms\Components\CheckboxList;
 use Hata\Forms\Components\Placeholder;
 use Hata\Forms\Components\Section;
 use Hata\Forms\Components\Textarea;
 use Hata\Forms\Components\TextInput;
 use Hata\Forms\Components\Toggle;
+use Hata\Inbox\Channels\Channels;
+use Hata\Models\InboxChannel;
 use Hata\Models\InboxForm;
-use Hata\Resources\RelationManagers\ChannelsRelationManager;
 use Hata\Resources\RelationManagers\ContentTabPosition;
 use Hata\Resources\RelationManagers\MessagesRelationManager;
 use Hata\Tables\Columns\IconColumn;
@@ -20,10 +22,12 @@ use Hata\Tables\Columns\TextColumn;
 use Hata\Tables\Columns\ViewColumn;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
+use stdClass;
 
 /**
- * The public forms: Hata's own (core) resource, at `<admin>/forms`, with the permissions `forms.*`, which cover a
- * form's channels too. A form's page has tabs: its messages, its channels, and its settings with the address and an example of HTML.
+ * The public forms: Hata's own (core) resource, at `<admin>/forms`, with the permissions `forms.*`. A form's page has
+ * two tabs: its messages, and its settings with the address, an example of HTML and the channels it uses: picked by name,
+ * nothing of their settings is shown (`FormChannelResource`).
  *
  * The list costs a fixed number of queries: the page with its two counts, and the page's count.
  */
@@ -135,6 +139,18 @@ class FormResource extends Resource
                     ->maxLength(self::REDIRECT_MAX)
                     ->rules([self::redirectRule()]),
             ]),
+            Section::make('hata::inbox.forms.sections.channels')->description('hata::inbox.forms.channels_hint')->schema([
+                // the first label is for screen readers
+                CheckboxList::make('channels')
+                    ->label('hata::inbox.forms.sections.channels')
+                    ->label(false)
+                    ->relationship('channels', 'name')
+                    ->descriptions(fn (): array => InboxChannel::query()->toBase()->get(['id', 'type', 'is_active'])
+                        ->mapWithKeys(fn (stdClass $channel): array => [$channel->id => app(Channels::class)->label($channel->type).($channel->is_active ? '' : ', '.__('hata::inbox.forms.channel_off'))])
+                        ->all())
+                    ->visible(fn (): bool => InboxChannel::query()->exists()),
+                Placeholder::make('channels_link')->blade('hata::partials.admin.inbox.form-channels'),
+            ]),
             Section::make('hata::inbox.forms.sections.protection')->schema([
                 Textarea::make('allowed_domains')
                     ->label('hata::inbox.forms.fields.allowed_domains')
@@ -163,7 +179,7 @@ class FormResource extends Resource
 
     public function getRelations(): array
     {
-        return [MessagesRelationManager::class, ChannelsRelationManager::class];
+        return [MessagesRelationManager::class];
     }
 
     /**

@@ -274,6 +274,11 @@ class Resources
                 throw ResourceRegistrationException::pageNotReplaceable($resource, (string) $page);
             }
 
+            // a resource may do without its form pages, not without its list
+            if ($component === false && $page !== 'index') {
+                continue;
+            }
+
             if (! is_string($component) || trim($component) === '') {
                 throw ResourceRegistrationException::pageWithoutComponent($resource, (string) $page);
             }

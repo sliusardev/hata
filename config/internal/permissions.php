@@ -25,6 +25,7 @@ return [
         'media' => ['view', 'upload', 'edit', 'delete'],
         'forms' => ['view', 'create', 'edit', 'delete'],
         'form-messages' => ['view', 'edit', 'delete'],
+        'form-channels' => ['view', 'create', 'edit', 'delete'],
         'settings' => ['edit'],
         'maintenance' => ['run'],
         'themes' => ['manage'],

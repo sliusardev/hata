@@ -137,6 +137,10 @@ abstract class Resource
     {
         $panels = app(Resources::class)->panelsOf($this);
 
+        if (($this->getPages()[$page] ?? null) === false) {
+            return false;
+        }
+
         if ($panels === [] || ($panel !== null && ! in_array($panel->getId(), $panels, true))) {
             return false;
         }
@@ -1026,9 +1030,10 @@ abstract class Resource
     }
 
     /**
-     * Livewire component names that replace Hata's pages of the resource.
+     * Livewire component names that replace Hata's pages of the resource; `false` for `create` or `edit` leaves that
+     * page out, for a resource whose records are made and changed in its list's actions (Filament's simple resource).
      *
-     * @return array{index?: string, create?: string, edit?: string}
+     * @return array{index?: string, create?: string|false, edit?: string|false}
      */
     public function getPages(): array
     {

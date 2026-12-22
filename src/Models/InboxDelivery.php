@@ -13,13 +13,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
- * One message on its way through one channel. The row is the truth about the delivery, not a queued job. `type` and
- * `target` (for display, no secrets) stay when the channel is deleted. `error` is a translation key or plain text:
+ * One message on its way through one channel. The row is the truth about the delivery, not a queued job. `channel_name`,
+ * `type` and `target` (for display, no secrets) stay when the channel is deleted. `error` is a translation key or plain text:
  * `errorText()` shows it.
  *
  * @property int $id
  * @property int $message_id
  * @property int|null $channel_id
+ * @property string|null $channel_name
  * @property string $type
  * @property string|null $target
  * @property DeliveryStatus $status
@@ -31,7 +32,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['message_id', 'channel_id', 'type', 'target', 'status', 'attempts', 'next_attempt_at', 'response_code', 'error', 'sent_at'])]
+#[Fillable(['message_id', 'channel_id', 'channel_name', 'type', 'target', 'status', 'attempts', 'next_attempt_at', 'response_code', 'error', 'sent_at'])]
 #[UseFactory(InboxDeliveryFactory::class)]
 class InboxDelivery extends Model
 {

@@ -1210,7 +1210,7 @@ default `'22rem'`, a page's or a resource's `cardWidth()` overriding it; named `
 [hata-pages](hata-pages.md)), `panels` (the panel provider classes, the admin's first, [panels](panels.md)),
 `notifications` (`notifications.prune_read_after_days`, default 30, null keeps read notifications,
 [notifications](notifications.md)), `forms` (the public forms: `path`, `max_per_minute`, `queue`, `allow_private_webhooks`,
-`prune`, `retention_months`, [inbox](inbox.md)) and `themes` (`themes.path`, the themes folder, default `base_path('themes')`).
+`prune`, `retention_months`, `channels`, [inbox](inbox.md)) and `themes` (`themes.path`, the themes folder, default `base_path('themes')`).
 `Hata\Support\Config\HataConfig::merge()` puts the site's file over the package's defaults: nested maps merge key by
 key (a site's file from an older Hata still gets newer keys), lists (`content.types`, `content.reserved_slugs`, `resources`, `pages`, `panels`)
 replace the default list whole, and `panel.interface_locales` replaces whole (a site can drop `uk`). Data that is not
@@ -1265,6 +1265,7 @@ Every command Hata ships is `hata:<thing>` (decision 91; no aliases).
 | `hata:media-move-disk {public\|s3} [--restart]` | moves the media files to another disk |
 | `hata:media-prune-deleted` | deletes the replaced and deleted media objects when due (scheduled daily) |
 | `hata:notifications-prune` | deletes the bell's notifications (`type = hata`) read more than `notifications.prune_read_after_days` days ago; unread ones stay ([notifications](notifications.md); scheduled daily) |
+| `hata:form-channel {name}` | writes a way for the public forms' messages to go on into `app/Hata/FormChannels` and lists it in `forms.channels`; refuses a type that exists ([inbox](inbox.md)) |
 | `hata:forms-prune` | deletes the messages of the public forms older than `forms.retention_months`, with their deliveries, 1,000 at a time; nothing while `forms.prune` is off ([inbox](inbox.md); scheduled daily) |
 | `hata:forms-deliver` | sends the form messages that are due: failed ones whose next attempt has come, and what no queue job took ([inbox](inbox.md); scheduled every minute) |
 

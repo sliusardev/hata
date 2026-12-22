@@ -32,7 +32,7 @@ beforeEach(function () {
 function hookDelivery(array $settings = [], array $data = ['name' => 'Оля']): InboxDelivery
 {
     $form = InboxForm::factory()->create(['name' => 'Contact', 'key' => 'contact']);
-    $channel = InboxChannel::factory()->for($form, 'form')->create(['type' => 'webhook', 'settings' => ['url' => 'https://hook.test/in?key=QUERYSECRET', ...$settings]]);
+    $channel = InboxChannel::factory()->usedBy($form)->create(['type' => 'webhook', 'settings' => ['url' => 'https://hook.test/in?key=QUERYSECRET', ...$settings]]);
 
     return InboxDelivery::factory()->create([
         'message_id' => InboxMessage::factory()->for($form, 'form')->state(['number' => 7, 'data' => $data, 'page_url' => 'https://example.com/']),

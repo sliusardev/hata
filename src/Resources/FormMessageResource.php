@@ -28,6 +28,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
+use Livewire\Component;
 
 /**
  * What visitors sent to the public forms: Hata's own (core) resource, at `<admin>/form-messages`, with the permissions
@@ -286,8 +287,9 @@ class FormMessageResource extends Resource
                 ->icon('no-symbol')
                 ->visible($in(MessageStatus::New, MessageStatus::Read, MessageStatus::Archived))
                 ->authorize($this->mayEdit())
-                ->action(function (InboxMessage $record): string {
+                ->action(function (InboxMessage $record, Component $livewire): string {
                     app(Messages::class)->markSpam($record);
+                    $livewire->dispatch('hata-relations-refresh');
 
                     return (string) __('hata::inbox.messages.done.spam');
                 }),
@@ -296,8 +298,10 @@ class FormMessageResource extends Resource
                 ->icon('check-circle')
                 ->visible($in(MessageStatus::Spam))
                 ->authorize($this->mayEdit())
-                ->action(function (InboxMessage $record): string {
+                ->action(function (InboxMessage $record, Component $livewire): string {
                     app(Deliveries::class)->release($record);
+                    // the deliveries it now has, under it on its page
+                    $livewire->dispatch('hata-relations-refresh');
 
                     return (string) __('hata::inbox.messages.done.not_spam');
                 }),

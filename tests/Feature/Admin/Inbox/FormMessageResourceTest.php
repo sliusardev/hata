@@ -343,7 +343,7 @@ describe('a message', function () {
     it('"Not spam" makes it new and its deliveries once', function () {
         Queue::fake();
         $form = InboxForm::factory()->create();
-        InboxChannel::factory()->for($form, 'form')->create(['type' => 'recording', 'settings' => ['room' => 'one']]);
+        InboxChannel::factory()->usedBy($form)->create(['type' => 'recording', 'settings' => ['room' => 'one']]);
         $message = inboxMessage(status: MessageStatus::Spam, form: $form);
         inboxReader();
 
@@ -359,7 +359,7 @@ describe('a message', function () {
 describe('deliveries', function () {
     it('shows where they went and why one failed, and nothing else of the channel', function () {
         $form = InboxForm::factory()->create();
-        $channel = InboxChannel::factory()->for($form, 'form')->create(['type' => 'webhook', 'settings' => ['url' => 'https://example.com/hidden-path', 'authorization' => 'bearer', 'token' => 'top-secret']]);
+        $channel = InboxChannel::factory()->usedBy($form)->create(['type' => 'webhook', 'settings' => ['url' => 'https://example.com/hidden-path', 'authorization' => 'bearer', 'token' => 'top-secret']]);
         $message = inboxMessage(form: $form);
         InboxDelivery::factory()->for($message, 'message')->create(['channel_id' => $channel->id, 'type' => 'webhook', 'target' => 'https://example.com/…', 'status' => DeliveryStatus::Failed, 'attempts' => 6, 'response_code' => 500, 'error' => 'hata::inbox.errors.http']);
         inboxReader();
@@ -367,6 +367,22 @@ describe('deliveries', function () {
         deliveriesOf($message)
             ->assertSee(['Webhook', 'https://example.com/…', __('hata::inbox.delivery_status.failed'), __('hata::inbox.errors.http', ['code' => 500])])
             ->assertDontSee('top-secret')->assertDontSee('hidden-path');
+    });
+
+    it('follows "Not spam" without a reload, and says why there were none', function () {
+        $form = InboxForm::factory()->create();
+        InboxChannel::factory()->usedBy($form)->create(['name' => 'Managers', 'type' => 'recording', 'settings' => ['room' => 'one']]);
+        $message = inboxMessage(status: MessageStatus::Spam, form: $form);
+        inboxReader();
+
+        $deliveries = deliveriesOf($message)->assertSee(__('hata::inbox.deliveries.empty.spam'));
+        messagePage($message)->callAction('notSpam', placement: 'header')->assertDispatched('hata-relations-refresh');
+        $deliveries->dispatch('hata-relations-refresh')->assertSee(['Managers', 'room one']);
+
+        // the row tells what it was when the channel is gone
+        InboxChannel::query()->delete();
+        deliveriesOf($message)->assertSee('Managers');
+        deliveriesOf(inboxMessage(form: $form))->assertSee(__('hata::inbox.deliveries.empty.text'));
     });
 
     it('shows the times on a site whose dates are immutable', function () {
@@ -382,7 +398,7 @@ describe('deliveries', function () {
 
     it('sends a failed one again', function () {
         $form = InboxForm::factory()->create();
-        $channel = InboxChannel::factory()->for($form, 'form')->create(['type' => 'recording', 'settings' => ['room' => 'one']]);
+        $channel = InboxChannel::factory()->usedBy($form)->create(['type' => 'recording', 'settings' => ['room' => 'one']]);
         $message = inboxMessage(form: $form);
         $failed = InboxDelivery::factory()->for($message, 'message')->create(['channel_id' => $channel->id, 'type' => 'recording', 'status' => DeliveryStatus::Failed, 'attempts' => 6, 'error' => 'x']);
         $sent = InboxDelivery::factory()->for($message, 'message')->create(['channel_id' => $channel->id, 'type' => 'recording', 'status' => DeliveryStatus::Sent]);
