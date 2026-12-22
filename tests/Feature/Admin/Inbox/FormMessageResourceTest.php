@@ -435,7 +435,10 @@ describe('the bell', function () {
     it('comes after the answer, and its failure costs nothing and says nothing of the message', function () {
         User::factory()->withRole('admin')->create();
         $form = InboxForm::factory()->create();
-        Schema::drop('notifications');
+        // refused before the database sees it: a failed query would end the test's own transaction on PostgreSQL
+        DB::connection()->beforeExecuting(function (string $query): void {
+            throw_if(preg_match('/^insert into .notifications/', $query) === 1, new RuntimeException('down'));
+        });
         $logged = [];
         Event::listen(function (MessageLogged $event) use (&$logged): void {
             $logged[] = $event->message.json_encode($event->context);
@@ -504,6 +507,7 @@ describe('the badge', function () {
         app()->forgetInstance('cache');
 
         Schema::disableForeignKeyConstraints();
+        Schema::drop('inbox_deliveries');
         Schema::drop('inbox_messages');
         expect(app(Messages::class)->newCount())->toBeNull();
     });
