@@ -8,9 +8,9 @@ file and the designs are **living**: see "How the documents are kept".
 | 1 | Plugins: a package connects to a panel in one line | v0.34.0 | released | [plugins](superpowers/specs/2026-12-22-plugins-design.md) |
 | 2 | Features: parts of the site switched on and off | v0.35.0 | released | [features](superpowers/specs/2026-12-22-features-design.md) |
 | 3 | Redirects: old address → new one, in the admin | v0.36.0 | released | [redirects](superpowers/specs/2026-12-22-redirects-design.md) |
-| 4 | Analytics and cookie consent | v0.37.0 | in progress | [analytics](superpowers/specs/2026-12-22-analytics-consent-design.md) |
-| 5 | Structured data for search engines | v0.37.0 | designed | [structured data](superpowers/specs/2026-12-22-structured-data-design.md) |
-| 6 | Export of lists to CSV and XLSX | v0.38.0, with the shop's orders | designed | [export](superpowers/specs/2026-12-22-export-design.md) |
+| 4 | Analytics and cookie consent | v0.37.0 | released | [analytics](superpowers/specs/2026-12-22-analytics-consent-design.md) |
+| 5 | Structured data for search engines | v0.38.0 | **next** | [structured data](superpowers/specs/2026-12-22-structured-data-design.md) |
+| 6 | Export of lists to CSV and XLSX | v0.39.0, with the shop's orders | designed | [export](superpowers/specs/2026-12-22-export-design.md) |
 
 After items 1 and 2 the shop (a separate package, `hata-shop`) may begin; items 3 to 5 are needed before the first real site
 opens, item 6 when there are orders to export.

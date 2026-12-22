@@ -16,6 +16,9 @@ If Google Analytics is set up inside your Tag Manager container, fill in the con
 A visitor sees a banner with "Accept" and "Refuse". Until they accept, the page loads nothing from other companies and sets none of
 their cookies. The answer is kept in the browser. When you add another counter, visitors are asked again.
 
+The banner speaks English, Ukrainian, Polish, Spanish, Italian and Russian. For another language add
+`lang/vendor/hata/<locale>/analytics.php` with the keys `text`, `privacy`, `accept`, `refuse` and `link`.
+
 You may write the banner's text and link your privacy page, each per language. Whether you may switch asking off depends on
 the law where your visitors live. This tool is not legal advice.
 

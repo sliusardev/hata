@@ -81,6 +81,17 @@ test('every available locale has the same keys as English', function () {
     }
 });
 
+test('the consent banner is whole in every language it is translated into', function () {
+    $lines = fn (string $path): array => array_keys(array_filter(require $path, fn (string $line): bool => trim($line) !== ''));
+    $files = File::glob(Hata::path('resources/lang/*/analytics.php'));
+
+    expect($files)->toHaveCount(6);
+
+    foreach ($files as $file) {
+        expect($lines($file))->toBe($lines(Hata::path('resources/lang/en/analytics.php')), $file);
+    }
+});
+
 test('no translation value is empty', function () {
     foreach (array_keys(config('hata.panel.interface_locales')) as $locale) {
         $empty = collect(flattenedTranslations($locale))

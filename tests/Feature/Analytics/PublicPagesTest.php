@@ -91,6 +91,14 @@ it('asks in the page\'s language, with the site\'s own text and privacy page', f
     $this->get('/uk/pro-nas')->assertSee('Можна <b>?')->assertSee(__('hata::analytics.accept', locale: 'uk'))->assertSee('href="'.url('/privacy').'"', false);
 });
 
+it('asks in a language Hata\'s other lines are not in', function () {
+    config(['hata.analytics.google' => 'G-AB12CD34EF']);
+    app(SiteSettings::class)->put(['content_locales' => [['code' => 'en', 'active' => true], ['code' => 'pl', 'active' => true]]]);
+    Entry::factory()->page()->published()->inLocale('pl')->create(['title' => 'O nas', 'slug' => 'o-nas', 'path' => 'o-nas']);
+
+    $this->get('/pl/o-nas')->assertOk()->assertSee('Odmawiam')->assertSee('Zgadzam się')->assertSee('Ustawienia plików cookie');
+});
+
 it('leaves previews of drafts out', function () {
     config(['hata.analytics.google' => 'G-AB12CD34EF']);
     Entry::factory()->page()->draft()->inLocale('en')->create(['title' => 'Draft', 'slug' => 'draft', 'path' => 'draft']);

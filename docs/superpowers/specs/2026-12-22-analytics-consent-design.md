@@ -1,6 +1,6 @@
 # Analytics and cookie consent
 
-Date: 2026-12-22. Target: v0.37.0. Status: **in progress**, the scope approved by the owner; "Call" marks the author's
+Date: 2026-12-22. Target: v0.37.0. Status: **released in v0.37.0**, the scope approved by the owner; "Call" marks the author's
 decision, open to correction. Roadmap item 4.
 
 ## Intent
@@ -103,3 +103,4 @@ No counters: one config check. With them: no query (the settings are read alread
   - **A refusal after an agreement reloads the page** (found in the final review): a counter that runs cannot be stopped, and under
     `wire:navigate` there may be no next page at all.
   - A theme may use `wire:navigate`, which replaces the body: the script looks again after it.
+- 2026-12-23: the banner also in Polish, Spanish, Italian and Russian (owner): it was Ukrainian on a Polish page.

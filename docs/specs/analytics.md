@@ -80,6 +80,10 @@ null) and needs two buttons with `data-hata-consent-accept` and `data-hata-conse
 - Its look: `--hata-consent-paper`, `-ink`, `-line`, `-button`, `-button-ink`, `-radius`, `-font` on `:root`. Without them it
   follows the page's `color-scheme`.
 
+The banner and the button are in English, Ukrainian, Polish, Spanish, Italian and Russian (`resources/lang/*/analytics.php`), more than
+Hata's other lines, since a visitor has to understand what they agree to. Another language is the site's
+`lang/vendor/hata/<locale>/analytics.php`; without one the banner is in the default interface language.
+
 **Changing one's mind:** `@hataConsent('classes')` prints the button "Cookie settings" (class `hata-consent-link`) while the
 page asks, else nothing. The starter theme and the built-in layout have it in the footer; **a theme made earlier has to add it**. Any
 element with `data-hata-consent`, or a link to `#hata-consent` (a menu item), opens the banner too.
