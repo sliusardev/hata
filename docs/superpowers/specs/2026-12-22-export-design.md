@@ -1,6 +1,6 @@
 # Export of lists to CSV and XLSX
 
-Date: 2026-12-22. Target: v0.39.0, with the shop's orders. Status: **designed**. Roadmap item 6.
+Date: 2026-12-22. Target: v0.39.0, with the shop's orders. Status: **in progress**. Roadmap item 6.
 
 The design was approved by the owner on 2026-12-18 and put off: [actions](2026-12-18-actions-design.md), "Part 5" and "Streamed
 export". It stands. This document repeats its outline, and adds what the forms and the shop have taught since. Where the two
@@ -68,3 +68,6 @@ A list with the action: nothing. An export: chunks of 500, one row in memory at 
 ## Changes
 
 - 2026-12-22: written, on the design of 2026-12-18.
+- 2026-12-23: task 1 done another way: the list's query is not a class the page calls, but the page's own code in traits without
+  Livewire (`QueriesList`, `KnowsListTabs`, `QueriesResourceList`), which the page and `Hata\Support\Resources\ResourceListQuery` share.
+  One code for the screen and the file, and nothing rewritten: the existing suites pass unchanged.

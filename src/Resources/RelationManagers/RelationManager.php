@@ -772,6 +772,17 @@ abstract class RelationManager extends Component implements HasActions
             return $this->tableRecordsPage;
         }
 
+        return $this->tableRecordsPage = $this->tableRecords($this->narrowedQuery(), $this->listColumns, $this->perPage(), $this->tableDefaultSort());
+    }
+
+    /**
+     * The manager's query in the open tab with its filters and search, in the related resource's default order when it
+     * has one; the chosen sort goes before it (`tableRecords()`).
+     *
+     * @return Builder<Model>
+     */
+    private function narrowedQuery(): Builder
+    {
         $query = $this->applyFilters($this->recordQuery());
         $term = trim($this->search);
 
@@ -788,7 +799,7 @@ abstract class RelationManager extends Component implements HasActions
         }
 
         /** @var Builder<Model> $query */
-        return $this->tableRecordsPage = $this->tableRecords($query, $this->listColumns, $this->perPage(), $this->tableDefaultSort());
+        return $query;
     }
 
     /**
