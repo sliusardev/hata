@@ -30,7 +30,7 @@ itself (`/f/aB3dE6gH`) is different in every database.
 
 - No `@csrf`: the address takes messages from other sites and from cached pages too.
 - Leave `_gotcha` in. People do not see it, simple bots fill it in, and their messages go to Spam.
-- On another site or in a static page use the full address: the form's page has it with a copy button, and an example.
+- On another site or in a static page switch off "Only from this site" on the form's Edit tab, and use the full address: the form's page has it with a copy button, and an example.
 - Files are not taken. A form may have 50 fields, 10 KB in one (about 5,000 Cyrillic letters) and 64 KB in all.
 
 After sending, the visitor sees the form's "Page after sending", or Hata's thank-you page. A theme draws its own in
@@ -105,7 +105,8 @@ Everything works without them, with one difference: a message that could not be 
 
 ## 7. Spam and personal data
 
-A visitor may send five messages in ten minutes; change it, or list the sites that may send, on the form's Edit tab. The
+A visitor may send five messages in ten minutes; change it on the form's Edit tab. A new form
+takes messages only from pages of this site; switch "Only from this site" off to let in every site, or those you list. The
 visitor's IP address is stored without its last part. Messages are kept until somebody deletes them, or for the number
 of months chosen in Site settings → Forms.
 
@@ -114,5 +115,5 @@ of months chosen in Site settings → Forms.
 visitors seem to have the proxy's address and share one limit, so the sixth message in ten minutes is refused whoever sends
 it. Trust the proxy's own addresses rather than `*`, unless the site can be reached only through it.
 
-**With a list of sites** a request that names no page is refused. A page served with `Referrer-Policy: no-referrer` names none,
-on this site too; `strict-origin-when-cross-origin`, the browsers' default, is fine.
+The check of the site stops other people's pages, not a script that lies about where it comes from: the limit and `_gotcha`
+are for those. A request that names no page at all, as from `curl`, is refused too.

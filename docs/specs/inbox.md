@@ -14,7 +14,7 @@ morph map as `inbox_form`, `inbox_message`, `inbox_channel`, `inbox_delivery`.
 
 - **`inbox_forms`**: `name`; `code`, the address, 8 random characters of base62, unique, made when the form is created
   and drawn again while taken; `key` (nullable, unique, `InboxForm::KEY_PATTERN`), the name code relies on; `is_active`;
-  `redirect_url`; `allowed_domains` (JSON list, empty: anywhere); `rate_limit` (5); `notifies`; `last_number`.
+  `redirect_url`; `own_site_only` (true); `allowed_domains` (JSON list, read only when that is off; empty: anywhere); `rate_limit` (5); `notifies`; `last_number`.
   `code` and `last_number` are not fillable. A message does not touch the form's `updated_at`.
 - **`inbox_messages`**: `form_id` (cascade), `number` (unique in the form), `data`, `status` (`MessageStatus`: `new`,
   `read`, `archived`, `spam`), `note`, `search_text`, `page_url` (the `Referer`, http or https only, cut to 2048),
@@ -61,7 +61,7 @@ InboxMessage`, which throws `SubmissionRefused` (`status`, `error`). In order:
 | # | Check | Refusal |
 |---|---|---|
 | 1 | the form exists; it is on | 404 `not_found`; 410 `inactive` |
-| 2 | with `allowed_domains`: the host of `Origin`, else (none, or `null`) of `Referer`, is one of them; `www.`, the port and the letter case do not count, an international name matches its ASCII form; the site's own host always passes | 403 `domain` |
+| 2 | unless `own_site_only` is off and `allowed_domains` empty: `Sec-Fetch-Site` is `same-origin`, or the host of `Origin`, else (none, or `null`) of `Referer`, is the site's own (the request's or that of `APP_URL`) or, with `own_site_only` off, in `allowed_domains`; `www.`, the port and the letter case do not count, an international name matches its ASCII form | 403 `domain` |
 | 3 | the body (`Submission::fromRequest()`): 50 fields, 10 KB a value, 64 KB of names and values in all, two levels below a field (`a[b][c]`); a JSON body is an object | 413 `too_large`; 422 `invalid` |
 | 4 | `rate_limit` messages of a visitor in ten minutes, then `hata.forms.max_per_minute` (120) of the form from everyone | 429 `rate_limited` |
 | 5 | `_gotcha` filled in: not a refusal, see below | |
@@ -271,7 +271,7 @@ address is.
 holds the address, the settings, an example of HTML to copy (with `_gotcha`), the switches and the channels it uses.
 
 - `key` against `KEY_PATTERN` and unique; `redirect_url` is `http(s)://` or a page of this site (`/thanks`; `//host` and
-  `javascript:` are refused); `allowed_domains`, one a line, are stored as hosts (`https://www.example.com/a` becomes
+  `javascript:` are refused); "Only from this site" (`own_site_only`) is on in a new form; off, it shows `allowed_domains`, which, one a line, are stored as hosts (`https://www.example.com/a` becomes
   `example.com`), 50 at most; `rate_limit` 1 to 65535.
 - Delete says how many messages go with the form. A form with messages is deleted only by who may delete messages. There is
   no bulk delete.

@@ -23,14 +23,15 @@ use Illuminate\Support\Carbon;
  * @property string|null $key
  * @property bool $is_active
  * @property string|null $redirect_url
- * @property list<string>|null $allowed_domains empty: anywhere
+ * @property bool $own_site_only takes messages from this site's pages alone
+ * @property list<string>|null $allowed_domains the other sites that may send when it is off; empty: anywhere
  * @property int $rate_limit messages from one visitor in ten minutes
  * @property bool $notifies
  * @property int $last_number
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['name', 'key', 'is_active', 'redirect_url', 'allowed_domains', 'rate_limit', 'notifies'])]
+#[Fillable(['name', 'key', 'is_active', 'redirect_url', 'own_site_only', 'allowed_domains', 'rate_limit', 'notifies'])]
 #[UseFactory(InboxFormFactory::class)]
 class InboxForm extends Model
 {
@@ -52,6 +53,7 @@ class InboxForm extends Model
      */
     protected $attributes = [
         'is_active' => true,
+        'own_site_only' => true,
         'rate_limit' => 5,
         'notifies' => true,
         'last_number' => 0,
@@ -73,6 +75,7 @@ class InboxForm extends Model
     {
         return [
             'is_active' => 'boolean',
+            'own_site_only' => 'boolean',
             'allowed_domains' => 'array',
             'rate_limit' => 'integer',
             'notifies' => 'boolean',
@@ -132,16 +135,19 @@ class InboxForm extends Model
     }
 
     /**
-     * Whether a page on `$host` (`hostOf()`; null: unknown) may send here. `$ownHost`, the site's own, always may.
+     * Whether a page on `$host` (`hostOf()`; null: unknown) may send here. `$ownHost`, the site's own, always may, and so
+     * may that of `app.url`: behind a proxy the request's host may be another.
      */
     public function allows(?string $host, string $ownHost): bool
     {
-        if (($this->allowed_domains ?? []) === []) {
+        $others = $this->own_site_only ? [] : ($this->allowed_domains ?? []);
+
+        if (! $this->own_site_only && $others === []) {
             return true;
         }
 
         return $host !== null
-            && ($host === self::hostOf($ownHost) || in_array($host, array_map(self::hostOf(...), $this->allowed_domains ?? []), true));
+            && in_array($host, array_map(self::hostOf(...), [$ownHost, (string) config('app.url'), ...$others]), true);
     }
 
     /**

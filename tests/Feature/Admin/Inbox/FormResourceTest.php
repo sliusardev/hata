@@ -63,13 +63,15 @@ describe('forms', function () {
             ->set('data.name', 'Contact')
             ->set('data.key', 'contact')
             ->set('data.redirect_url', '/thanks')
+            ->assertSet('data.own_site_only', true)
+            ->set('data.own_site_only', false)
             ->set('data.allowed_domains', "https://www.Example.com/page\nshop.example:8080\nexample.com")
             ->call('save')->assertHasNoErrors()
             ->assertRedirect(route('admin.forms.edit', ['record' => InboxForm::query()->sole(), 'relation' => '']));
 
         $form = InboxForm::query()->sole();
-        expect($form->only(['name', 'key', 'redirect_url', 'allowed_domains', 'rate_limit', 'is_active', 'notifies']))->toBe([
-            'name' => 'Contact', 'key' => 'contact', 'redirect_url' => '/thanks', 'allowed_domains' => ['example.com', 'shop.example'], 'rate_limit' => 5, 'is_active' => true, 'notifies' => true,
+        expect($form->only(['name', 'key', 'redirect_url', 'own_site_only', 'allowed_domains', 'rate_limit', 'is_active', 'notifies']))->toBe([
+            'name' => 'Contact', 'key' => 'contact', 'redirect_url' => '/thanks', 'own_site_only' => false, 'allowed_domains' => ['example.com', 'shop.example'], 'rate_limit' => 5, 'is_active' => true, 'notifies' => true,
         ])->and($form->code)->toMatch(InboxForm::CODE_PATTERN);
 
         formPage($form)->assertSet('data.allowed_domains', "example.com\nshop.example")->set('data.allowed_domains', '')->set('data.key', '')->call('save')->assertHasNoErrors();

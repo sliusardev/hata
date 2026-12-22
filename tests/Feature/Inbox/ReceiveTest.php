@@ -170,6 +170,9 @@ describe('refusals', function () {
         'a foreign referer' => [['allowed_domains' => ['example.com']], ['a' => 'b'], ['Referer' => 'https://example.com.evil.test/'], 403, 'domain'],
         'no origin at all' => [['allowed_domains' => ['example.com']], ['a' => 'b'], [], 403, 'domain'],
         'an opaque origin' => [['allowed_domains' => ['example.com']], ['a' => 'b'], ['Origin' => 'null'], 403, 'domain'],
+        'another site, with this one alone allowed' => [['own_site_only' => true, 'allowed_domains' => ['example.com']], ['a' => 'b'], ['Origin' => 'https://example.com', 'Sec-Fetch-Site' => 'cross-site'], 403, 'domain'],
+        'a subdomain, with this site alone allowed' => [['own_site_only' => true], ['a' => 'b'], ['Origin' => 'https://blog.localhost', 'Sec-Fetch-Site' => 'same-site'], 403, 'domain'],
+        'no page named, with this site alone allowed' => [['own_site_only' => true], ['a' => 'b'], [], 403, 'domain'],
         '51 fields' => [[], array_fill_keys(array_map(fn (int $i): string => "f{$i}", range(1, 51)), 'x'), [], 413, 'too_large'],
         'a long value' => [[], ['a' => str_repeat('x', 10241)], [], 413, 'too_large'],
         '65 KB in all' => [[], array_fill_keys(array_map(fn (int $i): string => "f{$i}", range(1, 13)), str_repeat('x', 5120)), [], 413, 'too_large'],
@@ -267,6 +270,20 @@ describe('allowed domains', function () {
         [['Referer' => 'https://example.com/page']],
         [['Origin' => 'https://xn--80aikifvh.xn--j1amh']],
         [['Origin' => 'http://localhost']],
+    ]);
+
+    it('takes messages from this site alone unless told otherwise', function (array $headers) {
+        config(['app.url' => 'https://www.site.test']);
+        $form = InboxForm::query()->create(['name' => 'Contact'])->fresh();
+
+        expect($form->own_site_only)->toBeTrue();
+        $this->postJson("/f/{$form->code}", ['a' => 'b'], $headers)->assertOk();
+        $this->postJson("/f/{$form->code}", ['a' => 'b'], ['Origin' => 'https://example.com'])->assertForbidden();
+    })->with([
+        'its origin' => [['Origin' => 'http://localhost']],
+        'its page' => [['Referer' => 'http://localhost/contacts']],
+        'APP_URL, behind a proxy that changes the host' => [['Origin' => 'https://site.test']],
+        'a page that hides its address' => [['Origin' => 'null', 'Sec-Fetch-Site' => 'same-origin']],
     ]);
 
     it('names an allowed origin to a script, also with a refusal, and no other', function () {

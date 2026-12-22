@@ -109,7 +109,8 @@ Decision 125; the reference is [inbox](inbox.md). To update: `composer update sl
 autoloaded), `php artisan migrate` (the tables `inbox_*`), `php artisan db:seed --force` or `hata:permissions-sync` for the
 new permissions, and the assets republished.
 
-- **Public forms**: Admin → Forms, Messages and Channels; `hata_form_url('key')` in a theme; `POST /f/{code}`. The
+- **Public forms**: Admin → Forms, Messages and Channels; `hata_form_url('key')` in a theme; `POST /f/{code}`, from this site's
+  pages alone unless the form says otherwise. The
   segment `f` is reserved (`hata.forms.path`): a page already at an address under it is hidden.
 - **Taken names**: a site's resource or page may not have the key `forms`, `form-messages` or `form-channels`, nor its own
   permissions `forms.*`, `form-messages.*` or `form-channels.*`. Rename such a one before updating.

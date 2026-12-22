@@ -22,6 +22,8 @@ class InboxFormFactory extends Factory
     {
         return [
             'name' => fake()->words(2, true),
+            // a test's request names no page
+            'own_site_only' => false,
         ];
     }
 }

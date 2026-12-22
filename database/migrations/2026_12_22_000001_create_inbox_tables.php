@@ -19,6 +19,7 @@ return new class extends Migration
             $table->string('key', 64)->nullable()->unique();
             $table->boolean('is_active')->default(true);
             $table->string('redirect_url', 2048)->nullable();
+            $table->boolean('own_site_only')->default(true);
             $table->json('allowed_domains')->nullable();
             $table->unsignedSmallInteger('rate_limit')->default(5);
             $table->boolean('notifies')->default(true);

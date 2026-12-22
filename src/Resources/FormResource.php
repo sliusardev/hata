@@ -152,7 +152,14 @@ class FormResource extends Resource
                 Placeholder::make('channels_link')->blade('hata::partials.admin.inbox.form-channels'),
             ]),
             Section::make('hata::inbox.forms.sections.protection')->schema([
+                Toggle::make('own_site_only')
+                    ->label('hata::inbox.forms.fields.own_site_only')
+                    ->helperText('hata::inbox.forms.hints.own_site_only')
+                    ->default(true)
+                    // a list that is not shown must not refuse the save
+                    ->afterStateUpdatedJs("if (\$state) \$set('allowed_domains', '')"),
                 Textarea::make('allowed_domains')
+                    ->visibleJs("! \$get('own_site_only')")
                     ->label('hata::inbox.forms.fields.allowed_domains')
                     ->helperText('hata::inbox.forms.hints.allowed_domains')
                     ->placeholder('example.com')

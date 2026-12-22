@@ -70,10 +70,15 @@ final class ReceiveMessage
     }
 
     /**
-     * Whether the page the request comes from may send to the form: the host of `Origin`, else of `Referer`.
+     * Whether the page the request comes from may send to the form: the host of `Origin`, else of `Referer`. A page of
+     * this site that hides both (`Referrer-Policy: no-referrer`) is known by the browser's `Sec-Fetch-Site`.
      */
     public static function allowsSource(InboxForm $form, Request $request): bool
     {
+        if ($request->headers->get('Sec-Fetch-Site') === 'same-origin') {
+            return true;
+        }
+
         $origin = (string) $request->headers->get('Origin');
         // a browser that hides the origin says `null`
         $source = $origin === '' || $origin === 'null' ? (string) $request->headers->get('Referer') : $origin;
