@@ -65,7 +65,7 @@ class DeliveriesRelationManager extends RelationManager
                 ->icon('arrow-path')
                 ->button()
                 ->visible(fn (?InboxDelivery $record): bool => $record !== null
-                    && ($record->status === DeliveryStatus::Failed || ($record->status === DeliveryStatus::Pending && $record->error !== null)))
+                    && ($record->status === DeliveryStatus::Failed || ($record->status === DeliveryStatus::Pending && ($record->error !== null || $record->next_attempt_at?->lessThanOrEqualTo(now())))))
                 ->authorize(fn (HataUser $user): bool => $this->mayOnParent('edit', $user))
                 ->action(function (InboxDelivery $record): void {
                     app(Deliverer::class)->again($record);

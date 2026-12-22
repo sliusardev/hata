@@ -8,6 +8,8 @@ use Hata\Models\InboxMessage;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * Takes one submission of a public form: the checks in the order of docs/specs/inbox.md, then the message stored under
@@ -81,15 +83,23 @@ final class ReceiveMessage
 
     /**
      * The visitor's own limit first, so one that is over it does not use up the ceiling of everyone. The address is
-     * only ever a keyed hash.
+     * only ever a keyed hash. With a cache that is down the message is taken uncounted.
      */
     private function limit(InboxForm $form, Request $request): void
     {
-        $visitor = hash_hmac('sha256', (string) $request->ip(), (string) config('app.key'));
+        $visitor = hash_hmac('sha256', MaskedIp::visitor($request->ip()), (string) config('app.key'));
         $ceiling = (int) config('hata.forms.max_per_minute');
 
-        if ($this->limiter->hit("hata-form:{$form->id}:{$visitor}", self::VISITOR_SECONDS) > $form->rate_limit
-            || $this->limiter->hit("hata-form:{$form->id}", 60) > $ceiling) {
+        try {
+            $over = $this->limiter->hit("hata-form:{$form->id}:{$visitor}", self::VISITOR_SECONDS) > $form->rate_limit
+                || $this->limiter->hit("hata-form:{$form->id}", 60) > $ceiling;
+        } catch (Throwable $exception) {
+            // never the exception's own text: it may hold the store's address and password
+            Log::warning('The limits of a public form could not be counted.', ['form' => $form->id, 'exception' => $exception::class]);
+            $over = false;
+        }
+
+        if ($over) {
             throw new SubmissionRefused(429, 'rate_limited');
         }
     }

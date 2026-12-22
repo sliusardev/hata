@@ -38,7 +38,7 @@ Text is stored as it was typed and **escaped where it is shown**, never before s
 ## The address
 
 `/<path>/{code}`, `path` from `hata.forms.path` (`f`): one segment of lowercase letters, digits and hyphens that is no
-content language's code or prefix, else the routes fail to register (`FormsPath`). `ReservedSlugs` takes the segment
+content language's code or prefix, nor the first segment of the admin's, Hata's or Laravel's own addresses, else the routes fail to register (`FormsPath`). `ReservedSlugs` takes the segment
 from the routes, so no content can use it; a page already there keeps its own address (`/f`), while one directly under it
 (`/f/x`) is hidden.
 
@@ -71,6 +71,10 @@ InboxMessage`, which throws `SubmissionRefused` (`status`, `error`). In order:
   stored or counted. A group of checkboxes (`days[]`) is one field.
 - Text that is not valid UTF-8 is read as windows-1251. A script's number, boolean or null is stored as the text a
   browser's form would send (`5`, `true`, an empty string).
+- **A visitor** of the limit is the IP address, of IPv6 its /64 network (`MaskedIp::visitor()`). It is `$request->ip()`, so
+  behind a proxy or a CDN the host must set Laravel's trusted proxies: without them every visitor has the proxy's
+  address and shares one limit; trusting a proxy that passes on a sender's own `X-Forwarded-For` lets the sender choose
+  the address and have no limit. With a cache that is down nothing is counted: the message is taken, with a warning in the log.
 - The visitor's IP is in the rate limiter's cache key as a keyed hash, and in the message masked (`MaskedIp`: IPv4 /24,
   IPv6 /48); in full it is stored nowhere.
 - Storing is one transaction: `last_number` is counted up with an `UPDATE`, which locks the form's row to the end, and
@@ -89,7 +93,8 @@ the thank-you page; a refusal is a page of its own (`hata::site.form-refused`) w
 the request is ignored: it would make the site an open redirect.
 
 **CORS.** An `Origin` that may send to the form is echoed in `Access-Control-Allow-Origin`, with a refusal too, so a script
-can read why; any other gets no header. `Vary: Origin` always; no credentials.
+can read why; any other gets no header. `Vary: Origin` on every answer of a form that exists; no
+credentials.
 
 ## Channels
 
@@ -126,7 +131,7 @@ gives the filled in fields as text (a group as "a, b").
 
 Two helpers for a channel: `MessageText::of($message, ?int $max)`, the message as plain text (the heading, `name: value`
 lines, the page, a link to the message in the admin) in the site's default interface language, the same in the letter's text
-part, Telegram and Slack; with `$max` the fields are cut between whole characters and the link stays. It escapes nothing.
+part, Telegram and Slack; with `$max` the fields are cut between whole characters, the page is left out when its address leaves them no room, and the link stays. It escapes nothing.
 `OutgoingRequest::make()` and `post()`: ten seconds, no redirects, "the server did not answer" without the address (it
 may hold a token), and 429 as a failure with its wait.
 
@@ -158,6 +163,9 @@ words of Telegram's answer, which its documentation does not list: other words g
 `https://hooks.slack.com/services/…` is taken, when saving and again when sending. `&`, `<` and `>` are escaped and
 `link_names` is not sent, so nothing a visitor writes becomes a mention or a disguised link. Cut to 4,000 characters, as
 Slack advises. Said and final: the webhook is gone, the channel is in the archive, the workspace does not allow it.
+
+**What records outgoing requests** on the host (Telescope, Sentry's breadcrumbs, Nightwatch) sees the whole address of a
+request, and with it Telegram's token and Slack's webhook: hide `api.telegram.org` and `hooks.slack.com` there.
 
 ### Webhook
 
@@ -191,9 +199,9 @@ The row is the truth, not the queue's job. `Deliverer` sends, whoever asks:
 
 | Who | How |
 |---|---|
-| the job `DeliverMessage` | `Deliveries::dispatch()` queues one for each delivery **after the response is sent** (`defer()`), on `hata.forms.queue`. With the `sync` queue it runs there, so the visitor never waits for a mail server. A queue that is down costs nothing but a warning in the log |
+| the job `DeliverMessage` | `Deliveries::dispatch()` queues one for each delivery **after the response is sent** (`defer()`), on `hata.forms.queue`. With the `sync` queue it runs there, so under PHP-FPM the visitor does not wait for a mail server; the PHP process is busy until it is sent, and where the server cannot end the answer early (Apache's mod_php) the visitor waits too. A queue that is down costs nothing but a warning in the log |
 | `hata:forms-deliver` | every minute in Hata's schedule, never twice at once: `due()`, 50 of the oldest that are due, starting new ones for 50 seconds |
-| "Send again" | `again()`: a failed one, or one waiting for its next attempt, starts anew and is sent within the request. One being sent or already sent is left alone, so a double click sends once |
+| "Send again" | `again()`: a failed one, one waiting for its next attempt, or one that is due and nobody took, starts anew and is sent within the request. One being sent or already sent is left alone, so a double click sends once |
 
 - **The claim.** Before sending, one `UPDATE` counts the attempt and moves `next_attempt_at` two minutes on, where the row is
   `pending`, due, and still at the attempt that was read. Whoever changes no row does not send. While an attempt runs the
@@ -244,7 +252,7 @@ A message's page shows its fields, and beside them, in the tab JSON, the same as
   of many: Mark as read, Archive, Delete. The changes are `Hata\Inbox\Messages`: one `UPDATE` of the rows still in the status it
   starts from.
 - **A message** is a page of the fields with their line breaks, a note for the admin, where it came from, and its
-  deliveries (`DeliveriesRelationManager`) with "Send again" on one that failed or waits for a retry. The list follows "Not
+  deliveries (`DeliveriesRelationManager`) with "Send again" on one that failed, waits for a retry, or is due and was not taken (no worker and no cron, a killed process). The list follows "Not
   spam" at once (`hata-relations-refresh`); an empty one says whether the message was spam or the form had no channels. In the header: Reply
   (`mailto:` the first address), Archive, and in the "⋮" Spam and Delete.
 - **Opening a new one marks it read**, with `read_at`, when the page opens (`beforeFill()`), not on its later requests. Only

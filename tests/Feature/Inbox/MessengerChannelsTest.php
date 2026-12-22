@@ -65,6 +65,19 @@ describe('the text', function () {
                 ->and($body)->toMatch('/^text: ('.preg_quote($character, '/').')+…$/uD');
         }
     })->with(['a', 'ї', '😀', "e\u{301}", '👩‍👩‍👧']);
+
+    it('leaves out the address of a page that would take the room of the fields', function () {
+        $message = messengerDelivery('slack', [], ['text' => str_repeat('a', 5000)])->message;
+        $message->page_url = 'https://example.com/'.str_repeat('😀', 2028);
+        $text = MessageText::of($message, 4096);
+
+        expect(utf16Length($text))->toBe(4096)
+            ->and($text)->not->toContain('example.com')
+            ->and($text)->toEndWith("/admin/form-messages/{$message->id}/edit");
+
+        $message->page_url = 'https://example.com/'.str_repeat('a', 2028);
+        expect(MessageText::of($message, 4000))->toContain($message->page_url);
+    });
 });
 
 describe('telegram', function () {

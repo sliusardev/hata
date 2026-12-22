@@ -61,4 +61,4 @@ it('refuses a path of the forms that would take other addresses', function (mixe
     config(['hata.forms.path' => $path]);
 
     expect(fn () => FormsPath::resolve())->toThrow(InvalidArgumentException::class);
-})->with(['', null, 'a/b', 'uk', 'ua']);
+})->with(['', null, 'a/b', 'uk', 'ua', 'account', 'login', 'media', 'admin']);

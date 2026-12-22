@@ -20,6 +20,8 @@ decisions are in [docs/decisions.md](decisions.md).
 - No Node.js on the site: Hata's admin and site assets come prebuilt. No queue worker or cron is required either, so a
   site runs on shared hosting as well as on a VPS. Cron (`* * * * * php artisan schedule:run`) is worth having: it empties
   the trash, and it is what tries again to pass on a public form's message that could not be sent.
+- Behind Cloudflare, a load balancer or another proxy: Laravel's trusted proxies set in `bootstrap/app.php`, or every visitor
+  has the proxy's address and shares one limit of messages on a public form.
 
 Hata brings Livewire 4, Flux (free; pinned to `~2.22.0` because its CSS is built into Hata's assets), Laravel Fortify
 and spatie/laravel-permission as dependencies.

@@ -14,7 +14,7 @@ final class MessageText
 {
     /**
      * @param  int|null  $max  the longest text, in UTF-16 units (as Telegram counts; never fewer than the characters): the
-     *                         fields are cut, the link stays
+     *                         fields are cut, a page's address that leaves them no room is left out, the link stays
      */
     public static function of(InboxMessage $message, ?int $max = null): string
     {
@@ -28,14 +28,20 @@ final class MessageText
 
         $head = self::heading($message, $locale);
         $body = implode("\n", $fields);
-        $foot = implode("\n", array_filter([
-            $message->page_url === null ? null : __('hata::inbox.mail.page', locale: $locale).': '.$message->page_url,
-            $adminUrl === null ? null : __('hata::inbox.mail.open', locale: $locale).': '.$adminUrl,
-        ]));
+        $page = $message->page_url === null ? null : __('hata::inbox.mail.page', locale: $locale).': '.$message->page_url;
+        $link = $adminUrl === null ? null : __('hata::inbox.mail.open', locale: $locale).': '.$adminUrl;
+        $foot = implode("\n", array_filter([$page, $link]));
 
         if ($max !== null) {
-            // the form's name and the page's address have their own limits, 255 and 2048
-            $body = self::cut($body, $max - self::length($head) - self::length($foot) - 4);
+            $room = $max - self::length($head) - self::length($foot) - 4;
+
+            // the visitor's browser names the page, so its address must not push the fields out
+            if ($page !== null && $room < intdiv($max, 4) && self::length($body) > $room) {
+                $foot = (string) $link;
+                $room = $max - self::length($head) - self::length($foot) - 4;
+            }
+
+            $body = self::cut($body, $room);
         }
 
         return implode("\n\n", array_filter([$head, $body, $foot], fn (string $part): bool => $part !== ''));
@@ -65,6 +71,10 @@ final class MessageText
     {
         if (self::length($text) <= $max) {
             return $text;
+        }
+
+        if ($max < 2) {
+            return '';
         }
 
         $points = $max - 1;

@@ -31,7 +31,7 @@ itself (`/f/aB3dE6gH`) is different in every database.
 - No `@csrf`: the address takes messages from other sites and from cached pages too.
 - Leave `_gotcha` in. People do not see it, simple bots fill it in, and their messages go to Spam.
 - On another site or in a static page use the full address: the form's page has it with a copy button, and an example.
-- Files are not taken.
+- Files are not taken. A form may have 50 fields, 10 KB in one (about 5,000 Cyrillic letters) and 64 KB in all.
 
 After sending, the visitor sees the form's "Page after sending", or Hata's thank-you page. A theme draws its own in
 `forms/thanks.blade.php`.
@@ -67,7 +67,8 @@ tick it on the form's Edit tab.
 | Webhook | an address on the public internet, and optionally a token or a password, and a secret to sign with |
 
 Whoever edits forms picks channels by name. Seeing and changing a channel's settings is a permission of its own, and
-tokens and passwords are stored encrypted and never shown again.
+tokens and passwords are stored encrypted and never shown again. If the site records its outgoing requests (Telescope,
+Sentry, Nightwatch), hide `api.telegram.org` and `hooks.slack.com` there: the address itself holds the token.
 
 ### Checking a webhook's signature
 
@@ -98,10 +99,20 @@ Everything works without them, with one difference: a message that could not be 
 - **Cron** (`php artisan schedule:run`, every minute) repeats failed deliveries, up to six attempts within about 15 hours,
   and deletes old messages when that is switched on in Site settings → Forms.
 - **The queue.** With `QUEUE_CONNECTION=sync` a message is passed on right after the visitor gets the answer. With any
-  other connection a worker has to run, or cron picks the messages up.
+  other connection a worker has to run, or cron picks the messages up. Take a real queue for a busy form or a slow
+  webhook: with `sync` the PHP process is busy until every channel has answered, and on a server without PHP-FPM the
+  visitor waits as well.
 
 ## 7. Spam and personal data
 
 A visitor may send five messages in ten minutes; change it, or list the sites that may send, on the form's Edit tab. The
 visitor's IP address is stored without its last part. Messages are kept until somebody deletes them, or for the number
 of months chosen in Site settings → Forms.
+
+**Behind Cloudflare, a load balancer or another proxy** set Laravel's
+[trusted proxies](https://laravel.com/docs/requests#configuring-trusted-proxies) in `bootstrap/app.php`. Without them all
+visitors seem to have the proxy's address and share one limit, so the sixth message in ten minutes is refused whoever sends
+it. Trust the proxy's own addresses rather than `*`, unless the site can be reached only through it.
+
+**With a list of sites** a request that names no page is refused. A page served with `Referrer-Policy: no-referrer` names none,
+on this site too; `strict-origin-when-cross-origin`, the browsers' default, is fine.

@@ -407,6 +407,15 @@ describe('deliveries', function () {
         deliveriesOf($message)->assertActionHidden('sendAgain', record: $sent)->callAction('sendAgain', record: $failed);
         expect($failed->refresh()->status)->toBe(DeliveryStatus::Sent)->and($failed->attempts)->toBe(1)->and(RecordingChannel::$sent)->toHaveCount(1);
     });
+
+    it('offers to send one that nobody took, not one being sent', function () {
+        $message = inboxMessage();
+        $left = InboxDelivery::factory()->for($message, 'message')->create(['next_attempt_at' => now()->subSecond()]);
+        $sending = InboxDelivery::factory()->for($message, 'message')->create(['attempts' => 1, 'next_attempt_at' => now()->addMinute()]);
+        inboxReader();
+
+        deliveriesOf($message)->assertActionVisible('sendAgain', record: $left)->assertActionHidden('sendAgain', record: $sending);
+    });
 });
 
 describe('the bell', function () {

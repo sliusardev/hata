@@ -5,10 +5,12 @@ use Hata\Inbox\ReceiveMessage;
 use Hata\Inbox\SubmissionRefused;
 use Hata\Models\InboxForm;
 use Hata\Models\InboxMessage;
+use Illuminate\Cache\RateLimiter;
 use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 
@@ -211,6 +213,26 @@ describe('refusals', function () {
 
         $this->travel(601)->seconds();
         $this->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])->postJson("/f/{$form->code}", ['a' => 'b'])->assertOk();
+    });
+
+    it('takes the addresses of one IPv6 network for one visitor', function () {
+        $form = InboxForm::factory()->create(['rate_limit' => 1]);
+        $send = fn (string $ip) => $this->withServerVariables(['REMOTE_ADDR' => $ip])->postJson("/f/{$form->code}", ['a' => 'b']);
+
+        $send('2001:db8:1:1::1')->assertOk();
+        $send('2001:db8:1:1:ffff::2')->assertStatus(429);
+        $send('2001:db8:1:2::1')->assertOk();
+    });
+
+    it('takes the message when the cache is down', function () {
+        Event::fake([MessageLogged::class]);
+        $this->mock(RateLimiter::class)->shouldReceive('hit')->andThrow(new RuntimeException('redis://user:secret@cache'));
+        $form = InboxForm::factory()->create();
+
+        $this->postJson("/f/{$form->code}", ['a' => 'b'])->assertOk();
+
+        expect(storedMessage()->data)->toBe(['a' => 'b']);
+        Event::assertDispatched(MessageLogged::class, fn (MessageLogged $log): bool => $log->level === 'warning' && ! str_contains($log->message.json_encode($log->context), 'secret'));
     });
 
     it('has a ceiling per form from everyone', function () {

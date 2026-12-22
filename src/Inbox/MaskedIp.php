@@ -14,6 +14,23 @@ final class MaskedIp
      */
     public static function of(?string $ip): ?string
     {
+        return self::network($ip, 3, 6);
+    }
+
+    /**
+     * What tells one visitor from another, for a limit and never to be stored: IPv4 whole, IPv6 by its /64, since one
+     * device may take any address of its network. Empty for none, or for a value that is not an address.
+     */
+    public static function visitor(?string $ip): string
+    {
+        return self::network($ip, 4, 8) ?? '';
+    }
+
+    /**
+     * The address with only its first bytes kept.
+     */
+    private static function network(?string $ip, int $v4Bytes, int $v6Bytes): ?string
+    {
         if ($ip === null || filter_var($ip, FILTER_VALIDATE_IP) === false) {
             return null;
         }
@@ -27,6 +44,6 @@ final class MaskedIp
 
         $length = strlen($bytes);
 
-        return (string) inet_ntop(str_pad(substr($bytes, 0, $length === 4 ? 3 : 6), $length, "\0"));
+        return (string) inet_ntop(str_pad(substr($bytes, 0, $length === 4 ? $v4Bytes : $v6Bytes), $length, "\0"));
     }
 }

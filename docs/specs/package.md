@@ -111,6 +111,9 @@ new permissions, and the assets republished.
 
 - **Public forms**: Admin → Forms, Messages and Channels; `hata_form_url('key')` in a theme; `POST /f/{code}`. The
   segment `f` is reserved (`hata.forms.path`): a page already at an address under it is hidden.
+- **Taken names**: a site's resource or page may not have the key `forms`, `form-messages` or `form-channels`, nor its own
+  permissions `forms.*`, `form-messages.*` or `form-channels.*`. Rename such a one before updating.
+- **Behind a proxy or a CDN** set Laravel's trusted proxies, or all visitors share a form's limit ([inbox](inbox.md), "Receiving").
 - **Channels**: email, Telegram, Slack, webhook; `Hata::channels()`, `hata:form-channel`. New scheduled commands
   `hata:forms-deliver` (every minute) and `hata:forms-prune` (daily).
 - **Permissions**: `forms.*`, `form-messages.*`, `form-channels.*`; the role `admin` gets them.
