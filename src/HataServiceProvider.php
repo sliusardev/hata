@@ -49,6 +49,8 @@ use Hata\Content\Pages\BlockPositionsPage;
 use Hata\Contracts\HataUser;
 use Hata\Features\Feature;
 use Hata\Features\Features as SiteFeatures;
+use Hata\GlobalFields\GlobalFields;
+use Hata\GlobalFields\GlobalFieldValues;
 use Hata\Http\Middleware\AuthorizeResourcePage;
 use Hata\Http\Middleware\EnsureFeatureIsActive;
 use Hata\Http\Middleware\EnsureRegistrationIsEnabled;
@@ -78,6 +80,7 @@ use Hata\Livewire\Admin\Settings\AnalyticsSettingsPage;
 use Hata\Livewire\Admin\Settings\AppearanceSettingsPage;
 use Hata\Livewire\Admin\Settings\ContentTypesSettingsPage;
 use Hata\Livewire\Admin\Settings\FormsSettingsPage;
+use Hata\Livewire\Admin\Settings\GlobalFieldsSettingsPage;
 use Hata\Livewire\Admin\Settings\LanguagesSettingsPage;
 use Hata\Livewire\Admin\Settings\MailSettingsPage;
 use Hata\Livewire\Admin\Settings\MediaSettingsPage;
@@ -206,7 +209,7 @@ class HataServiceProvider extends ServiceProvider
      *
      * @var list<class-string<Page>>
      */
-    private const array OWN_PAGES = [MediaLibraryPage::class, MediaOptimizePage::class, MediaMovePage::class, ThemesPage::class, FeaturesPage::class, BlockPositionsPage::class, MaintenanceActionsPage::class, MaintenanceJournalPage::class, MaintenanceLogsPage::class, SiteSettingsPage::class, AccessSettingsPage::class, MailSettingsPage::class, FormsSettingsPage::class, AnalyticsSettingsPage::class, LanguagesSettingsPage::class, ContentTypesSettingsPage::class, AppearanceSettingsPage::class, MediaSettingsPage::class, LanguagePage::class, SecurityPage::class, AppearancePage::class];
+    private const array OWN_PAGES = [MediaLibraryPage::class, MediaOptimizePage::class, MediaMovePage::class, ThemesPage::class, FeaturesPage::class, BlockPositionsPage::class, MaintenanceActionsPage::class, MaintenanceJournalPage::class, MaintenanceLogsPage::class, SiteSettingsPage::class, GlobalFieldsSettingsPage::class, AccessSettingsPage::class, MailSettingsPage::class, FormsSettingsPage::class, AnalyticsSettingsPage::class, LanguagesSettingsPage::class, ContentTypesSettingsPage::class, AppearanceSettingsPage::class, MediaSettingsPage::class, LanguagePage::class, SecurityPage::class, AppearancePage::class];
 
     /**
      * The account's Profile page class from `hata.account.profile_page` (default `ProfilePage`), refused unless it is
@@ -290,6 +293,9 @@ class HataServiceProvider extends ServiceProvider
 
             return $channels;
         });
+        $this->app->singleton(GlobalFields::class);
+        // Keeps the values it resolved for the rest of the request.
+        $this->app->scoped(GlobalFieldValues::class);
         $this->app->singleton(Trackers::class, function (): Trackers {
             $trackers = new Trackers;
 

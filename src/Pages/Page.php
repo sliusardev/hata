@@ -241,6 +241,15 @@ abstract class Page extends Component implements HasActions, HasPageWidgets
     }
 
     /**
+     * Whether the page has anything to open (`Resource::isAvailable()`'s sense): false takes its tab out of its cluster. Asked
+     * of the registry's instance, without a request of the page's own.
+     */
+    public function isAvailable(): bool
+    {
+        return true;
+    }
+
+    /**
      * Whether the page has a menu item (Filament's name): false keeps it out of the menu, while its route and its
      * permission stay, for a page opened from another one. Read when the menu is built; a page in a cluster is a tab
      * of its cluster's entry and has no item of its own either way.

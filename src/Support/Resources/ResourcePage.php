@@ -22,6 +22,7 @@ use Hata\Support\PublicSite\PreviewNote;
 use Hata\Support\PublicSite\PublicPage;
 use Hata\Support\Seo\PageMeta;
 use Hata\Support\Seo\SiteName;
+use Hata\Support\Seo\SiteSchema;
 use Hata\Themes\ThemeViews;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Contracts\Pagination\Paginator;
@@ -146,11 +147,14 @@ class ResourcePage
         $meta->setCanonical(self::withPage($canonical, $records?->currentPage() ?? 1))
             ->setImage($image);
 
+        $breadcrumbs = [...$this->trail($resource, $locale, $ancestors), ['label' => $title, 'url' => null]];
+        $meta->schema('breadcrumbs', SiteSchema::breadcrumbs($breadcrumbs));
+
         $data = [
             'record' => $record,
             'resource' => $resource,
             'fields' => $fields,
-            'breadcrumbs' => [...$this->trail($resource, $locale, $ancestors), ['label' => $title, 'url' => null]],
+            'breadcrumbs' => $breadcrumbs,
             'ancestors' => $ancestors,
             'children' => $children,
             'records' => $records,
@@ -196,6 +200,11 @@ class ResourcePage
 
         if ($preview) {
             $meta->withoutTrackers();
+        }
+
+        if (! $home) {
+            $meta->schema('breadcrumbs', SiteSchema::breadcrumbs($entry->breadcrumbs()))
+                ->schema('article', SiteSchema::article($entry, $type, $canonical, $this->contentDescription($entry, $type)));
         }
 
         // resolved here, not held, as PageMeta: what the blocks' placement rules match

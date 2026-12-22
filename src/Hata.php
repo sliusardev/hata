@@ -9,6 +9,7 @@ use Hata\Analytics\Trackers;
 use Hata\Channels\Channels;
 use Hata\Contracts\HataUser;
 use Hata\Features\Features;
+use Hata\GlobalFields\GlobalFields;
 use Hata\Models\Concerns\IsHataUser;
 use Hata\Pages\Pages;
 use Hata\Panels\CurrentPanel;
@@ -345,6 +346,16 @@ final class Hata
     public static function trackers(): Trackers
     {
         return app(Trackers::class);
+    }
+
+    /**
+     * The fields of the whole site, as a record's fields are a page's: `Hata::globalFields()->add('contacts', fn (): array
+     * => [TextInput::make('phone')])` in a provider's `boot()`, edited in Site settings → Global fields, read with
+     * `global_field('phone')`.
+     */
+    public static function globalFields(): GlobalFields
+    {
+        return app(GlobalFields::class);
     }
 
     public static function assets(): AdminAssets

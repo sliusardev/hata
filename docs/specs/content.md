@@ -30,6 +30,7 @@ The site-facing names are Filament's (decision 94). A type is a small class:
 | `createLabel()` | the list's "Create" button ("Create page"), from `{translationGroup('content')}.types.<key>.create` |
 | `newLabel()` | the heading of a new record's form ("New page"), from `{translationGroup('content')}.types.<key>.new`, else `createLabel()` |
 | `required()` | true for a type the site cannot do without (pages): it has no switch in Site settings → Content types |
+| `schemaType()` | what a record is for search engines: null (nothing), or `Article`, `NewsArticle`, `BlogPosting` (Hata's posts); see "Structured data" |
 | `taxonomyOf()` | the keys of the types this type is a taxonomy of (`['posts']`); empty for an ordinary type. `isTaxonomy()` tells whether it names any |
 | `hasListFilter()` | for a taxonomy: whether the list of its types has a filter by its terms (true by default) |
 | `without()` (protected, default `[]`) | the parts of the common form the type does not use: `body`, `image`, `publication`, `author`, `excerpt`, `seo` (a site's type returns e.g. `['author', 'excerpt']`; `hata:content-type` writes an empty one with the list) |
@@ -1352,6 +1353,54 @@ word boundary with "…"). `og:type` is `website` for a taxonomy and for a hiera
 flat type. A preview (`noindex`) prints no canonical and no Open Graph tags. The twitter card is `summary_large_image`
 with an image, else `summary`. `ResourcePage` fills it for Hata's pages; a theme or module writes `@hataHead` once in its layout and
 fills `PageMeta` from its controller.
+
+### Structured data: `PageMeta::schema()`
+
+Decision 131. A page describes itself to search engines in JSON-LD (schema.org): `PageMeta::schema(string $key, ?array
+$data)` puts a block under a key, the same key again replaces it, null removes it, `schemas()` reads them. `@hataHead`
+prints one `<script type="application/ld+json">` with an `@graph` of all (`schemaJson()`), and nothing on a `noindex`
+page (a preview, a theme preview, Hata's introduction, an error page). `<` and `>` are escaped (`JSON_HEX_TAG`), so a title
+holding `</script>` cannot leave the element. Empty values (null, `''`, an empty list, a nested node with only its `@type`)
+are left out, and so is a block without an `@type` or with nothing besides it.
+
+What Hata prints itself (`Hata\Support\Seo\SiteSchema`), before the type's `publicMeta()` and the modules' hooks, which may
+replace or remove each by its key:
+
+| Key | Block | Where | From |
+|---|---|---|---|
+| `organization` | `Organization` | the home page of every language | the site's name, address and light logo; the site adds its contacts (below) |
+| `website` | `WebSite` | the default language's home only: a search engine reads it at the domain's root alone | the site's name and address, the language |
+| `breadcrumbs` | `BreadcrumbList` | a record's page with two steps or more: `Entry::breadcrumbs()`, or the resource page's trail | the last step has no address: it is the page itself |
+| `article` | the type's `schemaType()` | a content type that names one: null by default, `BlogPosting` for Hata's posts; `Article` and `NewsArticle` are the others search engines know | title, `contentDescription()`, the record's own image (never the site's), `published_at` and `updated_at` in the site's timezone, the site as the publisher |
+
+- No author: Hata's pages show none, and the data says only what the visitor can see. A site that shows one adds it in
+  `publicMeta()`.
+- A page (hierarchical) has no breadcrumbs: `Entry::breadcrumbs()` makes no query, so its parents are not known. A list has none
+  either: its trail is one step.
+- A page replaced by `getPublicPages()` gets only what its hooks add.
+- A home drawn without a home record (the theme's own home, Hata's plain home) runs no `publicMeta()` and no hooks: its view
+  changes a block itself, `app(PageMeta::class)->schema('organization', …)`. A site with a route of its own for `/` gets neither
+  `organization` nor `website`, since `HomeController` does not run.
+- A block that cannot be written as JSON (`NAN`) is reported to the log, and the page prints no structured data.
+- **Cost:** no query; on the home page the site logo's, shared with the layout that prints the logo.
+
+```php
+Hata::publicMeta()->on('resources.products')->add('product', fn (PageMeta $meta, array $context) => $meta->schema('product', [
+    '@type' => 'Product',
+    'name' => $context['record']->name,
+]));
+```
+
+Contacts are the site's to add, since Hata does not know which [global fields](global-fields.md) hold them:
+
+```php
+Hata::publicMeta()->on('content.home')->add('contacts', fn (PageMeta $meta) => $meta->schema('organization', [
+    ...$meta->schemas()['organization'],
+    'telephone' => global_field('phone'),
+]));
+```
+
+Tests: `tests/Feature/Seo/StructuredDataTest.php`, `tests/Unit/Seo/PageMetaTest.php`.
 
 **Scoped services are resolved per call.** `PageMeta` and `HomePage` live for one request, but the router keeps a
 controller instance for as long as it lives, so a controller never holds a scoped service in its constructor: it takes

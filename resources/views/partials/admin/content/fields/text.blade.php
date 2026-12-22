@@ -36,3 +36,4 @@
     <flux:input wire:model="{{ $model }}_confirmation" :type="$inputType" :label="$confirmationLabel" :disabled="$readOnly" :viewable="$revealable" :autocomplete="$isPassword ? 'new-password' : null" :passwordrules="$passwordRules" :maxlength="$maxLength" data-test="confirmation-input" />
 </div>
 @endif
+@include('hata::partials.admin.content.fields.bare-error')

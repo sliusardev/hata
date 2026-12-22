@@ -355,8 +355,21 @@ Replace the sample parts with these:
 | the navigation menu | `@hataBlocks('header')` (see Step 5) |
 | a language switcher | `@hataLanguages([...])` with the classes of each part (below) |
 | footer columns, contacts | `@hataBlocks('footer')` |
+| a phone, an address, opening hours of the whole site | `global_field('phones')` (below) |
 | the current year | `{{ now()->year }}` |
 | a "cookie settings" link | `@hataConsent('classes')`, always in the footer: it prints nothing while the site has no counters |
+
+What belongs to the whole site and not to one page (phones, opening hours, a file) is a global field: the site declares it in
+code, the owner fills it in at Admin → Site settings → Global fields, and a view prints it in the page's language:
+
+```blade
+@if (global_field('hours'))
+    <p>{{ global_field('hours') }}</p>
+@endif
+```
+
+A file is a file as `$entry->image` is, rich text prints as it is, a list of rows goes into `@foreach`. The fields a site has are in
+its `app/Providers/HataProvider.php`; ask its developer for one you miss.
 
 The language switcher is Hata's markup (a `<details>` with a `<summary>` and a list of links) and has no look of its
 own. Give each part its Tailwind classes in the call, by the part's name: `class` (the `<details>`), `current` (the
@@ -781,6 +794,7 @@ around the blocks and runs one query for all their files, whatever their number.
 - Do not query the database and do not write `@php` blocks with logic: other records come from `records()`,
   `resource_records()`, `$entry->subpages()` and `$entry->parentPage()` (Steps 8 and 11), so a theme made by this guide
   writes no PHP.
+- Do not write JSON-LD (`application/ld+json`): `@hataHead` prints the site, the breadcrumbs and the posts.
 - Never paste the code of Google Analytics, Tag Manager or the Meta Pixel: they are connected in Admin → Site settings →
   Analytics, which asks the visitor first. Keep `@hataConsent` in the footer.
 - A part the site's owner may switch off (Admin → Features) stands inside `@hataFeature('key') … @endhataFeature`; a public form inside

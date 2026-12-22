@@ -4,23 +4,14 @@ namespace Hata\Themes;
 
 use Flux\Flux;
 use Hata\Contracts\HataUser;
-use Hata\Forms\Components\ColorPicker;
-use Hata\Forms\Components\DatePicker;
 use Hata\Forms\Components\Field;
-use Hata\Forms\Components\Gallery;
-use Hata\Forms\Components\MediaFile;
-use Hata\Forms\Components\RichEditor;
-use Hata\Forms\Components\Select;
 use Hata\Forms\Components\Tab;
 use Hata\Forms\Components\Tabs;
-use Hata\Forms\Components\Textarea;
-use Hata\Forms\Components\TextInput;
-use Hata\Forms\Components\Toggle;
 use Hata\Forms\Form;
 use Hata\Forms\FormPlace;
+use Hata\Forms\StoredValue;
 use Hata\Models\MediaUsage;
 use Hata\Models\Setting;
-use Hata\Support\Content\BodySanitizer;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Settings\SiteSettings;
 use Hata\Support\Translation\VendorTranslations;
@@ -76,13 +67,13 @@ final readonly class ThemeSettings
             return null;
         }
 
-        $value = $this->fitted($field, $this->row($theme->key)[$name] ?? null);
+        $value = StoredValue::fitted($field, $this->row($theme->key)[$name] ?? null);
 
         if ($value !== null && $field->isTranslatable) {
             /** @var array<string, mixed> $value */
             $locales = app(ContentLocales::class);
             $locale ??= $locales->current()->code;
-            $value = $this->filled($value[$locale] ?? null) ? $value[$locale] : ($value[$locales->defaultCode()] ?? null);
+            $value = StoredValue::filled($value[$locale] ?? null) ? $value[$locale] : ($value[$locales->defaultCode()] ?? null);
         }
 
         return $value ?? $this->defaultOf($field);
@@ -99,7 +90,7 @@ final readonly class ThemeSettings
 
         $value = $field->getDefaultState();
 
-        return $value !== null && $this->fits($field, $value) ? $this->safe($field, $value) : null;
+        return $value !== null && StoredValue::fits($field, $value) ? StoredValue::safe($field, $value) : null;
     }
 
     /**
@@ -218,7 +209,7 @@ final readonly class ThemeSettings
         $values = [];
 
         foreach ($theme->settings as $field) {
-            $value = $this->fitted($field, $stored[$field->name] ?? null);
+            $value = StoredValue::fitted($field, $stored[$field->name] ?? null);
 
             if ($value !== null) {
                 $values[$field->name] = $value;
@@ -226,68 +217,6 @@ final readonly class ThemeSettings
         }
 
         return $values;
-    }
-
-    /**
-     * A stored value as its field may hold it, or null when its shape no longer fits (a theme update changed the
-     * field's kind or made it translatable or plain): such a value counts as not stored, so a template never receives
-     * an array where it prints text, and the next put() drops it. A translatable field holds a map `code => value`
-     * (a plain value stored before counts as not stored), keeping only the languages whose value fits.
-     */
-    private function fitted(Field $field, mixed $value): mixed
-    {
-        if ($value === null) {
-            return null;
-        }
-
-        if (! $field->isTranslatable) {
-            return $this->fits($field, $value) ? $this->safe($field, $value) : null;
-        }
-
-        if (! is_array($value) || array_is_list($value)) {
-            return null;
-        }
-
-        $kept = [];
-
-        foreach ($value as $code => $one) {
-            $one = is_string($code) && $this->fits($field, $one) ? $this->safe($field, $one) : null;
-
-            if ($one !== null) {
-                $kept[$code] = $one;
-            }
-        }
-
-        return $kept === [] ? null : $kept;
-    }
-
-    /**
-     * A rich text value through the body sanitizer again, as it is printed unescaped: text stored while the field was
-     * another kind (a theme update turned a TextInput into a RichEditor) must never reach the page raw. Stored rich text is
-     * already clean, so it comes back as it was (less the markup of a button the field has since lost); the cost is one
-     * sanitizer pass per rich text value read.
-     */
-    private function safe(Field $field, mixed $value): mixed
-    {
-        return $field instanceof RichEditor && is_string($value) ? app(BodySanitizer::class)->clean($value, $field->allowedButtons()) : $value;
-    }
-
-    /**
-     * Whether one plain value has the shape the field stores: a list of ids for a gallery, an id for a file, a number,
-     * a yes/no, a `#rrggbb` colour, text for the text kinds, and anything but an array for a field class Hata does not know.
-     */
-    private function fits(Field $field, mixed $value): bool
-    {
-        return match (true) {
-            $field instanceof Gallery => is_array($value) && array_is_list($value) && array_filter($value, fn (mixed $id): bool => ! is_int($id)) === [],
-            $field instanceof MediaFile => is_int($value),
-            $field instanceof TextInput && $field->isNumeric => is_int($value) || is_float($value),
-            $field instanceof Toggle => is_bool($value),
-            $field instanceof ColorPicker => is_string($value) && preg_match(ColorPicker::PATTERN, $value) === 1,
-            $field instanceof TextInput, $field instanceof Textarea, $field instanceof RichEditor, $field instanceof DatePicker,
-            $field instanceof Select => is_string($value),
-            default => ! is_array($value),
-        };
     }
 
     /**
@@ -380,13 +309,7 @@ final readonly class ThemeSettings
         $field = $this->repository->find($key)?->setting($name);
         $value = $row[$name];
 
-        if ($field !== null && $field->holdsMedia() && (! $field->isTranslatable || is_array($value))) {
-            $value = $field->isTranslatable
-                ? array_filter(array_map(fn (mixed $one): mixed => $field->withoutMedia($one, $mediaId), $value), $this->filled(...))
-                : $field->withoutMedia($value, $mediaId);
-        } else {
-            $value = $this->withoutId($value, $mediaId);
-        }
+        $value = StoredValue::withoutMedia($field, $value, $mediaId);
 
         if ($value === null || $value === []) {
             unset($row[$name]);
@@ -459,33 +382,5 @@ final readonly class ThemeSettings
         $row = $this->settings->stored()[self::PREFIX.$key] ?? null;
 
         return is_array($row) ? $row : [];
-    }
-
-    private function filled(mixed $value): bool
-    {
-        return $value !== null && $value !== '' && $value !== [];
-    }
-
-    /**
-     * The stored value without that id, for a field that is no longer declared: a number equal to it becomes null and
-     * is taken out of a list or a map.
-     */
-    private function withoutId(mixed $value, int $mediaId): mixed
-    {
-        if (! is_array($value)) {
-            return is_numeric($value) && (int) $value === $mediaId ? null : $value;
-        }
-
-        $kept = [];
-
-        foreach ($value as $index => $one) {
-            $one = $this->withoutId($one, $mediaId);
-
-            if ($this->filled($one)) {
-                $kept[$index] = $one;
-            }
-        }
-
-        return array_is_list($value) ? array_values($kept) : $kept;
     }
 }

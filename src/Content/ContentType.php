@@ -414,6 +414,16 @@ abstract class ContentType extends Resource
     }
 
     /**
+     * What a record is for search engines: `Article`, `NewsArticle` or `BlogPosting` of schema.org, described from its
+     * title, dates, image and description (`SiteSchema::article()`). Null (the default) describes nothing; another
+     * type is a block of the site's own, in `publicMeta()` with `PageMeta::schema()`.
+     */
+    public function schemaType(): ?string
+    {
+        return null;
+    }
+
+    /**
      * Whether the form offers the theme's templates for the type (the Template select): a routable type's records
      * and the home's.
      */

@@ -43,6 +43,7 @@
         },
         "files": [
             "src/Features/helpers.php",
+            "src/GlobalFields/helpers.php",
             "src/Inbox/helpers.php",
             "src/Themes/helpers.php"
         ]

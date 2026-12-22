@@ -118,7 +118,7 @@ final readonly class PageEntry implements ClusterEntry, Entry
 
     public function opensFor(HataUser $user): bool
     {
-        return app(Pages::class)->allows($user, $this);
+        return $this->page->isAvailable() && app(Pages::class)->allows($user, $this);
     }
 
     public function panelIds(): array

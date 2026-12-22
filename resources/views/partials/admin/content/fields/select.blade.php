@@ -25,3 +25,4 @@
         @endforeach
     </flux:select>
 </x-hata::admin.searchable-select>
+@include('hata::partials.admin.content.fields.bare-error')

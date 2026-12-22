@@ -767,7 +767,7 @@ Hata::publicViewData()->on('resources.equipment')->add('related', fn (array $con
     'related' => $context['record']->related()->limit(4)->get(),
 ]);
 Hata::publicMeta()->on(['content.posts', 'resources.*'])->add('schema', function (PageMeta $meta, array $context): void {
-    $meta->setNoindex(false);
+    $meta->schema('note', ['@type' => 'CreativeWork', 'name' => $meta->ogTitle()]);
 });
 ```
 

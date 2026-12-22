@@ -1,14 +1,15 @@
 {{--
     The head of a public page, printed by @hataHead from the request's PageMeta: title, description, robots,
-    canonical, Open Graph and Twitter tags, then the hreflang links and the site's
-    trackers (partials/site/analytics). Nothing is printed for an empty value; a
-    preview (noindex) carries no canonical and no Open Graph.
+    canonical, Open Graph and Twitter tags, the structured data (JSON-LD), then the
+    hreflang links and the site's trackers (partials/site/analytics). Nothing is printed for an empty value; a
+    preview (noindex) carries no canonical, no Open Graph and no structured data.
 --}}
 @php
     $meta = app(Hata\Support\Seo\PageMeta::class);
     $contentLocales = app(Hata\Support\Localization\ContentLocales::class);
     $description = $meta->description();
     $canonical = $meta->canonical();
+    $schema = $meta->schemaJson();
 @endphp
 <title>{{ $meta->title() }}</title>
 @if ($description !== null)
@@ -54,5 +55,8 @@
     @endif
     <meta name="twitter:card" content="{{ $image !== null ? 'summary_large_image' : 'summary' }}">
 @endunless
+@if ($schema !== null)
+    <script type="application/ld+json">{!! $schema !!}</script>
+@endif
 @include('hata::partials.hreflang')
 @include('hata::partials.site.analytics')

@@ -28,6 +28,8 @@ export default defineConfig({
                         { label: 'Features to switch on and off', slug: 'data/features' },
                         { label: 'Redirects', slug: 'data/redirects' },
                         { label: 'Analytics and consent', slug: 'data/analytics' },
+                        { label: 'Global fields', slug: 'data/global-fields' },
+                        { label: 'Structured data', slug: 'data/structured-data' },
                         { label: 'Packages and plugins', slug: 'data/plugins' },
                     ],
                 },
