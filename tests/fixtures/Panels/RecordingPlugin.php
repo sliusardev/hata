@@ -21,6 +21,11 @@ final class RecordingPlugin implements Plugin
     public static array $log = [];
 
     /**
+     * Whether `register()` makes the mistake of asking for the menu.
+     */
+    public static bool $usesMenuInRegister = false;
+
+    /**
      * @param  list<class-string<\Hata\Resources\Resource>>  $resources
      * @param  list<class-string<Page>>  $pages
      * @param  list<DashboardWidget|class-string<Widget>>  $widgets
@@ -40,6 +45,10 @@ final class RecordingPlugin implements Plugin
     public function register(Panel $panel): void
     {
         self::$log[] = "{$this->id}:register:{$panel->getId()}";
+
+        if (self::$usesMenuInRegister) {
+            $panel->menu();
+        }
 
         $panel->resources($this->resources)->pages($this->pages)->widgets($this->widgets);
     }

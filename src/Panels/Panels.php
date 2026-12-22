@@ -12,6 +12,7 @@ use Hata\Support\Admin\AdminTopbar;
 use Hata\Support\Admin\DashboardWidgets;
 use Illuminate\Support\Facades\Gate;
 use InvalidArgumentException;
+use LogicException;
 
 /**
  * The panels of the site, from the provider classes in `config/hata.php` → `panels`, by id in that order. Bound as a
@@ -46,6 +47,12 @@ final class Panels
      * @var list<Panel>|null
      */
     private ?array $built = null;
+
+    /**
+     * Whether `all()` is building the panels now, so a provider's `panel()` or a plugin's `register()` that asks for
+     * them is refused instead of building them again without end.
+     */
+    private bool $building = false;
 
     /**
      * The panels by id, the first of each id.
@@ -110,6 +117,7 @@ final class Panels
      * @return array<string, Panel>
      *
      * @throws InvalidArgumentException when a listed class is not a panel provider
+     * @throws LogicException when asked for while the panels are being built
      */
     public function all(): array
     {
@@ -121,6 +129,33 @@ final class Panels
             return $this->panels;
         }
 
+        if ($this->building) {
+            throw new LogicException('The panels were asked for while they are being built. A provider\'s panel() and a plugin\'s register() only configure the panel: move menu(), topbar(), dashboard(), assets() and addresses to boot().');
+        }
+
+        $this->building = true;
+
+        try {
+            $this->built = $this->build();
+        } finally {
+            $this->building = false;
+        }
+
+        foreach ($this->built as $panel) {
+            $panel->markBuilt();
+            $this->panels[$panel->getId()] ??= $panel;
+        }
+
+        $this->registerAppearances();
+
+        return $this->panels;
+    }
+
+    /**
+     * @return list<Panel>
+     */
+    private function build(): array
+    {
         $built = [];
 
         /** @var list<mixed> $classes a config cache built before the key existed has none */
@@ -139,15 +174,7 @@ final class Panels
             $built[] = $provider->panel(new Panel($provider));
         }
 
-        $this->built = $built;
-
-        foreach ($built as $panel) {
-            $this->panels[$panel->getId()] ??= $panel;
-        }
-
-        $this->registerAppearances();
-
-        return $this->panels;
+        return $built;
     }
 
     /**

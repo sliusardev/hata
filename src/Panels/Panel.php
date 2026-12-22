@@ -88,6 +88,11 @@ final class Panel
     private array $plugins = [];
 
     /**
+     * Whether `Panels` has built the panel, so its lists are registered already (`markBuilt()`).
+     */
+    private bool $built = false;
+
+    /**
      * @var list<string>
      */
     private array $middleware = [];
@@ -274,7 +279,7 @@ final class Panel
      * Switches a package's plugin on in the panel. Its `register()` runs at once and adds to the panel's lists, so the
      * panel's `id()` comes first; its `boot()` runs when the panel boots (`Panels::boot()`).
      *
-     * @throws LogicException for a panel without an id
+     * @throws LogicException for a panel without an id, or built already
      * @throws InvalidArgumentException for an id that is not lowercase letters, digits and hyphens, or taken in the panel
      */
     public function plugin(Plugin $plugin): static
@@ -283,6 +288,10 @@ final class Panel
 
         if ($this->id === '') {
             throw new LogicException("The plugin [{$id}] was given to a panel without an id: call id() before plugin() and plugins().");
+        }
+
+        if ($this->built) {
+            throw new LogicException("The plugin [{$id}] came too late for the panel [{$this->id}]: its resources, pages and routes are registered already. Call plugin() in the provider's panel(), not in boot() or later.");
         }
 
         if (preg_match(PanelPath::PATTERN, $id) !== 1) {
@@ -297,6 +306,16 @@ final class Panel
         $plugin->register($this);
 
         return $this;
+    }
+
+    /**
+     * Told by `Panels` once every provider's `panel()` has run.
+     *
+     * @internal
+     */
+    public function markBuilt(): void
+    {
+        $this->built = true;
     }
 
     /**

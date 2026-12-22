@@ -85,3 +85,22 @@ it('runs no query to register or boot a plugin', function () {
             ->and(RecordingPlugin::$log)->toContain('recording:boot:admin');
     });
 });
+
+it('refuses a menu asked for in register(), and builds the panels once the mistake is gone', function () {
+    config(['hata.panels' => [PluggedAdminPanelProvider::class]]);
+    app()->forgetInstance(Panels::class);
+    RecordingPlugin::$usesMenuInRegister = true;
+
+    try {
+        expect(fn () => app(Panels::class)->all())->toThrow(LogicException::class, 'to boot()');
+    } finally {
+        RecordingPlugin::$usesMenuInRegister = false;
+    }
+
+    expect(app(Panels::class)->admin()->hasPlugin('recording'))->toBeTrue();
+});
+
+it('refuses a plugin given after the panels were built', function () {
+    expect(fn () => Hata::panel('admin')->plugin(new RecordingPlugin))->toThrow(LogicException::class, 'came too late')
+        ->and(RecordingPlugin::$log)->toBe([]);
+});

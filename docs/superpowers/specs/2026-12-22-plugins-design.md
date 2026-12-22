@@ -150,3 +150,6 @@ None for the owner.
   transaction (`joinTestTransaction()`), so a module's test may save.
 - 2026-12-22: added `theme_view()`: a theme is put in use only when Hata asks for one, so a package's own route that named
   `theme::…` itself would have drawn its own view with no word why.
+- 2026-12-22, the final review: a menu asked for in `register()` built the panels again without end, and a plugin given
+  after they were built was half registered in silence; both are refused now with the reason. A package's settings page
+  opens in any panel that lists it, which the spec denied.
