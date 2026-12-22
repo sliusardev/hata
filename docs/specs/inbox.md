@@ -254,6 +254,7 @@ Three core resources ([resources](resources.md)) in a menu group of their own, `
 | `form-messages.view` | read messages and their deliveries (the channel's name and type, `target` and result, never a channel's settings); get them under the bell |
 | `form-messages.edit` | mark, archive, spam and back, the note, "Send again" |
 | `form-messages.delete` | delete messages, and a form that has some |
+| `form-messages.export` | the messages in a file ([exports](exports.md), "Form messages") |
 
 `admin` has them all, `editor` none. An existing site gets them as any new permission: `hata:permissions-sync` and
 `RoleSeeder`. Every action checks its permission on the server, when it opens and when it runs.

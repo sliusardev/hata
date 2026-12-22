@@ -56,6 +56,10 @@ const answer = await response.json(); // { ok: true, number: 312 } or { ok: fals
 A form opens on its own messages; Admin → Messages has those of every form, with a filter by form. New ones are counted in
 the menu and come under the bell. A message can be answered, archived, marked as spam, given a note, or copied as JSON.
 
+**Export** writes the messages to an Excel or CSV file: all that the open tab, the filter and the search show, or only the
+ticked ones. When they are all of one form, each field of the form has its own column, so filter by form first. It needs the
+permission to export messages, separate from reading them. More: [Exports to Excel](/hata/data/exports/).
+
 ## 4. Pass them on
 
 Admin → Channels → Add channel. A channel is set up once and used by any number of forms: "Send a test" checks it, then

@@ -314,7 +314,12 @@ class Resources
 
         // a group owns no permissions: its members' decide
         if ($kind === ResourceKind::Site && ! $resource->isGroup()) {
-            $this->permissions->register($key, $resource->readOnly() ? ['view'] : self::ACTIONS, $resource->translationGroup('permissions'));
+            $this->permissions->register($key, [...($resource->readOnly() ? ['view'] : self::ACTIONS), ...($resource->getExporter() !== null ? ['export'] : [])], $resource->translationGroup('permissions'));
+        }
+
+        // Hata's own resources have their permissions in config/internal/permissions.php; a site's subclass may add an exporter
+        if ($kind === ResourceKind::Core && $resource->getExporter() !== null) {
+            $this->permissions->register($key, ['export'], $resource->translationGroup('permissions'));
         }
 
         $compileColumns = function () use ($columns, $resource): array {

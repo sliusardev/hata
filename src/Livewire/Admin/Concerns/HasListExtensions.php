@@ -2,46 +2,27 @@
 
 namespace Hata\Livewire\Admin\Concerns;
 
-use Closure;
 use Hata\Actions\Action;
 use Hata\Actions\ActionGroup;
 use Hata\Actions\BulkAction;
 use Hata\Actions\Concerns\InteractsWithActions;
 use Hata\Notifications\Notification;
 use Hata\Support\Admin\Lists\ListContext;
-use Hata\Support\Admin\Lists\TableColumn;
-use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Admin\Lists\TableFilter;
-use Hata\Support\Admin\Lists\TableFilters;
 use Illuminate\Auth\Access\AuthorizationException;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Auth;
-use Livewire\Attributes\Computed;
-use Livewire\Attributes\Url;
 
 /**
  * What an admin list page takes from the registries: the columns the signed-in user sees, their eager loads and
  * their sorts, and the filters; and its actions, run by the one runner (`InteractsWithActions`): the record, bulk
  * and toolbar placements of its table (`listActions()`), their records found through `recordQuery()`. The page names
  * its target in `listContext()`.
- *
- * @property-read list<TableColumn> $listColumns
- * @property-read list<TableFilter> $listFilters
- * @property-read array<string, array<array-key, string>> $listFilterOptions
  */
 trait HasListExtensions
 {
     use InteractsWithActions;
-
-    /**
-     * The chosen value of each registered filter, by key (`?filter[key]=value`).
-     *
-     * @var array<string, mixed>
-     */
-    #[Url(as: 'filter', except: [])]
-    public array $filters = [];
+    use QueriesList;
 
     /**
      * The ids of the rows picked with the checkboxes (strings, as the checkboxes send them; a crafted request may send
@@ -51,17 +32,6 @@ trait HasListExtensions
      * @var array<array-key, mixed>
      */
     public array $selected = [];
-
-    abstract protected function listContext(): ListContext;
-
-    /**
-     * The list's own query for one record: everything that scopes the list for the current view (the type, the
-     * language filter, the tab; the users list, all users), and nothing that only narrows it (search, filters). It is
-     * the security boundary of its actions: an id outside it runs nothing (a danger toast, `actionRecordGone()`).
-     *
-     * @return Builder<*>
-     */
-    abstract protected function recordQuery(): Builder;
 
     /**
      * Drops what the page cached, after an action changed records.
@@ -73,121 +43,6 @@ trait HasListExtensions
      * registered action, so a user who lost the list's permission while the page was open cannot act from it.
      */
     abstract protected function authorizeList(): void;
-
-    /**
-     * @return list<TableColumn>
-     */
-    #[Computed]
-    public function listColumns(): array
-    {
-        return app(TableColumns::class)->for(Auth::user(), $this->listContext());
-    }
-
-    /**
-     * Adds every visible column's eager loads to the page's query, once.
-     *
-     * @param  Builder<*>  $query
-     * @return Builder<*>
-     */
-    protected function applyColumnLoads(Builder $query): Builder
-    {
-        foreach ($this->listColumns as $column) {
-            if ($column->with instanceof Closure) {
-                ($column->with)($query);
-            } elseif ($column->with !== []) {
-                $query->with($column->with);
-            }
-        }
-
-        return $query;
-    }
-
-    /**
-     * The sort of a visible, sortable column, or null.
-     */
-    protected function registeredSort(string $key): ?Closure
-    {
-        foreach ($this->listColumns as $column) {
-            if ($column->key === $key) {
-                return $column->sort;
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * @return list<TableFilter>
-     */
-    #[Computed]
-    public function listFilters(): array
-    {
-        return app(TableFilters::class)->for(Auth::user(), $this->listContext());
-    }
-
-    /**
-     * The options of every visible filter, by filter key; each filter's closure runs once per render.
-     *
-     * @return array<string, array<array-key, string>>
-     */
-    #[Computed]
-    public function listFilterOptions(): array
-    {
-        $context = $this->listContext();
-        $options = [];
-
-        foreach ($this->listFilters as $filter) {
-            $options[$filter->key] = ($filter->options)($context);
-        }
-
-        return $options;
-    }
-
-    /**
-     * The value of every visible filter that holds one of its options, by filter key. The one rule for what narrows
-     * the list: `applyFilters()` applies these, and only these make the list filtered (`hasListFilterValue()`), so a
-     * forged, unknown or hidden key, or a value that is not an option, counts for nothing.
-     *
-     * @return array<string, string>
-     */
-    protected function activeListFilters(): array
-    {
-        $active = [];
-
-        foreach ($this->listFilters as $filter) {
-            $value = $this->filters[$filter->key] ?? '';
-
-            if (is_string($value) && $value !== '' && array_key_exists($value, $this->listFilterOptions[$filter->key])) {
-                $active[$filter->key] = $value;
-            }
-        }
-
-        return $active;
-    }
-
-    /**
-     * Narrows the page's query by every visible filter whose value is one of its options; with `$rows` false, not by
-     * those that narrow the rows shown only (`TableFilter::$rowsOnly`: for the tabs' counts and "Empty the trash").
-     *
-     * @param  Builder<*>  $query
-     * @return Builder<*>
-     */
-    protected function applyFilters(Builder $query, bool $rows = true): Builder
-    {
-        $filters = [];
-
-        foreach ($this->listFilters as $filter) {
-            $filters[$filter->key] = $filter;
-        }
-
-        foreach ($this->activeListFilters() as $key => $value) {
-            if ($rows || ! $filters[$key]->rowsOnly) {
-                ($filters[$key]->apply)($query, $value);
-            }
-        }
-
-        return $query;
-    }
 
     /**
      * Whether a registered filter narrows the list (see `activeListFilters()`); one that persists on clear

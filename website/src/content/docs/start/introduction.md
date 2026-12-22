@@ -39,5 +39,6 @@ cards) and through its theme.
 - [Installing and updating](/hata/start/installation/): requirements, the installer, the web server, updates.
 - [How themes work](/hata/themes/overview/) and [A theme step by step](/hata/themes/guide/).
 - [Your own data: resources and pages](/hata/data/resources-and-pages/).
+- **Exports**: form messages and your own lists as Excel or CSV files, exactly as they are filtered on the screen.
 - **Reference**: one page per part of Hata, with every rule and name. These pages are also the specification Hata
   is developed against, so they are exact and detailed rather than introductory.

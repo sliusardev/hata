@@ -122,7 +122,7 @@ class ContentTypes
         $this->assertBasesFree($type);
 
         $this->types[$type->key()] = $type;
-        $this->permissions->register($type->key(), $type->permissionActions(), $type->translationGroup('permissions'));
+        $this->permissions->register($type->key(), [...$type->permissionActions(), ...($type->getExporter() !== null ? ['export'] : [])], $type->translationGroup('permissions'));
 
         // a taxonomy's filter on the lists of the types it classifies (no query: its options are read by a list)
         if ($type->isTaxonomy()) {

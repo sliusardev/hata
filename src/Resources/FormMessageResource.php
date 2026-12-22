@@ -16,6 +16,7 @@ use Hata\Forms\Components\Tabs;
 use Hata\Forms\Components\Textarea;
 use Hata\Inbox\Contacts;
 use Hata\Inbox\Deliveries;
+use Hata\Inbox\MessageExporter;
 use Hata\Inbox\Messages;
 use Hata\Inbox\Widgets\FormsOffWidget;
 use Hata\Models\InboxMessage;
@@ -33,7 +34,7 @@ use Livewire\Component;
 
 /**
  * What visitors sent to the public forms: Hata's own (core) resource, at `<admin>/form-messages`, with the permissions
- * `form-messages.view|edit|delete`. A message is written by its visitor alone, so there is no create; its page shows the
+ * `form-messages.view|edit|delete|export`. A message is written by its visitor alone, so there is no create; its page shows the
  * fields, takes a note and lists its deliveries. Whoever opens a new one with `edit` marks it read, for everyone.
  *
  * The list costs a fixed number of queries: the page, its count, the tabs' counts, the forms' names and the filter's.
@@ -43,6 +44,8 @@ class FormMessageResource extends Resource
     public static string $model = InboxMessage::class;
 
     protected static bool $automaticTabs = false;
+
+    protected static ?string $exporter = MessageExporter::class;
 
     public function kind(): ResourceKind
     {

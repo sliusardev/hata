@@ -1,6 +1,6 @@
 # Export of lists to CSV and XLSX
 
-Date: 2026-12-22. Target: v0.39.0, with the shop's orders. Status: **designed**. Roadmap item 6.
+Date: 2026-12-22. Status: **released in v0.39.0**. Roadmap item 6.
 
 The design was approved by the owner on 2026-12-18 and put off: [actions](2026-12-18-actions-design.md), "Part 5" and "Streamed
 export". It stands. This document repeats its outline, and adds what the forms and the shop have taught since. Where the two
@@ -68,3 +68,16 @@ A list with the action: nothing. An export: chunks of 500, one row in memory at 
 ## Changes
 
 - 2026-12-22: written, on the design of 2026-12-18.
+- 2026-12-23: task 1 done another way: the list's query is not a class the page calls, but the page's own code in traits without
+  Livewire (`QueriesList`, `KnowsListTabs`, `QueriesResourceList`), which the page and `Hata\Support\Resources\ResourceListQuery` share.
+  One code for the screen and the file, and nothing rewritten: the existing suites pass unchanged.
+- 2026-12-23: a resource names its exporter in `$exporter`, which adds both actions and the permission, instead of listing the action by
+  hand: the permission must be known before any list is drawn.
+- 2026-12-23: `lazyById` would lose the list's order, and pages by offset drop rows when others leave the list (found by the review), so
+  the keys are read first, in order, and the records by chunks of them.
+- 2026-12-23: messages get a column per field when all of them are of one form, whether by the filter, the search or the ticks.
+- 2026-12-23: **relation managers' lists have no export yet**: whose permission it is (the parent's or the related resource's) is not
+  settled, and nothing needs it. Opening the related resource's own list and filtering it gives the same file.
+- 2026-12-23: measured on SQLite: 100,000 rows, CSV 6.5 s, XLSX 8.2 s, 4.8 MB over the request's memory in both (with the keys read first).
+- 2026-12-23: after the review: exports are logged at the start too, days are not shifted by the timezone, a queued file asks for the
+  permission at each download, formulas are caught after separators inside a text, and the job ends before `retry_after`.

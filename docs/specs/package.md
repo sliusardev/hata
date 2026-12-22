@@ -103,6 +103,19 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.39.0 (exports)
+
+Decision 133; the reference is [exports](exports.md). To update: `composer update sliusardev/hata` (it brings `openspout/openspout`), then
+`php artisan hata:permissions-sync` for the new permission `form-messages.export`, and give it to the roles that need it. No
+migration, no assets.
+
+- **Form messages** export to XLSX or CSV: the whole list as it is filtered, or the ticked ones.
+- **A site's own lists**: `protected static ?string $exporter` on a resource or a content type.
+- **Queue workers** read roles and permissions anew before each job, so a permission given now needs no restart. Restart them after
+  the update as always (`queue:restart`).
+- **Config** `hata.exports` (`disk`, `connection`, `queue`, `keep_days`), the command `hata:exports-prune` in the daily schedule, the addresses
+  `/exports/…`.
+
 ### What changed for v0.38.0 (structured data and global fields)
 
 Decisions 131 and 132; the reference is [content](content.md), "Structured data", and [global-fields](global-fields.md). To update:
@@ -1351,6 +1364,7 @@ Every command Hata ships is `hata:<thing>` (decision 91; no aliases).
 | `hata:media-prune-deleted` | deletes the replaced and deleted media objects when due (scheduled daily) |
 | `hata:notifications-prune` | deletes the bell's notifications (`type = hata`) read more than `notifications.prune_read_after_days` days ago; unread ones stay ([notifications](notifications.md); scheduled daily) |
 | `hata:channel {name}` | writes a channel, a way for messages to leave the site, into `app/Hata/Channels` and lists it in `channels.classes`; refuses a type that exists ([inbox](inbox.md)) |
+| `hata:exports-prune` | deletes the files of queued exports older than `exports.keep_days` days ([exports](exports.md)) |
 | `hata:forms-prune` | deletes the messages of the public forms older than `forms.retention_months`, with their deliveries, 1,000 at a time; nothing while `forms.prune` is off ([inbox](inbox.md); scheduled daily) |
 | `hata:forms-deliver` | sends the form messages that are due: failed ones whose next attempt has come, and what no queue job took ([inbox](inbox.md); scheduled every minute) |
 
@@ -1399,7 +1413,7 @@ These are Hata features, not defaults a site can opt out of:
   `Hata\Policies\UserPolicy` (Hata's admin calls its abilities) and registers it with `Gate::policy()` in its own
   `AppServiceProvider::boot()`, which runs after Hata's.
 - The schedule entries `hata:media-prune-deleted`, `hata:resources-prune-trash`, `hata:notifications-prune`
-  and `hata:forms-prune` (daily), and `hata:forms-deliver` (every minute).
+  `hata:exports-prune` and `hata:forms-prune` (daily), and `hata:forms-deliver` (every minute).
 - Laravel's `notifications` table, created by Hata's migration `2026_12_18_000001_create_notifications_table` only
   when the site has none (its `down()` leaves it); the bell lists, counts and prunes only its rows of type `hata`, so
   the site's own database notifications are left alone ([notifications](notifications.md)).

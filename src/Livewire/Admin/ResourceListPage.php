@@ -11,21 +11,17 @@ use Hata\Actions\Contracts\HasActions;
 use Hata\Actions\EmptyTrashAction;
 use Hata\Actions\Resources\EmptyRecordTrash;
 use Hata\Actions\Resources\PruneRecordTrash;
-use Hata\Content\ContentType;
-use Hata\Contracts\HataUser;
 use Hata\Livewire\Admin\Concerns\HasListExtensions;
 use Hata\Livewire\Admin\Concerns\HasListTabs;
+use Hata\Livewire\Admin\Concerns\QueriesResourceList;
 use Hata\Livewire\Admin\Concerns\ShowsResourceCluster;
-use Hata\Models\Concerns\HasSearchIndex;
 use Hata\Notifications\Notification;
 use Hata\Panels\Concerns\InteractsWithPanel;
 use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceGroup;
 use Hata\Resources\Resources;
-use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Admin\PageWidgets;
-use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Resources\RecordTrash;
 use Hata\Support\Resources\RecordTree;
 use Hata\Support\Resources\ResourceTranslations;
@@ -41,12 +37,10 @@ use Hata\Widgets\WidgetGrid;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\HtmlString;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
-use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 use Throwable;
@@ -95,6 +89,7 @@ abstract class ResourceListPage extends Component implements HasActions, HasPage
     use HasListTabs;
     use InteractsWithPanel;
     use InteractsWithTable;
+    use QueriesResourceList;
     use ShowsResourceCluster;
     use WithPagination;
 
@@ -105,23 +100,6 @@ abstract class ResourceListPage extends Component implements HasActions, HasPage
 
     #[Locked]
     public string $resourceKey = '';
-
-    #[Url(as: 'q', except: '')]
-    public string $search = '';
-
-    /**
-     * The key of a sortable column; empty (or anything else) is the resource's `defaultSort()`.
-     */
-    #[Url(except: '')]
-    public string $sort = '';
-
-    #[Url(except: '')]
-    public string $dir = '';
-
-    /**
-     * The sort key of a tree's order (no column's).
-     */
-    public const string TREE_SORT = 'tree';
 
     public function mount(string $resource): void
     {
@@ -148,35 +126,6 @@ abstract class ResourceListPage extends Component implements HasActions, HasPage
         $this->openInRememberedLocale();
         $this->rememberLocale();
         $this->pruneTrash();
-    }
-
-    /**
-     * The built-in tabs (`TabSet::defaults()`: All, the publishing ones for a resource whose editors publish, Trash
-     * for one with a trash), changed by the resource's `getTabs()` and a module's `Hata::tabs()` on its target.
-     *
-     * @return array<string, Tab>
-     *
-     * @throws \LogicException when a trash tab is on a resource without a trash
-     */
-    protected function makeListTabs(): array
-    {
-        $resource = $this->resource;
-
-        $tabs = TabSet::resolve(
-            TabSet::defaults($resource->publishes() && $resource->publishesInForm(), $resource->trashes()),
-            $resource->getTabs(),
-            $resource->hasAutomaticTabs(),
-            $resource->target(),
-            $this->listUser(),
-        );
-        TabSet::ensureTrashIsKept($tabs, $resource->trashes(), $resource->target());
-
-        return $tabs;
-    }
-
-    protected function defaultActiveTab(): ?string
-    {
-        return $this->resource->getDefaultActiveTab();
     }
 
     /**
@@ -230,18 +179,6 @@ abstract class ResourceListPage extends Component implements HasActions, HasPage
     }
 
     /**
-     * Whether the model keeps a search index (a resource's `Searchable`, or Hata's own `HasSearchIndex` on a core
-     * resource's model), so the list offers search; both answer the `search` scope.
-     */
-    #[Computed]
-    public function searchable(): bool
-    {
-        $traits = class_uses_recursive($this->resource::getModel());
-
-        return isset($traits[Searchable::class]) || isset($traits[HasSearchIndex::class]);
-    }
-
-    /**
      * One page of records: the resource's base query, the visible columns' eager loads, the filters, the search
      * and the sort. The page query, the count and one query per eager load, whatever the number of rows.
      *
@@ -250,57 +187,8 @@ abstract class ResourceListPage extends Component implements HasActions, HasPage
     #[Computed]
     public function records(): LengthAwarePaginator
     {
-        $query = $this->recordQuery();
-        $select = $this->resource->getTableSelect();
-
-        // a resource that names its list's columns: only those, before the columns' own loads add theirs; one with
-        // public pages also reads what its address line needs (`path`, and `locale` when it translates)
-        if ($select !== null) {
-            $model = $query->getModel();
-
-            if (app(Resources::class)->address($this->resource) !== null) {
-                $select = [...$select, 'path', ...($this->resource->isTranslatable() ? ['locale'] : [])];
-            }
-
-            $query->select(array_values(array_unique(array_map($model->qualifyColumn(...), [$model->getKeyName(), ...$select]))));
-        }
-
-        $query = $this->applyFilters($this->applyColumnLoads($query));
-        $term = trim($this->search);
-
-        if ($this->searchable && $term !== '') {
-            $query->scopes(['search' => [$term]]);
-        }
-
-        [$sort, $direction] = [$this->sortColumn(), $this->sortDirection()];
-        $registered = $this->registeredSort($sort);
-        $keyName = $query->getModel()->getKeyName();
-
-        if ($sort === self::TREE_SORT && ($tree = RecordTree::for($this->resource)) !== null) {
-            /** @var LengthAwarePaginator<int, Model> $records */
-            $records = $tree->sort($query, $this->listContext()->locale !== null)->paginate($this->resource->perPage());
-
-            return $this->withTranslations($records);
-        }
-
-        if ($sort === '') {
-            // The trash without a chosen sort: the newest trashed first.
-            $query->orderBy(RecordTrash::column($query->getModel()), 'desc');
-            $direction = 'desc';
-        } elseif ($registered !== null) {
-            $registered($query, $direction);
-        } else {
-            // only the default reaches here (a chosen sort needs its column): ordered by the resource, whatever the
-            // table shows
-            $this->resource->applyDefaultSort($query, $direction);
-        }
-
-        if ($sort !== $keyName) {
-            $query->orderBy($query->getModel()->getQualifiedKeyName(), $direction);
-        }
-
         /** @var LengthAwarePaginator<int, Model> $records */
-        $records = $query->paginate($this->resource->perPage());
+        $records = $this->rowsQuery()->paginate($this->resource->perPage());
 
         return $this->withTranslations($records);
     }
@@ -369,40 +257,6 @@ abstract class ResourceListPage extends Component implements HasActions, HasPage
         }
 
         return $this->listBaseQuery()->exists() || ($trashes && RecordTrash::only($this->listBaseQuery())->exists());
-    }
-
-    /**
-     * The column the list is sorted by: the chosen one while it is a visible sortable column, else the resource's
-     * default.
-     */
-    public function sortColumn(): string
-    {
-        if ($this->sort !== '' && $this->registeredSort($this->sort) !== null) {
-            return $this->sort;
-        }
-
-        // The trash is in the order its records were trashed, which no column shows; a tree is in its own order.
-        return match (true) {
-            $this->inTrashTab() => '',
-            $this->resource->treeRelation() !== null => self::TREE_SORT,
-            default => $this->resource->defaultSort()[0],
-        };
-    }
-
-    /**
-     * @return 'asc'|'desc'
-     */
-    public function sortDirection(): string
-    {
-        if ($this->sortColumn() === self::TREE_SORT) {
-            return 'asc';
-        }
-
-        if ($this->sortColumn() !== $this->sort) {
-            return $this->resource->defaultSort()[1];
-        }
-
-        return $this->dir === 'desc' ? 'desc' : 'asc';
     }
 
     /**
@@ -568,22 +422,6 @@ abstract class ResourceListPage extends Component implements HasActions, HasPage
     }
 
     /**
-     * The list as its registered entries see it; a group's names the content types among the members it lists
-     * (`ResourceGroup::listedMembers()`), for the columns and entries that ask what the rows are (`supports()`).
-     */
-    protected function listContext(): ListContext
-    {
-        $resource = $this->resource;
-        $locale = $this->filters['locale'] ?? null;
-        $shown = $resource->isTranslatable() && is_string($locale) && in_array($locale, app(ContentLocales::class)->codes(), true);
-        $types = $resource instanceof ResourceGroup
-            ? array_values(array_filter($resource->listedMembers($this->listUser(), $this->filters), fn (Resource $member): bool => $member instanceof ContentType))
-            : [];
-
-        return new ListContext($resource->target(), $resource->contentType(), $this->openTabKey(), $types, resource: $resource, locale: $shown ? $locale : null, trash: $this->inTrashTab());
-    }
-
-    /**
      * A group's create control (`ResourceGroup::createActions()`): the members the user may create, the one the list
      * is narrowed to (`listedMembers()`) first; empty for any other resource, whose list has its own create button.
      *
@@ -626,32 +464,6 @@ abstract class ResourceListPage extends Component implements HasActions, HasPage
         $listed = $resource->listedMembers($user, $this->filters);
 
         return count($listed) === 1 && count($resource->allowedMembers('view', $user)) > 1 ? $listed[0] : null;
-    }
-
-    /**
-     * The resource's base query (its scopes) in the list's tab: what the list and its actions may reach.
-     *
-     * @return Builder<Model>
-     */
-    protected function recordQuery(): Builder
-    {
-        $query = $this->listBaseQuery();
-
-        return $this->openTab()?->applyTo($query) ?? $query;
-    }
-
-    /**
-     * The resource's base query (`recordQuery()`); a group's only over the members the user may view
-     * (`allowedMembers('view')`, asked once per request), so its rows, counts, actions and bulk scope never reach the
-     * records of a member the user may not see. No query of its own.
-     *
-     * @return Builder<Model>
-     */
-    private function listBaseQuery(): Builder
-    {
-        $resource = $this->resource;
-
-        return $resource instanceof ResourceGroup ? $resource->membersQuery($resource->allowedMembers('view', $this->listUser())) : $resource->recordQuery();
     }
 
     protected function forgetList(): void
@@ -841,14 +653,5 @@ abstract class ResourceListPage extends Component implements HasActions, HasPage
                 report($exception);
             }
         });
-    }
-
-    private function listUser(): HataUser
-    {
-        $user = Auth::user();
-
-        abort_unless($user instanceof HataUser, 403);
-
-        return $user;
     }
 }

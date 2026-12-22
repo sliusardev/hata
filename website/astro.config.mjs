@@ -26,6 +26,7 @@ export default defineConfig({
                         { label: 'Widgets and dashboards', slug: 'data/widgets' },
                         { label: 'Notifications', slug: 'data/notifications' },
                         { label: 'Features to switch on and off', slug: 'data/features' },
+                        { label: 'Exports to Excel', slug: 'data/exports' },
                         { label: 'Redirects', slug: 'data/redirects' },
                         { label: 'Analytics and consent', slug: 'data/analytics' },
                         { label: 'Global fields', slug: 'data/global-fields' },

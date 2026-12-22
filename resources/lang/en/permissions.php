@@ -58,6 +58,7 @@ return [
             'view' => 'Read messages and get notified about new ones',
             'edit' => 'Mark, archive and annotate messages, send them again',
             'delete' => 'Delete messages',
+            'export' => 'Export messages to a file',
         ],
         'form-channels' => [
             'view' => 'View form channels and their addresses',
