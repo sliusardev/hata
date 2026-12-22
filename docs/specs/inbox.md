@@ -71,7 +71,9 @@ InboxMessage`, which throws `SubmissionRefused` (`status`, `error`). In order:
 - Storing is one transaction: `last_number` is counted up with an `UPDATE`, which locks the form's row to the end, and
   read back, so two submissions at once never get one number. The same transaction inserts a `pending` delivery for each
   active channel, all in one insert. The channels and their `target()` are read before it, so a plugin's code cannot
-  cost the message: one that fails gives a delivery without a target.
+  cost the message: one that fails gives a delivery without a target. A channel deleted between the two makes the
+  database refuse the insert: the message is stored again with the channels read anew, and if that fails too, without
+  deliveries and with a warning in the log (`Deliveries::storeWith()`, also under "Not spam").
 - **A caught bot** (`_gotcha`): the message is stored as `spam` and answered exactly as a real one, headers and
   number included, and makes no deliveries. `handle()` returns it like any other; the caller must not tell them apart in
   the answer.
@@ -123,7 +125,7 @@ is kept and its words are not: they may quote the letter.
 
 ### Webhook
 
-`url`, `authorization` (`none`, `bearer`, `basic`) with `token` or `username` and `password`, `secret`. `POST` of JSON, 10
+`url` (at most 2048 characters), `authorization` (`none`, `bearer`, `basic`) with `token` (4096) or `username` and `password`, `secret`. `POST` of JSON, 10
 seconds, any 2xx is a success:
 
 ```json

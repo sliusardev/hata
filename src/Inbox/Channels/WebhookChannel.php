@@ -21,6 +21,13 @@ final class WebhookChannel implements Channel
 {
     private const int TIMEOUT_SECONDS = 10;
 
+    private const int URL_MAX = 2048;
+
+    /**
+     * A signed token (a JWT) is far longer than a password.
+     */
+    private const int TOKEN_MAX = 4096;
+
     public static function type(): string
     {
         return 'webhook';
@@ -38,6 +45,7 @@ final class WebhookChannel implements Channel
                 ->label('hata::inbox.channels.webhook.url')
                 ->placeholder('https://example.com/hooks/form')
                 ->url()
+                ->maxLength(self::URL_MAX)
                 ->required()
                 ->rules([function (string $attribute, mixed $value, Closure $fail): void {
                     try {
@@ -55,7 +63,7 @@ final class WebhookChannel implements Channel
                 ])
                 ->default('none')
                 ->required(),
-            TextInput::make('token')->label('hata::inbox.channels.webhook.token')->password()->revealable()->visibleJs("\$get('authorization') === 'bearer'"),
+            TextInput::make('token')->label('hata::inbox.channels.webhook.token')->maxLength(self::TOKEN_MAX)->password()->revealable()->visibleJs("\$get('authorization') === 'bearer'"),
             TextInput::make('username')->label('hata::inbox.channels.webhook.username')->visibleJs("\$get('authorization') === 'basic'"),
             TextInput::make('password')->label('hata::inbox.channels.webhook.password')->password()->revealable()->visibleJs("\$get('authorization') === 'basic'"),
             TextInput::make('secret')->label('hata::inbox.channels.webhook.secret')->helperText('hata::inbox.channels.webhook.secret_hint')->password()->revealable(),

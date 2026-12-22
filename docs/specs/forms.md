@@ -403,6 +403,7 @@ One line of text, or a number.
 |---|---|
 | `email()` | Laravel's `email` rule; the input is `type="email"` |
 | `url()` | a web address: `http://` or `https://` with a host that passes the links' allowlist (`MenuLink::isAllowedUrl()`), so a view may print it in an `href`; message `content.form.web_url_invalid`; the input is `type="url"` |
+| `maxLength(int $length)` | the most characters a text may have, instead of 255 (Filament's name); the column must have the room. A number has no length |
 | `numeric()` | a number: the `numeric` rule, stored as an int or a float, drawn as a number input |
 | `integer()` | a whole number: `numeric()` with the `integer` rule |
 | `unique()` | resource only (refused elsewhere): no other record of the model may hold the value as it would be stored (the input through `toStorage()` and `dehydrateStateUsing()`: a lowercased e-mail is checked lowercased, so `A@x.com` against a stored `a@x.com` is a validation error, never a database error), the record itself excepted, within the resource's `scopeFor()`; one query when the value is not empty |
@@ -412,7 +413,7 @@ One line of text, or a number.
 | `confirmed(bool $condition = true)` | the value is typed twice: a second input "<label> again" (`hata::forms.confirmation`) binds `data.<name>_confirmation`, which the form starts empty and never stores; Laravel's `confirmed` rule, its error under the first input. Resource and page form only, not with `translatable()` |
 
 - **Stores** text trimmed, an empty value as null; a number as an int or a float, null when empty; a password as typed.
-- **Validates** `string|max:255` (plus `email` or the URL rule, and `confirmed`), or `numeric` (plus `integer`).
+- **Validates** `string|max:255` (or its `maxLength()`; plus `email` or the URL rule, and `confirmed`), or `numeric` (plus `integer`).
 - **Everywhere**: resource, content type, a repeater's row, a relationship `Repeater`'s row, theme setting
   (`password()` and `confirmed()`: a resource and a page form only, never in a row).
 - **A password** that may stay as it is on edit: required on create only, written only when typed (`password()`'s

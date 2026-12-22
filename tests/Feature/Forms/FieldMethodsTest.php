@@ -297,3 +297,9 @@ it('fills a page form\'s defaults when nothing is filled, and from fill() for a 
 
     expect($form->stateFor(['country' => 'pl']))->toBe(['country' => 'pl', 'footer' => true]);
 });
+
+it('limits a line of text to 255 characters, or to its maxLength()', function () {
+    expect(TextInput::make('a')->validationRules())->toBe(['nullable', 'string', 'max:255'])
+        ->and(TextInput::make('a')->maxLength(2048)->validationRules())->toBe(['nullable', 'string', 'max:2048'])
+        ->and(fn () => TextInput::make('a')->maxLength(0))->toThrow(InvalidArgumentException::class);
+});

@@ -162,3 +162,15 @@ it('fails for good without an address', function () {
     expect(fn () => app(WebhookChannel::class)->send(hookDelivery()->message, []))
         ->toThrow(fn (DeliveryFailed $failure) => expect($failure->final)->toBeTrue());
 });
+
+it('takes a long address and a long token, up to a limit', function () {
+    app()->instance(HostResolver::class, new FakeHostResolver(['hooks.example.com' => ['93.184.216.34']]));
+    $fields = collect(app(WebhookChannel::class)->schema())->keyBy('name');
+    $passes = fn (string $name, string $value): bool => Validator::make([$name => $value], [$name => $fields[$name]->validationRules()])->passes();
+    $url = 'https://hooks.example.com/?key=';
+
+    expect($passes('url', $url.str_repeat('a', 2000)))->toBeTrue()
+        ->and($passes('url', $url.str_repeat('a', 2048)))->toBeFalse()
+        ->and($passes('token', str_repeat('a', 4096)))->toBeTrue()
+        ->and($passes('token', str_repeat('a', 4097)))->toBeFalse();
+});

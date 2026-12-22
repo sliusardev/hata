@@ -6,6 +6,7 @@ use Closure;
 use Hata\Blocks\MenuLink;
 use Hata\Forms\Components\Concerns\HasPlaceholder;
 use Hata\Forms\FormPlace;
+use InvalidArgumentException;
 
 /**
  * A line of text (`TextInput::make('title')`), with `numeric()` a number (`->integer()` for a whole one), or with
@@ -16,9 +17,14 @@ class TextInput extends Field
     use HasPlaceholder;
 
     /**
-     * What the text must be besides a line of at most 255 characters: null (anything), `email` or `url`.
+     * What the text must be besides a line of at most `$maxLength` characters: null (anything), `email` or `url`.
      */
     public ?string $format = null;
+
+    /**
+     * The most characters a text may have (`maxLength()`).
+     */
+    public int $maxLength = 255;
 
     /**
      * Whether the value is a number (`numeric()`): stored as an int or a float, drawn as a number input.
@@ -124,6 +130,21 @@ class TextInput extends Field
     }
 
     /**
+     * The most characters the text may have (Filament's name), instead of 255: what stores it must have the room. A
+     * number has no length.
+     */
+    public function maxLength(int $length): static
+    {
+        if ($length < 1) {
+            throw new InvalidArgumentException("The field [{$this->name}] has maxLength({$length}): at least 1 character is needed.");
+        }
+
+        $this->maxLength = $length;
+
+        return $this;
+    }
+
+    /**
      * The value must be an e-mail address.
      */
     public function email(): static
@@ -172,7 +193,7 @@ class TextInput extends Field
             return $this->isInteger ? ['numeric', 'integer'] : ['numeric'];
         }
 
-        return ['string', 'max:255', ...match ($this->format) {
+        return ['string', 'max:'.$this->maxLength, ...match ($this->format) {
             'email' => ['email'],
             'url' => [self::webUrlRule()],
             default => [],

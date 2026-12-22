@@ -2,6 +2,7 @@
 
 namespace Hata\Inbox;
 
+use Closure;
 use Hata\Enums\DeliveryStatus;
 use Hata\Enums\MessageStatus;
 use Hata\Inbox\Channels\Channels;
@@ -9,6 +10,7 @@ use Hata\Models\InboxChannel;
 use Hata\Models\InboxDelivery;
 use Hata\Models\InboxMessage;
 use Illuminate\Contracts\Bus\Dispatcher;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -37,6 +39,36 @@ final class Deliveries
             'type' => $channel->type,
             'target' => $this->targetOf($channel),
         ])->all());
+    }
+
+    /**
+     * Runs `$store` with the rows. A channel deleted since it was read makes the database refuse its delivery and undo
+     * the whole of `$store`, which then gets the channels read anew, and at last none: a delivery must not cost the
+     * message.
+     *
+     * @template T
+     *
+     * @param  Closure(list<array{channel_id: int, type: string, target: string|null}>): T  $store  one transaction
+     * @return T
+     */
+    public function storeWith(int $formId, Closure $store): mixed
+    {
+        for ($try = 1; $try <= 2; $try++) {
+            $rows = $this->rowsFor($formId);
+
+            try {
+                return $store($rows);
+            } catch (QueryException $exception) {
+                // SQLSTATE class 23, an integrity constraint, on every database
+                if ($rows === [] || ! str_starts_with((string) $exception->getCode(), '23')) {
+                    throw $exception;
+                }
+            }
+        }
+
+        Log::warning('A form message is stored without deliveries: its channels changed meanwhile.', ['form' => $formId]);
+
+        return $store([]);
     }
 
     /**
@@ -86,9 +118,7 @@ final class Deliveries
      */
     public function release(InboxMessage $message): bool
     {
-        $rows = $this->rowsFor($message->form_id);
-
-        [$released, $made] = DB::transaction(function () use ($message, $rows): array {
+        [$released, $made] = $this->storeWith($message->form_id, fn (array $rows): array => DB::transaction(function () use ($message, $rows): array {
             // the update locks the row, so of two at once only one goes on
             $released = InboxMessage::query()->whereKey($message->id)->where('status', MessageStatus::Spam)
                 ->update(['status' => MessageStatus::New, 'read_at' => null]) === 1;
@@ -99,7 +129,7 @@ final class Deliveries
             }
 
             return [$released, $made];
-        }, attempts: 3);
+        }, attempts: 3));
 
         if ($released) {
             $message->forceFill(['status' => MessageStatus::New, 'read_at' => null])->syncOriginalAttributes(['status', 'read_at']);

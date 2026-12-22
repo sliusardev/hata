@@ -48,11 +48,17 @@ final class ReceiveMessage
             throw new SubmissionRefused(422, 'empty');
         }
 
-        // before the transaction: a channel's own code must not cost the message
-        $deliveries = $submission->trapped ? [] : $this->deliveries->rowsFor($form->id);
-        $message = $this->store($form, $request, $submission, $deliveries);
+        if ($submission->trapped) {
+            return $this->store($form, $request, $submission, []);
+        }
 
-        if ($deliveries !== []) {
+        // the channels are read before the transaction: a channel's own code must not cost the message
+        [$message, $delivers] = $this->deliveries->storeWith($form->id, fn (array $rows): array => [
+            $this->store($form, $request, $submission, $rows),
+            $rows !== [],
+        ]);
+
+        if ($delivers) {
             $this->deliveries->dispatch($message);
         }
 

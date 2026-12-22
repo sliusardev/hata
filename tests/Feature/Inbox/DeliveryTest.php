@@ -64,6 +64,53 @@ function failSending(string $message = 'the secret text'): void
 }
 
 describe('receiving', function () {
+    it('keeps the message when a channel is deleted while it is being stored', function () {
+        Queue::fake();
+        $form = recordingForm();
+        $email = InboxChannel::factory()->for($form, 'form')->create(['settings' => ['recipients' => ['a@example.com']]]);
+        RecordingChannel::$onTarget = function (): string {
+            InboxChannel::query()->where('type', 'recording')->delete();
+
+            return 'gone';
+        };
+
+        $this->postJson("/f/{$form->code}", ['name' => 'a'])->assertOk()->assertJson(['number' => 1]);
+
+        expect(InboxMessage::query()->sole()->deliveries()->pluck('channel_id')->all())->toBe([$email->id]);
+        Queue::assertPushed(DeliverMessage::class, 1);
+    });
+
+    it('stores the message without deliveries when the channels keep changing', function () {
+        Queue::fake();
+        $form = recordingForm();
+        RecordingChannel::$onTarget = function () use ($form): string {
+            $form->channels()->delete();
+            InboxChannel::factory()->for($form, 'form')->create(['type' => 'recording']);
+
+            return 'gone';
+        };
+
+        $this->postJson("/f/{$form->code}", ['name' => 'a'])->assertOk();
+
+        expect(InboxMessage::query()->count())->toBe(1)->and(InboxDelivery::query()->count())->toBe(0);
+        Queue::assertNothingPushed();
+    });
+
+    it('releases a message from spam when a channel is deleted meanwhile', function () {
+        Queue::fake();
+        $form = recordingForm();
+        $message = InboxMessage::factory()->for($form, 'form')->create(['status' => MessageStatus::Spam]);
+        RecordingChannel::$onTarget = function () use ($form): string {
+            $form->channels()->delete();
+
+            return 'gone';
+        };
+
+        expect(app(Deliveries::class)->release($message))->toBeTrue()
+            ->and($message->refresh()->status)->toBe(MessageStatus::New)
+            ->and(InboxDelivery::query()->count())->toBe(0);
+    });
+
     it('makes one pending delivery for each active channel', function () {
         Queue::fake();
         $this->freezeSecond();
