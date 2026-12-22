@@ -23,7 +23,8 @@ Hata::globalFields()->add('contacts', fn (): array => [
 - `add(string $key, Closure $components, int $order = 100, string|Closure|null $permission = null)`, or a `GlobalFieldGroup`. The
   closure runs at most once per request, and only when a field is read or the page is opened: keep queries out of it.
 - **Components** are those of a page's form ([forms](forms.md)): sections, tabs and every field a page takes, so no `Link` and no
-  `MenuItems`. Rows (`Repeater`, `Builder`) hold one value for all languages: `translatable()` is refused on them.
+  `MenuItems`. With many fields put them in `Tabs`; `persistTabInQueryString()` opens the same tab again after Save, which reloads the
+  page. Rows (`Repeater`, `Builder`) hold one value for all languages: `translatable()` is refused on them.
 - **Names** are unique over all groups. A second one is a mistake: a `LogicException` in `local` and `testing`, elsewhere the later
   field is left out and a warning logged once. A module gives its names a prefix (`shop_delivery`).
 - **Labels** without `label()` are `hata_pages.global-fields-settings.fields.<name>` of the site's `lang/<locale>/hata_pages.php`.

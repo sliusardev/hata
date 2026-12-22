@@ -27,6 +27,24 @@ Hata::globalFields()->add('contacts', fn (): array => [
 
 They appear in **Site settings → Global fields**. Until you declare one, that tab is not there. No migration is needed.
 
+With many fields, put them in tabs. One Save stores all of them, and `persistTabInQueryString()` brings you back to the open tab after it:
+
+```php
+use Hata\Forms\Components\Tab;
+use Hata\Forms\Components\Tabs;
+
+Hata::globalFields()->add('company', fn (): array => [
+    Tabs::make()->tabs([
+        Tab::make('Company')->id('company')->icon('building-office')->schema([
+            TextInput::make('legal_name')->label('Legal name')->translatable(),
+        ]),
+        Tab::make('Phones')->id('phones')->icon('phone')->schema([
+            Textarea::make('phones')->label('Phones')->translatable(),
+        ]),
+    ])->persistTabInQueryString(),
+]);
+```
+
 `translatable()` gives a value per language. A list of rows (`Repeater`) works too, with one value for all languages.
 
 ## Print them

@@ -129,7 +129,7 @@ abstract class SettingsPage extends Page
 
         if (! $this->going) {
             // A full reload, so the layout picks up what changed (the site name, the colours).
-            $this->redirect($this->formUrl());
+            $this->redirect($this->reloadUrl());
         }
     }
 
@@ -145,6 +145,17 @@ abstract class SettingsPage extends Page
         } finally {
             $this->going = false;
         }
+    }
+
+    /**
+     * The page's address as the browser has it, its query kept (the open tab of `persistTabInQueryString()`).
+     */
+    private function reloadUrl(): string
+    {
+        $url = $this->formUrl();
+        [$address, $query] = [...explode('?', (string) request()->headers->get('referer'), 2), ''];
+
+        return $address === $url && $query !== '' ? $url.'?'.$query : $url;
     }
 
     /**

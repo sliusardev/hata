@@ -60,6 +60,7 @@ A narrower list belongs in the resource's `getEloquentQuery()`: what a site's ow
 
 - **CSV for Excel** is UTF-8 with a byte order mark and `;` between values, which Excel opens by a double click where its list
   separator is a semicolon; **for other programs**, commas and no mark.
+- An XLSX has a bold heading and columns 20 characters wide, so a date is not shown as `#####`.
 - Dates are in the site's timezone (`Y-m-d H:i`; real dates in XLSX); an attribute with a `date` cast is a day, never shifted
   (`state()` that returns one formats it itself). Decimals are numbers, with a comma in CSV for Excel. Yes and no in words, a list of values as "a, b", an enum as its
   value. A whole number of 16 digits or more is text in XLSX: a spreadsheet would round it.
