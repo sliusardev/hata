@@ -20,6 +20,7 @@ PHP `^8.4` (local 8.4; CI 8.5), Laravel `^13.48`, Livewire `^4.4.13` (SFC, no Vo
 - Forms: one core `Hata\Forms\Form` + `InteractsWithForm`, fields in `src/Forms/Components`, applicability by `Field::problemIn(FormPlace)`; used by resources, pages, content/block types and theme settings; spec forms.
 - Tables: `Hata\Tables` (`TableView`, columns, filters, actions) shared by resource lists and pages; specs resources, hata-pages.
 - Public site: plain Blade, never Livewire, `Route::localized()`, the wildcard `ContentRouter` over public sources, its own CSS entry `resources/css/site.css`; themes draw first, built-in views last; specs content, themes, blocks.
+- Public forms (decision 125): `Hata\Inbox` over the tables `inbox_*` (`Hata\Forms` is the admin's form core), `POST /f/{code}`, `hata_form_url()`, channels in `src/Inbox/Channels` (`Hata::channels()`, `hata:form-channel`); spec inbox.
 - Assets: `npm run build` writes `dist/` (committed; CI fails when stale); a site gets them through the `hata-assets` publish. After a build, republish in the demo: `php artisan vendor:publish --tag=hata-assets --force`.
 - Migrations load from `database/migrations`; a shipped migration is never edited, a change is a new migration (decision 71). Laravel's users, cache and jobs tables are the host's.
 - Media locks need one shared cache store (never `array`) across web, queue and CLI.
@@ -159,6 +160,7 @@ name to this index, in the same commit.
 122. Actions: one runner and Filament's `Action` for every button that does something
 123. The media library is a wrapper Page
 124. Replicate and a panel's own look; header items choose button or "⋮", and side cards and sections may open in a dialog
+125. Public forms: a form is an address, messages are stored first, and channels are shared connections
 
 ## Conventions
 
@@ -174,4 +176,4 @@ name to this index, in the same commit.
 
 Read the spec of a section before changing it. **Every change to a section's routes, permissions, forms, actions or rules updates its spec in the same commit; a new section gets a new spec, linked here.**
 
-`docs/specs/`: [account](docs/specs/account.md), [panels](docs/specs/panels.md), [users](docs/specs/users.md), [roles](docs/specs/roles.md), [languages](docs/specs/languages.md), [content](docs/specs/content.md), [site-settings](docs/specs/site-settings.md), [media](docs/specs/media.md), [admin-menu](docs/specs/admin-menu.md), [admin-extensions](docs/specs/admin-extensions.md), [package](docs/specs/package.md), [maintenance](docs/specs/maintenance.md), [themes](docs/specs/themes.md), [resources](docs/specs/resources.md), [forms](docs/specs/forms.md), [hata-pages](docs/specs/hata-pages.md), [blocks](docs/specs/blocks.md), [widgets](docs/specs/widgets.md), [notifications](docs/specs/notifications.md); the step-by-step [theme guide](docs/theme-guide.md) (keep in step with the starter).
+`docs/specs/`: [account](docs/specs/account.md), [panels](docs/specs/panels.md), [users](docs/specs/users.md), [roles](docs/specs/roles.md), [languages](docs/specs/languages.md), [content](docs/specs/content.md), [site-settings](docs/specs/site-settings.md), [media](docs/specs/media.md), [admin-menu](docs/specs/admin-menu.md), [admin-extensions](docs/specs/admin-extensions.md), [package](docs/specs/package.md), [maintenance](docs/specs/maintenance.md), [themes](docs/specs/themes.md), [resources](docs/specs/resources.md), [forms](docs/specs/forms.md), [hata-pages](docs/specs/hata-pages.md), [blocks](docs/specs/blocks.md), [widgets](docs/specs/widgets.md), [notifications](docs/specs/notifications.md), [inbox](docs/specs/inbox.md) (public forms, messages, channels); the step-by-step [theme guide](docs/theme-guide.md) (keep in step with the starter).

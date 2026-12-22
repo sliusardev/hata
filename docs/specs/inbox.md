@@ -1,7 +1,7 @@
 # Forms and messages
 
-> Design and plan: `docs/superpowers/specs/2026-12-22-forms-design.md` (v0.33.0). In progress: this spec describes what
-> is built; the website's guide is still to come.
+> Design: `docs/superpowers/specs/2026-12-22-forms-design.md` (v0.33.0), decision 125. The guide for a site:
+> `website/src/content/docs/data/public-forms.md`.
 
 A public form is an address that goes into the `action` of any HTML form, on this site or another. What is sent is
 stored as a message under the form's next number. The admin and the documentation say "Forms" and "Messages"; the code is

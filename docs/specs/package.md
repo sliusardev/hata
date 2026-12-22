@@ -103,6 +103,21 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.33.0 (public forms)
+
+Decision 125; the reference is [inbox](inbox.md). To update: `composer update sliusardev/hata` (a new helper file is
+autoloaded), `php artisan migrate` (the tables `inbox_*`), `php artisan db:seed --force` or `hata:permissions-sync` for the
+new permissions, and the assets republished.
+
+- **Public forms**: Admin → Forms, Messages and Channels; `hata_form_url('key')` in a theme; `POST /f/{code}`. The
+  segment `f` is reserved (`hata.forms.path`): a page already at an address under it is hidden.
+- **Channels**: email, Telegram, Slack, webhook; `Hata::channels()`, `hata:form-channel`. New scheduled commands
+  `hata:forms-deliver` (every minute) and `hata:forms-prune` (daily).
+- **Permissions**: `forms.*`, `form-messages.*`, `form-channels.*`; the role `admin` gets them.
+- **Resources**: `getContentTabPosition()` puts the form's tab after the relation managers' tabs; `getPages()` takes `false`
+  for `create` or `edit`; the event `hata-relations-refresh`.
+- **Fields**: `Select::selectablePlaceholder(false)`; a text field's input has its real `maxlength` (it was always 255).
+
 ### What changed for v0.32.1 (a page's sections in a dialog)
 
 Additive: nothing to migrate, no assets changed. `Section::inModal()` and `inMenu()` work on a Hata page's form too,

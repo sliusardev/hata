@@ -1,0 +1,107 @@
+---
+title: "Contact forms"
+description: Take messages from any HTML form, read them in the admin, and pass them on by email, Telegram, Slack or a webhook.
+---
+
+A visitor writes to you through a form. In Hata you create that form in the admin, it gets an address, and you put the
+address into the `action` of plain HTML. What is sent is stored first and passed on afterwards, so a mail server that is
+down never costs you a message.
+
+You write the HTML yourself: the fields, their names and the look are yours, on this site or on another one. The full
+reference is [Forms and messages](/hata/reference/inbox/). For forms *inside* the admin see
+[Forms and fields](/hata/data/forms/).
+
+## 1. Create the form
+
+Admin → Forms → Create. Give it a name and a key, for example `contact`. The key is what your code uses; the address
+itself (`/f/aB3dE6gH`) is different in every database.
+
+## 2. Put it on a page
+
+```html
+<form action="{{ hata_form_url('contact') }}" method="post">
+    <label>Name <input name="name" required></label>
+    <label>Email <input name="email" type="email" required></label>
+    <label>Message <textarea name="message" required></textarea></label>
+    <input name="_gotcha" tabindex="-1" autocomplete="off" hidden>
+    <button>Send</button>
+</form>
+```
+
+- No `@csrf`: the address takes messages from other sites and from cached pages too.
+- Leave `_gotcha` in. People do not see it, simple bots fill it in, and their messages go to Spam.
+- On another site or in a static page use the full address: the form's page has it with a copy button, and an example.
+- Files are not taken.
+
+After sending, the visitor sees the form's "Page after sending", or Hata's thank-you page. A theme draws its own in
+`forms/thanks.blade.php`.
+
+### From JavaScript
+
+Send JSON, or accept it, and the answer is JSON as well:
+
+```js
+const response = await fetch(form.action, {
+    method: 'POST',
+    headers: { Accept: 'application/json' },
+    body: new FormData(form),
+});
+const answer = await response.json(); // { ok: true, number: 312 } or { ok: false, error: 'rate_limited' }
+```
+
+## 3. Read the messages
+
+A form opens on its own messages; Admin → Messages has those of every form, with a filter by form. New ones are counted in
+the menu and come under the bell. A message can be answered, archived, marked as spam, given a note, or copied as JSON.
+
+## 4. Pass them on
+
+Admin → Channels → Add channel. A channel is set up once and used by any number of forms: "Send a test" checks it, then
+tick it on the form's Edit tab.
+
+| Channel | What it needs |
+|---|---|
+| Email | the recipients; the site's mail settings send it, and Reply goes to the visitor |
+| Telegram | a bot's token from @BotFather and the ID of a chat, a group or a channel |
+| Slack | the address of an incoming webhook |
+| Webhook | an address on the public internet, and optionally a token or a password, and a secret to sign with |
+
+Whoever edits forms picks channels by name. Seeing and changing a channel's settings is a permission of its own, and
+tokens and passwords are stored encrypted and never shown again.
+
+### Checking a webhook's signature
+
+With a secret set, every request carries `X-Hata-Timestamp` and `X-Hata-Signature`:
+
+```php
+$expected = hash_hmac('sha256', $request->header('X-Hata-Timestamp').'.'.$request->getContent(), $secret);
+
+abort_unless(hash_equals($expected, (string) $request->header('X-Hata-Signature')), 401);
+```
+
+Refuse an old timestamp as well. A repeated attempt has the same `form.code` and `message.number`.
+
+## 5. A channel of your own
+
+```bash
+php artisan hata:form-channel Discord
+```
+
+writes `app/Hata/FormChannels/DiscordChannel.php`, a working class to change, and lists it in `config/hata.php`. Its
+`schema()` is what the admin asks for, its `send()` passes the message on. The type is then in "Add channel". A package
+adds one with `Hata::channels()->add(DiscordChannel::class)`.
+
+## 6. Cron and the queue
+
+Everything works without them, with one difference: a message that could not be passed on is tried again only by cron.
+
+- **Cron** (`php artisan schedule:run`, every minute) repeats failed deliveries, up to six attempts within about 15 hours,
+  and deletes old messages when that is switched on in Site settings → Forms.
+- **The queue.** With `QUEUE_CONNECTION=sync` a message is passed on right after the visitor gets the answer. With any
+  other connection a worker has to run, or cron picks the messages up.
+
+## 7. Spam and personal data
+
+A visitor may send five messages in ten minutes; change it, or list the sites that may send, on the form's Edit tab. The
+visitor's IP address is stored without its last part. Messages are kept until somebody deletes them, or for the number
+of months chosen in Site settings → Forms.
