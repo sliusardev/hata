@@ -6,6 +6,7 @@ use Hata\Actions\ActionPlace;
 use Hata\Actions\Registry\ActionRegistries;
 use Hata\Actions\Registry\ActionScope;
 use Hata\Contracts\HataUser;
+use Hata\Inbox\Channels\Channels;
 use Hata\Models\Concerns\IsHataUser;
 use Hata\Pages\Pages;
 use Hata\Panels\CurrentPanel;
@@ -313,6 +314,15 @@ final class Hata
     public static function publicMeta(): PublicMetaHooks
     {
         return app(PublicMetaHooks::class);
+    }
+
+    /**
+     * The ways a public form's messages go on: `Hata::channels()->add(TelegramChannel::class)`, a class implementing
+     * `Hata\Inbox\Channels\Channel`. Hata's are `email` and `webhook`.
+     */
+    public static function channels(): Channels
+    {
+        return app(Channels::class);
     }
 
     public static function assets(): AdminAssets

@@ -29,7 +29,7 @@ class AdminRegistriesCommand extends Command
 {
     protected $signature = 'hata:admin';
 
-    protected $description = 'List the admin menu, top bar, dashboard widgets, pages, list columns, filters and actions, form cards, page widgets, the public sources, view data and head hooks, and what each resource gets';
+    protected $description = 'List the admin menu, top bar, dashboard widgets, pages, list columns, filters and actions, form cards, page widgets, the public sources, form channels, view data and head hooks, and what each resource gets';
 
     public function handle(): int
     {
@@ -41,6 +41,8 @@ class AdminRegistriesCommand extends Command
         // The resources' public source joins the sources when the resources' registry is built.
         app(Resources::class);
         $this->show('Public sources', Hata::publicSources());
+
+        $this->show('Form channels', Hata::channels());
 
         foreach ($this->targetedRegistries() as $title => $registry) {
             $this->showTargets($title, $registry);

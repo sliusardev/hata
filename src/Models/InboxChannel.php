@@ -3,6 +3,7 @@
 namespace Hata\Models;
 
 use Hata\Database\Factories\InboxChannelFactory;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
@@ -62,5 +63,17 @@ class InboxChannel extends Model
     public function deliveries(): HasMany
     {
         return $this->hasMany(InboxDelivery::class, 'channel_id');
+    }
+
+    /**
+     * The settings, empty when there are none.
+     *
+     * @return array<string, mixed>
+     *
+     * @throws DecryptException when they were stored under another `APP_KEY`
+     */
+    public function readSettings(): array
+    {
+        return $this->settings ?? [];
     }
 }

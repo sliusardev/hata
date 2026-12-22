@@ -11,8 +11,8 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Takes one submission of a public form: the checks in the order of docs/specs/inbox.md, then the message stored under
- * the form's next number. A submission that filled in the trap is stored as spam and is no refusal: whoever answers
- * must not tell it apart.
+ * the form's next number, with a delivery for each channel. A submission that filled in the trap is stored as spam and
+ * is no refusal: whoever answers must not tell it apart.
  */
 final class ReceiveMessage
 {
@@ -25,7 +25,7 @@ final class ReceiveMessage
 
     private const int USER_AGENT_MAX = 512;
 
-    public function __construct(private readonly RateLimiter $limiter) {}
+    public function __construct(private readonly RateLimiter $limiter, private readonly Deliveries $deliveries) {}
 
     /**
      * @throws SubmissionRefused
@@ -48,7 +48,15 @@ final class ReceiveMessage
             throw new SubmissionRefused(422, 'empty');
         }
 
-        return $this->store($form, $request, $submission);
+        // before the transaction: a channel's own code must not cost the message
+        $deliveries = $submission->trapped ? [] : $this->deliveries->rowsFor($form->id);
+        $message = $this->store($form, $request, $submission, $deliveries);
+
+        if ($deliveries !== []) {
+            $this->deliveries->dispatch($message);
+        }
+
+        return $message;
     }
 
     /**
@@ -81,10 +89,12 @@ final class ReceiveMessage
     /**
      * One transaction: the number is counted up on the form's row, which stays locked to the end, so two submissions at
      * once never get one number on any database.
+     *
+     * @param  list<array{channel_id: int, type: string, target: string|null}>  $deliveries
      */
-    private function store(InboxForm $form, Request $request, Submission $submission): InboxMessage
+    private function store(InboxForm $form, Request $request, Submission $submission, array $deliveries): InboxMessage
     {
-        return DB::transaction(function () use ($form, $request, $submission): InboxMessage {
+        return DB::transaction(function () use ($form, $request, $submission, $deliveries): InboxMessage {
             // the base query: a message is not a change of the form, so `updated_at` stays
             $row = InboxForm::query()->whereKey($form->id)->toBase();
 
@@ -93,7 +103,7 @@ final class ReceiveMessage
                 throw new SubmissionRefused(404, 'not_found');
             }
 
-            return InboxMessage::query()->create([
+            $message = InboxMessage::query()->create([
                 'form_id' => $form->id,
                 'number' => (int) $row->value('last_number'),
                 'data' => $submission->data,
@@ -102,6 +112,12 @@ final class ReceiveMessage
                 'user_agent' => $this->header($request, 'User-Agent', self::USER_AGENT_MAX),
                 'ip' => MaskedIp::of($request->ip()),
             ]);
+
+            if ($deliveries !== []) {
+                $this->deliveries->store($message, $deliveries);
+            }
+
+            return $message;
         }, attempts: 3);
     }
 

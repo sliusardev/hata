@@ -25,6 +25,7 @@ class InboxDeliveryFactory extends Factory
             'message_id' => InboxMessage::factory(),
             'type' => 'email',
             'target' => 'owner@example.com',
+            'next_attempt_at' => now(),
         ];
     }
 }

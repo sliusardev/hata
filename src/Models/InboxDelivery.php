@@ -4,6 +4,7 @@ namespace Hata\Models;
 
 use Hata\Database\Factories\InboxDeliveryFactory;
 use Hata\Enums\DeliveryStatus;
+use Hata\Inbox\DeliveryFailed;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -13,7 +14,8 @@ use Illuminate\Support\Carbon;
 
 /**
  * One message on its way through one channel. The row is the truth about the delivery, not a queued job. `type` and
- * `target` (for display, no secrets) stay when the channel is deleted.
+ * `target` (for display, no secrets) stay when the channel is deleted. `error` is a translation key or plain text:
+ * `errorText()` shows it.
  *
  * @property int $id
  * @property int $message_id
@@ -35,6 +37,8 @@ class InboxDelivery extends Model
 {
     /** @use HasFactory<InboxDeliveryFactory> */
     use HasFactory;
+
+    private const int TEXT_MAX = 500;
 
     /**
      * @var array<string, mixed>
@@ -71,5 +75,21 @@ class InboxDelivery extends Model
     public function channel(): BelongsTo
     {
         return $this->belongsTo(InboxChannel::class, 'channel_id');
+    }
+
+    /**
+     * Why the last attempt failed, in the current language; null when it did not.
+     */
+    public function errorText(): ?string
+    {
+        return $this->error === null ? null : DeliveryFailed::translate($this->error, $this->response_code);
+    }
+
+    /**
+     * Text as `target` and `error` hold it: valid UTF-8, no null bytes (PostgreSQL refuses them), 500 characters.
+     */
+    public static function cut(string $text): string
+    {
+        return mb_substr(str_replace("\0", '', mb_scrub($text, 'UTF-8')), 0, self::TEXT_MAX);
     }
 }

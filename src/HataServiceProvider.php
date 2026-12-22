@@ -12,6 +12,7 @@ use Hata\Blocks\Blocks;
 use Hata\Console\Commands\AdminRegistriesCommand;
 use Hata\Console\Commands\CheckContentAddresses;
 use Hata\Console\Commands\CreateAdmin;
+use Hata\Console\Commands\DeliverFormMessages;
 use Hata\Console\Commands\InstallCommand;
 use Hata\Console\Commands\LinkThemes;
 use Hata\Console\Commands\MakeAction;
@@ -44,6 +45,10 @@ use Hata\Http\Middleware\ServePanel;
 use Hata\Http\Middleware\SetContentLocale;
 use Hata\Http\Middleware\SetLocale;
 use Hata\Http\Middleware\UseThemeForLivewire;
+use Hata\Inbox\Channels\ChannelEntry;
+use Hata\Inbox\Channels\Channels;
+use Hata\Inbox\Channels\EmailChannel;
+use Hata\Inbox\Channels\WebhookChannel;
 use Hata\Inbox\FormAddresses;
 use Hata\Livewire\Account\AppearancePage;
 use Hata\Livewire\Account\LanguagePage;
@@ -252,6 +257,9 @@ class HataServiceProvider extends ServiceProvider
         $this->app->singleton(PublicViewData::class);
         $this->app->singleton(PublicMetaHooks::class);
         $this->app->singleton(DashboardWidgets::class);
+        $this->app->singleton(Channels::class, fn (): Channels => (new Channels)
+            ->add(ChannelEntry::make(EmailChannel::class, order: 10))
+            ->add(ChannelEntry::make(WebhookChannel::class, order: 20)));
         // built once every provider has booted (`boot()`), never here: see `Panels`
         $this->app->singleton(Panels::class);
         $this->app->scoped(CurrentPanel::class);
@@ -434,6 +442,7 @@ class HataServiceProvider extends ServiceProvider
             ReindexContentSearch::class,
             ReindexResourceSearch::class,
             CreateAdmin::class,
+            DeliverFormMessages::class,
             InstallCommand::class,
             LinkThemes::class,
             MakeAction::class,
@@ -459,6 +468,8 @@ class HataServiceProvider extends ServiceProvider
             $schedule->command('hata:media-prune-deleted')->daily();
             $schedule->command('hata:resources-prune-trash')->daily();
             $schedule->command('hata:notifications-prune')->daily();
+            // the lock of a killed run ends after five minutes; the default is a day
+            $schedule->command('hata:forms-deliver')->everyMinute()->withoutOverlapping(5);
         });
 
         // A Livewire component on a public page keeps the page's content language on its update requests.

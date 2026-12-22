@@ -1265,6 +1265,7 @@ Every command Hata ships is `hata:<thing>` (decision 91; no aliases).
 | `hata:media-move-disk {public\|s3} [--restart]` | moves the media files to another disk |
 | `hata:media-prune-deleted` | deletes the replaced and deleted media objects when due (scheduled daily) |
 | `hata:notifications-prune` | deletes the bell's notifications (`type = hata`) read more than `notifications.prune_read_after_days` days ago; unread ones stay ([notifications](notifications.md); scheduled daily) |
+| `hata:forms-deliver` | sends the form messages that are due: failed ones whose next attempt has come, and what no queue job took ([inbox](inbox.md); scheduled every minute) |
 
 ## Languages
 
@@ -1384,7 +1385,8 @@ register through it.
   `ChartWidget`, `TableWidget`, `NoticeWidget`; `php artisan hata:widget` writes one to `app/Hata/Widgets`, a plain one
   with its view in `resources/views/hata/widgets`; `docs/specs/widgets.md`), `Hata::widgets($targets)` (header and
   footer widgets of any admin screen), `Hata::pages()` (a settings page is one too),
-  `Hata::resources()` and `Hata::assets()`. Every registry has `add`, `remove`, `modify`, `has` and `find`, and
+  `Hata::resources()`, `Hata::channels()` (the ways a public form's messages go on, a class implementing
+  `Hata\Inbox\Channels\Channel`; [inbox](inbox.md)) and `Hata::assets()`. Every registry has `add`, `remove`, `modify`, `has` and `find`, and
   `php artisan hata:admin` lists what they hold (`docs/specs/admin-extensions.md`). Aimed at a target
   (`content.*`, `content.posts`, `profile`, `register`, `resources.*`, `resources.<key>`, `resources.users`): `Hata::columns()`,
   `filters()`, `rowActions` (now `recordActions()`), `bulkActions()` and `formCards()` (with `FormCard::info()` for a card that only shows a

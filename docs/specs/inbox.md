@@ -1,7 +1,7 @@
 # Forms and messages
 
 > Design and plan: `docs/superpowers/specs/2026-12-22-forms-design.md` (v0.33.0). In progress: this spec describes what
-> is built, the address that receives and stores.
+> is built, the address that receives and stores, and the channels that pass the messages on.
 
 A public form is an address that goes into the `action` of any HTML form, on this site or another. What is sent is
 stored as a message under the form's next number. The admin and the documentation say "Forms" and "Messages"; the code is
@@ -25,7 +25,8 @@ morph map as `inbox_form`, `inbox_message`, `inbox_channel`, `inbox_delivery`.
 - **`inbox_channels`**: `form_id` (cascade), `type`, `is_active`, `settings` (encrypted JSON, hidden from arrays).
 - **`inbox_deliveries`**: `message_id` (cascade), `channel_id` (null when the channel is deleted), `type`, `target`,
   `status` (`DeliveryStatus`: `pending`, `sent`, `failed`), `attempts`, `next_attempt_at`, `response_code`, `error`,
-  `sent_at`. Nothing writes the last two tables yet.
+  `sent_at`. `target` and `error` are cut to 500 characters (`InboxDelivery::cut()`); `error` is a translation key or
+  plain text, shown by `errorText()`.
 
 Text is stored as it was typed and **escaped where it is shown**, never before storing.
 
@@ -68,9 +69,12 @@ InboxMessage`, which throws `SubmissionRefused` (`status`, `error`). In order:
 - The visitor's IP is in the rate limiter's cache key as a keyed hash, and in the message masked (`MaskedIp`: IPv4 /24,
   IPv6 /48); in full it is stored nowhere.
 - Storing is one transaction: `last_number` is counted up with an `UPDATE`, which locks the form's row to the end, and
-  read back, so two submissions at once never get one number.
+  read back, so two submissions at once never get one number. The same transaction inserts a `pending` delivery for each
+  active channel, all in one insert. The channels and their `target()` are read before it, so a plugin's code cannot
+  cost the message: one that fails gives a delivery without a target.
 - **A caught bot** (`_gotcha`): the message is stored as `spam` and answered exactly as a real one, headers and
-  number included. `handle()` returns it like any other; the caller must not tell them apart in the answer.
+  number included, and makes no deliveries. `handle()` returns it like any other; the caller must not tell them apart in
+  the answer.
 
 **The answer.** A script (it accepts or sends JSON, or `Sec-Fetch-Mode` is not `navigate`) gets `{"ok": true, "number": 312}`
 or `{"ok": false, "error": "rate_limited"}` with the status. A person gets a 303 to the form's `redirect_url`, else to
@@ -79,6 +83,95 @@ the request is ignored: it would make the site an open redirect.
 
 **CORS.** An `Origin` that may send to the form is echoed in `Access-Control-Allow-Origin`, with a refusal too, so a script
 can read why; any other gets no header. `Vary: Origin` always; no credentials.
+
+## Channels
+
+A channel is a class implementing `Hata\Inbox\Channels\Channel`, made by the container:
+
+```php
+interface Channel
+{
+    public static function type(): string;                                   // 'telegram', at most 64 characters
+    public function label(): string;                                         // translated
+    public function schema(): array;                                         // its settings, Hata's form fields
+    public function target(array $settings): string;                         // what the admin shows, no secrets
+    public function send(InboxMessage $message, array $settings): Receipt;   // throws on failure
+}
+
+Hata::channels()->add(TelegramChannel::class);   // in a provider's boot()
+```
+
+`Hata::channels()` (`Channels`) is a registry on the shared base ([admin-extensions](admin-extensions.md)) of
+`ChannelEntry` (the type as the key, the class, the order); Hata's are `email` (10) and `webhook` (20).
+`channel($type)` gives the channel itself, or null. It is built when something first asks for it, so a public page pays
+nothing.
+
+`send()` throws `DeliveryFailed($reason, ?$responseCode, final: false)` to say why: the reason is a translation key (told
+`:code`) or plain text, **is stored and shown, and holds nothing of the message and no token**; `final: true` means that
+trying again cannot help. Of any other exception only the class and the line are logged, since its text may hold a
+secret, and the row says "something went wrong". `send()` should end within a minute. `InboxMessage::filledFields()`
+gives the filled in fields as text (a group as "a, b").
+
+### Email
+
+`recipients` (a list; typed one a line, 20 at most). One letter to all of them, through the site's mail settings, in the
+site's default interface language: subject "New message #312: <form>", the filled in fields as a table in HTML and as
+text (`resources/views/mail/form-message*.blade.php`), the page the form is on, Reply-To the first valid address among
+the fields. A link to the message is there only when the admin has the route `admin.form-messages.edit`, and is built
+on `APP_URL`, since the host of the visitor's request is the visitor's to choose. When the mail server refuses, its code
+is kept and its words are not: they may quote the letter.
+
+### Webhook
+
+`url`, `authorization` (`none`, `bearer`, `basic`) with `token` or `username` and `password`, `secret`. `POST` of JSON, 10
+seconds, any 2xx is a success:
+
+```json
+{"event": "message.created", "form": {"code": "aB3dE6gH", "key": "contact", "name": "Contact"},
+ "message": {"number": 312, "created_at": "2026-12-22T10:00:00+00:00", "page_url": "https://…", "data": {"name": "Оля"}}}
+```
+
+With a secret: `X-Hata-Timestamp` and `X-Hata-Signature`, the HMAC SHA-256 of `<timestamp>.<body>` in hex. A repeated
+attempt sends the same `form.code` and `message.number`, by which a receiver tells it from a new message.
+
+**Only public addresses** (`PublicHttpAddress`), checked when saving and again when sending:
+
+- `http` or `https`, no user name or password in it. The host is a name, or an address in its plain form: decimal, octal,
+  hex and short IPv4 forms are refused, also written in other Unicode digits.
+- **Every** address of the name, A and AAAA (`HostResolver`), is in a public range. Of IPv6 only global unicast is
+  taken, without 6to4 and Teredo, so no IPv4 address inside an IPv6 one passes (NAT64 included).
+- The request connects to the checked address (`CURLOPT_RESOLVE`; it needs PHP's curl), past any proxy of the environment,
+  and follows no redirect: a 3xx is a failure.
+
+`hata.forms.allow_private_webhooks` lets private addresses through, for development.
+
+`target()` shows the scheme, the host and the port, then `/…`: many services keep their token in the path.
+
+## Deliveries
+
+The row is the truth, not the queue's job. `Deliverer` sends, whoever asks:
+
+| Who | How |
+|---|---|
+| the job `DeliverMessage` | `Deliveries::dispatch()` queues one for each delivery **after the response is sent** (`defer()`), on `hata.forms.queue`. With the `sync` queue it runs there, so the visitor never waits for a mail server. A queue that is down costs nothing but a warning in the log |
+| `hata:forms-deliver` | every minute in Hata's schedule, never twice at once: `due()`, 50 of the oldest that are due, starting new ones for 50 seconds |
+| "Send again" | `again()`: a failed one, or one waiting for its next attempt, starts anew and is sent within the request. One being sent or already sent is left alone, so a double click sends once |
+
+- **The claim.** Before sending, one `UPDATE` counts the attempt and moves `next_attempt_at` two minutes on, where the row is
+  `pending`, due, and still at the attempt that was read. Whoever changes no row does not send. While an attempt runs the
+  row is `pending` with no `error`; a process killed in it leaves it so, and the command takes it after the two minutes.
+  A channel that sends for longer than that may be sent twice.
+- **A failure** sets the next attempt after 1 minute, 5, 30, 120 and 720; the sixth is `failed`. One killed during the
+  sixth is ended by the command as `failed` ("interrupted"), never sent a seventh time.
+- **At once `failed`**, with the reason: the channel is switched off or deleted, its type is no longer registered, its
+  settings cannot be read (`APP_KEY` changed), or the channel says the failure is final.
+- The job has one try and a timeout of 60 seconds: the retries are the row's. For a delivery that is deleted, sent or
+  not due it does nothing.
+- Without cron nothing retries by itself.
+
+`Deliverer::test(InboxChannel)` sends a made-up message (number 0) with the channel's saved settings, on or off, and
+stores nothing; it throws `DeliveryFailed`, whose `text()` is safe to show. `Deliveries::release(InboxMessage)` is "Not
+spam": `spam` becomes `new`, and the deliveries are made and sent unless the message had some before.
 
 ## The thank-you page
 
@@ -104,16 +197,21 @@ once per request (`FormAddresses`, scoped), whatever the number of forms on the 
 
 ## Config
 
-`hata.forms`: `path` (`f`), `max_per_minute` (120); `queue`, `allow_private_webhooks`, `prune` and `retention_months` are
-declared for the deliveries and the pruning and read by nothing yet.
+`hata.forms`: `path` (`f`), `max_per_minute` (120), `queue` (the queue of the deliveries' jobs, null: the default one),
+`allow_private_webhooks` (false); `prune` and `retention_months` are declared for the pruning and read by nothing yet.
 
 ## Cost
 
-Public pages: nothing, or one query on a page that calls `hata_form_url()`. A submission: four queries (the form, the
-number counted up and read, the message), plus the cache store's own when the cache is in the database.
+Public pages: nothing, or one query on a page that calls `hata_form_url()`. A submission: five queries (the form, its
+channels, the number counted up and read, the message) and one insert of the deliveries, plus the cache store's own when
+the cache is in the database; a caught bot four. After the response: one query and the push of a job for each delivery,
+when there are any. An attempt: four or five queries. `hata:forms-deliver` with nothing due: one, by index.
 
 ## Tests
 
 `tests/Feature/Inbox/ReceiveTest.php` (storing, each refusal, domains and CORS, a caught bot, the redirect),
 `ThanksPageTest.php` (languages, the theme's view), `FormAddressTest.php` (the helper, codes, hosts, the path),
-`tests/Unit/Inbox/MaskedIpTest.php`.
+`DeliveryTest.php` (the rows, after the response, retries, one send of two, the command, the job on a real queue, "Send
+again", "Not spam", a test, the registry), `EmailChannelTest.php`, `WebhookChannelTest.php`,
+`tests/Unit/Inbox/{MaskedIpTest,PublicHttpAddressTest}.php`. No test needs DNS or the network: `HostResolver` is replaced
+in the container (`Tests\Fixtures\Inbox\FakeHostResolver`).

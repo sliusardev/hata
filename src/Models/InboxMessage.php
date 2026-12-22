@@ -84,6 +84,21 @@ class InboxMessage extends Model
     }
 
     /**
+     * The fields that were filled in, each as one text, not escaped: a group of checkboxes or a nested name as "a, b".
+     *
+     * @return array<array-key, string> name => text
+     */
+    public function filledFields(): array
+    {
+        $texts = array_map(
+            fn (string|array $value): string => implode(', ', array_filter(Arr::flatten([$value]), fn (mixed $item): bool => $item !== '')),
+            $this->data,
+        );
+
+        return array_filter($texts, fn (string $text): bool => trim($text) !== '');
+    }
+
+    /**
      * Every value in lowercase, a line each. Lowercased here, since `LOWER` on SQLite knows only Latin letters; without
      * null bytes, which PostgreSQL's text refuses.
      *
