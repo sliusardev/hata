@@ -104,7 +104,7 @@ final class ThemeErrorPages
             app(BlockContext::class)->forError();
 
             // an error page is never indexed, and the head then prints no sharing tags (no share image to look up)
-            app(PageMeta::class)->setNoindex();
+            app(PageMeta::class)->setNoindex()->withoutTrackers();
 
             // Response::setContent() renders the view at once, so a failure surfaces here
             $response = response()->view($view, [

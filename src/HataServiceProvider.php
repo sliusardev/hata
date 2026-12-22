@@ -6,6 +6,8 @@ use Closure;
 use Composer\InstalledVersions;
 use Hata\Actions\Registry\ActionRegistries;
 use Hata\Actions\Testing\TestsActions;
+use Hata\Analytics\BuiltInTrackers;
+use Hata\Analytics\Trackers;
 use Hata\Blocks\BlockContext;
 use Hata\Blocks\BlockPositions;
 use Hata\Blocks\Blocks;
@@ -72,6 +74,7 @@ use Hata\Livewire\Admin\Media\MediaLibraryPage;
 use Hata\Livewire\Admin\Media\MediaMovePage;
 use Hata\Livewire\Admin\Media\MediaOptimizePage;
 use Hata\Livewire\Admin\Settings\AccessSettingsPage;
+use Hata\Livewire\Admin\Settings\AnalyticsSettingsPage;
 use Hata\Livewire\Admin\Settings\AppearanceSettingsPage;
 use Hata\Livewire\Admin\Settings\ContentTypesSettingsPage;
 use Hata\Livewire\Admin\Settings\FormsSettingsPage;
@@ -203,7 +206,7 @@ class HataServiceProvider extends ServiceProvider
      *
      * @var list<class-string<Page>>
      */
-    private const array OWN_PAGES = [MediaLibraryPage::class, MediaOptimizePage::class, MediaMovePage::class, ThemesPage::class, FeaturesPage::class, BlockPositionsPage::class, MaintenanceActionsPage::class, MaintenanceJournalPage::class, MaintenanceLogsPage::class, SiteSettingsPage::class, AccessSettingsPage::class, MailSettingsPage::class, FormsSettingsPage::class, LanguagesSettingsPage::class, ContentTypesSettingsPage::class, AppearanceSettingsPage::class, MediaSettingsPage::class, LanguagePage::class, SecurityPage::class, AppearancePage::class];
+    private const array OWN_PAGES = [MediaLibraryPage::class, MediaOptimizePage::class, MediaMovePage::class, ThemesPage::class, FeaturesPage::class, BlockPositionsPage::class, MaintenanceActionsPage::class, MaintenanceJournalPage::class, MaintenanceLogsPage::class, SiteSettingsPage::class, AccessSettingsPage::class, MailSettingsPage::class, FormsSettingsPage::class, AnalyticsSettingsPage::class, LanguagesSettingsPage::class, ContentTypesSettingsPage::class, AppearanceSettingsPage::class, MediaSettingsPage::class, LanguagePage::class, SecurityPage::class, AppearancePage::class];
 
     /**
      * The account's Profile page class from `hata.account.profile_page` (default `ProfilePage`), refused unless it is
@@ -286,6 +289,15 @@ class HataServiceProvider extends ServiceProvider
             }
 
             return $channels;
+        });
+        $this->app->singleton(Trackers::class, function (): Trackers {
+            $trackers = new Trackers;
+
+            foreach (BuiltInTrackers::all() as $tracker) {
+                $trackers->add($tracker);
+            }
+
+            return $trackers;
         });
         // built once every provider has booted (`boot()`), never here: see `Panels`
         $this->app->singleton(Panels::class);
@@ -391,6 +403,14 @@ class HataServiceProvider extends ServiceProvider
         // Forms
         $settings->define('forms_prune', 'hata.forms.prune', 'bool');
         $settings->define('forms_retention_months', 'hata.forms.retention_months', 'int');
+
+        // Analytics
+        $settings->define('analytics_google', 'hata.analytics.google');
+        $settings->define('analytics_gtm', 'hata.analytics.gtm');
+        $settings->define('analytics_meta', 'hata.analytics.meta');
+        $settings->define('analytics_consent', 'hata.analytics.consent', 'bool');
+        $settings->define('analytics_consent_text', 'hata.analytics.consent_text', 'array');
+        $settings->define('analytics_privacy_link', 'hata.analytics.privacy_link', 'array');
 
         // Logo
         $settings->define('logo_light', 'hata.panel.logo.light', 'int');
@@ -937,6 +957,7 @@ class HataServiceProvider extends ServiceProvider
         Blade::directive('hataAssets', fn (string $entries): string => '<?php echo \\'.HataAssets::class."::tags({$entries}); ?>");
         Blade::directive('hataHead', fn (): string => "<?php echo view('hata::partials.site.head')->render(); ?>");
         Blade::directive('hataLanguages', fn (string $classes): string => "<?php echo view('hata::partials.site.language-switcher', ['classes' => ".(trim($classes) === '' ? '[]' : $classes).'])->render(); ?>');
+        Blade::directive('hataConsent', fn (string $class): string => "<?php echo view('hata::partials.site.consent-link', ['class' => ".(trim($class) === '' ? "''" : $class).'])->render(); ?>');
         Blade::directive('hataBlocks', fn (string $position): string => '<?php echo app(\\'.Blocks::class."::class)->render({$position}); ?>");
         Blade::directive('hataBuilder', fn (string $arguments): string => '<?php echo app(\\'.BuilderBlocks::class."::class)->render({$arguments}); ?>");
         Blade::if('hataFeature', fn (string $key): bool => Hata::features()->active($key));

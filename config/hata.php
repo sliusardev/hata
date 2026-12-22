@@ -525,6 +525,29 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Analytics
+    |--------------------------------------------------------------------------
+    |
+    | The counters of the public site: the numbers of Google Analytics (G-…),
+    | Google Tag Manager (GTM-…) and the Facebook (Meta) Pixel. With "consent"
+    | on nothing loads before the visitor agrees. "consent_text" is the
+    | banner's text and "privacy_link" its privacy page, each per content
+    | language (['en' => '…']). All are chosen in Site settings; a counter Hata
+    | does not know is added with Hata::trackers().
+    |
+    */
+
+    'analytics' => [
+        'google' => null,
+        'gtm' => null,
+        'meta' => null,
+        'consent' => true,
+        'consent_text' => [],
+        'privacy_link' => [],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Channels
     |--------------------------------------------------------------------------
     |

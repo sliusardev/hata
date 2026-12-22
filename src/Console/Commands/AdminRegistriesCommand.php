@@ -46,6 +46,7 @@ class AdminRegistriesCommand extends Command
 
         $this->show('Channels', Hata::channels());
         $this->show('Features', Hata::features());
+        $this->show('Trackers', Hata::trackers());
 
         foreach ($this->targetedRegistries() as $title => $registry) {
             $this->showTargets($title, $registry);

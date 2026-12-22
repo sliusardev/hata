@@ -1,6 +1,7 @@
 {{--
     The head of a public page, printed by @hataHead from the request's PageMeta: title, description, robots,
-    canonical, Open Graph and Twitter tags, then the hreflang links. Nothing is printed for an empty value; a
+    canonical, Open Graph and Twitter tags, then the hreflang links and the site's
+    trackers (partials/site/analytics). Nothing is printed for an empty value; a
     preview (noindex) carries no canonical and no Open Graph.
 --}}
 @php
@@ -54,3 +55,4 @@
     <meta name="twitter:card" content="{{ $image !== null ? 'summary_large_image' : 'summary' }}">
 @endunless
 @include('hata::partials.hreflang')
+@include('hata::partials.site.analytics')

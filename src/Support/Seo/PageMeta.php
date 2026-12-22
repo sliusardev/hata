@@ -30,6 +30,8 @@ class PageMeta
 
     private bool $noindex = false;
 
+    private bool $trackers = true;
+
     private ?Media $siteImage = null;
 
     private bool $siteImageLoaded = false;
@@ -139,6 +141,21 @@ class PageMeta
     public function isNoindex(): bool
     {
         return $this->noindex;
+    }
+
+    /**
+     * Leaves the page out of the site's analytics: no tracker loads and no banner asks (a preview, an error page).
+     */
+    public function withoutTrackers(): static
+    {
+        $this->trackers = false;
+
+        return $this;
+    }
+
+    public function hasTrackers(): bool
+    {
+        return $this->trackers;
     }
 
     /**

@@ -5,6 +5,7 @@ namespace Hata;
 use Hata\Actions\ActionPlace;
 use Hata\Actions\Registry\ActionRegistries;
 use Hata\Actions\Registry\ActionScope;
+use Hata\Analytics\Trackers;
 use Hata\Channels\Channels;
 use Hata\Contracts\HataUser;
 use Hata\Features\Features;
@@ -334,6 +335,16 @@ final class Hata
     public static function features(): Features
     {
         return app(Features::class);
+    }
+
+    /**
+     * The counters and pixels of the public site, loaded once a visitor agrees: `Hata::trackers()->add(
+     * Tracker::make('clarity')->script('https://…')->start('…'))` in a provider's `boot()`. Hata's own are
+     * `google-analytics`, `google-tag-manager` and `meta-pixel` (Site settings → Analytics).
+     */
+    public static function trackers(): Trackers
+    {
+        return app(Trackers::class);
     }
 
     public static function assets(): AdminAssets

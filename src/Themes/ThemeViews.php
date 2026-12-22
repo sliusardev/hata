@@ -332,7 +332,7 @@ final class ThemeViews
 
         if ($previewing) {
             // a theme preview is one user's view of the site: never indexed, never cached
-            $meta->setNoindex();
+            $meta->setNoindex()->withoutTrackers();
         }
 
         $response = $this->render($view, $fallback, $data, $meta);

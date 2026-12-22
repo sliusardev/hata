@@ -71,5 +71,11 @@
                 @yield('content')
             </main>
         @endif
+
+        @if (app(Hata\Analytics\SiteAnalytics::class)->asks())
+            <footer class="px-4 py-6 text-center text-sm">
+                @hataConsent('cursor-pointer underline')
+            </footer>
+        @endif
     </body>
 </html>

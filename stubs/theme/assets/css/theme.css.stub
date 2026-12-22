@@ -867,6 +867,17 @@ h3 {
     margin: 0.5rem 0;
 }
 
+/* "Cookie settings" (@hataConsent): a button that looks like a link. */
+.hata-consent-link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
 /* Blocks placed in the header and footer positions (Admin > Blocks), drawn by Hata's own views and styled here by
    their stable classes (hata-block, hata-block-<type>, hata-menu, …). A position with nothing placed prints nothing,
    and its wrapper then takes no room, so the page looks as it does without blocks. */

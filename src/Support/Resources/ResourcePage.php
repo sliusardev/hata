@@ -95,6 +95,10 @@ class ResourcePage
             ->setDescription($this->description($address, $record))
             ->setNoindex($preview);
 
+        if ($preview) {
+            $meta->withoutTrackers();
+        }
+
         if ($replaced !== null) {
             $meta->setCanonical($canonical);
             $parameters = ['record' => $record, 'resource' => $resource, 'locale' => $locale, 'preview' => $preview];
@@ -189,6 +193,10 @@ class ResourcePage
             ->setImage($taxonomy || ! $type->supports('image') ? null : $entry->image)
             ->setType($taxonomy || $type->hierarchical() ? 'website' : 'article')
             ->setNoindex($preview);
+
+        if ($preview) {
+            $meta->withoutTrackers();
+        }
 
         // resolved here, not held, as PageMeta: what the blocks' placement rules match
         $context = app(BlockContext::class);

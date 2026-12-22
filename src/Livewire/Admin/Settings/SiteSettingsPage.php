@@ -13,7 +13,7 @@ use Hata\Forms\Components\Section;
 use Hata\Forms\Components\Select;
 use Hata\Forms\Components\Textarea;
 use Hata\Forms\Components\TextInput;
-use Hata\Forms\Form;
+use Hata\Livewire\Admin\Settings\Concerns\KeepsTextsPerLanguage;
 use Hata\Models\Media;
 use Hata\Pages\SettingsPage;
 use Hata\Support\Localization\ContentLocales;
@@ -35,6 +35,8 @@ use Livewire\Attributes\Computed;
  */
 final class SiteSettingsPage extends SettingsPage
 {
+    use KeepsTextsPerLanguage;
+
     public function title(): string
     {
         return (string) __('hata::site_settings.site.heading');
@@ -68,14 +70,6 @@ final class SiteSettingsPage extends SettingsPage
                 Placeholder::make('og_image_preview')->blade('hata::partials.admin.settings.share-image'),
             ]),
         ];
-    }
-
-    /**
-     * A description per active content language only; an off language's text is kept as stored (`persist()`).
-     */
-    protected function makeForm(): Form
-    {
-        return parent::makeForm()->languagesUsing(fn (): array => app(ContentLocales::class)->active());
     }
 
     /**
@@ -114,7 +108,7 @@ final class SiteSettingsPage extends SettingsPage
         }
 
         if (array_key_exists('site_description', $changed)) {
-            $changed['site_description'] = $this->descriptions($changed['site_description']);
+            $changed['site_description'] = $this->perLanguage('hata.seo.description', $changed['site_description']);
         }
 
         if (array_key_exists('site_name', $changed)) {
@@ -175,17 +169,6 @@ final class SiteSettingsPage extends SettingsPage
     }
 
     /**
-     * The stored descriptions with the active languages' replaced by the form's (a blank one removed); null when none
-     * is left.
-     *
-     * @return array<string, string>|null
-     */
-    private function descriptions(mixed $given): ?array
-    {
-        return $this->perLanguage('hata.seo.description', is_array($given) ? $given : []);
-    }
-
-    /**
      * The site's name per active content language as the form shows it: the one stored for the language, else, for
      * the default language, `app.name`.
      *
@@ -203,31 +186,6 @@ final class SiteSettingsPage extends SettingsPage
         }
 
         return $names;
-    }
-
-    /**
-     * A per-language map stored at the config path with the active languages' texts replaced by the given ones (a
-     * blank one removed) and the others' kept; null when none is left.
-     *
-     * @param  array<array-key, mixed>  $given
-     * @return array<string, string>|null
-     */
-    private function perLanguage(string $config, array $given): ?array
-    {
-        $stored = config($config);
-        $merged = is_array($stored) ? $stored : [];
-
-        foreach (app(ContentLocales::class)->active() as $language) {
-            unset($merged[$language->code]);
-
-            $text = trim((string) ($given[$language->code] ?? ''));
-
-            if ($text !== '') {
-                $merged[$language->code] = $text;
-            }
-        }
-
-        return $merged === [] ? null : $merged;
     }
 
     /**
