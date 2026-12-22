@@ -83,6 +83,11 @@ final class Panel
     private array $widgets = [];
 
     /**
+     * @var array<string, Plugin>
+     */
+    private array $plugins = [];
+
+    /**
      * @var list<string>
      */
     private array $middleware = [];
@@ -266,37 +271,81 @@ final class Panel
     }
 
     /**
-     * The resources that appear in the panel; one not registered yet is registered by it.
+     * Switches a package's plugin on in the panel. Its `register()` runs at once and adds to the panel's lists, so the
+     * panel's `id()` comes first; its `boot()` runs when the panel boots (`Panels::boot()`).
+     *
+     * @throws LogicException for a panel without an id
+     * @throws InvalidArgumentException for an id that is not lowercase letters, digits and hyphens, or taken in the panel
+     */
+    public function plugin(Plugin $plugin): static
+    {
+        $id = $plugin->getId();
+
+        if ($this->id === '') {
+            throw new LogicException("The plugin [{$id}] was given to a panel without an id: call id() before plugin() and plugins().");
+        }
+
+        if (preg_match(PanelPath::PATTERN, $id) !== 1) {
+            throw new InvalidArgumentException(sprintf('The plugin %s cannot join the panel [%s]: its id [%s] must be lowercase letters, digits and hyphens.', $plugin::class, $this->id, $id));
+        }
+
+        if (isset($this->plugins[$id])) {
+            throw new InvalidArgumentException(sprintf('The plugin %s cannot join the panel [%s]: its id [%s] is already the plugin %s.', $plugin::class, $this->id, $id, $this->plugins[$id]::class));
+        }
+
+        $this->plugins[$id] = $plugin;
+        $plugin->register($this);
+
+        return $this;
+    }
+
+    /**
+     * @param  list<Plugin>  $plugins
+     */
+    public function plugins(array $plugins): static
+    {
+        foreach ($plugins as $plugin) {
+            $this->plugin($plugin);
+        }
+
+        return $this;
+    }
+
+    /**
+     * The resources that appear in the panel, added to those listed before (a class listed twice counts once); one not
+     * registered yet is registered by it.
      *
      * @param  list<class-string<\Hata\Resources\Resource>>  $resources
      */
     public function resources(array $resources): static
     {
-        $this->resources = $resources;
+        $this->resources = self::append($this->resources, $resources);
 
         return $this;
     }
 
     /**
-     * The pages that appear in the panel; one not registered yet is registered by it.
+     * The pages that appear in the panel, added to those listed before (a class listed twice counts once); one not
+     * registered yet is registered by it.
      *
      * @param  list<class-string<Page>>  $pages
      */
     public function pages(array $pages): static
     {
-        $this->pages = $pages;
+        $this->pages = self::append($this->pages, $pages);
 
         return $this;
     }
 
     /**
-     * The widgets of the panel's dashboard: entries, or widget classes (`DashboardWidget::make()` reads them).
+     * The widgets of the panel's dashboard, added to those listed before (one listed twice counts once): entries, or
+     * widget classes (`DashboardWidget::make()` reads them).
      *
      * @param  list<DashboardWidget|class-string<Widget>>  $widgets
      */
     public function widgets(array $widgets): static
     {
-        $this->widgets = $widgets;
+        $this->widgets = self::append($this->widgets, $widgets);
 
         return $this;
     }
@@ -476,6 +525,34 @@ final class Panel
     }
 
     /**
+     * The panel's plugins by id, in the order they were given.
+     *
+     * @return array<string, Plugin>
+     */
+    public function getPlugins(): array
+    {
+        return $this->plugins;
+    }
+
+    public function hasPlugin(string $id): bool
+    {
+        return isset($this->plugins[$id]);
+    }
+
+    /**
+     * @throws InvalidArgumentException for a plugin the panel does not have
+     */
+    public function getPlugin(string $id): Plugin
+    {
+        return $this->plugins[$id] ?? throw new InvalidArgumentException(sprintf(
+            'The panel [%s] has no plugin [%s]; it has: %s.',
+            $this->id,
+            $id,
+            $this->plugins === [] ? 'none' : implode(', ', array_keys($this->plugins)),
+        ));
+    }
+
+    /**
      * @return list<string>
      */
     public function getMiddleware(): array
@@ -623,6 +700,24 @@ final class Panel
     public function provider(): PanelProvider
     {
         return $this->provider ?? throw new LogicException("The panel [{$this->id}] has no provider: panels are built by ".Panels::class.'.');
+    }
+
+    /**
+     * @template TItem of object|string
+     *
+     * @param  list<TItem>  $list
+     * @param  list<TItem>  $items
+     * @return list<TItem>
+     */
+    private static function append(array $list, array $items): array
+    {
+        foreach ($items as $item) {
+            if (! in_array($item, $list, true)) {
+                $list[] = $item;
+            }
+        }
+
+        return $list;
     }
 
     private static function notSupported(string $method): LogicException

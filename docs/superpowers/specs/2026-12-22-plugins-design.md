@@ -1,6 +1,6 @@
 # Plugins: a package connects to a panel in one line
 
-Date: 2026-12-22. Target: v0.34.0. Status: **designed**, the scope approved by the owner; "Call" marks the author's
+Date: 2026-12-22. Target: v0.34.0. Status: **in progress**, the scope approved by the owner; "Call" marks the author's
 decision, open to correction. Roadmap item 1.
 
 ## Intent
@@ -138,3 +138,5 @@ None for the owner.
 ## Changes
 
 - 2026-12-22: written.
+- 2026-12-22: Task 1 built as designed. Added: a malformed plugin id is refused too, and `boot()` runs after Hata's own menu
+  entries as well, so a plugin may change those.

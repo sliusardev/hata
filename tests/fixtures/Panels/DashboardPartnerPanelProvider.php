@@ -12,8 +12,6 @@ class DashboardPartnerPanelProvider extends PartnerPanelProvider
 {
     public function panel(Panel $panel): Panel
     {
-        $panel = parent::panel($panel);
-
-        return $panel->pages([...$panel->getPages(), PartnerDashboard::class]);
+        return parent::panel($panel)->pages([PartnerDashboard::class]);
     }
 }

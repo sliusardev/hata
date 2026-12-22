@@ -26,7 +26,7 @@ use InvalidArgumentException;
  * Each panel's menu, topbar, dashboard and assets are created on their first call by id without building the panels:
  * the admin's are Hata's singletons (`Hata::menu()`, …), so a module's `Hata::menu()->add()` costs what it did; another
  * panel's are new objects kept with the panels. A panel is booted (`boot()`) the first time a request uses it: its
- * widgets join its dashboard and its provider's `boot()` runs, once.
+ * widgets join its dashboard and its plugins' and its provider's `boot()` run, once.
  */
 final class Panels
 {
@@ -152,8 +152,8 @@ final class Panels
 
     /**
      * Boots the panel the first time it is used (`CurrentPanel::set()`, or its menu, topbar, dashboard or assets read
-     * through the `Panel`): its `widgets()` join its dashboard and its `viteTheme()` its assets, the `booting()` callbacks run, then its provider's
-     * `boot()`. Once per panel; a panel not built by `Panels` (made by hand) is left alone.
+     * through the `Panel`): its `widgets()` join its dashboard and its `viteTheme()` its assets, the `booting()` callbacks run, then its plugins'
+     * `boot()`, then its provider's. Once per panel; a panel not built by `Panels` (made by hand) is left alone.
      */
     public function boot(Panel $panel): void
     {
@@ -176,6 +176,10 @@ final class Panels
 
         foreach ($this->booting as $callback) {
             $callback($panel);
+        }
+
+        foreach ($panel->getPlugins() as $plugin) {
+            $plugin->boot($panel);
         }
 
         $panel->provider()->boot($panel);
