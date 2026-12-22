@@ -37,6 +37,8 @@ protected static ?string $exporter = EquipmentExporter::class;
 
 Then run `php artisan hata:permissions-sync` and give roles the new permission `equipment.export`.
 
+A column without `label()` is headed as in the list, from `fields.<name>` in `lang/<locale>/hata_resources.php`.
+
 `state()` computes a value, `formatStateUsing()` changes it:
 
 ```php
@@ -67,4 +69,8 @@ This needs a queue worker and the panel's notifications. An export that takes ov
 - **CSV for Excel** opens by a double click where Excel separates lists by semicolons, as in most of Europe.
 - **CSV for other programs** uses commas.
 
-A text that looks like a formula is written as text, so a file with messages from strangers is safe to open.
+A text that looks like a formula is written as text, so a message from a stranger does not run when the file is opened.
+
+Every export is written to the site's log: who, which list, how many rows. The data itself is not.
+
+All options: [Exports, reference](/hata/reference/exports/).

@@ -355,6 +355,9 @@ public function getHeaderActions(string $page): array
 }
 ```
 
+**Export** writes the list, or its ticked rows, to an Excel or CSV file. It appears once the resource names an exporter:
+`protected static ?string $exporter = EquipmentExporter::class;`. How to write one: [Exports to Excel](/hata/data/exports/).
+
 **Button or "⋮" in the page header.** Too many buttons in a page's header look cluttered, so each header action
 chooses: `inMenu()` always puts it in the header's "⋮" menu, `inMenu(false)` keeps it a button, and without either it
 is a button on a wide screen and an item of "⋮" on a phone (a `primary` one and Save stay buttons). On a record's edit
