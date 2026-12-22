@@ -166,6 +166,7 @@ name to this index, in the same commit.
 128. Features: parts of the site switched on and off, declared in code, for the whole site
 129. Redirects are looked up at the 404, and kept one hop long as they are saved
 130. Trackers load in the browser, after the visitor's yes, and the server prints one page for all
+131. A page describes itself to search engines through `PageMeta::schema()`, and says only what is true and visible
 
 ## Conventions
 

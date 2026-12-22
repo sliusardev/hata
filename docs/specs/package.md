@@ -103,6 +103,18 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.38.0 (structured data)
+
+Decision 131; the reference is [content](content.md), "Structured data", and [site-settings](site-settings.md). To update:
+`composer update sliusardev/hata`. No migration, no new permission, no assets.
+
+- **Site settings → Company**: contacts and the address, read by search engines on the home page and by themes through
+  `hata_company()`. The key `company-settings` and the address `settings/company` are Hata's now.
+- **Public pages** describe the company, the site, breadcrumbs and posts in JSON-LD. A theme or module that printed such blocks by
+  hand removes them, or they are there twice.
+- **Code**: `PageMeta::schema()`, `ContentType::schemaType()` (a site's own posts type names `BlogPosting` itself),
+  `config/hata.php` → `company`.
+
 ### What changed for v0.37.0 (analytics)
 
 Decision 130; the reference is [analytics](analytics.md). To update: `composer update sliusardev/hata` and the assets
