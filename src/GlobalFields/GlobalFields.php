@@ -3,9 +3,12 @@
 namespace Hata\GlobalFields;
 
 use Closure;
+use Hata\Forms\Components\Field;
+use Hata\Forms\Schema;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\Registry;
 use LogicException;
+use Throwable;
 
 /**
  * The registry of the site's global fields (`Hata::globalFields()`): what a record's fields are to a page, for the whole
@@ -29,13 +32,13 @@ final class GlobalFields extends Registry
     }
 
     /**
-     * Reports a field name two groups declare.
+     * Reports a field that is left out, and why.
      *
      * @internal
      */
-    public function taken(string $field, string $group, string $owner): void
+    public function refused(string $field, string $group, string $problem): void
     {
-        $this->report("The global field [{$field}] of the group [{$group}] is left out: the group [{$owner}] has one of that name.");
+        $this->report("The global field [{$field}] of the group [{$group}] is left out: {$problem}.");
     }
 
     public function name(): string
@@ -43,8 +46,17 @@ final class GlobalFields extends Registry
         return 'global field group';
     }
 
+    /**
+     * The group's field names as its closure gives them, so `hata:admin` lists a group whose fields are refused as well.
+     */
     public function describe(Entry $entry): string
     {
-        return 'fields ['.implode(', ', array_keys(app(GlobalFieldValues::class)->fieldsOf($entry))).']';
+        try {
+            $names = array_map(fn (Field $field): string => $field->name, array_filter(Schema::fields(($entry->components)()), fn (Field $field): bool => $field->holdsValue()));
+        } catch (Throwable $exception) {
+            return 'its fields failed: '.$exception->getMessage();
+        }
+
+        return 'fields ['.implode(', ', $names).']';
     }
 }

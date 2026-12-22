@@ -13,6 +13,7 @@ use Hata\Models\Setting;
 use Hata\Pages\SettingsPage;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 
 /**
  * The Global fields tab of Site settings (`/admin/settings/global-fields`, `admin.pages.global-fields-settings`): the fields
@@ -38,9 +39,14 @@ final class GlobalFieldsSettingsPage extends SettingsPage
         return 15;
     }
 
+    /**
+     * Whether there is a group the signed-in user may edit.
+     */
     public function isAvailable(): bool
     {
-        return Hata::globalFields()->inspect()['entries'] !== [];
+        $user = Auth::user();
+
+        return ($user instanceof HataUser ? Hata::globalFields()->entriesFor($user) : Hata::globalFields()->inspect()['entries']) !== [];
     }
 
     public function mount(): void
@@ -82,7 +88,8 @@ final class GlobalFieldsSettingsPage extends SettingsPage
     }
 
     /**
-     * Each changed field into its own setting: a text of a language that is off is kept, and the files used are recorded.
+     * Each changed field into its own setting, and the files it uses recorded. Of a translatable field only the languages
+     * changed here are written: a language that is off, or that another administrator saved meanwhile, keeps its value.
      */
     protected function persist(array $changed): void
     {
@@ -102,11 +109,16 @@ final class GlobalFieldsSettingsPage extends SettingsPage
                 continue;
             }
 
+            $given = $value;
             $key = $this->settingKey($field);
             $row = $field->isTranslatable || $field->holdsMedia() ? Setting::query()->where('key', $key)->lockForUpdate()->first() : null;
 
             if ($field->isTranslatable) {
-                $value = array_filter([...(is_array($row?->value) ? $row->value : []), ...(is_array($value) ? $value : [])], StoredValue::filled(...)) ?: null;
+                $value = array_filter([...(is_array($row?->value) ? $row->value : []), ...$this->changedLanguages($name, is_array($value) ? $value : [], $row !== null)], StoredValue::filled(...)) ?: null;
+            }
+
+            if (! GlobalFieldValues::fits($field, $value)) {
+                throw ValidationException::withMessages([$this->errorKey($name, $given) => __('hata::site_settings.global_fields.too_large')]);
             }
 
             if ($field->holdsMedia()) {
@@ -126,7 +138,35 @@ final class GlobalFieldsSettingsPage extends SettingsPage
         foreach (Setting::query()->whereIn('key', array_keys($withFiles))->get() as $row) {
             GlobalFieldValues::recordUsages($row, ...$withFiles[$row->key]);
         }
+    }
 
-        app()->forgetInstance(GlobalFieldValues::class);
+    /**
+     * The languages whose value differs from the one the form opened with; all of them for the field's first save.
+     *
+     * @param  array<string, mixed>  $value
+     * @return array<string, mixed>
+     */
+    private function changedLanguages(string $name, array $value, bool $isStored): array
+    {
+        $loaded = $this->loaded[$name] ?? null;
+
+        return $isStored && is_array($loaded)
+            ? array_filter($value, fn (mixed $one, string $code): bool => $one !== ($loaded[$code] ?? null), ARRAY_FILTER_USE_BOTH)
+            : $value;
+    }
+
+    /**
+     * Where an error of a field is drawn: a translatable field shows it in a language, here the one with the longest value.
+     */
+    private function errorKey(string $name, mixed $given): string
+    {
+        if ($this->form->field($name)?->isTranslatable !== true || ! is_array($given) || $given === []) {
+            return "data.{$name}";
+        }
+
+        $lengths = array_map(fn (mixed $one): int => strlen((string) json_encode($one)), $given);
+        arsort($lengths);
+
+        return "data.{$name}.".array_key_first($lengths);
     }
 }

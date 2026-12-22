@@ -485,3 +485,11 @@ it('leaves a content language added after the values were stored empty in the fo
     expect(themeSettings()->all($theme)['tagline'])->toBe(['uk' => 'Хліб щодня'])
         ->and(themeSettings()->get($theme, 'tagline', 'en'))->toBe('Хліб щодня');
 });
+
+it('gives a template the options ticked in a checkbox list', function () {
+    useThemesFolder(['nyam' => "<?php return ['name' => 'Nyam', 'settings' => [Hata\\Forms\\Components\\CheckboxList::make('days')->options(['mon' => 'Mon', 'tue' => 'Tue'])]];"]);
+
+    app(ThemeSettings::class)->put(nyam(), ['days' => ['mon', 'tue']]);
+
+    expect(app(ThemeSettings::class)->all(nyam()))->toBe(['days' => ['mon', 'tue']]);
+});

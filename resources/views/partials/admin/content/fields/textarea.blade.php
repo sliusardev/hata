@@ -13,3 +13,4 @@
         </p>
     </div>
 @endif
+@include('hata::partials.admin.content.fields.bare-error')

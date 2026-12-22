@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Hata\Forms\Components\Gallery;
 use Hata\Forms\Components\MediaFile;
 use Hata\Forms\Components\Repeater;
 use Hata\Forms\Components\RichEditor;
@@ -16,6 +17,7 @@ use Hata\Models\MediaUsage;
 use Hata\Models\Setting;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\HtmlString;
 use Livewire\Livewire;
 
@@ -201,4 +203,112 @@ it('is listed by hata:admin', function () {
     contactFields();
 
     $this->artisan('hata:admin')->expectsOutputToContain('fields [phones, hours, delivery, map, about, offices]')->assertSuccessful();
+});
+
+it('refuses a value too large for the column, all languages together', function () {
+    contactFields();
+    app(GlobalFieldValues::class)->fields();
+    app(SiteSettings::class)->put(['field.phones' => ['de' => str_repeat('ї', 4000)]]);
+
+    Livewire::test(GlobalFieldsSettingsPage::class)
+        ->set('data.phones.uk', str_repeat('ї', 4000))->set('data.phones.pl', str_repeat('ї', 4500))
+        ->call('save')->assertHasErrors('data.phones.pl')->assertSee(__('hata::site_settings.global_fields.too_large'));
+
+    expect(array_keys(Setting::query()->where('key', 'field.phones')->sole()->value))->toBe(['de']);
+});
+
+it('keeps what another administrator saved in another language meanwhile', function () {
+    contactFields();
+    app(GlobalFieldValues::class)->fields();
+    app(SiteSettings::class)->put(['field.phones' => ['uk' => '1', 'pl' => '1']]);
+    $first = Livewire::test(GlobalFieldsSettingsPage::class);
+    Livewire::test(GlobalFieldsSettingsPage::class)->set('data.phones.pl', '2')->call('save')->assertHasNoErrors();
+
+    $first->set('data.phones.uk', '3')->call('save')->assertHasNoErrors();
+
+    expect(Setting::query()->where('key', 'field.phones')->sole()->value)->toEqual(['uk' => '3', 'pl' => '2']);
+});
+
+it('stores nothing a forged request sends for a group the user may not edit', function () {
+    contactFields();
+    Hata::globalFields()->add('legal', fn (): array => [TextInput::make('edrpou')], permission: 'users.delete');
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'settings.edit'])->create());
+
+    Livewire::test(GlobalFieldsSettingsPage::class)->set('data.edrpou', 'forged')->set('data.hours', '1-2')->call('save');
+
+    expect(Setting::query()->where('key', 'like', 'field.%')->pluck('key')->all())->toBe(['field.hours']);
+});
+
+it('is no page for a user none of the groups allows', function () {
+    Hata::globalFields()->add('legal', fn (): array => [TextInput::make('edrpou')], permission: 'users.delete');
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'settings.edit'])->create());
+
+    $this->get('/admin/settings/site')->assertOk()->assertDontSee('/admin/settings/global-fields');
+    $this->get('/admin/settings/global-fields')->assertNotFound();
+});
+
+it('gives the file of a default', function () {
+    $file = Media::factory()->image()->create();
+    Hata::globalFields()->add('look', fn (): array => [MediaFile::make('banner')->default($file->id)]);
+
+    expect(global_field('banner')?->is($file))->toBeTrue();
+});
+
+it('refuses a password that is translatable or a number', function (TextInput $field) {
+    Hata::globalFields()->add('maps', fn (): array => [$field]);
+
+    expect(fn () => global_field('maps_key'))->toThrow(LogicException::class, 'cannot be translatable() or numeric()');
+})->with([
+    'translatable' => fn () => TextInput::make('maps_key')->password()->translatable(),
+    'numeric' => fn () => TextInput::make('maps_key')->password()->numeric(),
+]);
+
+it('answers with a value written in the same request', function () {
+    contactFields();
+    expect(global_field('hours'))->toBe('9-18');
+
+    app(SiteSettings::class)->put(['field.hours' => '10-19']);
+
+    expect(global_field('hours'))->toBe('10-19');
+});
+
+it('names a file\'s use by the label the page gives the field', function () {
+    Lang::addLines(['hata_pages.global-fields-settings.fields.banner' => 'The banner'], 'en');
+    app()->setLocale('en');
+    Hata::globalFields()->add('look', fn (): array => [MediaFile::make('banner'), MediaFile::make('bare')]);
+
+    expect(app(GlobalFieldValues::class)->usageLabel('field.banner'))->toBe('Global field: The banner')
+        ->and(app(GlobalFieldValues::class)->usageLabel('field.bare'))->toBe('Global field: bare')
+        ->and(app(GlobalFieldValues::class)->usageLabel('field.gone'))->toBe('Global field: gone');
+});
+
+it('takes a deleted file out of galleries, rows and languages that are off', function () {
+    Hata::globalFields()->add('look', fn (): array => [
+        Gallery::make('photos'),
+        Repeater::make('team')->schema([TextInput::make('name'), MediaFile::make('photo')]),
+        MediaFile::make('price')->translatable(),
+    ]);
+    [$gone, $kept] = Media::factory()->image()->count(2)->create()->all();
+    app(GlobalFieldValues::class)->fields();
+    app(SiteSettings::class)->put([
+        'field.photos' => [$gone->id, $kept->id],
+        'field.team' => [['name' => 'A', 'photo' => $gone->id]],
+        'field.price' => ['uk' => $kept->id, 'de' => $gone->id],
+    ]);
+
+    foreach (['photos', 'team', 'price'] as $name) {
+        Setting::query()->where('key', "field.{$name}")->sole()->forgetMedia("field.{$name}", $gone->id);
+    }
+
+    expect(array_map(fn (Media $photo): int => $photo->id, [...freshField('photos')]))->toBe([$kept->id])
+        ->and(global_field('team')[0]['name'])->toBe('A')
+        ->and(global_field('team')[0]['photo'] ?? null)->toBeNull()
+        ->and(Setting::query()->where('key', 'field.price')->sole()->value)->toBe(['uk' => $kept->id]);
+});
+
+it('is listed by hata:admin with its mistakes too', function () {
+    contactFields();
+    Hata::globalFields()->add('shop', fn (): array => [TextInput::make('hours')])->add('Bad key', fn (): array => []);
+
+    $this->artisan('hata:admin')->expectsOutputToContain('fields [hours]')->assertSuccessful();
 });

@@ -189,6 +189,7 @@ return [
         'heading' => 'Global fields',
         'description' => 'Texts, contacts and files the whole site uses. The site\'s code says what is here.',
         'usage' => 'Global field: :label',
+        'too_large' => 'This field is too long to store, all its languages together. Shorten the text.',
     ],
 
     'analytics' => [

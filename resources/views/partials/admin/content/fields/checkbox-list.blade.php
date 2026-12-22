@@ -75,3 +75,4 @@
         @endforeach
     </flux:checkbox.group>
 @endif
+@include('hata::partials.admin.content.fields.bare-error')

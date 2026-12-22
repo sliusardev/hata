@@ -12,3 +12,4 @@
 @else
 <flux:input type="number" step="any" inputmode="decimal" wire:model="{{ $model }}" :label="$field->isLabelHidden ? null : ($fieldLabel ?? $field->labelText())" :aria-label="$field->isLabelHidden ? ($fieldLabel ?? $field->labelText()) : null" :description-trailing="$field->getHelperText()" :placeholder="(method_exists($field, 'getPlaceholder') ? $field->getPlaceholder() : null)" :disabled="$readOnly" class="max-w-48" />
 @endif
+@include('hata::partials.admin.content.fields.bare-error')

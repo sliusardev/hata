@@ -68,7 +68,9 @@ it('switches the languages by tabs under one label, opening the first language w
 
     expect($failed)->toContain('x-data="{ language: \'en\' }"')
         ->toContain('data-test="field-slogan-tab-error-en"')
-        ->not->toContain('data-test="field-slogan-tab-error-uk"');
+        ->not->toContain('data-test="field-slogan-tab-error-uk"')
+        // the message itself, though the input under the tabs has no label of its own
+        ->toMatch('/data-flux-error[^>]*>(?:(?!<\/div>).)*\(English\)/s');
 });
 
 it('validates each language, the required rule in the default language only', function () {

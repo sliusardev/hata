@@ -1350,7 +1350,8 @@ the inputs share one label and a row of language tabs beside it (the languages' 
 languages, their address prefixes in capitals, UA, PL, EN, the name on hover; Alpine, no request), one
 input shown at a time, each keeping "<label> · <language>" (`hata::forms.in_language`) as its accessible name; the
 tab of a language whose value failed validation carries a red dot and the first such tab opens on the reload
-(`data-test="field-<name>-languages"`, `field-<name>-tab-<locale>`, `field-<name>-tab-error-<locale>`). With one
+(`data-test="field-<name>-languages"`, `field-<name>-tab-<locale>`, `field-<name>-tab-error-<locale>`), with the message under the
+input (`fields/bare-error`: Flux draws none under a control without a label and a hint, `label(false)` included). With one
 language it is the plain field with its plain label. `rules()` gives the field's rules per
 language, `required` in the default language only (the others fall back to it), named "<label> (<language>)"
 (`hata::forms.in_language_attribute`) in the messages. `stateFor()` gives every content language a value: the stored

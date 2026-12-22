@@ -45,12 +45,15 @@ another. Values are as a block's fields are (`FieldValues`): a `MediaFile` its `
 Site settings → Global fields (`/admin/settings/global-fields`, `admin.pages.global-fields-settings`, order 15, permission
 `settings.edit`; `Hata\Livewire\Admin\Settings\GlobalFieldsSettingsPage`): the groups in their order, one form, one Save. While no group
 is declared there is no tab (`Page::isAvailable()`) and the address answers 404. A group with a `permission` is drawn, and saved, only
-for a user it allows.
+for a user it allows; a user none of the groups allows has no tab.
 
 - Saving is `SettingsPage`'s ([site-settings](site-settings.md)): only changed fields are stored, so a `default()` nobody touched is
   not. An emptied field loses its row and has its default again.
-- Per language, the active languages are edited; the value of one that is off is kept.
-- `TextInput::password()` is stored encrypted, never sent to the browser, and written only when typed.
+- Per language, the active languages are edited and only the changed ones written: one that is off, or that another administrator
+  saved meanwhile, keeps its value.
+- A field takes at most 60,000 bytes as JSON, all languages together (the column is a MySQL `text`; about 10,000 Cyrillic letters): more
+  is an error on the field.
+- `TextInput::password()` is stored encrypted, never sent to the browser, and written only when typed. It cannot be `translatable()` or `numeric()`.
 
 ## Storage
 
