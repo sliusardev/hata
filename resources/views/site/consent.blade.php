@@ -23,9 +23,9 @@
         }
     }
     .hata-consent__inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; max-width: 72rem; margin: 0 auto; }
-    .hata-consent__text { flex: 1 1 20rem; margin: 0; color: inherit; font-size: inherit; }
+    .hata-consent__text { flex: 999 1 20rem; margin: 0; color: inherit; font-size: inherit; }
     .hata-consent__text a { color: inherit; text-decoration: underline; }
-    .hata-consent__answers { display: flex; flex: 0 1 20rem; gap: 12px; }
+    .hata-consent__answers { display: flex; flex: 1 0 min(20rem, 100%); gap: 12px; }
     .hata-consent__button {
         flex: 1 1 0; min-height: 44px; margin: 0; padding: 8px 16px; cursor: pointer;
         border: 1px solid var(--hata-consent-button, var(--_ink)); border-radius: var(--hata-consent-radius, 8px);

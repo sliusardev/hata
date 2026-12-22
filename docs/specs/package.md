@@ -103,6 +103,16 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.37.0 (analytics)
+
+Decision 130; the reference is [analytics](analytics.md). To update: `composer update sliusardev/hata` and the assets
+republished. No migration and no new permission.
+
+- **Site settings → Analytics**: Google Analytics, Google Tag Manager and the Meta Pixel by their numbers, and the banner that asks
+  a visitor first. A theme that pasted such code by hand removes it, or visits are counted twice.
+- **Themes**: add `@hataConsent` to the footer, so that visitors can change their answer.
+- **Code**: `Hata::trackers()`, `PageMeta::withoutTrackers()`, `config/hata.php` → `analytics`.
+
 ### What changed for v0.36.0 (redirects)
 
 Decision 129; the reference is [redirects](redirects.md). To update: `composer update sliusardev/hata`, `php artisan migrate`
@@ -1439,7 +1449,7 @@ register through it.
 - **Settings pages:** see "Adding a settings section" below.
 - **Public head (themes and modules):** write `@hataHead` once in the layout's `<head>` and fill
   `app(\Hata\Support\Seo\PageMeta::class)` from the controller (`setTitle()`, `setDescription()`, `setCanonical()`,
-  `setImage()`, `setType('website'|'article')`, `setNoindex()`); anything left empty falls back to the site's. **Scoped
+  `setImage()`, `setType('website'|'article')`, `setNoindex()`, `withoutTrackers()`); anything left empty falls back to the site's. **Scoped
   services (`PageMeta`, `HomePage`) are resolved per call**, as a method argument or `app()`, never held in a
   controller's constructor: the router caches controller instances, which would keep the first request's state
   (`docs/specs/content.md`).
@@ -1451,7 +1461,7 @@ register through it.
   with its view in `resources/views/hata/widgets`; `docs/specs/widgets.md`), `Hata::widgets($targets)` (header and
   footer widgets of any admin screen), `Hata::pages()` (a settings page is one too),
   `Hata::resources()`, `Hata::channels()` (the ways a public form's messages go on, a class implementing
-  `Hata\Channels\Channel`; [inbox](inbox.md)), `Hata::features()` (parts of the site switched on and off; [features](features.md))
+  `Hata\Channels\Channel`; [inbox](inbox.md)), `Hata::features()` (parts of the site switched on and off; [features](features.md)), `Hata::trackers()` (counters loaded once a visitor agrees; [analytics](analytics.md))
   and `Hata::assets()`. Every registry has `add`, `remove`, `modify`, `has` and `find`, and
   `php artisan hata:admin` lists what they hold (`docs/specs/admin-extensions.md`). Aimed at a target
   (`content.*`, `content.posts`, `profile`, `register`, `resources.*`, `resources.<key>`, `resources.users`): `Hata::columns()`,

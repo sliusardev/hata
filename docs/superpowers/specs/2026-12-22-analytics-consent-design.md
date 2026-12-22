@@ -1,6 +1,6 @@
 # Analytics and cookie consent
 
-Date: 2026-12-22. Target: v0.37.0. Status: **designed**, the scope approved by the owner; "Call" marks the author's
+Date: 2026-12-22. Target: v0.37.0. Status: **in progress**, the scope approved by the owner; "Call" marks the author's
 decision, open to correction. Roadmap item 4.
 
 ## Intent
@@ -88,3 +88,16 @@ No counters: one config check. With them: no query (the settings are read alread
 ## Changes
 
 - 2026-12-22: written.
+- 2026-12-22: built. What turned out differently:
+  - **The privacy page is an address, not a chosen record**, one per language. A `Link` works only in a content type's form,
+    and following one would cost a query on every page. A renamed page's old address redirects anyway.
+  - **"Not counted" is its own mark** (`PageMeta::withoutTrackers()`), not `noindex`: a form's thank-you page is `noindex` and is
+    the very page an advertiser counts.
+  - **`@hataConsent`** prints the button that opens the banner, and nothing while the site does not ask, so a theme needs no condition. A theme
+    made before has to add it: "themes change nothing" holds for the counters, not for changing one's mind. A link to
+    `#hata-consent` works too, for a menu.
+  - **The formats** are not published by Google or Meta, so the lengths are generous and only the characters are strict.
+  - Google's newest snippet has no `config` command. Hata keeps it: it is supported, and does not depend on how the tag is
+    set up in Google's own interface. Google's consent mode v2 is sent as its "basic" mode asks.
+  - After a refusal the cookies are removed again on the next page, since a counter still running can set them once more.
+  - A theme may use `wire:navigate`, which replaces the body: the script looks again after it.

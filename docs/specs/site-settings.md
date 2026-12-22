@@ -6,7 +6,7 @@ Settings for the whole site that an administrator changes in the admin panel ins
 
 ## Pages
 
-The cluster is `Hata\Pages\SettingsCluster` (key `settings`, title "Site settings", Administration group, sort 30, the tabs at the side from a tablet up and as a row that scrolls on a phone; the shared cluster bar of [hata-pages](hata-pages.md#clusters)). `/admin/settings` (`admin.clusters.settings`) redirects to the first tab the user may open and answers 403 when they may open none. Every tab is a page at `/admin/settings/<slug>`, named `admin.pages.<key>-settings`. Hata's seven are in `Hata\Livewire\Admin\Settings`:
+The cluster is `Hata\Pages\SettingsCluster` (key `settings`, title "Site settings", Administration group, sort 30, the tabs at the side from a tablet up and as a row that scrolls on a phone; the shared cluster bar of [hata-pages](hata-pages.md#clusters)). `/admin/settings` (`admin.clusters.settings`) redirects to the first tab the user may open and answers 403 when they may open none. Every tab is a page at `/admin/settings/<slug>`, named `admin.pages.<key>-settings`. Hata's own are in `Hata\Livewire\Admin\Settings`:
 
 | Tab | Class | Slug (key) | Order | What it holds |
 |---|---|---|---|---|
@@ -16,6 +16,7 @@ The cluster is `Hata\Pages\SettingsCluster` (key `settings`, title "Site setting
 | Access | `AccessSettingsPage` | `access` | 40 | public registration, role of new users |
 | Email | `MailSettingsPage` | `mail` | 50 | sending method, SMTP, sender, test email |
 | Forms | `FormsSettingsPage` | `forms` | 55 | deleting old messages of the public forms |
+| Analytics | `AnalyticsSettingsPage` | `analytics` | 57 | the numbers of the counters, and asking visitors first ([analytics](analytics.md)) |
 | Appearance | `AppearanceSettingsPage` | `appearance` | 60 | the light and dark logo, the color scheme (the admin's only) |
 | Media | `MediaSettingsPage` | `media` | 70 | optimization, limits, storage (this server or S3) |
 
