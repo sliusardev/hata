@@ -36,6 +36,7 @@ use Hata\Console\Commands\MakeTheme;
 use Hata\Console\Commands\MakeWidget;
 use Hata\Console\Commands\MoveMediaDisk;
 use Hata\Console\Commands\OptimizeMedia;
+use Hata\Console\Commands\PruneExportsCommand;
 use Hata\Console\Commands\PruneFormMessages;
 use Hata\Console\Commands\PruneMediaDeletions;
 use Hata\Console\Commands\PruneNotificationsCommand;
@@ -518,6 +519,7 @@ class HataServiceProvider extends ServiceProvider
             MakeTheme::class,
             MoveMediaDisk::class,
             OptimizeMedia::class,
+            PruneExportsCommand::class,
             PruneNotificationsCommand::class,
             PruneFormMessages::class,
             PruneMediaDeletions::class,
@@ -530,6 +532,7 @@ class HataServiceProvider extends ServiceProvider
             $schedule->command('hata:media-prune-deleted')->daily();
             $schedule->command('hata:resources-prune-trash')->daily();
             $schedule->command('hata:notifications-prune')->daily();
+            $schedule->command('hata:exports-prune')->daily();
             $schedule->command('hata:forms-prune')->daily();
             // the lock of a killed run ends after five minutes; the default is a day
             $schedule->command('hata:forms-deliver')->everyMinute()->withoutOverlapping(5);

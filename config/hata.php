@@ -502,6 +502,24 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Exports
+    |--------------------------------------------------------------------------
+    |
+    | Lists are exported straight to the browser. The files of queued exports
+    | (ExportAction::queued()) are written to "disk" by the queue "queue"
+    | (null: the default one) and deleted after "keep_days" days by
+    | hata:exports-prune, run daily by Hata's schedule. Keep the disk private.
+    |
+    */
+
+    'exports' => [
+        'disk' => 'local',
+        'queue' => null,
+        'keep_days' => 7,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Forms
     |--------------------------------------------------------------------------
     |

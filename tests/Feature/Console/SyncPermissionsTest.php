@@ -17,6 +17,7 @@ test('it creates every registered permission', function () {
         'form-channels.view',
         'form-messages.delete',
         'form-messages.edit',
+        'form-messages.export',
         'form-messages.view',
         'forms.create',
         'forms.delete',
@@ -64,7 +65,7 @@ test('running it again does not duplicate permissions', function () {
 
     $this->artisan('hata:permissions-sync')->assertSuccessful();
 
-    expect(Permission::count())->toBe(49);
+    expect(Permission::count())->toBe(50);
 });
 
 test('it creates permissions registered by modules', function () {

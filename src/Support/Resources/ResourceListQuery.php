@@ -12,7 +12,7 @@ use LogicException;
 
 /**
  * A resource's list without its page, for the signed-in user: `rows()` gives the rows the page would show in the
- * given state, all of them, in its order. It is the page's own code (`QueriesResourceList`), not a copy.
+ * given state, all of them, whole, in its order. It is the page's own code (`QueriesResourceList`), not a copy.
  */
 final class ResourceListQuery
 {
@@ -39,7 +39,7 @@ final class ResourceListQuery
      */
     public function rows(): Builder
     {
-        return $this->rowsQuery();
+        return $this->rowsQuery(forTable: false);
     }
 
     /**

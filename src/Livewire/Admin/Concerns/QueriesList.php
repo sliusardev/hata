@@ -54,14 +54,18 @@ trait QueriesList
     }
 
     /**
-     * Adds every visible column's eager loads to the page's query, once.
+     * Adds every visible column's eager loads to the page's query, once; with `$only`, that column's (its sort may need them).
      *
      * @param  Builder<*>  $query
      * @return Builder<*>
      */
-    protected function applyColumnLoads(Builder $query): Builder
+    protected function applyColumnLoads(Builder $query, ?string $only = null): Builder
     {
         foreach ($this->listColumns as $column) {
+            if ($only !== null && $column->key !== $only) {
+                continue;
+            }
+
             if ($column->with instanceof Closure) {
                 ($column->with)($query);
             } elseif ($column->with !== []) {

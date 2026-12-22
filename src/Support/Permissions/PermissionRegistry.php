@@ -99,7 +99,10 @@ class PermissionRegistry
 
     public function permissionLabel(string $permission): string
     {
-        return $this->label(($this->permissionPrefixes[$permission] ?? 'hata_permissions').".items.{$permission}", "hata_permissions.items.{$permission}");
+        $label = $this->label(($this->permissionPrefixes[$permission] ?? 'hata_permissions').".items.{$permission}", $siteKey = "hata_permissions.items.{$permission}");
+
+        // naming an exporter is one line: its permission has a name before the site writes one
+        return $label === $siteKey && str_ends_with($permission, '.export') ? (string) __('hata::actions.export') : $label;
     }
 
     /**

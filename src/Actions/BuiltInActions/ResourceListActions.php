@@ -9,6 +9,8 @@ use Hata\Actions\CreateAction;
 use Hata\Actions\DeleteAction;
 use Hata\Actions\DeleteBulkAction;
 use Hata\Actions\EditAction;
+use Hata\Actions\ExportAction;
+use Hata\Actions\ExportBulkAction;
 use Hata\Actions\ForceDeleteAction;
 use Hata\Actions\ForceDeleteBulkAction;
 use Hata\Actions\PublishAction;
@@ -47,7 +49,7 @@ final class ResourceListActions
      */
     public const array NAMES = [
         'record' => ['edit', 'view', 'viewOnSite', 'publish', 'unpublish', 'replicate', 'delete', 'restore', 'forceDelete'],
-        'bulk' => ['delete', 'publish', 'unpublish', 'restore', 'forceDelete'],
+        'bulk' => ['export', 'delete', 'publish', 'unpublish', 'restore', 'forceDelete'],
         'toolbar' => ['emptyTrash'],
         'form' => ['save', 'cancel'],
     ];
@@ -63,7 +65,7 @@ final class ResourceListActions
     public const array OPTIONAL = ['replicate'];
 
     public const array HEADER_NAMES = [
-        'index' => ['create'],
+        'index' => ['export', 'create'],
         'create' => [],
         'edit' => ['viewOnSite', 'replicate', 'delete', 'restore', 'forceDelete'],
     ];
@@ -96,7 +98,10 @@ final class ResourceListActions
      */
     public static function indexHeader(Resource $resource): array
     {
-        return $resource->isGroup() ? [] : ['create' => CreateAction::make()->resource($resource)];
+        return $resource->isGroup() ? [] : [
+            ...($resource->getExporter() !== null ? ['export' => ExportAction::make()->resource($resource)] : []),
+            'create' => CreateAction::make()->resource($resource),
+        ];
     }
 
     /**
@@ -144,7 +149,10 @@ final class ResourceListActions
      */
     public static function bulk(Resource $resource): array
     {
-        $actions = ['delete' => DeleteBulkAction::make()->resource($resource)];
+        $actions = [
+            ...(! $resource->isGroup() && $resource->getExporter() !== null ? ['export' => ExportBulkAction::make()->resource($resource)] : []),
+            'delete' => DeleteBulkAction::make()->resource($resource),
+        ];
 
         if ($resource->publishes() && $resource->publishesInForm()) {
             $actions['publish'] = PublishBulkAction::make()->resource($resource);

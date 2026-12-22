@@ -49,14 +49,15 @@ trait QueriesResourceList
 
     /**
      * The list's rows, every page of them: the resource's base query in the open tab, the visible columns' eager loads,
-     * the filters, the search and the order, ties broken by the key.
+     * the filters, the search and the order, ties broken by the key. `$forTable` false reads whole records without what only
+     * the table draws.
      *
      * @return Builder<*>
      */
-    protected function rowsQuery(): Builder
+    protected function rowsQuery(bool $forTable = true): Builder
     {
         $query = $this->recordQuery();
-        $select = $this->resource->getTableSelect();
+        $select = $forTable ? $this->resource->getTableSelect() : null;
 
         // a resource that names its list's columns: only those, before the columns' own loads add theirs; one with
         // public pages also reads what its address line needs (`path`, and `locale` when it translates)
@@ -70,7 +71,7 @@ trait QueriesResourceList
             $query->select(array_values(array_unique(array_map($model->qualifyColumn(...), [$model->getKeyName(), ...$select]))));
         }
 
-        $query = $this->applyFilters($this->applyColumnLoads($query));
+        $query = $this->applyFilters($this->applyColumnLoads($query, $forTable ? null : $this->sortColumn()));
         $term = trim($this->search);
 
         if ($this->searchable && $term !== '') {

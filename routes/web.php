@@ -1,6 +1,7 @@
 <?php
 
 use Hata\Http\Controllers\ContentController;
+use Hata\Http\Controllers\ExportController;
 use Hata\Http\Controllers\HomeController;
 use Hata\Http\Controllers\InboxController;
 use Hata\Http\Controllers\MediaController;
@@ -36,6 +37,14 @@ if (config('hata.seo.sitemap')) {
 if (config('hata.seo.robots')) {
     Route::get('robots.txt', RobotsController::class)->withoutMiddleware('web')->name('robots');
 }
+
+/*
+| The files of exported lists (`Hata\Exports`): signed addresses for their own user, checked again by the controller.
+*/
+Route::middleware(['auth', 'signed'])->group(function () {
+    Route::get('exports/{token}', [ExportController::class, 'show'])->where('token', '[A-Za-z0-9]{40}')->name('exports.show');
+    Route::get('exports/files/{file}', [ExportController::class, 'file'])->where('file', '[0-9A-Za-z]{26}\.(xlsx|csv)')->name('exports.file');
+});
 
 /*
 | Fortify's "home" path. Sends the user to the first panel, in config order, they may enter (the admin for an admin),

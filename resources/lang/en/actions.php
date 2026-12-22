@@ -3,6 +3,7 @@
 return [
 
     // Hata's built-in actions, by name (an action without label() reads its line here)
+    'export' => 'Export',
     'edit' => 'Edit',
     'view' => 'View',
     'viewOnSite' => 'View on site',

@@ -5,6 +5,7 @@ namespace Hata\Resources;
 use Closure;
 use Hata\Content\ContentType;
 use Hata\Contracts\HataUser;
+use Hata\Exports\Exporter;
 use Hata\Forms\Components\Contracts\Container;
 use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Section;
@@ -62,6 +63,15 @@ abstract class Resource
      * @var class-string<Model>
      */
     public static string $model;
+
+    /**
+     * The class that says what the list's records look like in a file (`Hata\Exports\Exporter`); null for a list without
+     * an export. Naming one adds the actions `export` over the list and for the ticked rows, and the permission
+     * `<key>.export`.
+     *
+     * @var class-string<Exporter>|null
+     */
+    protected static ?string $exporter = null;
 
     /**
      * Whether the list starts from the built-in tabs (`getTabs()` changes them); false makes `getTabs()` the whole list.
@@ -998,6 +1008,14 @@ abstract class Resource
     }
 
     /**
+     * @return class-string<Exporter>|null
+     */
+    public function getExporter(): ?string
+    {
+        return static::$exporter;
+    }
+
+    /**
      * Whether the user may take the action (`view`, `create`, `edit`, `delete`), on the record when one is given.
      * By default the permission `<key>.<action>`. A site may narrow it; Hata asks `allows()`, which also holds a
      * read-only resource to `view`.
@@ -1008,12 +1026,12 @@ abstract class Resource
     }
 
     /**
-     * What Hata asks before it shows or takes an action: nothing but `view` on a read-only resource (even for a
+     * What Hata asks before it shows or takes an action: nothing but `view` and `export` on a read-only resource (even for a
      * super-admin, who passes every Gate check), else the resource's `can()`.
      */
     final public function allows(string $action, HataUser $user, ?Model $record = null): bool
     {
-        if ($action !== 'view' && $this->readOnly()) {
+        if ($this->readOnly() && ! in_array($action, ['view', 'export'], true)) {
             return false;
         }
 
