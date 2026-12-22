@@ -532,13 +532,24 @@ abstract class RelationManager extends Component implements HasActions
             return VendorTranslations::label(static::$title);
         }
 
-        $line = 'hata_resources.'.$this->ownerResource.'.relations.'.static::$relationship.'.label';
+        $line = $this->translationKey('label');
 
         if (Lang::has($line)) {
             return VendorTranslations::label($line);
         }
 
         return $this->relatedResource()?->pluralModelLabel() ?? Str::headline(static::$relationship);
+    }
+
+    /**
+     * The key of one of the manager's lines, among its parent resource's: `hata_resources.<owner
+     * key>.relations.<relationship>.<line>`, in the files the parent reads (`Resource::translationKey()`).
+     */
+    protected function translationKey(string $line): string
+    {
+        $line = 'relations.'.static::$relationship.'.'.$line;
+
+        return app(Resources::class)->find($this->ownerResource)?->translationKey($line) ?? "hata_resources.{$this->ownerResource}.{$line}";
     }
 
     /**

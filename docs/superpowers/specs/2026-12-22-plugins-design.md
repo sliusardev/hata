@@ -1,6 +1,6 @@
 # Plugins: a package connects to a panel in one line
 
-Date: 2026-12-22. Target: v0.34.0. Status: **designed**, the scope approved by the owner; "Call" marks the author's
+Date: 2026-12-22. Target: v0.34.0. Status: **released in v0.34.0**, the scope approved by the owner; "Call" marks the author's
 decision, open to correction. Roadmap item 1.
 
 ## Intent
@@ -138,3 +138,18 @@ None for the owner.
 ## Changes
 
 - 2026-12-22: written.
+- 2026-12-22: Task 1 built as designed. Added: a malformed plugin id is refused too, and `boot()` runs after Hata's own menu
+  entries as well, so a plugin may change those.
+- 2026-12-22: Task 2. The labels are not `hata-shop::resources` per class but one namespace, `translationPrefix()` returning
+  `hata-shop::`: content types, which are resources too, already had this method with this meaning. It also names the
+  permissions, which a resource registers itself, so a package lists them nowhere (the "Permission labels: ready" row was
+  wrong: they were always read from the site's file).
+- 2026-12-22: a site renames a package's line in `lang/vendor/<package>`, Laravel's own way, not in its `hata_resources.php`:
+  no second lookup for each label, and it is how Hata's own lines are changed already.
+- 2026-12-22: the test package is `workbench/packages/reviews`. A second test application now joins the test's
+  transaction (`joinTestTransaction()`), so a module's test may save.
+- 2026-12-22: added `theme_view()`: a theme is put in use only when Hata asks for one, so a package's own route that named
+  `theme::…` itself would have drawn its own view with no word why.
+- 2026-12-22, the final review: a menu asked for in `register()` built the panels again without end, and a plugin given
+  after they were built was half registered in silence; both are refused now with the reason. A package's settings page
+  opens in any panel that lists it, which the spec denied.

@@ -69,7 +69,7 @@ class (`docs/specs/package.md`, "Renamed in 0.9.0"; decision 91).
 
 `php artisan hata:install` writes `app/Providers/HataProvider.php` from `stubs/hata-provider.stub` and lists it in `bootstrap/providers.php`. It is the site's file: its `boot()` starts with one active line, `Hata::assets()->add('build', ['resources/css/admin.css'])` (the site's own admin CSS, [widgets](widgets.md), "Your own classes in the admin"; since v0.27.0), and every other example is commented out (the menu, the top bar, `Hata::dashboard()->add(…)` and `->remove('recent-changes')`, `Hata::widgets('resources.users')->add(WidgetEntry::make(…))` and `->footer()`, the lists, the form cards, …); the installer never overwrites it, and Hata never changes it again. The stub imports the classes its examples use; Pint may remove the imports while every example is commented out. A site installed before v0.4.0 runs `php artisan hata:install` again (it skips what is done) or copies the stub. A module registers in its own provider's `boot()` the same way.
 
-**`php artisan hata:admin`** prints, per registry, what is registered (key, order, permission, the route or component),
+**`php artisan hata:admin`** prints the plugins of each panel that has any ([panels](panels.md), "Plugins") and, per registry, what is registered (key, order, permission, the route or component),
 the entries that were left out with their problem, and the `modify()` and `remove()` calls that matched nothing
 ("Unmatched:"). For each targeted registry it prints one table per target that received a call (`List columns [resources.users]`,
 `List columns [content.posts]`, `Form cards [profile]`, …), listing what that list or form resolves, Hata's own entries

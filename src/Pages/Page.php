@@ -35,6 +35,7 @@ use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Admin\Lists\TableColumns;
 use Hata\Support\Admin\PageWidgets;
+use Hata\Support\Translation\HasTranslationPrefix;
 use Hata\Support\Translation\VendorTranslations;
 use Hata\Tables\Columns\Column;
 use Hata\Tables\Columns\Layout\Component as LayoutComponent;
@@ -112,6 +113,7 @@ abstract class Page extends Component implements HasActions, HasPageWidgets
     use HasFormExtensions;
     use HasListExtensions;
     use HasListTabs;
+    use HasTranslationPrefix;
     use InteractsWithForm {
         __get as protected formProperty;
     }
@@ -159,11 +161,20 @@ abstract class Page extends Component implements HasActions, HasPageWidgets
     }
 
     /**
+     * The key of one of the page's lines: `hata_pages.<key>.<line>` in the site's lang files, or the package's
+     * `<namespace>pages.<key>.<line>` (`translationPrefix()`).
+     */
+    final public function translationKey(string $line): string
+    {
+        return "{$this->translationGroup('pages')}.{$this->key()}.{$line}";
+    }
+
+    /**
      * The site's `hata_pages.<key>.label`: the menu item, the header and the title.
      */
     public function title(): string
     {
-        return (string) __("hata_pages.{$this->key()}.label");
+        return (string) __($this->translationKey('label'));
     }
 
     /**
@@ -443,7 +454,7 @@ abstract class Page extends Component implements HasActions, HasPageWidgets
     {
         $key = $this->key();
 
-        return ActionList::compile($base, $map, $placement, [$this->target()], "the page [{$key}]", "hata_pages.{$key}.actions", known: $known)->all();
+        return ActionList::compile($base, $map, $placement, [$this->target()], "the page [{$key}]", $this->translationKey('actions'), known: $known)->all();
     }
 
     /**
@@ -899,17 +910,16 @@ abstract class Page extends Component implements HasActions, HasPageWidgets
      */
     protected function formLabels(): array
     {
-        $key = $this->key();
-        $labelKey = fn (Field $field): string => $field->labelKey ?? "hata_pages.{$key}.fields.".ResourceForm::labelName($field);
+        $labelKey = fn (Field $field): string => $field->labelKey ?? $this->translationKey('fields.'.ResourceForm::labelName($field));
 
         return [
             fn (Field $field): string => VendorTranslations::fieldLabel($labelKey($field)),
-            function (Placeholder $field) use ($key): ?string {
+            function (Placeholder $field): ?string {
                 if ($field->labelKey !== null) {
                     return $field->heading();
                 }
 
-                $line = "hata_pages.{$key}.fields.{$field->name}";
+                $line = $this->translationKey("fields.{$field->name}");
 
                 return Lang::has($line) ? VendorTranslations::label($line) : null;
             },

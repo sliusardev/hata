@@ -238,6 +238,8 @@ registered once per view factory when a theme is first put in use):
 Global helpers (`src/Themes/helpers.php`, autoloaded through `composer.json` → `autoload.files`, each guarded by
 `function_exists`): `theme()` returns the `ActiveTheme` or null; `theme('phone', 'x')` the setting of the theme in use,
 or the default without a theme; `theme_asset('css/site.css')` the asset's address, or `''` without a theme.
+`theme_view('shop.cart', 'hata-shop::cart')` is for a package's own public route: the theme's view when it has one, else the
+package's ([panels](panels.md), "Plugins").
 `theme_vite()` the tags of entries built by the site's Vite, with a fallback (see "Building with Vite").
 `blocks('footer')` returns the blocks of a position drawn (an `HtmlString`, what `@hataBlocks('footer')` prints) and
 `blocks_in('footer')` the list of block records shown there (see "Blocks in a theme"). `records()`,

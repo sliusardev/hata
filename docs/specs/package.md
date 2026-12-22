@@ -103,6 +103,19 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.34.0 (plugins)
+
+Decision 127; the reference is [panels](panels.md), "Plugins". Nothing to migrate, no assets changed.
+
+- **`Hata\Panels\Plugin`**, `Panel::plugin()`, `plugins()`, `getPlugins()`, `hasPlugin()`, `getPlugin()`: a package is
+  switched on in a panel by one line. `hata:admin` lists each panel's.
+- **`Panel::resources()`, `pages()` and `widgets()` add** to what was listed before; they replaced it. A subclass that
+  called one to drop its parent's list must not call the parent's instead.
+- **`theme_view('shop.cart', 'hata-shop::cart')`**: the view of a package's own public route, the theme's when it has one.
+- **`translationPrefix()`** on resources and pages, as content types had: a package's labels and permission names come from
+  its own files. A site's resource or page that has a method of its own named `translationPrefix`, `translationGroup` or
+  `translationKey` renames it.
+
 ### What changed for v0.33.0 (public forms)
 
 Decision 125; the reference is [inbox](inbox.md). To update: `composer update sliusardev/hata` (a new helper file is

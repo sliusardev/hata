@@ -48,6 +48,7 @@
     },
     "autoload-dev": {
         "psr-4": {
+            "Acme\\Reviews\\": "workbench/packages/reviews/src/",
             "App\\": "workbench/app/",
             "Database\\Factories\\": "workbench/database/factories/",
             "Database\\Seeders\\": "workbench/database/seeders/",

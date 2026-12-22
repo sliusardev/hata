@@ -1449,7 +1449,7 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
                 'cancel' => CancelAction::make()->url(fn (): string => $this->returnAddress()?->url() ?? $resource->getUrl()),
             ];
 
-            return ActionList::compile($base, $resource->getFormActions(), 'form', [$resource->target()], "the resource [{$resource->key()}]", "hata_resources.{$resource->key()}.actions", known: ResourceListActions::NAMES['form'])->all();
+            return ActionList::compile($base, $resource->getFormActions(), 'form', [$resource->target()], "the resource [{$resource->key()}]", $resource->translationKey('actions'), known: ResourceListActions::NAMES['form'])->all();
         }
 
         if ($placement !== 'header') {
@@ -1458,7 +1458,7 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
 
         $page = $this->recordId === null ? 'create' : 'edit';
 
-        return ActionList::compile($page === 'edit' ? $this->editHeaderActions() : [], $resource->getHeaderActions($page), 'header', [$resource->target()], "the resource [{$resource->key()}]", "hata_resources.{$resource->key()}.actions", page: $page, optional: ResourceListActions::OPTIONAL, known: ResourceListActions::HEADER_NAMES[$page])->all();
+        return ActionList::compile($page === 'edit' ? $this->editHeaderActions() : [], $resource->getHeaderActions($page), 'header', [$resource->target()], "the resource [{$resource->key()}]", $resource->translationKey('actions'), page: $page, optional: ResourceListActions::OPTIONAL, known: ResourceListActions::HEADER_NAMES[$page])->all();
     }
 
     /**

@@ -9,6 +9,7 @@ parameters:
         - database/
         - routes/
         - workbench/app/
+        - workbench/packages/
 
     level: 7
 

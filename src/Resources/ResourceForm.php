@@ -71,20 +71,18 @@ class ResourceForm extends Form
 
         $this->declared = $this->declaredFields();
 
-        $key = $resource->key();
-
         $this->labelsUsing(
             fn (Field $field): string => VendorTranslations::fieldLabel($this->labelKeyFor($field)),
-            function (Placeholder $field) use ($key): ?string {
+            function (Placeholder $field) use ($resource): ?string {
                 if ($field->labelKey !== null) {
                     return $field->heading();
                 }
 
-                $line = "hata_resources.{$key}.fields.{$field->name}";
+                $line = $resource->translationKey("fields.{$field->name}");
 
                 return Lang::has($line) ? VendorTranslations::label($line) : null;
             },
-            fn (Field $field): string => $field->labelKey ?? "hata_resources.{$key}.fields.".self::labelName($field),
+            fn (Field $field): string => $field->labelKey ?? $resource->translationKey('fields.'.self::labelName($field)),
         );
     }
 
@@ -599,7 +597,7 @@ class ResourceForm extends Form
      */
     public function rowLabelFor(HasManyRepeater $field, Field $subField): string
     {
-        return VendorTranslations::label($subField->labelKey ?? "hata_resources.{$this->resource->key()}.rows.{$field->relation}.{$subField->name}");
+        return VendorTranslations::label($subField->labelKey ?? $this->resource->translationKey("rows.{$field->relation}.{$subField->name}"));
     }
 
     /**

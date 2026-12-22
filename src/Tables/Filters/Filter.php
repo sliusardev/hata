@@ -135,12 +135,10 @@ abstract class Filter
             throw new InvalidArgumentException("The SelectFilter [{$this->name}] of [{$owner->key()}] offers nothing: give it options() or relationship().");
         }
 
-        $prefix = $owner instanceof Page ? 'hata_pages' : 'hata_resources';
-
         return new TableFilter(
             key: $this->name,
             // a relation manager without a related resource has no site lines of its own: the name made readable
-            label: $this->label ?? ($owner instanceof RelationManager ? Str::headline($this->name) : "{$prefix}.{$owner->key()}.fields.{$this->name}"),
+            label: $this->label ?? ($owner instanceof RelationManager ? Str::headline($this->name) : $owner->translationKey("fields.{$this->name}")),
             options: $this->optionsReader($owner),
             apply: $this->applier($owner),
             order: $order,

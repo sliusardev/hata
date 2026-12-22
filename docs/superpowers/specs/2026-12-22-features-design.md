@@ -35,10 +35,14 @@ Hata::features()->add(
     Feature::make('quick-order')
         ->label('hata-shop::features.quick_order.label')
         ->description('hata-shop::features.quick_order.description')
-        ->group('hata-shop::features.group')
+        ->category('shop')
         ->default(true),
 );
 ```
+
+**Categories** are declared in code too: `Hata::features()->category('shop', 'hata-shop::features.category', order: 20)`. Hata has `site` ("Site"),
+where a feature without a category goes. A package adds its own, or puts a feature into one that is there; a site may move a
+feature to another category with `modify()`. A category with no features is not shown.
 
 `Hata\Features\Features` stands on Hata's registry base, so `modify()` and `remove()` work: a site may change a package's default,
 or remove the switch, and the feature then stays at its default.
@@ -59,14 +63,18 @@ or remove the switch, and the feature then stays at its default.
 
 - One setting, `features`: a JSON of the keys whose state differs from the default. A key whose package is gone is kept, so
   the choice is there when the package returns.
-- A page "Features" in Site settings: a card per group, a switch a row with its name and one sentence saying **what a visitor will
-  notice**. The permission is `settings.edit`, as on the other tabs. The page is not shown while no feature is declared.
+- **A page of its own, "Features"** (`<admin>/features`, menu group Administration), not a tab of Site settings (owner, 2026-12-22).
+  Permissions of its own, `features.view` and `features.edit`, so a role can be given the switches without the other settings.
+  The menu item is not shown while no feature is declared.
+- **Split into categories** (owner, 2026-12-22): each category is a card with its name and its switches, in the order the code gives. With
+  more than one category there are tabs above, "All" first, and a search by name once there are more than ten features (Call).
+- A row is one feature: its name, one sentence saying **what a visitor will notice**, the switch.
 - Saving changes the site at once. The change is one of the sitemap's settings, since a feature may hide pages.
 
 ## Hata's own feature
 
 `forms`, on by default. Off:
-- `hata_form_url()` gives null and `POST /f/{code}` answers as for a form switched off; nothing is stored or sent.
+- `hata_form_url()` gives an empty string (as for an unknown key, but with no warning) and `POST /f/{code}` answers as for a form switched off; nothing is stored or sent.
 - A theme shows its form inside `@hataFeature('forms')`; the guide and the example HTML say so.
 - **In the admin nothing is hidden:** old messages stay readable, and the Forms pages say that forms are off for the whole site,
   with a link to the switch.
@@ -81,7 +89,7 @@ A check: one look into an array read already. No feature asked: nothing. Asserte
 ## Tasks
 
 1. `Feature`, `Features`, storage, the check, Blade, the helper, the middleware; unknown keys; cached config and routes; a worker that lives long.
-2. The settings page; `hata:admin` lists the features; a look in the browser.
+2. The Features page with its categories and permissions; `hata:admin` lists the features; a look in the browser.
 3. `forms` as the first feature, with the notice in the admin.
 4. Spec `docs/specs/features.md`, the guide and the theme guide, the decision. Suites, v0.35.0.
 
@@ -98,3 +106,4 @@ A check: one look into an array read already. No feature asked: nothing. Asserte
 ## Changes
 
 - 2026-12-22: written.
+- 2026-12-22: a page of its own instead of a tab of Site settings, and categories (owner).

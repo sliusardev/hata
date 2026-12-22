@@ -50,6 +50,7 @@ class PartnersPanelProvider extends PanelProvider
             ->resources([OrderResource::class])
             ->pages([ReportsPage::class])
             ->widgets([...])
+            ->plugins([ShopPlugin::make()])   // packages switched on here (below)
             ->middleware([...])               // extra route middleware, before `auth`
             ->authMiddleware([...]);          // after `auth`
     }
@@ -88,6 +89,8 @@ class PartnersPanelProvider extends PanelProvider
   `databaseNotificationsPolling('30s')` turns polling on (the method's own default is `30s`, the panel's is null). A
   panel without the bell pays nothing: no query, no component, no `wire:poll`. The interval is a `wire:poll` one
   (`30s`, `5000ms`), anything else refused; null polls never.
+- `resources()`, `pages()` and `widgets()` **add** to what was listed before and drop a repeat, as Filament's do, so a
+  subclass or a plugin never removes another's.
 - Reserved for later, and refused now with "not supported yet": `login()`, `authGuard()`, `tenant()`.
 
 ### Validation (while routes register)
@@ -99,6 +102,41 @@ Paths are unique, one segment, not a content language code or prefix variant, no
 route. A refusal names the panel and the path. The admin's path is resolved where Hata's own admin routes load
 (`routes/admin.php`, before the site's routes), as before panels, and not again here, so a site route under it
 (`/admin/export`) still boots. `hata:panel` asks `PanelPath::resolve()` before it writes anything.
+
+## Plugins (v0.34.0)
+
+A package shows its screens in a panel through a class that implements `Hata\Panels\Plugin` (Filament's `Plugin`), and
+a site switches it on with one line: `->plugins([ShopPlugin::make()])`. A package installed but not listed shows nothing
+in any panel.
+
+| Method of `Plugin` | When it runs | What belongs there |
+|---|---|---|
+| `getId(): string` | | `shop`: lowercase letters, digits and hyphens, unique in the panel |
+| `register(Panel $panel)` | at once, inside `plugin()`, once per application instance | `resources()`, `pages()`, `widgets()`. Configuration only: routes do not exist yet |
+| `boot(Panel $panel)` | once, the first time a request uses the panel, after the panel's widgets, theme and Hata's own entries, before the provider's `boot()` | menu groups and items, topbar items, assets |
+
+- On `Panel`: `plugin()`, `plugins()`, `getPlugins()` (by id), `hasPlugin($id)`, `getPlugin($id)` (an unknown id is refused,
+  naming the ids the panel has).
+- `id()` comes before `plugin()`: a panel without an id refuses a plugin (`LogicException`). A malformed id, and a
+  second plugin with an id the panel has, are refused with the class names (`InvalidArgumentException`).
+- `menu()`, `topbar()`, `dashboard()` and `assets()` in `register()` (or in a provider's `panel()`) are refused: they belong in
+  `boot()`. So is a plugin given once the panels are built, from a provider's `boot()` or later (`LogicException`).
+- The same plugin in two panels is two objects, each with its own settings.
+- `hata:admin` lists the plugins of each panel that has any.
+- What the whole site has (config, migrations, translations, public routes, permissions, setting keys) is loaded by the
+  package's own service provider, not by the plugin.
+- **What a package uses besides the plugin**, each proved by the test package in `workbench/packages/reviews`:
+
+  | Need | How |
+  |---|---|
+  | Labels of its resources, pages and their permissions | `translationPrefix()` returns `'hata-shop::'` ([resources](resources.md), "Labels") |
+  | Giving roles the new permissions | the resources and pages register them; the site runs `hata:permissions-sync` after an install or an update |
+  | A settings page | `SiteSettings::define()` in the service provider, a `SettingsPage` in the plugin's `pages()`. It opens in each panel that lists the plugin, for who has its permission (`settings.edit` by default), and changes the whole site's settings: a plugin meant for other panels too leaves the page out there (`$panel->isAdmin()`) |
+  | Letters, the bell, message channels | `Notification`, `Hata::channels()` in the service provider |
+  | Public pages of its resources | a resource's public address ([resources](resources.md)); a theme draws them as `theme::resources.<key>.show` |
+  | Views of its own public routes that a theme may replace | `view(theme_view('shop.cart', 'hata-shop::cart'), $data)`, the routes inside `Route::localized()`: without a theme, or without `shop/cart.blade.php` in it, the package's own is drawn. Not `view()->first(['theme::…'])`: a theme is put in use only when Hata asks for one |
+
+- Cost: none without plugins; public pages boot no panel, so they never run a plugin's `boot()`.
 
 ## A panel's own look (v0.32.0)
 

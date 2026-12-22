@@ -361,10 +361,10 @@ trait HasRelationDialog
         $lines = function (string $name): array {
             $related = $this->relatedResource();
 
-            $lines = ['hata_resources.'.$this->ownerResource.'.relations.'.static::$relationship.'.fields.'.$name];
+            $lines = [$this->translationKey("fields.{$name}")];
 
             if ($related !== null) {
-                $lines[] = 'hata_resources.'.$related->key().'.fields.'.$name;
+                $lines[] = $related->translationKey("fields.{$name}");
             }
 
             return $lines;

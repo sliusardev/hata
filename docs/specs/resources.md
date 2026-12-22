@@ -238,6 +238,22 @@ return [
   `hata_resources.<related key>.fields.<name>`, else the headline of the field's name (`serial_number` → "Serial
   Number"), never a raw key. A `Placeholder` there reads the same two lines, else has no heading.
 
+**A package's resource** names its translation namespace once, and every key above is read from the package's files:
+
+```php
+public function translationPrefix(): string
+{
+    return 'hata-shop::';   // hata-shop::resources.<key>.*, hata-shop::permissions.*
+}
+```
+
+It covers the labels of the resource, its fields, columns, filters, actions, rows and relation managers, and of the permissions
+the resource registers (`hata-shop::permissions.groups.<key>`, `….items.<key>.<ability>`). A key a `Section`, a `Tab` or a
+`label()` is given is written in full. `translationKey('fields.name')` gives a line's full key. The default, `''`, is the
+site's files. A content type has the same method ([content](content.md)); the actions and relations of the types Hata ships
+(`hata::`) stay the site's `hata_resources.<key>.*`. A site changes one line of a package as Laravel has it, in
+`lang/vendor/hata-shop/<locale>/resources.php`.
+
 The file is `hata_resources.php`, not `resources.php`: Laravel reads a key without a dot (`__('Resources')`) as a whole
 group file, so a site file named like a plain label would turn that label into an array. Hata draws its labels through
 `VendorTranslations::label()`, which falls back to the text when `__()` returns an array.

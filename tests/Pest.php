@@ -16,6 +16,8 @@ use Hata\Support\Permissions\PermissionRegistry;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Container\Container;
 use Illuminate\Filesystem\FilesystemAdapter;
+use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Testing\DatabaseTransactionsManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
@@ -353,6 +355,27 @@ function toastOf(string $status, ?string $title = null): Closure
 }
 
 /**
+ * Tells a second application that the test's transaction is open on the connection it was given, as `RefreshDatabase`
+ * told the first: a transaction of the code is then a savepoint, and what waits for its commit runs after it.
+ */
+function joinTestTransaction(Application $app, int $level): void
+{
+    if ($level === 0) {
+        return;
+    }
+
+    $connection = $app->make('db')->connection();
+    $manager = new DatabaseTransactionsManager([$connection->getName()]);
+    $app->instance('db.transactions', $manager);
+    $connection->setTransactionManager($manager);
+    $manager->begin($connection->getName(), $level);
+
+    (function () use ($level): void {
+        $this->transactions = $level;
+    })->call($connection);
+}
+
+/**
  * Runs the test against a second application booted with the module providers after Hata's (so their pages get their
  * routes), over this test's database, and puts the first one back after.
  *
@@ -363,12 +386,14 @@ function withClusterModules(TestCase $case, array $providers, Closure $test): vo
     (function () use ($providers, $test): void {
         $original = $this->app;
         $pdo = DB::connection()->getPdo();
+        $level = DB::connection()->transactionLevel();
 
         TestCase::$moduleProviders = $providers;
 
         try {
             $this->app = $this->createApplication();
             $this->app['db']->connection()->setPdo($pdo);
+            joinTestTransaction($this->app, $level);
             // The second application read the site settings at boot through a connection of its own, outside this
             // test's transaction: none on MySQL and PostgreSQL (a fresh SQLite memory database has no table, so
             // nothing was kept there). Read them again over the test's connection.
@@ -392,13 +417,14 @@ function withClusterModules(TestCase $case, array $providers, Closure $test): vo
  * in the config that the registries read at boot), over this test's database, and puts the first one back after.
  *
  * @param  array<string, mixed>  $config
+ * @param  list<class-string>  $providers  module providers booted after Hata's
  */
-function withBootConfig(TestCase $case, array $config, Closure $test): void
+function withBootConfig(TestCase $case, array $config, Closure $test, array $providers = []): void
 {
     TestCase::$bootConfig = $config;
 
     try {
-        withClusterModules($case, [], $test);
+        withClusterModules($case, $providers, $test);
     } finally {
         TestCase::$bootConfig = [];
     }

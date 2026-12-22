@@ -703,7 +703,7 @@ final class Pages extends Registry
         }
 
         if ($ownsPermission) {
-            $this->permissions->register($key, ['view'], 'hata_permissions');
+            $this->permissions->register($key, ['view'], $instance->translationGroup('permissions'));
         }
 
         if ($layout !== null) {
