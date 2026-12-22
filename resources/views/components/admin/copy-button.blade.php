@@ -4,11 +4,12 @@
 
     @prop text   the text to copy
     @prop label  the button's text; without it an icon with the name in its tooltip
+    @prop size   the Flux button's size
 --}}
-@props(['text', 'label' => null])
+@props(['text', 'label' => null, 'size' => 'sm'])
 
 <flux:button
-    size="sm"
+    :size="$size"
     icon="clipboard"
     :aria-label="$label ?? __('hata::common.copy.action')"
     :tooltip="$label === null ? __('hata::common.copy.action') : null"

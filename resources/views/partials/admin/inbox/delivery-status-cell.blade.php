@@ -3,7 +3,7 @@
     md, where the target has no column, it stands here too. Receives $record.
 --}}
 @php
-    $shown = fn (?\Illuminate\Support\Carbon $time): ?string => $time?->copy()->tz(config('hata.panel.timezone'))->isoFormat('ll, LT');
+    $shown = fn (?\Carbon\CarbonInterface $time): ?string => $time?->copy()->tz(config('hata.panel.timezone'))->isoFormat('ll, LT');
     $notes = array_filter([
         $record->status === \Hata\Enums\DeliveryStatus::Sent ? $shown($record->sent_at) : null,
         $record->attempts > 1 ? trans_choice('hata::inbox.deliveries.attempts', $record->attempts) : null,

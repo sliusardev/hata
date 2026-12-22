@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Hata\Enums\DeliveryStatus;
 use Hata\Enums\MessageStatus;
 use Hata\Hata;
@@ -14,6 +15,7 @@ use Hata\Testing\AssertsListQueries;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
@@ -358,6 +360,17 @@ describe('deliveries', function () {
             ->assertSee(['Webhook', 'https://example.com/…', __('hata::inbox.delivery_status.failed'), __('hata::inbox.errors.http', ['code' => 500])])
             ->assertDontSee('top-secret')->assertDontSee('hidden-path');
     });
+
+    it('shows the times on a site whose dates are immutable', function () {
+        inboxReader();
+        Date::use(CarbonImmutable::class);
+        $message = inboxMessage();
+        InboxDelivery::factory()->for($message, 'message')->create(['status' => DeliveryStatus::Sent, 'sent_at' => now()]);
+        InboxDelivery::factory()->for($message, 'message')->create(['attempts' => 1, 'error' => 'x', 'next_attempt_at' => now()->addMinute()]);
+
+        deliveriesOf($message)->assertOk()->assertSee(DeliveryStatus::Sent->label());
+        messagePage($message)->assertOk();
+    })->after(fn () => Date::useDefault());
 
     it('sends a failed one again', function () {
         $form = InboxForm::factory()->create();
