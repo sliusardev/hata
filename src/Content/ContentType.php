@@ -29,6 +29,7 @@ use Hata\Resources\Resources;
 use Hata\Rules\PublicSlug;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Content\ContentTypes;
+use Hata\Support\Content\PublicEntries;
 use Hata\Support\Database\ColumnsSql;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Tables\Columns\Column;
@@ -372,11 +373,10 @@ abstract class ContentType extends Resource
             return null;
         }
 
-        $types = app(ContentTypes::class);
-        $keys = array_values(array_filter($this->taxonomyOf(), fn (string $key): bool => $types->isActive($key) && $types->get($key)->routable()));
+        $types = array_filter(app(ContentTypes::class)->routable(), fn (ContentType $type): bool => in_array($type->key(), $this->taxonomyOf(), true));
 
         /** @var Builder<Model> */
-        return $record->termRecords()->getQuery()->whereIn('entries.type', $keys)->public();
+        return PublicEntries::ofTypes($record->termRecords()->getQuery(), $types);
     }
 
     /**
@@ -556,12 +556,12 @@ abstract class ContentType extends Resource
     }
 
     /**
-     * Whether the type has a public list of its records at its base in a language: a routable type with a base,
-     * never a taxonomy (its terms are the lists) and never one at the root (pages).
+     * Whether the type has a public list of its records at its base in a language: a routable type with a base and
+     * `hasPublicList()` (never a taxonomy by default: its terms are the lists), never one at the root (pages).
      */
     public function hasList(string $locale): bool
     {
-        return ! $this->isTaxonomy() && ! in_array($this->publicBase($locale), [null, ''], true);
+        return $this->hasPublicList() && ! in_array($this->publicBase($locale), [null, ''], true);
     }
 
     /**

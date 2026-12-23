@@ -1,10 +1,16 @@
 <?php
 
+use Hata\Blocks\MenuLink;
+use Hata\Blocks\MenuResolver;
+use Hata\Content\Types\PagesType;
+use Hata\Content\Types\PostsType;
+use Hata\Content\Types\TagsType;
 use Hata\Models\Entry;
 use Hata\Models\Media;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\PublicRecords;
 use Hata\Support\Settings\SiteSettings;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Tests\Fixtures\ProductsType;
 
@@ -107,4 +113,50 @@ test('home_url() and list_url() are the addresses in the page\'s language', func
     expect(home_url())->toBe(url('/'))
         ->and(list_url('products'))->toBe(url('/products'))
         ->and(content_type('products')?->key())->toBe('products');
+});
+
+test('a type\'s own public query leaves its records out of lists, subpages, parents, menus and term pages', function () {
+    app(ContentTypes::class)->register(new class extends PagesType
+    {
+        public function key(): string
+        {
+            return 'docs';
+        }
+
+        public function base(string $locale): ?string
+        {
+            return 'docs';
+        }
+
+        public function getPublicEloquentQuery(): Builder
+        {
+            return parent::getPublicEloquentQuery()->where('title', '!=', 'Secret');
+        }
+    });
+    app(ContentTypes::class)->register(new class extends PostsType
+    {
+        public function getPublicEloquentQuery(): Builder
+        {
+            return parent::getPublicEloquentQuery()->where('title', '!=', 'Secret');
+        }
+    })->register(new TagsType);
+    $section = Entry::factory()->published()->create(['type' => 'docs', 'title' => 'Section', 'slug' => 'section', 'path' => 'section']);
+    $open = Entry::factory()->published()->childOf($section)->create(['type' => 'docs', 'title' => 'Open', 'slug' => 'open']);
+    $secret = Entry::factory()->published()->childOf($section)->create(['type' => 'docs', 'title' => 'Secret', 'slug' => 'secret']);
+    $under = Entry::factory()->published()->childOf($secret)->create(['type' => 'docs', 'title' => 'Under', 'slug' => 'under']);
+    $post = Entry::factory()->published()->create(['type' => 'posts', 'title' => 'Secret', 'slug' => 'post', 'path' => 'post']);
+    $tag = Entry::factory()->published()->create(['type' => 'tags', 'title' => 'News', 'slug' => 'news', 'path' => 'news']);
+    $post->terms()->attach($tag->id);
+
+    $links = app()->makeWith(MenuResolver::class, ['locale' => 'en']);
+    $entry = fn (Entry $record): array => ['kind' => MenuLink::KIND_ENTRY, 'group' => $record->entry_group_id];
+    $links->load(array_filter([MenuLink::from($entry($open)), MenuLink::from($entry($secret))]));
+
+    expect(records('docs')->modelKeys())->toBe([$section->id, $open->id, $under->id])
+        ->and($section->subpages()->modelKeys())->toBe([$open->id])
+        ->and($under->parentPage())->toBeNull()
+        ->and($open->parentPage()?->id)->toBe($section->id)
+        ->and($links->link($entry($open))['url'] ?? null)->toBe(url('/docs/section/open'))
+        ->and($links->link($entry($secret)))->toBeNull()
+        ->and($tag->type()->getPublicRecordsQuery($tag)?->count())->toBe(0);
 });

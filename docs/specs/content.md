@@ -1472,10 +1472,12 @@ content type is on), then the other resources', then a module source's (each `<u
   public record of its language: one more query, only for such a home: `ResourceSource::newestPerType()`; the home
   records come by one query without bodies, `HomePage::all()`, none with the home type off) (none while no home record
   exists and the stored theme has no home view: the introduction is `noindex`); every public record of an active
-  routable type (the home type is not one: its records are the homes), a group of translations written together with `xhtml:link` alternates
-  (rows ordered by group and language); the list of a type with a base that has a public record in the language (a
-  taxonomy has no list: the router has none for a taxonomy base); every term with a public record of an active type
-  filed under it. The other resources' lists and records ([resources](resources.md), "Public
+  routable type in the sitemap (`inSitemap()`; the home type is not routable: its records are the homes), a group of translations written together with `xhtml:link` alternates
+  (rows ordered by group and language); the list of a type with a base and `hasPublicList()` that has a public record in the language (a
+  taxonomy has none by default); every term of a taxonomy in the sitemap with a public record of an active type
+  filed under it, whether or not that type is in the sitemap. Public means the page opens: a type's own
+  `getPublicEloquentQuery()` counts (`Hata\Support\Content\PublicEntries`, a subquery in the same statements, no query
+  more). The other resources' lists and records ([resources](resources.md), "Public
   pages: the sitemap and `resource_records()`").
 - Headers: `Content-Type: application/xml; charset=utf-8`, `Cache-Control: public, max-age=3600` and `Last-Modified`
   from one query: the latest of `entries.updated_at` (trashed included), the latest `published_at` that has come (a
