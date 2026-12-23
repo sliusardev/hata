@@ -190,6 +190,22 @@ it('keeps the source\'s undeclared keys on every record when an editor creates a
         ->and($en->fresh()?->specs)->toBe(['color' => 'green', 'legacy' => 'x']);
 });
 
+it('keeps the group\'s key of a disabled shared field in a JSON column on a new translation, never its default', function () {
+    $en = storedGadget('Lamp', ['color' => 'red', 'legacy' => 'x']);
+    $resource = new class extends SharedJsonGadgetResource
+    {
+        public function form(): array
+        {
+            return [TextInput::make('name')->required(), TextInput::make('specs.color')->shared()->disabled()->default('white')];
+        }
+    };
+
+    $uk = app(SaveRecord::class)->handle(gadgetUser(), $resource, null, ['name' => 'Лампа', 'specs' => ['color' => 'green']], translation: new NewTranslation('uk', $en));
+
+    expect($uk->fresh()?->getAttribute('specs'))->toBe(['color' => 'red', 'legacy' => 'x'])
+        ->and($en->fresh()?->specs)->toBe(['color' => 'red', 'legacy' => 'x']);
+});
+
 it('refuses a JSON column that holds both a shared field and a field of each translation', function () {
     expect(fn () => app(Resources::class)->register(new MixedJsonGadgetResource))
         ->toThrow(ResourceRegistrationException::class, 'The JSON column [specs] of the resource [mixed-json-gadgets] holds both shared() fields and fields of each translation.');

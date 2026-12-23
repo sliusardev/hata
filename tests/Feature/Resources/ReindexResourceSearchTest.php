@@ -1,9 +1,13 @@
 <?php
 
+use App\Models\User;
+use Hata\Actions\Resources\SaveRecord;
+use Hata\Forms\Components\RichEditor;
 use Hata\Forms\Components\TextInput;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
 use Hata\Resources\Resources;
+use Hata\Support\Search\IndexText;
 use Hata\Tables\Columns\TextColumn;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -167,4 +171,51 @@ test('a searchable column with an enum or a date cast keeps its text in the inde
     expect(DB::table('fixture_machines')->where('id', $machine->id)->value('search_index'))->toStartWith('drill lathe-x2 2026-03-15')
         ->and($model->newQuery()->search('2026-03')->pluck('id')->all())->toBe([$machine->id])
         ->and($model->newQuery()->search('LATHE')->pluck('id')->all())->toBe([$machine->id]);
+});
+
+test('the index of a record with long fields fits the column, on a save and on a reindex', function () {
+    $resource = new class extends Resource
+    {
+        public static string $model = Machine::class;
+
+        public function key(): string
+        {
+            return 'wordy-machines';
+        }
+
+        public function form(): array
+        {
+            return [TextInput::make('name'), RichEditor::make('body')->searchable()];
+        }
+
+        public function table(): array
+        {
+            return [];
+        }
+    };
+    seedRolesAndPermissions();
+    app(Resources::class)->register($resource);
+    $words = str_repeat('Слово ', 5000);
+
+    $machine = app(SaveRecord::class)->handle(User::factory()->withRole('super-admin')->create(), $resource, null, ['name' => 'Drill', 'body' => "<p>{$words}</p>"]);
+
+    $index = $machine->fresh()?->getAttribute('search_index');
+    expect(mb_strlen($index))->toBeLessThanOrEqual(IndexText::FIELD_LIMIT)
+        ->and($index)->toStartWith('слово слово');
+
+    DB::table('fixture_machines')->update(['search_index' => 'stale']);
+    $this->artisan('hata:resources-reindex-search', ['resource' => 'wordy-machines'])->assertSuccessful();
+
+    expect($machine->fresh()?->getAttribute('search_index'))->toBe($index);
+});
+
+test('an index of many long fields is cut to the column\'s size, between characters', function () {
+    $index = Machine::searchableText(array_fill(0, 60, str_repeat('Ї', IndexText::FIELD_LIMIT)));
+
+    expect(strlen($index))->toBeLessThanOrEqual(IndexText::MAX_BYTES)->toBeGreaterThan(IndexText::MAX_BYTES - 4)
+        ->and(mb_check_encoding($index, 'UTF-8'))->toBeTrue();
+
+    DB::table('fixture_machines')->insert(['name' => 'Drill', 'search_index' => $index]);
+
+    expect(Machine::query()->value('search_index'))->toBe($index);
 });

@@ -475,11 +475,20 @@ abstract class Field
     }
 
     /**
+     * A stored value as a text input shows it: a number (an integer column under a plain text field) as text, nothing
+     * for other kinds, so a save never empties a number it could not show.
+     */
+    protected static function shownText(mixed $stored): string
+    {
+        return is_string($stored) || is_int($stored) || is_float($stored) ? (string) $stored : '';
+    }
+
+    /**
      * What a stored value adds to the search index: text and numbers as they are, nothing for other kinds.
      */
     public function searchText(mixed $stored): string
     {
-        return is_string($stored) || is_int($stored) || is_float($stored) ? (string) $stored : '';
+        return self::shownText($stored);
     }
 
     /**

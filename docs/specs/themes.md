@@ -1034,7 +1034,8 @@ language with their image loaded (`template` keeps the records given that templa
 first for a flat type and by address for a hierarchical one unless `newest` says otherwise; at most `PublicRecords::MAX`
 = 200, also without a limit; empty for a type that is not registered or is switched off), `Entry::subpages()` the public
 records directly under a record in its language, by address (empty for a flat type), and `Entry::parentPage()` the
-public record above it (null at the top or under a draft). Each costs one query (plus one for the images when any record
+public record above it (null at the top or under a draft). A record its type's own `getPublicEloquentQuery()` leaves out
+is in none of them. Each costs one query (plus one for the images when any record
 has one) and is remembered for the request by its arguments, so a view that asks twice (`isNotEmpty()`, then the loop)
 pays once; a page that calls none of them pays nothing. `content_type('posts')` is the type when it is switched on (else
 null), `list_url('posts')` the address of its list in the page's language (null without one) and `home_url()` the home

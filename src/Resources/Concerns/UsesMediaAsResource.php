@@ -4,6 +4,7 @@ namespace Hata\Resources\Concerns;
 
 use Hata\Contracts\HataUser;
 use Hata\Contracts\UsesMedia;
+use Hata\Forms\StoredValue;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
 use Hata\Resources\Resources;
@@ -50,7 +51,8 @@ trait UsesMediaAsResource
 
     /**
      * Takes a file that is being deleted out of the field (a file field is emptied, a gallery loses the item, rich
-     * text loses its images). Runs inside the delete's transaction.
+     * text loses its images); a file field only a relation manager's own form declares loses the id. Runs inside the
+     * delete's transaction, on the record read under a lock (`MediaUsage::forgetAll()`).
      */
     public function forgetMedia(string $field, int $mediaId): void
     {
@@ -58,12 +60,13 @@ trait UsesMediaAsResource
         $definition = $resource !== null ? ResourceForm::for($resource)->field($field) : null;
 
         if ($definition === null || ! $definition->holdsMedia()) {
-            return;
-        }
+            // a field only a relation manager's own form declares: an attribute without its definition
+            if (! array_key_exists($field, $this->getAttributes())) {
+                return;
+            }
 
-        $key = ResourceForm::storageKey($definition);
-
-        if ($key === null) {
+            $this->setAttribute($field, StoredValue::withoutMedia(null, $this->getAttribute($field), $mediaId));
+        } elseif (ResourceForm::storageKey($definition) === null) {
             $this->setAttribute($field, $definition->withoutMedia($this->getAttribute($field), $mediaId));
         } else {
             // a field in a JSON column: the column with the key's value changed, the others kept

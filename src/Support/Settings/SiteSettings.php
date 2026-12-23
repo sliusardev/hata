@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use LogicException;
 
 /**
@@ -33,6 +34,12 @@ class SiteSettings
     private static array $warned = [];
 
     public const string CACHE_KEY = 'site_settings';
+
+    /**
+     * A random text replaced after every save. The cached rows carry the one read before their query, so rows read
+     * before a save that committed meanwhile never count as current (`stored()`).
+     */
+    private const string VERSION_KEY = 'site_settings_version';
 
     /**
      * "Do not scale" is stored as 0, because a null value would remove the setting
@@ -109,7 +116,9 @@ class SiteSettings
     }
 
     /**
-     * Stored values, encrypted ones still encrypted. Empty while the settings table does not exist yet.
+     * Stored values, encrypted ones still encrypted. Empty while the settings table does not exist yet. One cache read
+     * (both keys together) per process; the rows are cached only with the version that was current before they were
+     * read, and never from inside a transaction, whose snapshot may be older than the version or never commit.
      *
      * @return array<string, mixed>
      */
@@ -120,14 +129,48 @@ class SiteSettings
         }
 
         try {
-            /** @var array<string, mixed> */
-            return $this->memo = Cache::rememberForever(
-                self::CACHE_KEY,
-                fn (): array => Setting::query()->pluck('value', 'key')->all(),
-            );
+            [self::CACHE_KEY => $cached, self::VERSION_KEY => $version] = Cache::many([self::CACHE_KEY, self::VERSION_KEY]);
+
+            if (is_string($version) && is_array($cached) && ($cached['version'] ?? null) === $version && is_array($cached['rows'] ?? null)) {
+                /** @var array<string, mixed> */
+                return $this->memo = $cached['rows'];
+            }
+
+            if (! is_string($version)) {
+                // add(): of two first readers one names the version, and a save's own is never replaced
+                Cache::add(self::VERSION_KEY, Str::random(20));
+                $version = Cache::get(self::VERSION_KEY);
+            }
+
+            /** @var array<string, mixed> $rows */
+            $rows = Setting::query()->pluck('value', 'key')->all();
+
+            if (is_string($version) && ! self::inTransaction()) {
+                Cache::forever(self::CACHE_KEY, ['version' => $version, 'rows' => $rows]);
+            }
+
+            return $this->memo = $rows;
         } catch (QueryException) {
             return [];
         }
+    }
+
+    /**
+     * Whether the settings' connection is inside a transaction that has not committed (a test's own is not one).
+     */
+    private static function inTransaction(): bool
+    {
+        return app('db.transactions')->callbackApplicableTransactions()->isNotEmpty();
+    }
+
+    /**
+     * Makes the cached rows stale for every process: the version changes, so rows another process read before this
+     * save, and is about to cache, are not used either.
+     */
+    private function expire(): void
+    {
+        Cache::forever(self::VERSION_KEY, Str::random(20));
+        $this->memo = null;
     }
 
     /**
@@ -136,10 +179,7 @@ class SiteSettings
      */
     public function forgetStored(): void
     {
-        DB::afterCommit(function (): void {
-            Cache::forget(self::CACHE_KEY);
-            $this->memo = null;
-        });
+        DB::afterCommit($this->expire(...));
     }
 
     public function has(string $key): bool
@@ -368,8 +408,7 @@ class SiteSettings
 
         // Inside an enclosing transaction (a library delete) the cache and the config change only once it commits.
         DB::afterCommit(function (): void {
-            Cache::forget(self::CACHE_KEY);
-            $this->memo = null;
+            $this->expire();
 
             $this->apply();
 
@@ -404,9 +443,6 @@ class SiteSettings
             }
         });
 
-        DB::afterCommit(function (): void {
-            Cache::forget(self::CACHE_KEY);
-            $this->memo = null;
-        });
+        DB::afterCommit($this->expire(...));
     }
 }

@@ -103,6 +103,17 @@ class MediaUsage extends Model
     }
 
     /**
+     * Forgets every usage of a model that is deleted for good (one query).
+     */
+    public static function forgetUsable(Model $usable): void
+    {
+        static::query()
+            ->where('usable_type', $usable->getMorphClass())
+            ->where('usable_id', $usable->getKey())
+            ->delete();
+    }
+
+    /**
      * What the usable calls this place; "Type #id" when it does not name itself or no longer exists.
      */
     public function label(): string
@@ -125,7 +136,9 @@ class MediaUsage extends Model
 
     /**
      * Tell every usable that implements UsesMedia to drop its reference to these files.
-     * Call before the media rows are deleted: the usage rows cascade away with them.
+     * Call before the media rows are deleted, in their transaction: the usage rows cascade away with them. Each
+     * usable is read again under a row lock first (one query per usage), so a save that committed since is not
+     * undone and a later one waits; in one order, by type and key, so two deletes do not deadlock.
      *
      * @param  iterable<Media>  $media
      */
@@ -138,9 +151,13 @@ class MediaUsage extends Model
         }
 
         foreach (array_chunk($ids, 500) as $chunk) {
-            foreach (static::query()->whereIn('media_id', $chunk)->get() as $usage) {
+            foreach (static::query()->whereIn('media_id', $chunk)->orderBy('usable_type')->orderBy('usable_id')->orderBy('id')->get() as $usage) {
                 $usable = $usage->usesMedia();
-                $usable?->forgetMedia($usage->field, $usage->media_id);
+                $usable = $usable?->newQueryWithoutScopes()->whereKey($usable->getKey())->lockForUpdate()->first();
+
+                if ($usable instanceof UsesMedia) {
+                    $usable->forgetMedia($usage->field, $usage->media_id);
+                }
             }
         }
     }

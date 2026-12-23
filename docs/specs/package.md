@@ -107,6 +107,15 @@ is chosen in Site settings → Languages and stored in `content.locales`. See `d
 
 To update: `composer update sliusardev/hata`, then `php artisan migrate`.
 
+- **Account** (decision 134; [account](account.md)): a changed password signs the user's other sessions out; another email address needs the
+  current password; the Security page's password confirmation holds for its actions too; five wrong passwords a minute; the last super
+  admin cannot delete their own account. A site's own page behind `password.confirm` is asked on its updates as well.
+- **Mail**: another SMTP host, port, encryption or username needs the password again ([site-settings](site-settings.md)).
+- **Translations**: a new translation keeps the group's value of a `shared()` field its form does not take, never the field's default.
+- **Sitemap, menus and lists of content** follow a type's `hasPublicList()`, `inSitemap()` and `getPublicEloquentQuery()`.
+- **Search index**: at most 1,000 characters of a field, for resources too. An existing index is not shortened until its record is saved or
+  `php artisan hata:resources-reindex-search` runs.
+- **openspout** 5.16.1 or newer.
 - **Migration** `add_listing_indexes`: indexes for the content lists, the recent changes and the foreign keys PostgreSQL and SQLite leave
   without one. On MySQL it also turns `entries.created_at` into a `dateTime`, which rewrites the table (2.5 s for 100,000 records).
   MariaDB gets no index for the lists' order: it cannot index an expression.

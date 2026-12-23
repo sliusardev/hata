@@ -303,7 +303,7 @@ SQLite, MySQL and PostgreSQL, and never queries the JSON `fields` column (decisi
 `Field::searchText()`: text and numbers as they are, a `RichEditor` by its text without the markup, nothing for the
 other kinds (toggle, file, gallery; a `Select` by its stored value, not its label, and only with
 `searchableInList()`: a `Select`'s `searchable()` is its dropdown's search, decision 98); at most 1000 characters per
-field (`Entry::SEARCH_TEXT_LIMIT`). A type also searches the excerpt by returning `['excerpt']` from its protected
+field (`Hata\Support\Search\IndexText::FIELD_LIMIT`) and 65,535 bytes in all, what MySQL's `text` holds. A type also searches the excerpt by returning `['excerpt']` from its protected
 `searchable()` (the body is never indexed: it is too large). A shared field is in the index of every translation:
 saving it in one refreshes the others (`Entry::refreshSearchIndex()`, which writes only the column and leaves
 `updated_at` alone), and so does linking a record into another group. The index is written on save, so records
@@ -1479,10 +1479,12 @@ content type is on), then the other resources', then a module source's (each `<u
   public record of its language: one more query, only for such a home: `ResourceSource::newestPerType()`; the home
   records come by one query without bodies, `HomePage::all()`, none with the home type off) (none while no home record
   exists and the stored theme has no home view: the introduction is `noindex`); every public record of an active
-  routable type (the home type is not one: its records are the homes), a group of translations written together with `xhtml:link` alternates
-  (rows ordered by group and language); the list of a type with a base that has a public record in the language (a
-  taxonomy has no list: the router has none for a taxonomy base); every term with a public record of an active type
-  filed under it. The other resources' lists and records ([resources](resources.md), "Public
+  routable type in the sitemap (`inSitemap()`; the home type is not routable: its records are the homes), a group of translations written together with `xhtml:link` alternates
+  (rows ordered by group and language); the list of a type with a base and `hasPublicList()` that has a public record in the language (a
+  taxonomy has none by default); every term of a taxonomy in the sitemap with a public record of an active type
+  filed under it, whether or not that type is in the sitemap. Public means the page opens: a type's own
+  `getPublicEloquentQuery()` counts (`Hata\Support\Content\PublicEntries`, a subquery in the same statements, no query
+  more). The other resources' lists and records ([resources](resources.md), "Public
   pages: the sitemap and `resource_records()`").
 - Headers: `Content-Type: application/xml; charset=utf-8`, `Cache-Control: public, max-age=3600` and `Last-Modified`
   from one query: the latest of `entries.updated_at` (trashed included), the latest `published_at` that has come (a

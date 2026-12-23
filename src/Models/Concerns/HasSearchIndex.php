@@ -3,6 +3,7 @@
 namespace Hata\Models\Concerns;
 
 use Hata\Support\Search\ContainsTerm;
+use Hata\Support\Search\IndexText;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
@@ -30,7 +31,7 @@ trait HasSearchIndex
     public static function bootHasSearchIndex(): void
     {
         static::saving(function (self $model): void {
-            $model->setAttribute($model->searchIndexColumn(), mb_strtolower($model->searchIndexSource()));
+            $model->setAttribute($model->searchIndexColumn(), IndexText::whole($model->searchIndexSource()));
         });
     }
 

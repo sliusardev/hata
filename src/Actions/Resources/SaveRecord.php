@@ -66,7 +66,8 @@ class SaveRecord
      * `unique()` and the relationships' choices. The `shared()` fields are written to every record of the group
      * (trashed ones too, one `UPDATE`, with their media usages and search index, the group's rows locked in key order
      * first) by a user who may `edit`; a translation saved by one who may not takes the group's values on its own row
-     * and leaves the others alone. A shared field in a JSON column (`shared.price`) shares the whole column: the sync,
+     * and leaves the others alone. A shared field the form does not take (`disabled()`, `hidden()`, `dehydrated()` says
+     * no) keeps the group's value on a new translation, never its `default()`. A shared field in a JSON column (`shared.price`) shares the whole column: the sync,
      * the change check and the copy work on the column (`ResourceForm::storageColumn()`).
      *
      * On a `Publishable` model, `$publication` (`status`: `draft` or `published`; `published_at`: a `Y-m-d\TH:i` date
@@ -195,11 +196,22 @@ class SaveRecord
                 $stored = [...$stored, ...$published];
             }
 
-            // A disabled field never takes the request's value: a saved record keeps its own, a new one gets the default.
+            // A disabled field never takes the request's value: a saved record keeps its own, a new one gets the default
+            // (a shared field of a translation has the group's value below, never the default).
             if ($isNew) {
                 foreach ($form->valueFields() as $field) {
-                    if ($field->hasDefault() && $form->isFieldDisabled($field, null, $context) && ! $form->isFieldHidden($field, null, $context) && ! in_array($field, $form->relationshipLists(), true)) {
+                    if (! ($source !== null && $field->isShared) && $field->hasDefault() && $form->isFieldDisabled($field, null, $context) && ! $form->isFieldHidden($field, null, $context) && ! in_array($field, $form->relationshipLists(), true)) {
                         ResourceForm::putStored($stored, $field, $field->toStorage($field->formValueOf(null, false)));
+                    }
+                }
+            }
+
+            // A shared field the form does not take (disabled, hidden, not dehydrated) keeps the group's value; one in a
+            // JSON column keeps it through `onColumnsOf()` below.
+            if ($source !== null) {
+                foreach ($shared as $field) {
+                    if (ResourceForm::storageKey($field) === null && ! array_key_exists($field->name, $stored)) {
+                        $stored[$field->name] = ResourceForm::recordValue($field, $source);
                     }
                 }
             }

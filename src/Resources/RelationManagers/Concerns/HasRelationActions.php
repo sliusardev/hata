@@ -13,6 +13,7 @@ use Hata\Actions\Resources\ForceDeleteRecord;
 use Hata\Actions\Resources\RestoreRecord;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
+use Hata\Models\MediaUsage;
 use Hata\Panels\CurrentPanel;
 use Hata\Resources\RelationManagers\AutomaticActions;
 use Hata\Resources\RelationManagers\RelationEntries;
@@ -275,7 +276,7 @@ trait HasRelationActions
 
     /**
      * Deletes the records (to the trash when they have one): through the related resource's `DeleteRecord` (its hooks,
-     * its refusals), else the model's `delete()`.
+     * its refusals), else the model's `delete()`, with its media usages when that deletes the row.
      *
      * @internal
      *
@@ -293,6 +294,11 @@ trait HasRelationActions
         DB::transaction(function () use ($records): void {
             foreach ($records as $record) {
                 $this->refusedWhenInUse(fn () => $record->delete(), $record);
+
+                // a record in the trash keeps its files
+                if (! RecordTrash::isTrashed($record)) {
+                    MediaUsage::forgetUsable($record);
+                }
             }
         });
 
@@ -346,8 +352,11 @@ trait HasRelationActions
             $deleted = 0;
 
             foreach ($records as $record) {
-                if (RecordTrash::isTrashed($record)) {
+                $stored = $record->newQueryWithoutScopes()->whereKey($record->getKey())->lockForUpdate()->first();
+
+                if ($stored !== null && RecordTrash::isTrashed($stored)) {
                     $this->refusedWhenInUse(fn () => $record->forceDelete(), $record);
+                    MediaUsage::forgetUsable($record);
                     $deleted++;
                 }
             }
