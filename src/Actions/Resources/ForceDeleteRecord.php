@@ -96,7 +96,7 @@ class ForceDeleteRecord
      * @return list<int|string> the keys of the trashed records below it that went for good with it (a tree's)
      *
      * @throws AuthorizationException when the resource has no trash, the record is not its model, the user may not delete it, or no member of a group owns it
-     * @throws ProtectedActionException when the record is not in the trash, the resource's `deletionDenial()` gives a
+     * @throws ProtectedActionException when the record is not in the trash (checked again on its locked row), the resource's `deletionDenial()` gives a
      *                                  reason, or other records still refer to it
      */
     public function handle(HataUser $actor, Resource $resource, Model $record): array
@@ -118,20 +118,28 @@ class ForceDeleteRecord
             throw new ProtectedActionException($denial);
         }
 
-        $below = RecordTree::for($resource)?->descendantKeys($record) ?? [];
-
         try {
-            RecordTransaction::run($record, function () use ($resource, $record, $below): void {
+            return RecordTransaction::run($record, function () use ($resource, $record): array {
+                // The row as it is now, locked: one another request restored since it was read is kept.
+                $stored = $record->newQueryWithoutScopes()->whereKey($record->getKey())->lockForUpdate()->first();
+
+                if ($stored === null) {
+                    return [];   // deleted for good by another request
+                }
+
+                if (! RecordTrash::isTrashed($stored)) {
+                    throw ProtectedActionException::because('hata::resources.trash.not_trashed');
+                }
+
+                $record->setRawAttributes($stored->getAttributes(), true);
+                $below = RecordTree::for($resource)?->descendantKeys($record) ?? [];
                 $after = $resource->purging([$record->getKey(), ...$below]);
 
                 if ($below !== []) {
                     $this->purgeRows($record, $below, null);
                 }
 
-                MediaUsage::query()
-                    ->where('usable_type', $record->getMorphClass())
-                    ->where('usable_id', $record->getKey())
-                    ->delete();
+                MediaUsage::forgetUsable($record);
 
                 // The `SoftDeletes` model's own `forceDelete()`, with its events.
                 $record->forceDelete();
@@ -139,6 +147,8 @@ class ForceDeleteRecord
                 if ($after !== null) {
                     $after();
                 }
+
+                return $below;
             });
         } catch (QueryException $exception) {
             if (! self::refusedByForeignKey($exception)) {
@@ -147,8 +157,6 @@ class ForceDeleteRecord
 
             throw ProtectedActionException::because('hata::resources.messages.in_use', ['title' => $resource->getRecordTitle($record)]);
         }
-
-        return $below;
     }
 
     /**

@@ -590,8 +590,8 @@ class Entry extends Model implements PublicRecord, UsesMedia
     /**
      * The resource whose form names the record's media usages (`UsesMediaAsResource::forgetMedia()`): its type. A
      * deleted file is taken out of the field that uses it: the image (`image_id`), the body, a field in `fields` or
-     * `shared` (each record of a group holds its own usage of a shared file). A field its type no longer declares is
-     * left as it is.
+     * `shared` (each record of a group holds its own usage of a shared file). A field in `fields` or `shared` its type
+     * no longer declares is left as it is.
      */
     private function mediaResource(): ?Resource
     {

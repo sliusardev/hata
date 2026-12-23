@@ -9,11 +9,15 @@ use Hata\Models\Media;
 use Hata\Models\MediaFolder;
 use Hata\Models\MediaUsage;
 use Hata\Models\Setting;
+use Hata\Support\Content\ContentTypes;
 use Hata\Support\Settings\SiteSettings;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Livewire;
 use Tests\Fixtures\MediaUsingModel;
+use Tests\Fixtures\ProductsType;
 
 require_once __DIR__.'/../../fixtures/MediaUsingModel.php';
 
@@ -144,4 +148,28 @@ it('reaches a usable in the trash and keeps reaching usables without soft delete
         ->and($trashed->body)->toBe('<p>Text</p>')
         ->and($trashed->trashed())->toBeTrue()
         ->and(app(SiteSettings::class)->value('logo_light'))->toBeNull();
+});
+
+it('keeps what another request saved between the read of a record and the removal of a deleted file', function () {
+    seedRolesAndPermissions();
+    app(ContentTypes::class)->register(new ProductsType);
+    $actor = User::factory()->withRole('super-admin')->create();
+    $media = Media::factory()->create();
+    $entry = saveEntry($actor, 'products', 'en', ['title' => 'Drill', 'slug' => 'drill', 'fields' => ['price' => 5, 'cover' => $media->id, 'subtitle' => 'old']]);
+    $saved = false;
+
+    // the other request commits after the usage's record was read and before it is written
+    DB::listen(function (QueryExecuted $query) use (&$saved, $entry) {
+        if (! $saved && preg_match('/^select .* from .entries. where .entries.\..id./', $query->sql) === 1) {
+            $saved = true;
+            $fields = json_decode((string) DB::table('entries')->where('id', $entry->id)->value('fields'), true);
+            DB::table('entries')->where('id', $entry->id)->update(['fields' => json_encode([...$fields, 'subtitle' => 'new'])]);
+        }
+    });
+
+    app(DeleteMedia::class)->handle($actor, $media);
+
+    expect($saved)->toBeTrue()
+        ->and($entry->fresh()?->fields['subtitle'])->toBe('new')
+        ->and($entry->fresh()?->fields['cover'])->toBeNull();
 });

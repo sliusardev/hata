@@ -1,16 +1,27 @@
 <?php
 
+use App\Models\User;
 use Hata\Actions\Action;
 use Hata\Actions\BulkAction;
 use Hata\Actions\CreateAction;
 use Hata\Actions\DissociateAction;
+use Hata\Actions\Media\DeleteMedia;
+use Hata\Forms\Components\MediaFile;
 use Hata\Forms\Components\TextInput;
+use Hata\Models\Media;
+use Hata\Models\MediaUsage;
 use Hata\Resources\RelationManagers\RelationManager;
+use Hata\Resources\Resource;
 use Hata\Resources\Resources;
+use Hata\Tables\Columns\TextColumn;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
+use Livewire\Livewire;
 use Tests\Fixtures\Resources\Document;
+use Tests\Fixtures\Resources\Machine;
+use Tests\Fixtures\Resources\Maker;
+use Tests\Fixtures\Resources\MakerResource;
 use Tests\Fixtures\Resources\Part;
 use Tests\Fixtures\Resources\PartResource;
 use Tests\Fixtures\Resources\RelationManagers\DocumentsRelationManager;
@@ -469,4 +480,68 @@ it('never takes a site\'s own action named like a dialog for the manager\'s dial
         ->assertActionNotMounted();
 
     expect($bolt->refresh()->name)->toBe('Nut');
+});
+
+it('records the files of a record saved in the manager\'s own form, and forgets them with it', function () {
+    $manager = new class extends RelationManager
+    {
+        protected static string $relationship = 'machines';
+
+        protected static ?string $recordTitleAttribute = 'name';
+
+        public function table(): array
+        {
+            return [TextColumn::make('name')];
+        }
+
+        public function form(): array
+        {
+            return [TextInput::make('name')->required(), MediaFile::make('photo_id')];
+        }
+
+        // no related resource: the manager deletes through the model
+        public function relatedResource(): ?Resource
+        {
+            return null;
+        }
+    };
+    app(Resources::class)->register(new class($manager::class) extends MakerResource
+    {
+        /** @param  class-string<RelationManager>  $manager */
+        public function __construct(private string $manager) {}
+
+        public function key(): string
+        {
+            return 'media-makers';
+        }
+
+        public function getRelations(): array
+        {
+            return [$this->manager];
+        }
+    });
+    $user = User::factory()->withRole('super-admin')->create();
+    $this->actingAs($user);
+    $maker = Maker::query()->forceCreate(['name' => 'Bosch']);
+    [$first, $second] = Media::factory()->image()->count(2)->create()->all();
+    $open = fn () => Livewire::test($manager::class, ['ownerResource' => 'media-makers', 'ownerKey' => $maker->id]);
+
+    $open()->mountAction('create', placement: 'header')
+        ->set('data.name', 'Drill')
+        ->set('data.photo_id', $first->id)
+        ->callMountedAction()
+        ->assertHasNoErrors();
+    $machine = Machine::query()->sole();
+
+    expect(MediaUsage::query()->sole()->only(['media_id', 'usable_id', 'field']))->toBe(['media_id' => $first->id, 'usable_id' => $machine->id, 'field' => 'photo_id']);
+
+    app(DeleteMedia::class)->handle($user, $first);
+    expect($machine->fresh()?->photo_id)->toBeNull();
+
+    $open()->mountAction('edit', record: $machine->id)->set('data.photo_id', $second->id)->callMountedAction()->assertHasNoErrors();
+    expect(MediaUsage::query()->pluck('media_id')->all())->toBe([$second->id]);
+
+    $open()->mountAction('delete', record: $machine->id)->callMountedAction();
+    expect(Machine::query()->count())->toBe(0)
+        ->and(MediaUsage::query()->count())->toBe(0);
 });

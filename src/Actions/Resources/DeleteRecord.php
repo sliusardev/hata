@@ -162,10 +162,7 @@ class DeleteRecord
             RecordTransaction::run($record, function () use ($resource, $record): void {
                 $resource->beforeDelete($record);
 
-                MediaUsage::query()
-                    ->where('usable_type', $record->getMorphClass())
-                    ->where('usable_id', $record->getKey())
-                    ->delete();
+                MediaUsage::forgetUsable($record);
 
                 $record->delete();
 

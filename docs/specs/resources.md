@@ -635,7 +635,8 @@ as on the form page, which an action's own `schema()` (`FormPlace::Action`) refu
   foreign key, or the morph type and id, of a `hasMany` or `morphMany` set from the parent after
   `mutateFormDataBeforeCreate()`/`mutateFormDataBeforeSave()` (`SaveRecord`'s `$fixed`) and its field left out of the
   form (`FormContext::$fixed`), so a forged `data.<fk>` moves nothing. With an own `form()` the record is saved
-  through the relation (the form's stored values and the tie, in one transaction).
+  through the relation (the form's stored values, the tie and the usages of its media fields, in one transaction);
+  without a related resource the manager's own delete (and delete for good) forgets those usages with the row.
 - **Many-to-many:** create runs `SaveRecord` and the attach with the pivot in its `$alsoSave`, one transaction (a
   failing attach leaves no related row); edit saves the related form and the pivot together. A user with `edit` on
   the parent but not on the related record edits the pivot alone (the related form is not drawn or saved).
@@ -1329,7 +1330,9 @@ are `hata::forms.*`.
 **Media fields** (`MediaFile`, `Gallery`, `RichEditor`). Their usages are recorded on save and forgotten on delete. The
 model should also implement `Hata\Contracts\UsesMedia` and use `Hata\Resources\Concerns\UsesMediaAsResource`.
 Without them the usages are still recorded, but the media library cannot name the record or link to its edit page,
-and deleting a file does not take it out of the field.
+and deleting a file does not take it out of the field. A deleted file is taken out of the record as it is then, read
+again under a row lock (`MediaUsage::forgetAll()`), so a save made meanwhile is kept. A file field that only a relation
+manager's own `form()` declares loses the id too; rich text there keeps the dead image.
 
 ```php
 class Equipment extends Model implements UsesMedia
@@ -1966,7 +1969,8 @@ parents first, so a picked parent brings back (or takes) the records that went w
   unique index of `$table->translatable()` counts trashed rows, so Hata's own actions never get there, but hand-made
   columns without the index may.
 - **`ForceDeleteRecord::handle($actor, $resource, $record): void`**: needs `delete` and a record in the trash
-  (`resources.trash.not_trashed`), and is refused with the resource's `deletionDenial()` when it gives one
+  (`resources.trash.not_trashed`), checked again on the row locked inside the transaction (a record another request
+  restored since it was read is kept, and counted as refused in a bulk delete), and is refused with the resource's `deletionDenial()` when it gives one
   (`ProtectedActionException`, as `DeleteRecord`); Empty trash and the prune bypass `deletionDenial()`, as they
   bypass the model events. Its media usages and the row (the model's `forceDelete()`, so its events run; the
   `beforeDelete()` hook ran when it was trashed) in one transaction. A foreign key that still refuses is the "in use"
@@ -2195,13 +2199,13 @@ an import, a seeder, a site's own code) keeps them, not only `SaveRecord`:
 `Hata\Resources\Concerns\Searchable` marks the model. The text of the fields and columns marked `searchable()` (own
 attributes only) is written there, lowercased, **when the form saves the record**.
 
+- **At most 1000 characters of each field or column** (`Hata\Support\Search\IndexText::FIELD_LIMIT`, the same for content),
+  and 65,535 bytes in all, what MySQL's `text` holds: words further on are not found.
 - **Only the form and the reindex command fill it.** A record written elsewhere (a seeder, an import, the site's own
   code, the public form that sends a request) has no index until it is saved in the admin or reindexed.
 - **A related column is not indexed** (`category.name`): search by the record's own attributes.
 - `php artisan hata:resources-reindex-search {resource?}` rebuilds the index of every row of one resource or of all of
   them, through the model (neither `getEloquentQuery()` nor global scopes narrow it), 500 rows at a time, leaving dates and
-- **At most 1000 characters of each field or column** (`Hata\Support\Search\IndexText::FIELD_LIMIT`, the same for content),
-  and 65,535 bytes in all, what MySQL's `text` holds: words further on are not found.
   events alone and writing only rows whose index changed. Run it after a field or column becomes searchable. Admin →
   Maintenance has the same action ("Rebuild the data search index"), shown when a resource is searchable.
 
