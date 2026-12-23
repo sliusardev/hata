@@ -21,6 +21,7 @@ use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Content\EntryAuthors;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Resources\ResourcePaths;
+use Hata\Support\Resources\SharedRows;
 use Hata\Support\Resources\TranslationGroup;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
@@ -68,7 +69,9 @@ class SaveRecord
      * first) by a user who may `edit`; a translation saved by one who may not takes the group's values on its own row
      * and leaves the others alone. A shared field the form does not take (`disabled()`, `hidden()`, `dehydrated()` says
      * no) keeps the group's value on a new translation, never its `default()`. A shared field in a JSON column (`shared.price`) shares the whole column: the sync,
-     * the change check and the copy work on the column (`ResourceForm::storageColumn()`).
+     * the change check and the copy work on the column (`ResourceForm::storageColumn()`). The rows of a
+     * `HasManyRepeater` with `sharedByTranslations()` are the group's in the same way: a new translation updates them
+     * by their ids, and one saved by a user who may not edit its source leaves them as they are.
      *
      * On a `Publishable` model, `$publication` (`status`: `draft` or `published`; `published_at`: a `Y-m-d\TH:i` date
      * in the site's display timezone, or empty; `author_id` where the form shows the author, left out: a saved record keeps
@@ -106,13 +109,16 @@ class SaveRecord
      * @param  array<string, mixed>  $fixed  attributes set after `mutateFormDataBeforeCreate()`/`mutateFormDataBeforeSave()`,
      *                                       never from `$data` (a relation manager's tie to the parent: the foreign
      *                                       key, or the morph type and id); their fields are left out of the form
+     * @param  array<string, string>  $rowsSeen  relation → `SharedRows::fingerprint()` of the rows
+     *                                           `sharedByTranslations()` as the form read them: rows
+     *                                           changed since are an error, not overwritten
      *
      * @throws AuthorizationException when the user may not create or edit the record, the resource is read-only, or the
      *                                translation's source is not a record of the resource the user may see
      * @throws ValidationException when the data breaks a field's rules, the language may not be taken, or a user who may not edit publishes
      * @throws FormCardFailed when `$alsoSave` throws
      */
-    public function handle(HataUser $actor, Resource $resource, ?Model $record, array $data, ?Closure $alsoSave = null, array $children = [], ?NewTranslation $translation = null, ?array $publication = null, ?array $address = null, array $fixed = []): Model
+    public function handle(HataUser $actor, Resource $resource, ?Model $record, array $data, ?Closure $alsoSave = null, array $children = [], ?NewTranslation $translation = null, ?array $publication = null, ?array $address = null, array $fixed = [], array $rowsSeen = []): Model
     {
         if ($record !== null && ! $record instanceof ($resource::getModel())) {
             throw new InvalidArgumentException('The record ['.$record::class.'] is not a ['.$resource::getModel()."] of the resource [{$resource->key()}].");
@@ -147,6 +153,15 @@ class SaveRecord
         }
 
         $form = ResourceForm::for($resource);
+        // The rows of a group of translations are the group's: a translation saved by a user who may not edit its source
+        // leaves them alone, whatever the request holds.
+        $sharedRows = $translatable ? array_filter($form->inlineChildren(), fn (HasManyRepeater $field): bool => $field->isSharedByTranslations) : [];
+
+        if ($sharedRows !== [] && $source !== null && ! $resource->allows('edit', $actor, $source)) {
+            $children = array_diff_key($children, array_flip(array_map(fn (HasManyRepeater $field): string => $field->relation, $sharedRows)));
+            $sharedRows = [];
+        }
+
         $context = new FormContext($resource->target(), $resource->contentType(), $actor, $isNew, $resource, $translatable ? ($record?->getAttribute('locale') ?? $locale) : null, $record, $source, array_keys($fixed));
         // A new translatable record is validated in its language (`unique()`, the relationships' choices).
         $validatedFor = $record ?? ($translatable ? $resource->newModel()->setAttribute('locale', $locale) : null);
@@ -185,11 +200,15 @@ class SaveRecord
         $shared = $translatable ? array_values(array_filter($form->valueFields(), fn (Field $field): bool => $field->isShared)) : [];
         // A translation saved by a user who may not edit the group takes its shared values; an editor's writes them.
         $takesShared = $shared !== [] && $source !== null && ! $resource->allows('edit', $actor, $source);
-        $writesShared = $shared !== [] && ! $takesShared && ($isNew ? $source !== null : true);
+        $writesShared = ($shared !== [] || $sharedRows !== []) && ! $takesShared && ($isNew ? $source !== null : true);
+
+        // A new translation joins a group that holds rows: whoever saves it, the group is locked, so that a delete of its
+        // last record cannot take the rows meanwhile.
+        $joinsRows = $isNew && $source !== null && SharedRows::of($resource) !== [];
 
         $slug = $addressed ? trim(is_string($address['slug'] ?? null) ? $address['slug'] : '') : null;
 
-        return RecordTransaction::run($record, function () use ($resource, $form, $context, $record, $isNew, $values, $rows, $alsoSave, $shared, $source, $takesShared, $writesShared, $published, $paths, $slug, $fixed): Model {
+        return RecordTransaction::run($record, function () use ($resource, $form, $context, $record, $isNew, $values, $rows, $alsoSave, $shared, $source, $takesShared, $writesShared, $published, $paths, $slug, $fixed, $joinsRows, $rowsSeen): Model {
             $stored = $form->dehydrate($values, $isNew ? null : $record, $context);
 
             if ($published !== null) {
@@ -243,9 +262,13 @@ class SaveRecord
             // group's rows, the record, a parent of its own tree), all through `lockForSave()` on a public resource.
             // (a saved record that moves stores itself here: its path below a new parent, its old address in a language move)
             if ($paths !== null) {
-                $this->addressErrors($resource, $form, $record, fn () => $this->refusals($resource, true, $record, fn () => $this->address($paths, $resource, $record, $slug, $writesShared)));
-            } elseif ($writesShared) {
+                $this->addressErrors($resource, $form, $record, fn () => $this->refusals($resource, true, $record, fn () => $this->address($paths, $resource, $record, $slug, $writesShared || $joinsRows)));
+            } elseif ($writesShared || $joinsRows) {
                 $this->lockGroup($record);
+            }
+
+            if ($joinsRows && $source->newQueryWithoutScopes()->whereKey($source->getKey())->lockForUpdate()->first([$source->getKeyName()]) === null) {
+                throw ValidationException::withMessages(['locale' => __('hata::resources.form.address.changed_meanwhile')]);
             }
 
             $this->fillSearchIndex($form, $record, $stored);
@@ -261,7 +284,8 @@ class SaveRecord
 
             foreach ($form->inlineChildren() as $field) {
                 if (is_array($rows[$field->relation] ?? null) && ! $form->isFieldDisabled($field, $isNew ? null : $record, $context) && ! $form->isFieldHidden($field, $isNew ? null : $record, $context)) {
-                    $this->writeRows($form, $field, $record, $isNew, array_values($rows[$field->relation]));
+                    // a new translation's shared rows are there already: its group's
+                    $this->writeRows($form, $field, $record, $isNew && ! ($source !== null && $field->isSharedByTranslations), array_values($rows[$field->relation]), $field->isSharedByTranslations ? ($rowsSeen[$field->relation] ?? null) : null);
                 }
             }
 
@@ -596,20 +620,28 @@ class SaveRecord
      * the relation and the order column (`orderColumn()`) from the row's place. A saved record's children are read once,
      * locked, and an id that is not among them (taken away since the form was validated) is a validation error, as
      * is a removed row that other records still point at (a foreign key refuses the delete), keyed by the relation.
+     * The removed ones go first, so a new row may take the value of a `unique()` sub-field from one. With `$seen` (the
+     * fingerprint of the rows the form read) rows that are others by now are an error on the relation.
      *
      * @param  list<mixed>  $rows
      *
      * @throws ValidationException
      */
-    private function writeRows(ResourceForm $form, HasManyRepeater $field, Model $record, bool $isNew, array $rows): void
+    private function writeRows(ResourceForm $form, HasManyRepeater $field, Model $record, bool $hasNone, array $rows, ?string $seen = null): void
     {
         $relation = $field->relationOf($record);
         $existing = [];
 
-        if (! $isNew) {
-            foreach ($relation->getQuery()->lockForUpdate()->get() as $child) {
+        if (! $hasNone) {
+            foreach ($field->children($record, lock: true) as $child) {
                 $existing[(int) $child->getKey()] = $child;
             }
+        }
+
+        if ($seen !== null && SharedRows::fingerprint(array_map(fn (Model $child): array => $field->formRow($child, Form::storedValue(...)), array_values($existing))) !== $seen) {
+            throw ValidationException::withMessages([
+                "children.{$field->relation}" => __('hata::resources.messages.rows_changed', ['label' => $form->labelFor($field)]),
+            ]);
         }
 
         $kept = [];
@@ -624,7 +656,16 @@ class SaveRecord
                 ]);
             }
 
-            $child = $id !== null ? $existing[$id] : $relation->make();
+            if ($id !== null) {
+                $kept[] = $id;
+            }
+        }
+
+        $this->removeRows($form, $field, $record, array_values(array_diff(array_keys($existing), $kept)));
+
+        foreach ($rows as $index => $row) {
+            $row = is_array($row) ? $row : [];
+            $child = isset($row['id']) && is_numeric($row['id']) ? $existing[(int) $row['id']] : $relation->make();
             $stored = [];
 
             foreach ($field->subFields as $subField) {
@@ -640,18 +681,24 @@ class SaveRecord
             $child->forceFill($stored);
             $child->setAttribute($relation->getForeignKeyName(), $relation->getParentKey());
             $child->save();
-
-            $kept[] = (int) $child->getKey();
         }
+    }
 
-        $removed = array_values(array_diff(array_keys($existing), $kept));
-
+    /**
+     * Deletes the record's rows of these keys in one query.
+     *
+     * @param  list<int>  $removed
+     *
+     * @throws ValidationException when a foreign key refuses, keyed by the relation
+     */
+    private function removeRows(ResourceForm $form, HasManyRepeater $field, Model $record, array $removed): void
+    {
         if ($removed === []) {
             return;
         }
 
         try {
-            $relation->getQuery()->whereKey($removed)->delete();
+            $field->relationOf($record)->getQuery()->whereKey($removed)->delete();
         } catch (QueryException $exception) {
             // SQLSTATE class 23 is an integrity constraint; on a delete, a foreign key that still points at a row.
             if (! str_starts_with((string) $exception->getCode(), '23')) {

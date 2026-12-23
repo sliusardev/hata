@@ -10,6 +10,7 @@ use Hata\Resources\ResourceGroup;
 use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Resources\RecordTrash;
 use Hata\Support\Resources\RecordTree;
+use Hata\Support\Resources\SharedRows;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -175,11 +176,18 @@ class DeleteRecord
 
         try {
             RecordTransaction::run($record, function () use ($resource, $record): void {
+                SharedRows::lockGroupsOf($resource, [$record->getKey()]);
                 $resource->beforeDelete($record);
+
+                $rows = SharedRows::leavingWith($resource, [$record->getKey()]);
 
                 MediaUsage::forgetUsable($record);
 
                 $record->delete();
+
+                if ($rows !== null) {
+                    $rows();
+                }
 
                 $resource->afterDelete($record);
             }, fn () => $resource->afterCommit($record, 'delete'));

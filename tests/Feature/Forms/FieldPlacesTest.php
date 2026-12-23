@@ -158,7 +158,16 @@ it('refuses translatable on a content type field', function () {
         ->toThrow(InvalidArgumentException::class, 'The field [code] of the content type [place-notes] uses translatable(): only a theme setting or a page form may (a record is already one per language). Remove translatable().');
 });
 
-it('refuses aside, disabled, unique and the search index on a repeater\'s sub-field', function (Field $sub, string $problem) {
+it('takes unique in the rows of a relationship only', function () {
+    $sub = TextInput::make('title')->unique();
+
+    expect(fn () => Repeater::make('slides')->schema([$sub]))
+        ->toThrow(InvalidArgumentException::class, 'uses unique() (only a resource\'s own field and the rows of a relationship() check their table). Remove unique()')
+        ->and(Repeater::make('specs')->relationship()->schema([$sub])->problemWithSubFields())->toBeNull()
+        ->and($sub->isUnique)->toBeTrue();
+});
+
+it('refuses aside, disabled and the search index on a repeater\'s sub-field', function (Field $sub, string $problem) {
     expect(fn () => Repeater::make('slides')->schema([$sub]))
         ->toThrow(InvalidArgumentException::class, "The sub-field [title] of the repeater [slides] {$problem}.")
         ->and(Repeater::make('specs')->relationship()->schema([$sub])->problemWithSubFields())
@@ -166,7 +175,6 @@ it('refuses aside, disabled, unique and the search index on a repeater\'s sub-fi
 })->with([
     'aside' => [fn () => TextInput::make('title')->aside(), 'uses aside() (a row has no side column). Remove aside()'],
     'disabled' => [fn () => TextInput::make('title')->disabled(), 'uses disabled() (a row\'s fields are always editable). Remove disabled()'],
-    'unique' => [fn () => TextInput::make('title')->unique(), 'uses unique() (only a resource\'s own field checks its table). Remove unique()'],
     'searchable' => [fn () => TextInput::make('title')->searchable(), 'uses searchable() (a row\'s fields are not searched). Remove searchable()'],
     'a select\'s searchableInList' => [fn () => Select::make('title')->options(['a' => 'A'])->searchableInList(), 'uses searchableInList() (a row\'s fields are not searched). Remove searchableInList()'],
 ]);

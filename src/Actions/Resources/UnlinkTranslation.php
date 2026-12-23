@@ -5,6 +5,7 @@ namespace Hata\Actions\Resources;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Resources\Resource;
+use Hata\Support\Resources\SharedRows;
 use Hata\Support\Resources\TranslationGroup;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
@@ -31,7 +32,8 @@ class UnlinkTranslation
             throw new AuthorizationException;
         }
 
-        if (! $resource->allowsTranslationRegrouping()) {
+        // rows the group shares would be lost to the record, though another resource shows them (`SharedRows`)
+        if (! $resource->allowsTranslationRegrouping() || SharedRows::of($resource) !== []) {
             throw ProtectedActionException::because('hata::resources.translations.fixed');
         }
 

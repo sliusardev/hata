@@ -65,6 +65,7 @@ use Hata\Support\Resources\RecordTrash;
 use Hata\Support\Resources\ResourcePaths;
 use Hata\Support\Resources\ResourceSource;
 use Hata\Support\Resources\ResourceTranslations;
+use Hata\Support\Resources\SharedRows;
 use Hata\Support\Resources\TranslationGroup;
 use Hata\Support\Resources\ViewOnSite;
 use Hata\Widgets\Concerns\DrawsPageWidgets;
@@ -199,6 +200,15 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
      */
     #[Locked]
     public string $loadedLocale = '';
+
+    /**
+     * What the rows shared by the translations held when the form read them (relation → `SharedRows::fingerprint()`):
+     * rows left as they were are not saved, and a change made meanwhile from another language is not overwritten.
+     *
+     * @var array<string, string>
+     */
+    #[Locked]
+    public array $rowsSeen = [];
 
     /**
      * The record a new translation is made of (`?from=`), or null.
@@ -693,7 +703,7 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
      */
     public function fieldReadOnly(Field $field): bool
     {
-        return $this->formFieldReadOnly($field) || ($field->isShared && $this->sharedFieldsLocked);
+        return $this->formFieldReadOnly($field) || (self::isOfTheGroup($field) && $this->sharedFieldsLocked);
     }
 
     /**
@@ -704,8 +714,16 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
     public function sharedFieldsLocked(): bool
     {
         return $this->source !== null
-            && collect($this->form->valueFields())->contains(fn (Field $field): bool => $field->isShared)
+            && collect($this->form->fields())->contains(self::isOfTheGroup(...))
             && ! $this->resource->allows('edit', $this->user(), $this->source);
+    }
+
+    /**
+     * Whether the field holds what every translation shares: a `shared()` value, or rows `sharedByTranslations()`.
+     */
+    private static function isOfTheGroup(Field $field): bool
+    {
+        return $field->isShared || ($field instanceof HasManyRepeater && $field->isSharedByTranslations);
     }
 
     /**
@@ -1021,6 +1039,14 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
             $this->children = [...$this->children, ...$state['children']];
         }
 
+        $this->rowsSeen = [];
+
+        foreach ($this->form->inlineChildren() as $field) {
+            if ($field->isSharedByTranslations) {
+                $this->rowsSeen[$field->relation] = SharedRows::fingerprint($this->childRows($field->relation));
+            }
+        }
+
         $this->data = $resource->afterFill($this->data, $saved);
 
         if ($before !== null) {
@@ -1044,6 +1070,18 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
         $rows = data_get($this->children, $relation);
 
         return is_array($rows) ? array_values(array_filter($rows, is_array(...))) : [];
+    }
+
+    /**
+     * The rows to save: a relation shared by the translations is left out while its rows are those the form read, so a
+     * page opened earlier never puts old prices back.
+     *
+     * @return array<string, mixed>
+     */
+    private function changedChildren(): array
+    {
+        return array_filter($this->children, fn (string $relation): bool => ! isset($this->rowsSeen[$relation])
+            || SharedRows::fingerprint($this->childRows($relation)) !== $this->rowsSeen[$relation], ARRAY_FILTER_USE_KEY);
     }
 
     protected function formContext(): FormContext
@@ -1124,7 +1162,7 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
         }
 
         try {
-            return app(SaveRecord::class)->handle($user, $this->resource, $record, $this->data, fn (Model $saved) => $this->saveCardsHoldingMenuDepth($saved), $this->children, $this->newTranslation($record), $this->resource->publishesInForm() ? $this->publication : null, $this->addressForSave($record), $this->tie());
+            return app(SaveRecord::class)->handle($user, $this->resource, $record, $this->data, fn (Model $saved) => $this->saveCardsHoldingMenuDepth($saved), $this->changedChildren(), $this->newTranslation($record), $this->resource->publishesInForm() ? $this->publication : null, $this->addressForSave($record), $this->tie(), $this->rowsSeen);
         } catch (ValidationException $exception) {
             // a refused save may have left values (a new language) on the loaded record: load the stored one again
             unset($this->record);
@@ -1404,7 +1442,7 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
     private function formErrors(?Model $record): array
     {
         /** @var array<string, list<string>> */
-        return Validator::make(['data' => $this->data, 'children' => $this->children], $this->form->rules($record ?? $this->choosingRecord()), [], $this->form->attributeLabels($this->data))->errors()->toArray();
+        return Validator::make(['data' => $this->data, 'children' => $this->children], $this->form->rules($record ?? $this->choosingRecord(), $this->formContext()), [], $this->form->attributeLabels($this->data))->errors()->toArray();
     }
 
     /**

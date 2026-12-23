@@ -68,6 +68,11 @@ class HasManyRepeater extends Field
      */
     public bool $isReorderable = true;
 
+    /**
+     * Whether the rows belong to the group of translations, not to one record of it.
+     */
+    public bool $isSharedByTranslations = false;
+
     public int $maxRows = 100;
 
     /**
@@ -153,6 +158,22 @@ class HasManyRepeater extends Field
     }
 
     /**
+     * The rows belong to the whole group of translations: one set for every language (a product's variants with their
+     * prices), seen and edited from each. The relation is keyed by the model's group column
+     * (`hasMany(Variant::class, 'product_group', 'translation_group')`), and the resource keeps its groups
+     * (`allowsTranslationRegrouping()` returns false), or a record leaving its group would lose the rows; both are
+     * checked when the resource is registered. A new translation, empty or a copy, opens with the group's rows and
+     * saves them as they are; a user who may not edit its source sees them locked. The rows go with the group's last
+     * record deleted for good (`SharedRows`).
+     */
+    public function sharedByTranslations(bool $condition = true): static
+    {
+        $this->isSharedByTranslations = $condition;
+
+        return $this;
+    }
+
+    /**
      * The most rows the form takes (100 unless set).
      */
     public function maxItems(int $rows): static
@@ -176,7 +197,7 @@ class HasManyRepeater extends Field
                 $field->name === 'id' => 'is named id, which Hata keeps',
                 $field->name === $this->orderColumn => 'is named like the order column, which Hata sets',
                 in_array($field->name, $names, true) => 'is declared twice',
-                default => $field->problemInRow(),
+                default => self::problemInOwnRow($field),
             };
 
             if ($problem !== null) {
@@ -187,6 +208,47 @@ class HasManyRepeater extends Field
         }
 
         return null;
+    }
+
+    /**
+     * What a row of a table refuses in a sub-field: as any row (`Field::problemInRow()`), but `unique()`, which here has
+     * a table to check (`uniqueSubFields()`).
+     */
+    private static function problemInOwnRow(Field $field): ?string
+    {
+        if ($field instanceof TextInput && $field->isUnique) {
+            $field = clone $field;
+            $field->isUnique = false;
+        }
+
+        return $field->problemInRow();
+    }
+
+    /**
+     * The sub-fields whose value no other row of the table may hold (`TextInput::unique()`: a variant's `sku`).
+     *
+     * @return list<TextInput>
+     */
+    public function uniqueSubFields(): array
+    {
+        return array_values(array_filter($this->subFields, fn (Field $field): bool => $field instanceof TextInput && $field->isUnique));
+    }
+
+    /**
+     * A row of the form as a new row of another record: without its id, and a `unique()` sub-field as an empty row's.
+     *
+     * @param  array<string, mixed>  $row
+     * @return array<string, mixed>
+     */
+    public function copiedRow(array $row): array
+    {
+        $row = ['id' => null, ...array_diff_key($row, ['id' => true])];
+
+        foreach ($this->uniqueSubFields() as $field) {
+            $row[$field->name] = $field->formValueOf(null, false);
+        }
+
+        return $row;
     }
 
     /**
@@ -208,17 +270,21 @@ class HasManyRepeater extends Field
     }
 
     /**
-     * The record's children in the form's order (the order column, then the key): one query.
+     * The record's children in the form's order (the order column, then the key): one query, with `$lock` a locking one.
      *
      * @return list<Model>
      */
-    public function children(Model $record): array
+    public function children(Model $record, bool $lock = false): array
     {
         $relation = $this->relationOf($record);
         $query = $relation->getQuery();
 
         if ($this->orderColumn !== null) {
             $query->orderBy($relation->getRelated()->qualifyColumn($this->orderColumn));
+        }
+
+        if ($lock) {
+            $query->lockForUpdate();
         }
 
         return array_values($query->orderBy($relation->getRelated()->getQualifiedKeyName())->get()->all());

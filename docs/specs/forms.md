@@ -879,7 +879,7 @@ a FAQ). It stands on the row core `Hata\Forms\Components\RowsField`, which it sh
   each sub-field's rules in every row, so an error shows under that row's input (`fields.slides.1.title`).
 - **Sub-fields** may not be shared, translatable, named `_key`, declared twice, or a field that cannot sit in a row
   (`Field::canSitIn(RowPlace::Row)` false: another `Repeater`, `MenuItems`, `Placeholder`, a relationship field), nor
-  use `aside()`, `disabled()`, `unique()` or the search index (`searchable()`, a `Select`'s `searchableInList()`: a
+  use `aside()`, `disabled()`, `unique()` (a relationship `Repeater`'s rows may) or the search index (`searchable()`, a `Select`'s `searchableInList()`: a
   row's fields are not searched; a `Select`'s own `searchable()`, its dropdown's search, is fine): `schema()` throws
   (`Field::problemInRow()`; a relationship `Repeater` is refused when its resource registers). A `RichEditor` may sit
   in a row.
@@ -1059,10 +1059,11 @@ parent in one transaction. It returns the internal `Relationships\HasManyRepeate
 
 | Method | Meaning |
 |---|---|
-| `schema(array $fields)` | the row fields: `TextInput`, `Textarea`, `DatePicker`, `Toggle`, `Select` (not a relationship one) and `ColorPicker` only (`HasManyRepeater::SUB_FIELDS`); none named `id` or like the order column |
+| `schema(array $fields)` | the row fields: `TextInput`, `Textarea`, `DatePicker`, `Toggle`, `Select` (not a relationship one) and `ColorPicker` only (`HasManyRepeater::SUB_FIELDS`); none named `id` or like the order column. A `TextInput` may be `unique()` here (v0.41.0): checked over the related table ([resources](resources.md)) |
 | `orderColumn(string $column = 'sort')` | the child's column that keeps the rows' order; a drag rewrites it |
 | `reorderable(bool $condition = true)` | the rows change places by a drag or up and down (on by default); `false` draws neither and hides the `reorder` row action (a forged call is a 403) |
 | `maxItems(int $rows)` | the most rows (100 unless set, or the value given before `relationship()`) |
+| `sharedByTranslations(bool $condition = true)` | after `relationship()`: the rows belong to the group of translations, one set for every language ([resources](resources.md), "Rows shared by the translations") |
 
 Related records that have a form of their own (a resource) are listed under the parent by a relation manager, not by a
 field ([resources](resources.md), "Relation managers"; `asList()` was removed in v0.28.0).

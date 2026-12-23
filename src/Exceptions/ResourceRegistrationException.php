@@ -68,7 +68,15 @@ class ResourceRegistrationException extends InvalidArgumentException
      */
     public static function sharedRows(Resource $resource, string $field): self
     {
-        return new self("The field [{$field}] of the resource [{$resource->key()}] is shared(), but its rows belong to each translation. Remove shared().");
+        return new self("The field [{$field}] of the resource [{$resource->key()}] is shared(), but its rows belong to each translation. Remove shared(). The rows of a relationship() are shared with sharedByTranslations().");
+    }
+
+    /**
+     * A relationship `Repeater` with `sharedByTranslations()` whose rows a group of translations cannot hold.
+     */
+    public static function rowsNotShareable(Resource $resource, string $field, string $problem): self
+    {
+        return new self("The rows of [{$field}] in the resource [{$resource->key()}] are sharedByTranslations(), but {$problem}, or remove sharedByTranslations().");
     }
 
     public static function mixedSharedColumn(Resource $resource, string $column): self

@@ -464,7 +464,8 @@ class ResourceForm extends Form
      * model holds, within the resource's `scopeFor()` (and, for a `Translatable` model, within the record's language,
      * trashed rows counted); a `BelongsToSelect` holds the key of a record its choices offer (`exists` through its
      * `modifyQueryUsing()` and `scopeFor()`, in the record's language between translatable models); a row's `id` names
-     * a child of the record (none for a new record), read in one query per relation the first time a row carries an id.
+     * a child of the record (none for a new record; for a new translation, the rows its group shares:
+     * `sharedByTranslations()`, through the context's source), read in one query per relation the first time a row carries an id.
      *
      * The record may be an unsaved model with its `locale` set: a new record of a translatable resource, whose language
      * limits `unique()` and the relationships; everything else treats it as no record (a create form).
@@ -494,7 +495,12 @@ class ResourceForm extends Form
 
             $attribute = "children.{$field->relation}";
             $rules = [...$rules, ...$field->rulesAt($attribute)];
-            $rules["{$attribute}.*.id"] = [...self::listAt($rules, "{$attribute}.*.id"), $this->childRule($field, $record)];
+
+            if ($field->uniqueSubFields() !== []) {
+                $rules[$attribute] = [...self::listAt($rules, $attribute), $this->uniqueRowsRule($field, $record ?? ($field->isSharedByTranslations ? $context?->source : null))];
+            }
+
+            $rules["{$attribute}.*.id"] = [...self::listAt($rules, "{$attribute}.*.id"), $this->childRule($field, $record ?? ($field->isSharedByTranslations ? $context?->source : null))];
         }
 
         return $rules;
@@ -584,13 +590,20 @@ class ResourceForm extends Form
         $children = [];
 
         foreach ($this->inlineChildren() as $field) {
-            $children[$field->relation] = $record === null || ! $record->exists ? [] : array_map(
-                fn (Model $child): array => $field->formRow($child, Form::storedValue(...)),
-                $field->children($record),
-            );
+            $children[$field->relation] = $record === null || ! $record->exists ? [] : $this->rowsOf($field, $record);
         }
 
         return $children;
+    }
+
+    /**
+     * The saved record's rows of one `HasManyRepeater` field as the form holds them, in their order: one query.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function rowsOf(HasManyRepeater $field, Model $record): array
+    {
+        return array_map(fn (Model $child): array => $field->formRow($child, Form::storedValue(...)), $field->children($record));
     }
 
     /**
@@ -656,8 +669,8 @@ class ResourceForm extends Form
     }
 
     /**
-     * The rule that a row's id names a child of the record through the relation (`validation.exists`): never for a
-     * new record. The children's ids are read once, the first time a row carries one.
+     * The rule that a row's id names a child of the record through the relation (`validation.exists`): never without
+     * one (a new record). The children's ids are read once, the first time a row carries one.
      */
     private function childRule(HasManyRepeater $field, ?Model $record): Closure
     {
@@ -679,6 +692,67 @@ class ResourceForm extends Form
 
             if (! in_array((int) $value, $ids, true)) {
                 $fail(__('validation.exists'));
+            }
+        };
+    }
+
+    /**
+     * The rule of the rows' `unique()` sub-fields (`validation.unique`, on the row's own field): no other row of the form
+     * holds the value (upper and lower case the same), and no row of the table but the row itself and those this save
+     * removes. A value two saved rows exchange is refused: the database would refuse the first of the two writes. One
+     * query per such sub-field with a value.
+     */
+    private function uniqueRowsRule(HasManyRepeater $field, ?Model $record): Closure
+    {
+        return function (string $attribute, mixed $rows, Closure $fail) use ($field, $record): void {
+            if (! is_array($rows)) {
+                return;
+            }
+
+            $relation = $field->relationOf($record ?? $this->resource->newModel());
+            $child = $relation->getRelated();
+            $foreignKey = $relation->getForeignKeyName();
+            $parentKey = $record === null ? null : (string) $relation->getParentKey();
+            $ids = array_map(fn (mixed $row): ?int => is_array($row) && is_numeric($row['id'] ?? null) ? (int) $row['id'] : null, $rows);
+
+            foreach ($field->uniqueSubFields() as $subField) {
+                $values = [];
+
+                foreach ($rows as $index => $row) {
+                    $value = is_array($row) ? $subField->toStorage($row[$subField->name] ?? null) : null;
+
+                    if (is_scalar($value) && $value !== '') {
+                        $values[$index] = $value;
+                    }
+                }
+
+                if ($values === []) {
+                    continue;
+                }
+
+                $same = fn (mixed $value): string => mb_strtolower((string) $value);
+                $holders = [];
+
+                foreach ($child->newModelQuery()->whereIn($subField->name, array_values($values))->toBase()->get([$child->getKeyName(), $foreignKey, $subField->name]) as $stored) {
+                    $stored = (array) $stored;
+                    $id = (int) $stored[$child->getKeyName()];
+
+                    if ($parentKey === null || (string) $stored[$foreignKey] !== $parentKey || in_array($id, $ids, true)) {
+                        $holders[$same($stored[$subField->name])][] = $id;
+                    }
+                }
+
+                $taken = [];
+
+                foreach ($values as $index => $value) {
+                    $key = $same($value);
+
+                    if (isset($taken[$key]) || array_diff($holders[$key] ?? [], [$ids[$index]]) !== []) {
+                        $fail("{$attribute}.{$index}.{$subField->name}", __('validation.unique'));
+                    }
+
+                    $taken[$key] = true;
+                }
             }
         };
     }

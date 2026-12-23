@@ -12,6 +12,7 @@ use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Resources\RecordTrash;
 use Hata\Support\Resources\RecordTree;
 use Hata\Support\Resources\ResourcePaths;
+use Hata\Support\Resources\SharedRows;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -30,7 +31,8 @@ use Illuminate\Database\QueryException;
  * purge of `EmptyRecordTrash` and `PruneRecordTrash` bypasses it, as it bypasses the model events. On a tree resource
  * (`Resource::treeRelation()`) the trashed records below it go for good with it (first, without model events, as the
  * purge deletes them): none is left in the trash under a parent that is gone. The resource's `purging()` hook runs
- * inside the transaction before the rows go (content's: the home page setting, the emptied groups). Also the handler
+ * inside the transaction before the rows go (content's: the home page setting, the emptied groups), and the rows the
+ * translations share go with the group's last record (`SharedRows`). Also the handler
  * of Hata's row and bulk `forceDelete` in a resource's (and a content type's) Trash tab, and the purge
  * `EmptyRecordTrash` and `PruneRecordTrash` share (`purge()`).
  */
@@ -120,6 +122,8 @@ class ForceDeleteRecord
 
         try {
             return RecordTransaction::run($record, function () use ($resource, $record): array {
+                SharedRows::lockGroupsOf($resource, [$record->getKey()]);
+
                 // The row as it is now, locked: one another request restored since it was read is kept.
                 $stored = $record->newQueryWithoutScopes()->whereKey($record->getKey())->lockForUpdate()->first();
 
@@ -133,6 +137,7 @@ class ForceDeleteRecord
 
                 $record->setRawAttributes($stored->getAttributes(), true);
                 $below = RecordTree::for($resource)?->descendantKeys($record) ?? [];
+                $rows = SharedRows::leavingWith($resource, [$record->getKey(), ...$below]);
                 $after = $resource->purging([$record->getKey(), ...$below]);
 
                 if ($below !== []) {
@@ -143,6 +148,10 @@ class ForceDeleteRecord
 
                 // The `SoftDeletes` model's own `forceDelete()`, with its events.
                 $record->forceDelete();
+
+                if ($rows !== null) {
+                    $rows();
+                }
 
                 if ($after !== null) {
                     $after();
@@ -208,6 +217,10 @@ class ForceDeleteRecord
      */
     private function purgeRows(Model $model, array $keys, ?CarbonInterface $trashedBefore, ?Resource $resource = null): int
     {
+        if ($resource !== null) {
+            SharedRows::lockGroupsOf($resource, $keys);
+        }
+
         // Locked first, and only rows still in the trash (and still past the cutoff): one another request restored
         // meanwhile stays, with its usages. A resource's keys are integers (`Resources::register()`).
         $trashed = array_values(array_map(intval(...), $model->newQueryWithoutScopes()
@@ -226,6 +239,7 @@ class ForceDeleteRecord
             $trashed = [...$trashed, ...$this->trashedBelow($model, $resource, $trashed)];
         }
 
+        $rows = $resource === null ? null : SharedRows::leavingWith($resource, $trashed);
         $after = $resource?->purging($trashed);
 
         // Only rows still in the trash, read by every statement below itself (no query of its own): the rows and those
@@ -243,6 +257,10 @@ class ForceDeleteRecord
             ->delete();
 
         $removed = $stillTrashed->toBase()->delete();
+
+        if ($rows !== null) {
+            $rows();
+        }
 
         if ($after !== null) {
             $after();

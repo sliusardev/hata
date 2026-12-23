@@ -198,7 +198,7 @@ it('writes exactly the changed, removed and added rows', function () {
 
     $specs = storedSpecs($machine);
 
-    expect($writes)->toBe(['update', 'insert', 'delete'])
+    expect($writes)->toBe(['delete', 'update', 'insert'])
         ->and(array_slice($specs, 0, 2))->toBe([
             [$power, 'Power', '1500', null, 0],
             [$weight, 'Weight', '42', 'kg', 1],

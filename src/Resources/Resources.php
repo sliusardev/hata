@@ -23,6 +23,7 @@ use Hata\Rules\PublicSlug;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Permissions\PermissionRegistry;
 use Hata\Support\PublicSite\PublicSources;
+use Hata\Support\Resources\TranslationGroup;
 use Hata\Tables\Columns\Layout\Component as LayoutComponent;
 use Hata\Tables\Columns\Layout\Stack;
 use Hata\Tables\Columns\TextColumn;
@@ -928,6 +929,10 @@ class Resources
             if ($problem !== null) {
                 throw ResourceRegistrationException::rowsNotSupported($resource, $field->name, $problem);
             }
+
+            if ($field instanceof HasManyRepeater && $field->isSharedByTranslations) {
+                $this->ensureMayShareRows($resource, $field);
+            }
         }
     }
 
@@ -961,6 +966,43 @@ class Resources
 
         if (in_array(Translatable::class, class_uses_recursive($related), true)) {
             throw ResourceRegistrationException::sharedTranslatableRelation($resource, $field->name, $related);
+        }
+    }
+
+    /**
+     * Rows shared by the translations (`HasManyRepeater::sharedByTranslations()`) need a `Translatable` model, a
+     * relation keyed by its group column, and groups that stay as they are: a record that left its group, or joined
+     * another, would lose its rows. A relation the model does not have is left to the form, which names it when it is
+     * first drawn.
+     *
+     * @throws ResourceRegistrationException
+     */
+    private function ensureMayShareRows(Resource $resource, HasManyRepeater $field): void
+    {
+        if (! $resource->isTranslatable()) {
+            throw ResourceRegistrationException::rowsNotShareable($resource, $field->name, 'the model ['.$resource::getModel().'] has no translations: add the Translatable trait and $table->translatable()');
+        }
+
+        if ($resource->allowsTranslationRegrouping()) {
+            throw ResourceRegistrationException::rowsNotShareable($resource, $field->name, 'a record may leave its translations and would lose the rows: return false from allowsTranslationRegrouping()');
+        }
+
+        if (! self::buildsModels()) {
+            return;
+        }
+
+        $model = $resource->newModel();
+
+        try {
+            $relation = $field->relationOf($model);
+        } catch (InvalidArgumentException) {
+            return;
+        }
+
+        $column = TranslationGroup::column($model);
+
+        if ($relation->getLocalKeyName() !== $column) {
+            throw ResourceRegistrationException::rowsNotShareable($resource, $field->name, "the relation [{$field->relation}] is keyed by [{$relation->getLocalKeyName()}]: give hasMany() the group column [{$column}] as its local key");
         }
     }
 

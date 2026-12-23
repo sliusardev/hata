@@ -267,7 +267,7 @@ class TextInput extends Field
         $item = self::itemNoun($place);
 
         return match (true) {
-            $this->isUnique => 'uses unique() (only a resource\'s own field checks its table). Remove unique()',
+            $this->isUnique => 'uses unique() (only a resource\'s own field and the rows of a relationship() check their table). Remove unique()',
             $this->isPassword => "uses password() (a {$item} is stored as it is, so a password would be kept in plain text). Remove password()",
             $this->isConfirmed => "uses confirmed() (a {$item} has no second input). Remove confirmed()",
             default => parent::problemInRow($place),
