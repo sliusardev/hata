@@ -773,6 +773,52 @@ or null, a gallery a list of them, a link `url`, `label` and `current` or null, 
 counted over the blocks that are drawn, so `last` is the last one on the page) and `$record`. Hata adds no wrapper
 around the blocks and runs one query for all their files, whatever their number.
 
+## The sign-in pages (optional): `auth.blade.php`
+
+Most sites need none: a layout, a picture and a few words are chosen in Site settings → Appearance. A theme with an `auth.blade.php` draws all
+six pages (sign in, registration, forgotten and new password, password confirmation, two-factor code) in a frame of its own. The form comes
+ready in `$slot`; never copy it.
+
+```blade
+<!DOCTYPE html>
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" data-hata-light>
+    <head>
+        @hataAuthHead
+        <style>
+            @import url("{{ theme_asset('css/theme.css') }}") layer(site);
+
+            @layer site {
+                .auth { min-height: 100dvh; display: grid; place-items: center; padding: 2rem 1rem; }
+                .auth-panel { width: 100%; max-width: 27rem; padding: 2.5rem 2rem; background: #fff; border-radius: 1.25rem; --color-accent: var(--brand); --color-accent-content: var(--brand); }
+            }
+        </style>
+    </head>
+    <body>
+        <main class="auth">
+            <div class="auth-panel">
+                @if ($heading)
+                    <p>{{ $heading }}</p>
+                @endif
+                {{ $slot }}
+            </div>
+        </main>
+        @hataAuthScripts
+    </body>
+</html>
+```
+
+- `@hataAuthHead` goes first in the head and prints the charset, the title and what the form needs; `@hataAuthScripts` goes before `</body>`.
+- **The theme's CSS goes into the layer `site`**, as above, a Tailwind build too (`theme_asset('build/theme.css')`). There it is stronger
+  than the browser's defaults and weaker than the form's own styles, so a bare `input { … }` or `a { … }` of the theme does not break the
+  form. CSS outside a layer wins over everything and does reach the form.
+- The button and the links take `--color-accent` and `--color-accent-content` (`--color-accent-foreground` is the text on the button): set
+  them on the wrapper.
+- `data-hata-light` on `<html>` keeps the page light whatever the visitor's system prefers; leave it out when the frame has a dark look.
+- Variables: `$slot`, `$title`, `$page` (`login`, `register`, `forgot-password`, `reset-password`, `confirm-password`, `two-factor-challenge`), and what
+  the administrator chose, to use or ignore: `$image` (a `Media` or null; `$image->url()`), `$heading`, `$text`.
+- The interface language is `app()->getLocale()`, not `content_language()`: the address of these pages has no language.
+- A view that throws is logged, and the page is drawn with the layout from the settings, so nobody is locked out.
+
 ## Step 13. Check
 
 1. Open Admin → Themes. The theme is listed with its name. A theme marked as broken shows the reason on its card.

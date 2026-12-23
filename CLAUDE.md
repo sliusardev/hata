@@ -171,6 +171,7 @@ name to this index, in the same commit.
 133. An export is the list itself, written to a file, and a resource switches it on by naming an exporter
 134. A password protects what it was given for: other sessions end when it changes, and a new address or mail server asks for it again
 135. The finished sitemap is kept on each server under a version of everything it is made of
+136. The frame of the sign-in pages is replaceable (a layout, a picture, a theme's `auth.blade.php`), the form is always Hata's
 
 ## Conventions
 

@@ -1,7 +1,9 @@
 <?php
 
 use App\Models\User;
+use Hata\Actions\Media\DeleteMedia;
 use Hata\Actions\Settings\SetLogo;
+use Hata\Actions\Settings\SettingImage;
 use Hata\Livewire\Admin\Settings\AppearanceSettingsPage;
 use Hata\Models\Media;
 use Hata\Models\MediaUsage;
@@ -364,4 +366,54 @@ it('previews a crafted array value as an unset one, not as an error', function (
     $page = Livewire::test(AppearanceSettingsPage::class)->set('data.color_scheme', ['x']);
 
     expect($page->call('previewCss')->effects['returns'][0] ?? null)->toBeString();
+});
+
+it('stores the look of the sign-in pages: layout, picture with its usage, texts of the active languages', function () {
+    $this->actingAs(appearancePageAdmin());
+    $media = appearancePageMedia('office.webp');
+
+    Livewire::test(AppearanceSettingsPage::class)
+        ->assertSet('data.auth_layout', 'simple')
+        ->set('data.auth_layout', 'split')
+        ->set('data.auth_image', $media->id)
+        ->set('data.auth_heading.en', ' Welcome ')
+        ->call('save')->assertHasNoErrors();
+
+    expect(config('hata.panel.auth.layout'))->toBe('split')
+        ->and(config('hata.panel.auth.image'))->toBe($media->id)
+        ->and(config('hata.panel.auth.heading'))->toBe(['en' => 'Welcome'])
+        ->and(Setting::query()->where('key', 'auth_text')->exists())->toBeFalse();
+
+    $usage = MediaUsage::query()->where('field', 'auth_image')->sole();
+    expect($usage->label())->toBe(__('hata::site_settings.auth.usage'))
+        ->and($usage->url(auth()->user()))->toBe(route('admin.pages.appearance-settings'));
+
+    app()->forgetScopedInstances();
+    Livewire::test(AppearanceSettingsPage::class)->assertSet('data.auth_image', $media->id)->set('data.auth_image', null)->call('save')->assertHasNoErrors();
+    expect(config('hata.panel.auth.image'))->toBeNull()->and(MediaUsage::count())->toBe(0);
+});
+
+it('refuses an unknown layout, a long heading, an SVG picture and one the user may not browse', function () {
+    $this->actingAs(appearancePageAdmin());
+    $svg = appearancePageMedia('mark.svg', 'image/svg+xml');
+
+    Livewire::test(AppearanceSettingsPage::class)->set('data.auth_layout', 'castle')->call('save')->assertHasErrors('data.auth_layout');
+    Livewire::test(AppearanceSettingsPage::class)->set('data.auth_layout', 'split')->set('data.auth_heading.en', str_repeat('a', 81))->call('save')->assertHasErrors('data.auth_heading.en');
+    Livewire::test(AppearanceSettingsPage::class)->set('data.auth_image', $svg->id)->call('save')->assertHasErrors('data.auth_image');
+
+    $media = appearancePageMedia();
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'settings.edit'])->create());
+    Livewire::test(AppearanceSettingsPage::class)->set('data.auth_layout', 'card')->set('data.auth_image', $media->id)->call('save')->assertHasErrors('data.auth_image');
+
+    expect(Setting::count())->toBe(0);
+});
+
+it('stops using the picture of the sign-in pages when its file is deleted', function () {
+    $this->actingAs(User::factory()->withRole('super-admin')->create());
+    $media = appearancePageMedia();
+    app(SettingImage::class)->set(auth()->user(), 'auth_image', $media->id, ['webp'], 'Picture');
+
+    app(DeleteMedia::class)->handle(auth()->user(), $media);
+
+    expect(config('hata.panel.auth.image'))->toBeNull();
 });

@@ -3,17 +3,13 @@
 namespace Hata\Actions\Settings;
 
 use Hata\Contracts\HataUser;
-use Hata\Models\MediaUsage;
-use Hata\Models\Setting;
 use Hata\Support\Settings\SiteLogo;
-use Hata\Support\Settings\SiteSettings;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use InvalidArgumentException;
 
 class RemoveLogo
 {
-    public function __construct(private SiteSettings $settings) {}
+    public function __construct(private SettingImage $image) {}
 
     /**
      * Stop using the light or dark logo. The file stays in the library; the other logo (or the default mark) takes its place.
@@ -26,14 +22,6 @@ class RemoveLogo
             throw new InvalidArgumentException("Unknown logo variant [{$variant}].");
         }
 
-        DB::transaction(function () use ($variant): void {
-            $setting = Setting::query()->where('key', "logo_{$variant}")->first();
-
-            if ($setting !== null) {
-                MediaUsage::sync($setting, "logo_{$variant}", []);
-            }
-
-            $this->settings->put(["logo_{$variant}" => null]);
-        });
+        $this->image->remove($actor, "logo_{$variant}");
     }
 }

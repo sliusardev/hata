@@ -245,6 +245,22 @@ final class ThemeViews
     }
 
     /**
+     * The sign-in pages' frame: `theme::auth` when the theme in use has it, else null (`Support\Auth\AuthPage` draws the
+     * layout from the settings). Looked for in the theme's folder first, so a theme without it is not booted on these
+     * pages. A preview does not count: the pages are the whole site's.
+     */
+    public function auth(): ?string
+    {
+        $theme = $this->themes->current();
+
+        if ($theme === null || ! $this->has($theme, 'auth')) {
+            return null;
+        }
+
+        return $this->themes->previewed() === null && $this->themes->inUse() !== null ? 'theme::auth' : null;
+    }
+
+    /**
      * The page after a message sent through a public form: `theme::forms.thanks` → `hata::site.form-thanks`.
      */
     public function formThanks(): string
@@ -311,7 +327,12 @@ final class ThemeViews
      */
     public function hasHome(ThemeManifest $theme): bool
     {
-        return $this->found(new FileViewFinder(app('files'), [$theme->path]), 'home');
+        return $this->has($theme, 'home');
+    }
+
+    private function has(ThemeManifest $theme, string $view): bool
+    {
+        return $this->found(new FileViewFinder(app('files'), [$theme->path]), $view);
     }
 
     /**

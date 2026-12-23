@@ -38,6 +38,23 @@ The pages are `Hata\Pages\Page`s of the Account cluster (`Hata\Pages\AccountClus
 
 - Light / dark / system (Flux `$flux.appearance`, stored in the browser).
 
+## Sign-in pages
+
+Sign in, registration, forgotten password, new password, password confirmation and the two-factor code (`resources/views/auth`, Fortify's views)
+meet in `layouts/auth`, where `Hata\Support\Auth\AuthPage` chooses the frame (decision 136):
+
+1. the theme's `auth.blade.php` ([themes](themes.md#the-sign-in-pages-authbladephp)), when the theme in use has one;
+2. else the layout from Site settings → Appearance (`hata.panel.auth.layout`; an unknown one is `simple`).
+
+- **Simple**: the logo over the form. **Card**: the form on a card. With a picture both show it behind the form, darkened, and the form on a
+  card with the logo inside, so it is readable on any picture.
+- **Split**: the picture in one half, the heading and text over it in white on a dark gradient; without a picture a dark shade of the site's
+  accent colour, without a heading the site's name. Under `lg` only the form, with the logo.
+- The texts take the page's language, else the default content language's, and are escaped.
+- Every page is `noindex` and carries no trackers and no blocks. The form is always Hata's.
+- **Cost:** nothing chosen: one look for the theme's file, no query, and a theme without the view is not booted. A picture: one query, on
+  these pages only.
+
 ## Extending
 
 - **A tab.** Any page in the cluster is a tab: `cluster()` returns `Hata\Pages\AccountCluster::class`, `permission()` null (or an ability), `slug()` its segment. Extend `Hata\Pages\AccountPage` to get both, add it with `Hata::pages()->add()` or `config/hata.php` -> `pages`, and it is at `/settings/<slug>`, named `account.<slug>`, behind `auth` and the page's `routeMiddleware()`, with Hata's own tabs. `Hata::pages()->remove('appearance')` or `modify()` changes one of Hata's by key (their cluster and permission are locked, as for every own page). Without `admin.access`, `Page::allows()` still checks the page's own permission.

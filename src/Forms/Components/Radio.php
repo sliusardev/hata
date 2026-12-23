@@ -52,6 +52,11 @@ class Radio extends Select
     public array $swatches = [];
 
     /**
+     * The Blade view drawn at the top of each card (`optionPreview()`), or null.
+     */
+    public ?string $optionPreview = null;
+
+    /**
      * The options in a row instead of stacked (Filament's name).
      */
     public function inline(bool $condition = true): static
@@ -123,6 +128,17 @@ class Radio extends Select
 
             $this->swatches[(string) $value] = array_map(trim(...), $colors);
         }
+
+        return $this;
+    }
+
+    /**
+     * A Blade view drawn at the top of each option's card, such as a small drawing of a layout (Hata's own): it
+     * receives the option's `$value`.
+     */
+    public function optionPreview(string $view): static
+    {
+        $this->optionPreview = $view;
 
         return $this;
     }

@@ -225,3 +225,9 @@ it('keeps nothing while a resource\'s own query or a module\'s source may change
         }
     })],
 ]);
+
+it('keeps its folder out of the git repository of the site', function () {
+    keptSitemap();
+
+    expect(File::get(storage_path(SitemapFile::FOLDER).'/.gitignore'))->toBe("*\n");
+});

@@ -1,6 +1,6 @@
 # Sign-in pages a site can make its own
 
-Date: 2026-12-23. Target: v0.40.0. Status: **designed**, waiting for the owner's review; "Call" marks the author's decision,
+Date: 2026-12-23. Target: v0.40.0. Status: **built**, approved by the owner 2026-12-23; "Call" marks the author's decision,
 open to correction. Roadmap item 7.
 
 ## Intent
@@ -109,4 +109,12 @@ phone's width, dark mode, a keyboard.
 
 ## Changes
 
-None yet.
+- **The CSS risk is solved by layers, not by a separate CSS entry:** `@hataAuthHead` names the order `properties, theme, base, site, components,
+  utilities` before Hata's CSS, and a theme imports its whole CSS into `site`. Proved on two of the demo's themes, plain CSS and Tailwind: the
+  form's fields and button keep the sizes and padding they have without a theme.
+- The picture is read by a query of its own on the sign-in pages, not with the logos': the admin's pages would have paid for it.
+- The pages were not `noindex` before, contrary to what is said above; they are now.
+- `data-hata-light` on a theme's `<html>` keeps its page light.
+- `SettingImage` is the one action behind the logos, the share image and this picture.
+- The "or continue with email" line lost its own background, which showed as a patch on any frame.
+- A theme without `auth.blade.php` is not booted on these pages.

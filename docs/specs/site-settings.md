@@ -18,7 +18,7 @@ The cluster is `Hata\Pages\SettingsCluster` (key `settings`, title "Site setting
 | Email | `MailSettingsPage` | `mail` | 50 | sending method, SMTP, sender, test email |
 | Forms | `FormsSettingsPage` | `forms` | 55 | deleting old messages of the public forms |
 | Analytics | `AnalyticsSettingsPage` | `analytics` | 57 | the numbers of the counters, and asking visitors first ([analytics](analytics.md)) |
-| Appearance | `AppearanceSettingsPage` | `appearance` | 60 | the light and dark logo, the color scheme (the admin's only) |
+| Appearance | `AppearanceSettingsPage` | `appearance` | 60 | the light and dark logo, the look of the sign-in pages, the color scheme (the admin's only) |
 | Media | `MediaSettingsPage` | `media` | 70 | optimization, limits, storage (this server or S3) |
 
 The old addresses (`/admin/settings?tab=<key>`, the `general`, `logo` and `colors` aliases and the route `admin.settings.edit`) are gone, with no redirects (decision 105).
@@ -64,6 +64,7 @@ page's own `getHeaderWidgets()`.
 | `mail_from_address`, `mail_from_name` | `mail.from.*` | Email |
 | `forms_prune`, `forms_retention_months` | `hata.forms.prune`, `hata.forms.retention_months` | Forms |
 | `logo_light`, `logo_dark` | `hata.panel.logo.light`, `hata.panel.logo.dark` (media ids, cast to int) | Appearance |
+| `auth_layout`, `auth_image`, `auth_heading`, `auth_text` | `hata.panel.auth.*` (the image a media id, the texts a map per language) | Appearance |
 | `color_scheme`, `color_accent`, `color_gray`, `color_tint_sidebar` | `hata.panel.colors.*` | Appearance |
 | `media_optimize`, `media_max_side`, `media_quality`, `media_format`, `media_strip_exif`, `media_client_resize`, `media_keep_originals` | `hata.media.optimize.*` | Media |
 | `media_max_image_mb`, `media_max_document_mb` | `hata.media.limits.image_mb`, `hata.media.limits.document_mb` | Media |
@@ -106,6 +107,17 @@ page's own `getHeaderWidgets()`.
 - **Usage and deleting:** `Setting` implements `UsesMedia`: the label is "Site logo (light)" / "Site logo (dark)", the link goes to the Appearance page for viewers with `settings.edit`. Deleting the file in the library (also through a folder) calls `Setting::forgetMedia()` inside the delete transaction, which removes the setting; `SiteSettings::put()` clears the cache and re-applies the config only after commit (`DB::afterCommit`), so a delete that fails leaves the logo and files as they were.
 - **Serving:** logos are ordinary media files served by `MediaController` (`/media/{key}/{name}`, see the media spec); there is no `branding.logo` route.
 
+## Appearance: sign-in pages
+
+What they do is in [account](account.md#sign-in-pages); decision 136.
+
+- **Layout** (`auth_layout`): a `Radio::cards()` with a small drawing per option (`optionPreview()`): `simple` (default), `card`, `split`.
+- **Picture** (`auth_image`): the media picker, JPG, PNG, WebP (`AuthPage::IMAGE_EXTENSIONS`), stored through `SettingImage` with its usage
+  ("Picture of the sign-in pages"). A file that is gone opens an empty slot; deleting the file clears the setting.
+- **Heading** (up to 80 characters) **and text** (up to 300, plain) per active content language (`KeepsTextsPerLanguage`: the texts of
+  languages that are off are kept), shown while "Two halves" is chosen, without a request.
+- Saved with the page, in its one transaction: a refused picture rolls the rest back, with the error on its field.
+
 ## Appearance: colors
 
 - **Scope:** the admin's only: the admin panel and the sign-in pages (every layout that includes `partials/head`). It never reaches a public page: the built-in public layout (`layouts/site`) does not include `partials/color-scheme` and keeps the fixed neutral palette of `resources/css/theme.css`, and a theme brings its own colours (offering its own schemes through its settings, e.g. a `Select` of presets or the `Color` field; see the themes spec). `PublicColourSchemeTest` pins both sides.
@@ -140,6 +152,7 @@ Details of the settings and their defaults are in [the media spec](media.md#site
 
 | Action | Permission | Rules |
 |---|---|---|
+| `SettingImage` | `settings.edit`, and `media.view` unless the id is the stored one | a setting that holds a library image: `set()` (the file's checks, the usage), `assign()` (no checks), `remove()`; the logo and share image actions are thin names over it, the sign-in picture uses it directly |
 | `SetLogo` | `settings.edit` | stores a library file's id as the logo and records the usage; called by Appearance's Save inside its transaction (`assign()` does it without checks, for callers that already validated the id) |
 | `RemoveLogo` | `settings.edit` | removes the setting and its usage; the file stays |
 | `SetShareImage` | `settings.edit` | as `SetLogo` for the key `og_image` (also `media.view` unless the id is the stored one; `MediaSelection` with `PageMeta::IMAGE_EXTENSIONS`; usage recorded; `Setting::forgetMedia()` clears it when the file is deleted, the usage label is "Image for sharing" linking to the Site page) |
