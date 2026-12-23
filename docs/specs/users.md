@@ -14,7 +14,7 @@ Managing users in the admin panel: list, create, edit, delete. The users are Hat
 
 - The pages are `hata::admin.resources.index|create|edit` with the route default `resource = users`; `route('admin.users.edit', $user)` takes the user or its key. The routes sit in the admin group (`auth, verified, can:admin.access`), outside the generic `admin.resources.*` pattern.
 - The edit page of a user the actor may view but not edit (without `users.edit`, a super admin seen by anyone but a super admin, a stronger user: rule 8) opens in the resource's read-only view (the "view only" callout, no Save, no Delete), and every write from it is a 403; a missing user is a 404.
-- The user model needs an auto-incrementing integer key (the pages address a user by id): a ULID or UUID key is refused when the registry is built, by a `ResourceRegistrationException` naming `hata.users.resource` and the model (a known limit).
+- The user model needs an auto-incrementing integer key (the pages address a user by id): a ULID or UUID key is refused when the registry is built (everywhere but on a web request of a production site), by a `ResourceRegistrationException` naming `hata.users.resource` and the model (a known limit).
 - The menu item "Users" (group `administration`, order 10) is Hata's own, shown with `users.view`.
 - Labels: `hata::users.label` (one) and `hata::users.index.title` (many). The page titles, buttons and toasts are the resource pages' own (`hata::resources.*`).
 

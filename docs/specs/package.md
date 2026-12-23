@@ -710,7 +710,7 @@ Breaking for code that touched the old settings page; a site that only installs 
 - A user the actor may view but not edit (no `users.edit`, a super admin seen by a non-super-admin, or a user with a
   permission the actor lacks: rule 8) opens read-only, with "View" in the list (Hata's row action `show`), instead of a
   403. A non-super-admin may no longer remove a role they could not assign (`cannot_remove_role`).
-- The user model must have an auto-incrementing integer key; any other is refused at boot, naming `hata.users.resource`.
+- The user model must have an auto-incrementing integer key; any other is refused at boot (in development, the test suite and any Artisan command), naming `hata.users.resource`.
 - Forms: `TextInput::password()` writes only what was typed unless `dehydrated()` says otherwise; `unique()` checks the
   value as it is stored (after `dehydrateStateUsing()`); a `required()` closure is drawn as resolved; a `CheckboxList`
   keeps its disabled options as stored on a resource's and a page's form (a page form's from its last `fill()`;
