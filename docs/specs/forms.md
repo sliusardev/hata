@@ -879,7 +879,7 @@ a FAQ). It stands on the row core `Hata\Forms\Components\RowsField`, which it sh
   each sub-field's rules in every row, so an error shows under that row's input (`fields.slides.1.title`).
 - **Sub-fields** may not be shared, translatable, named `_key`, declared twice, or a field that cannot sit in a row
   (`Field::canSitIn(RowPlace::Row)` false: another `Repeater`, `MenuItems`, `Placeholder`, a relationship field), nor
-  use `aside()`, `disabled()`, `unique()` or the search index (`searchable()`, a `Select`'s `searchableInList()`: a
+  use `aside()`, `disabled()`, `unique()` (a relationship `Repeater`'s rows may) or the search index (`searchable()`, a `Select`'s `searchableInList()`: a
   row's fields are not searched; a `Select`'s own `searchable()`, its dropdown's search, is fine): `schema()` throws
   (`Field::problemInRow()`; a relationship `Repeater` is refused when its resource registers). A `RichEditor` may sit
   in a row.
