@@ -99,6 +99,15 @@ class Entry extends Model implements PublicRecord, UsesMedia
     use UsesMediaAsResource;
 
     /**
+     * What a row of a list, or a record's name and link elsewhere, reads: never the body, the excerpt, the SEO texts or
+     * the search index.
+     */
+    public const array LIST_COLUMNS = [
+        'id', 'entry_group_id', 'type', 'locale', 'parent_id', 'author_id', 'image_id', 'title', 'slug', 'path',
+        'template', 'status', 'published_at', 'fields', 'shared', 'created_at', 'updated_at', 'deleted_at',
+    ];
+
+    /**
      * How much of one field's text goes into the search index.
      */
     public const int SEARCH_TEXT_LIMIT = 1000;

@@ -924,10 +924,7 @@ abstract class ContentType extends Resource
      */
     public function getTableSelect(): array
     {
-        return [
-            'id', 'entry_group_id', 'type', 'locale', 'parent_id', 'author_id', 'image_id', 'title', 'slug', 'path',
-            'template', 'status', 'published_at', 'fields', 'shared', 'created_at', 'updated_at', 'deleted_at',
-        ];
+        return Entry::LIST_COLUMNS;
     }
 
     /**

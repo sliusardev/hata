@@ -211,6 +211,7 @@
             @if ($this->selectedMedia)
                 @include('hata::partials.admin.media.details', [
                     'media' => $this->selectedMedia,
+                    'usages' => $this->selectedUsages,
                     'folders' => $this->folderList,
                 ])
             @endif

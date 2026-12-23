@@ -103,6 +103,19 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.39.2
+
+To update: `composer update sliusardev/hata`, then `php artisan migrate`.
+
+- **Migration** `add_listing_indexes`: indexes for the content lists, the recent changes and the foreign keys PostgreSQL and SQLite leave
+  without one. On MySQL it also turns `entries.created_at` into a `dateTime`, which rewrites the table (2.5 s for 100,000 records).
+  MariaDB gets no index for the lists' order: it cannot index an expression.
+- **Media library**: a file's details and its delete dialog name the first 20 places it is used in and count the rest.
+- **Sitemap**: the finished `/sitemap.xml` is kept in `storage/framework/hata-sitemap` until something changes, for the host in
+  `APP_URL`. A module's public source takes part once it has `sitemapVersion()`; without it the sitemap is built each time, as before.
+- **Resources**: the checks that build a model (its integer key, the relations an address names) no longer run on a web request of a
+  production site, as the bases' already did not.
+
 ### What changed for v0.39.1
 
 - A settings page (global fields included) comes back to the open tab after Save, when its `Tabs` have `persistTabInQueryString()`.
@@ -701,7 +714,7 @@ Breaking for code that touched the old settings page; a site that only installs 
 - A user the actor may view but not edit (no `users.edit`, a super admin seen by a non-super-admin, or a user with a
   permission the actor lacks: rule 8) opens read-only, with "View" in the list (Hata's row action `show`), instead of a
   403. A non-super-admin may no longer remove a role they could not assign (`cannot_remove_role`).
-- The user model must have an auto-incrementing integer key; any other is refused at boot, naming `hata.users.resource`.
+- The user model must have an auto-incrementing integer key; any other is refused at boot (in development, the test suite and any Artisan command), naming `hata.users.resource`.
 - Forms: `TextInput::password()` writes only what was typed unless `dehydrated()` says otherwise; `unique()` checks the
   value as it is stored (after `dehydrateStateUsing()`); a `required()` closure is drawn as resolved; a `CheckboxList`
   keeps its disabled options as stored on a resource's and a page's form (a page form's from its last `fill()`;

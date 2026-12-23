@@ -20,6 +20,7 @@ use Hata\Exceptions\MediaUploadException;
 use Hata\Livewire\Forms\MediaDetailsForm;
 use Hata\Models\Media;
 use Hata\Models\MediaFolder;
+use Hata\Models\MediaUsage;
 use Hata\Notifications\Notification;
 use Hata\Pages\Page;
 use Hata\Support\Media\MediaFilters;
@@ -50,7 +51,9 @@ use ZipArchive;
  * It uses none of the page's table, form or actions.
  *
  * @property-read Media|null $selectedMedia
+ * @property-read EloquentCollection<int, MediaUsage> $selectedUsages
  * @property-read EloquentCollection<int, Media> $deletingMedia
+ * @property-read EloquentCollection<int, MediaUsage> $deletingUsages
  * @property-read MediaFolder|null $movingFolder
  * @property-read list<array{id: int, name: string, depth: int, parent: int|null}> $moveFolderTargets
  * @property-read array{locale: string, forms: array<int, string>} $dragLabels
@@ -648,7 +651,7 @@ final class MediaLibraryPage extends Page
         }
 
         $this->deletingIds = $ids;
-        unset($this->deletingMedia);
+        unset($this->deletingMedia, $this->deletingUsages);
         $this->showDeleteModal = true;
     }
 
@@ -870,7 +873,20 @@ final class MediaLibraryPage extends Page
             return null;
         }
 
-        return Media::query()->with(['uploader', 'usages'])->find($this->selectedId);
+        return Media::query()->with('uploader')->withCount('usages')->find($this->selectedId);
+    }
+
+    /**
+     * The places the open file is used in, as far as the panel names them (`usages_count` counts all).
+     *
+     * @return EloquentCollection<int, MediaUsage>
+     */
+    #[Computed]
+    public function selectedUsages(): EloquentCollection
+    {
+        $media = $this->selectedMedia;
+
+        return $media === null || (int) $media->usages_count === 0 ? new EloquentCollection : MediaUsage::shownFor($media->id);
     }
 
     public function confirmDelete(int $id): void
@@ -886,7 +902,7 @@ final class MediaLibraryPage extends Page
         }
 
         $this->deletingIds = [$media->id];
-        unset($this->deletingMedia);
+        unset($this->deletingMedia, $this->deletingUsages);
         $this->showDeleteModal = true;
     }
 
@@ -926,7 +942,21 @@ final class MediaLibraryPage extends Page
             return new EloquentCollection;
         }
 
-        return Media::query()->with('usages')->whereKey($this->deletingIds)->get();
+        return Media::query()->withCount('usages')->whereKey($this->deletingIds)->get();
+    }
+
+    /**
+     * The places the one file being deleted is used in, as far as the dialog names them; none for several files, whose
+     * dialog counts the used ones.
+     *
+     * @return EloquentCollection<int, MediaUsage>
+     */
+    #[Computed]
+    public function deletingUsages(): EloquentCollection
+    {
+        $media = $this->deletingMedia->count() === 1 ? $this->deletingMedia->first() : null;
+
+        return $media === null || (int) $media->usages_count === 0 ? new EloquentCollection : MediaUsage::shownFor($media->id);
     }
 
     /**
@@ -1499,7 +1529,7 @@ final class MediaLibraryPage extends Page
      */
     private function refreshAfterFileChange(): void
     {
-        unset($this->selectedMedia, $this->media, $this->totals);
+        unset($this->selectedMedia, $this->selectedUsages, $this->media, $this->totals);
     }
 
     /**
@@ -1531,7 +1561,7 @@ final class MediaLibraryPage extends Page
     private function openDetails(?int $id): void
     {
         $this->selectedId = $id;
-        unset($this->selectedMedia);
+        unset($this->selectedMedia, $this->selectedUsages);
         $this->resetErrorBag();
 
         $media = $this->selectedMedia;

@@ -152,7 +152,10 @@ on the model (below).
 - `register()` refuses, with a `ResourceRegistrationException` that names the resource:
   - a key that is not lowercase letters, digits and hyphens;
   - a model that does not exist or is not an Eloquent model;
-  - a model whose key is not an auto-incrementing integer (ULID and UUID keys are a known limit);
+  - a model whose key is not an auto-incrementing integer (ULID and UUID keys are a known limit). The checks that build
+    a model (its key, the `BelongsTo` that `under()`, `nestedIn()` and a shared `Select` name) are left out on a web
+    request of a production site, as the bases' are (`PublicSources::checksBases()`): the code has met them in
+    development, in the suite and in the deployment's Artisan commands;
   - a key another resource has, or that is already a permission group (a content type's, a page's, Hata's own such
     as `users`);
   - a searchable column or field on a model without `Searchable` (the message names the migration line);
@@ -2383,7 +2386,11 @@ records (asserted for 3 and 30). A resource that narrows `getPublicEloquentQuery
 from both the lines and the alternates (asserted). `lastModified()` adds, for each public resource in
 the sitemap but the content types (`Sitemap`'s own query reads `entries`), the newest `updated_at` of its table (trashed rows too: a trash sets it) and, for one that publishes, the
 latest `published_at` that has come (a scheduled record goes live without a write): one query per table, run only for
-`/sitemap.xml` (`Sitemap::latest()` takes the newest of every source's).
+`/sitemap.xml` (`Sitemap::latest()` takes the newest of every source's). `sitemapVersion()`, by which the finished
+sitemap is kept ([content](content.md), "Sitemap and robots"), adds what each open resource says in code (its bases, its
+list, `inSitemap()`) and its table's number of rows and newest key, one query per table; it is null, and the sitemap built
+on each request, while a resource in the sitemap overrides `getPublicEloquentQuery()` (its conditions may change
+unseen) or has a model without `updated_at`.
 
 **`resource_records(string $key, ?int $limit = null, ?Model $under = null, bool $latest = false)`**, the theme helper
 (`Hata\Support\Resources\PublicResourceRecords`, scoped): a resource's public records (`getPublicEloquentQuery()`) in
@@ -2410,7 +2417,8 @@ per linked resource for all the links of a page, a translatable one too ([blocks
 ## Cost per request
 
 Every resource listed in the config is instantiated, and its columns and filters are compiled, on every request that
-builds the registry (every admin request, and any that reads permissions). It is code only: no query, no file read.
+builds the registry (every admin request, and any that reads permissions). It is code only: no query, no file read, and
+on a web request of a production site no model is built (`Resources::buildsModels()`).
 
 A save of a translatable record adds, for a new one, a read of its source and a check of the language (one query each),
 a save by an editor of a record with `shared()` fields one locking read of its group, and, when a shared value changed,
@@ -2440,7 +2448,8 @@ and the public file and gallery fields' images (none when none has one); asserte
 the pictures. The module registries cost nothing on a site that registers no hook (`isEmpty()`, no registry is built).
 Registering costs the base checks only outside a production web request (`PublicSources::checksBases()`).
 
-`/sitemap.xml` adds one query per public resource table for `Last-Modified` (the 304 answer included), then one per 500
+`/sitemap.xml` adds one query per public resource table for `Last-Modified` (the 304 answer included), one more per table to
+know whether the kept file is current, and only when it is not one per 500
 records and one per 500 for a translatable resource's alternates; `resource_records()` two queries per distinct call,
 remembered for the request.
 
