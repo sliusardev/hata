@@ -122,6 +122,8 @@ class ForceDeleteRecord
 
         try {
             return RecordTransaction::run($record, function () use ($resource, $record): array {
+                SharedRows::lockGroupsOf($resource, [$record->getKey()]);
+
                 // The row as it is now, locked: one another request restored since it was read is kept.
                 $stored = $record->newQueryWithoutScopes()->whereKey($record->getKey())->lockForUpdate()->first();
 
@@ -215,6 +217,10 @@ class ForceDeleteRecord
      */
     private function purgeRows(Model $model, array $keys, ?CarbonInterface $trashedBefore, ?Resource $resource = null): int
     {
+        if ($resource !== null) {
+            SharedRows::lockGroupsOf($resource, $keys);
+        }
+
         // Locked first, and only rows still in the trash (and still past the cutoff): one another request restored
         // meanwhile stays, with its usages. A resource's keys are integers (`Resources::register()`).
         $trashed = array_values(array_map(intval(...), $model->newQueryWithoutScopes()

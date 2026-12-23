@@ -137,6 +137,8 @@ class EquipmentResource extends Resource
   (a product's variants and prices). The relation is keyed by the group,
   `hasMany(Variant::class, 'product_group', 'translation_group')`, and the resource returns `false` from
   `allowsTranslationRegrouping()`.
+- A `TextInput` in such rows may be `unique()` (a variant's `sku`): no other row of the related table may hold the value.
+  A copy of the record starts with it empty.
 - `aside()` puts a field in the side column; `Section::make(...)->schema([...])` groups fields in a card.
 - The list's query count does not grow with its rows: `category.name` is loaded once for the page.
 

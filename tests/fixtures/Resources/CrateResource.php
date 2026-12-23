@@ -21,6 +21,7 @@ class CrateResource extends Resource
             Repeater::make('sizes')->relationship()->sharedByTranslations()->orderColumn('position')->schema([
                 TextInput::make('label')->required(),
                 TextInput::make('price')->required()->numeric(),
+                TextInput::make('sku')->unique(),
             ]),
         ];
     }

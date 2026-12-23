@@ -176,6 +176,7 @@ class DeleteRecord
 
         try {
             RecordTransaction::run($record, function () use ($resource, $record): void {
+                SharedRows::lockGroupsOf($resource, [$record->getKey()]);
                 $resource->beforeDelete($record);
 
                 $rows = SharedRows::leavingWith($resource, [$record->getKey()]);

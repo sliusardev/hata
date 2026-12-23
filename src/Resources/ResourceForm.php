@@ -495,6 +495,11 @@ class ResourceForm extends Form
 
             $attribute = "children.{$field->relation}";
             $rules = [...$rules, ...$field->rulesAt($attribute)];
+
+            if ($field->uniqueSubFields() !== []) {
+                $rules[$attribute] = [...self::listAt($rules, $attribute), $this->uniqueRowsRule($field, $record ?? ($field->isSharedByTranslations ? $context?->source : null))];
+            }
+
             $rules["{$attribute}.*.id"] = [...self::listAt($rules, "{$attribute}.*.id"), $this->childRule($field, $record ?? ($field->isSharedByTranslations ? $context?->source : null))];
         }
 
@@ -687,6 +692,67 @@ class ResourceForm extends Form
 
             if (! in_array((int) $value, $ids, true)) {
                 $fail(__('validation.exists'));
+            }
+        };
+    }
+
+    /**
+     * The rule of the rows' `unique()` sub-fields (`validation.unique`, on the row's own field): no other row of the form
+     * holds the value (upper and lower case the same), and no row of the table but the row itself and those this save
+     * removes. A value two saved rows exchange is refused: the database would refuse the first of the two writes. One
+     * query per such sub-field with a value.
+     */
+    private function uniqueRowsRule(HasManyRepeater $field, ?Model $record): Closure
+    {
+        return function (string $attribute, mixed $rows, Closure $fail) use ($field, $record): void {
+            if (! is_array($rows)) {
+                return;
+            }
+
+            $relation = $field->relationOf($record ?? $this->resource->newModel());
+            $child = $relation->getRelated();
+            $foreignKey = $relation->getForeignKeyName();
+            $parentKey = $record === null ? null : (string) $relation->getParentKey();
+            $ids = array_map(fn (mixed $row): ?int => is_array($row) && is_numeric($row['id'] ?? null) ? (int) $row['id'] : null, $rows);
+
+            foreach ($field->uniqueSubFields() as $subField) {
+                $values = [];
+
+                foreach ($rows as $index => $row) {
+                    $value = is_array($row) ? $subField->toStorage($row[$subField->name] ?? null) : null;
+
+                    if (is_scalar($value) && $value !== '') {
+                        $values[$index] = $value;
+                    }
+                }
+
+                if ($values === []) {
+                    continue;
+                }
+
+                $same = fn (mixed $value): string => mb_strtolower((string) $value);
+                $holders = [];
+
+                foreach ($child->newModelQuery()->whereIn($subField->name, array_values($values))->toBase()->get([$child->getKeyName(), $foreignKey, $subField->name]) as $stored) {
+                    $stored = (array) $stored;
+                    $id = (int) $stored[$child->getKeyName()];
+
+                    if ($parentKey === null || (string) $stored[$foreignKey] !== $parentKey || in_array($id, $ids, true)) {
+                        $holders[$same($stored[$subField->name])][] = $id;
+                    }
+                }
+
+                $taken = [];
+
+                foreach ($values as $index => $value) {
+                    $key = $same($value);
+
+                    if (isset($taken[$key]) || array_diff($holders[$key] ?? [], [$ids[$index]]) !== []) {
+                        $fail("{$attribute}.{$index}.{$subField->name}", __('validation.unique'));
+                    }
+
+                    $taken[$key] = true;
+                }
             }
         };
     }

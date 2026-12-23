@@ -195,7 +195,8 @@ class ReplicateAction extends Action
 
     /**
      * The original's state as its edit page fills it (`beforeFill()`, the form's fill with
-     * `mutateFormDataBeforeFill()`, `afterFill()`), and its relationship rows without their ids.
+     * `mutateFormDataBeforeFill()`, `afterFill()`), and its relationship rows without their ids and
+     * with their `unique()` sub-fields empty.
      *
      * @return array{data: array<string, mixed>, children: array<string, list<array<string, mixed>>>}
      */
@@ -206,8 +207,8 @@ class ReplicateAction extends Action
         $data = $resource->afterFill($form->stateFor($record, fn (array $data): array => $resource->mutateFormDataBeforeFill($data, $record)), $record);
         $children = [];
 
-        foreach ($form->fillChildren($record) as $relation => $rows) {
-            $children[$relation] = array_map(fn (array $row): array => ['id' => null, ...array_diff_key($row, ['id' => true])], $rows);
+        foreach ($form->inlineChildren() as $field) {
+            $children[$field->relation] = array_map($field->copiedRow(...), $form->rowsOf($field, $record));
         }
 
         return ['data' => $data, 'children' => $children];

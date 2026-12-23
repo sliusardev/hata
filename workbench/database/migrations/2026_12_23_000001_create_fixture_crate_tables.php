@@ -24,6 +24,7 @@ return new class extends Migration
             $table->ulid('crate_group')->index();
             $table->string('label');
             $table->decimal('price', 12, 2);
+            $table->string('sku')->nullable()->unique();
             $table->unsignedInteger('position')->default(0);
         });
     }

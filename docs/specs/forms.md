@@ -1059,7 +1059,7 @@ parent in one transaction. It returns the internal `Relationships\HasManyRepeate
 
 | Method | Meaning |
 |---|---|
-| `schema(array $fields)` | the row fields: `TextInput`, `Textarea`, `DatePicker`, `Toggle`, `Select` (not a relationship one) and `ColorPicker` only (`HasManyRepeater::SUB_FIELDS`); none named `id` or like the order column |
+| `schema(array $fields)` | the row fields: `TextInput`, `Textarea`, `DatePicker`, `Toggle`, `Select` (not a relationship one) and `ColorPicker` only (`HasManyRepeater::SUB_FIELDS`); none named `id` or like the order column. A `TextInput` may be `unique()` here (v0.41.0): checked over the related table ([resources](resources.md)) |
 | `orderColumn(string $column = 'sort')` | the child's column that keeps the rows' order; a drag rewrites it |
 | `reorderable(bool $condition = true)` | the rows change places by a drag or up and down (on by default); `false` draws neither and hides the `reorder` row action (a forged call is a 403) |
 | `maxItems(int $rows)` | the most rows (100 unless set, or the value given before `relationship()`) |

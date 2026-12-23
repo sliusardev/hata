@@ -61,10 +61,7 @@ final class TranslationState
         foreach ($form->inlineChildren() as $field) {
             $rows = $copy || $field->isSharedByTranslations ? $form->rowsOf($field, $source) : [];
 
-            $children[$field->relation] = $field->isSharedByTranslations ? $rows : array_map(
-                fn (array $row): array => ['id' => null, ...array_diff_key($row, ['id' => true])],
-                $rows,
-            );
+            $children[$field->relation] = $field->isSharedByTranslations ? $rows : array_map($field->copiedRow(...), $rows);
         }
 
         return ['data' => $data, 'children' => $children];

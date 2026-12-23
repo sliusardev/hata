@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $crate_group
  * @property string $label
  * @property string $price
+ * @property string|null $sku
  * @property int $position
  */
 class CrateSize extends Model

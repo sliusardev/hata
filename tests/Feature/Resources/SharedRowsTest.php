@@ -5,6 +5,8 @@ use Hata\Actions\ReplicateAction;
 use Hata\Actions\Resources\DeleteRecord;
 use Hata\Actions\Resources\ForceDeleteRecord;
 use Hata\Actions\Resources\SaveRecord;
+use Hata\Actions\Resources\UnlinkTranslation;
+use Hata\Exceptions\ProtectedActionException;
 use Hata\Exceptions\ResourceRegistrationException;
 use Hata\Forms\Components\Repeater;
 use Hata\Forms\Components\TextInput;
@@ -13,6 +15,7 @@ use Hata\Resources\NewTranslation;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
 use Hata\Support\Settings\SiteSettings;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -161,6 +164,7 @@ it('replicates the rows into the copy\'s own group', function () {
     $crate = crateWithSizes();
     crateTranslation($crate);
     crateUser();
+    $crate->sizes()->where('label', 'Small')->update(['sku' => 'S-1']);
     Hata::recordActions('resources.crates')->add(ReplicateAction::make());
 
     Livewire::test('hata::admin.resources.index', ['resource' => 'crates'])
@@ -172,7 +176,8 @@ it('replicates the rows into the copy\'s own group', function () {
     expect(Crate::query()->count())->toBe(3)
         ->and($replica->translation_group)->not->toBe($crate->translation_group)
         ->and($replica->sizes()->orderBy('position')->pluck('label')->all())->toBe(['Small', 'Large'])
-        ->and($crate->sizes()->count())->toBe(2);
+        ->and($replica->sizes()->whereNotNull('sku')->exists())->toBeFalse()
+        ->and($crate->sizes()->where('sku', 'S-1')->count())->toBe(1);
 });
 
 it('deletes the rows with the last record of the group only', function (bool $purge) {
@@ -260,6 +265,110 @@ it('deletes the rows with the last record of a model without a trash', function 
 
     app(DeleteRecord::class)->handle($user, $resource, OpenCrate::query()->findOrFail($translation->id));
     expect(CrateSize::query()->count())->toBe(0);
+});
+
+it('never puts old rows back from a page opened earlier', function () {
+    $crate = crateWithSizes();
+    $translation = crateTranslation($crate);
+    crateUser();
+    $edit = fn (Crate $record) => Livewire::test('hata::admin.resources.edit', ['resource' => 'crates', 'record' => $record->id]);
+    $english = $edit($crate);
+    $changing = $edit($crate);
+
+    $edit($translation)->set('children.sizes.0.price', '15')->call('save')->assertHasNoErrors()
+        ->set('children.sizes.0.price', '16')->call('save')->assertHasNoErrors();
+
+    // the rows left alone: only the name is saved
+    $english->set('data.name', 'Renamed')->call('save')->assertHasNoErrors();
+    expect($crate->refresh()->name)->toBe('Renamed')
+        ->and(array_column(storedSizes(), 2))->toBe([16.0, 20.0]);
+
+    // the rows changed on both pages
+    $changing->set('children.sizes.1.price', '99')->call('save')->assertHasErrors('children.sizes');
+    expect(array_column(storedSizes(), 2))->toBe([16.0, 20.0]);
+});
+
+it('guards the rows from another resource over the same records', function () {
+    $crate = crateWithSizes();
+    $translation = crateTranslation($crate);
+    $plain = new class extends Resource
+    {
+        public static string $model = Crate::class;
+
+        public function key(): string
+        {
+            return 'plain-crates';
+        }
+
+        public function form(): array
+        {
+            return [TextInput::make('name')];
+        }
+
+        public function table(): array
+        {
+            return [];
+        }
+    };
+    app(Resources::class)->register($plain);
+    $user = User::factory()->withRole('super-admin')->create();
+
+    expect(fn () => app(UnlinkTranslation::class)->handle($user, $plain, $translation))->toThrow(ProtectedActionException::class);
+
+    $crate->delete();
+    $translation->delete();
+    app(ForceDeleteRecord::class)->purge($crate, [$crate->id, $translation->id], resource: $plain);
+
+    expect(CrateSize::query()->count())->toBe(0);
+});
+
+it('refuses a new translation whose source was deleted meanwhile', function () {
+    $crate = crateWithSizes();
+    $resource = new class extends CrateResource
+    {
+        public function key(): string
+        {
+            return 'crates';
+        }
+
+        public function beforeCreate(Model $record, array $data): void
+        {
+            Crate::query()->where('locale', 'en')->forceDelete();
+        }
+    };
+
+    expect(fn () => app(SaveRecord::class)->handle(crateUser(['view', 'create']), $resource, null, ['name' => 'Ящик'], null, [], new NewTranslation('uk', $crate)))
+        ->toThrow(ValidationException::class)
+        ->and(Crate::query()->where('locale', 'uk')->exists())->toBeFalse();
+});
+
+it('checks a unique field of the rows over the whole table', function () {
+    $crate = crateWithSizes();
+    $other = crateWithSizes('Other');
+    [$small, $large] = $crate->sizes()->orderBy('position')->get()->all();
+    $small->update(['sku' => 'S-1']);
+    $large->update(['sku' => 'L-1']);
+    $other->sizes()->where('label', 'Small')->update(['sku' => 'O-1']);
+    $user = crateUser();
+    $row = fn (?CrateSize $size, string $sku): array => ['id' => $size?->id, 'label' => 'Any', 'price' => '1', 'sku' => $sku];
+    $save = fn (array $rows) => app(SaveRecord::class)->handle($user, new CrateResource, $crate->fresh(), ['name' => 'Crate'], null, ['sizes' => $rows]);
+    $errors = function (array $rows) use ($save): array {
+        try {
+            $save($rows);
+        } catch (ValidationException $exception) {
+            return array_keys($exception->errors());
+        }
+
+        return [];
+    };
+
+    expect($errors([$row($small, 'S-1'), $row($large, 'O-1')]))->toBe(['children.sizes.1.sku'])
+        ->and($errors([$row($small, 'N-1'), $row($large, 'n-1')]))->toBe(['children.sizes.1.sku'])
+        ->and($errors([$row($small, 'L-1'), $row($large, 'S-1')]))->toBe(['children.sizes.0.sku', 'children.sizes.1.sku'])
+        ->and($errors([$row($small, 'S-1'), $row($large, '')]))->toBe([])
+        // a new row takes the value of the one removed in the same save
+        ->and($errors([$row(null, 'S-1'), $row(null, '')]))->toBe([])
+        ->and($crate->sizes()->orderBy('position')->pluck('sku')->all())->toBe(['S-1', null]);
 });
 
 it('refuses shared rows a group cannot hold', function (string $model, string $relation, bool $regroups, string $message) {

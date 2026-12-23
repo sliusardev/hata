@@ -141,6 +141,7 @@ return [
         'published_many' => ':count record published.|:count records published.',
         'unpublished_many' => ':count record unpublished.|:count records unpublished.',
         'status_refused_many' => ':count picked record was not changed: it is in the trash, or your role may not edit it.|:count picked records were not changed: they are in the trash, or your role may not edit them.',
+        'rows_changed' => 'The rows of “:label” were changed meanwhile, perhaps in another language. Reload the page and try again.',
         'rows_in_use' => 'A removed row of “:label” is in use by other records, so it cannot be removed. Put it back, or remove what uses it first.',
     ],
 

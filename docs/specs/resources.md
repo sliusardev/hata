@@ -171,7 +171,7 @@ on the model (below).
     each translation; a relationship's rows are shared with `sharedByTranslations()`), or on a relationship `Select` whose related model is `Translatable` (each translation points at
     the record of its own language);
   - a relationship `Repeater` whose rows hold a kind that is not a scalar one, or a `Placeholder`, or a row field with
-    `aside()`, `disabled()` or `unique()`;
+    `aside()` or `disabled()`;
   - a `Placeholder` with neither `content()` nor `blade()` (an `InvalidArgumentException`);
   - a `getPages()` entry other than `index`, `create` and `edit`, or one without a component;
   - a `getPublicPages()` on a resource without `publicAddress()` (`publicPagesWithoutAddress()`: the pages could
@@ -378,6 +378,10 @@ removed ones deleted.
   inputs bind to the row's index, so a moved or shifted row's inputs are made anew at its new place and show its own
   values.
 - A row's id only finds a child of the record being saved; the foreign key and the order column are set by Hata.
+- **`unique()` on a `TextInput` of the rows** (v0.41.0: a variant's `sku`): no other row of the form (case ignored) or of
+  the related table may hold the value; the error stands on the row's field. The rows removed in the same save do not
+  count, since they are deleted before the others are written; two rows cannot exchange values in one save. One query per
+  such field. A copied record (Replicate, a translation's copy) starts with it empty. Give the column a unique index too.
 - A removed row that other rows still point at (a foreign key refuses the delete) is kept, and the save stops with
   the error `rows_in_use` under the rows. Nothing is saved.
 - **Removing a row deletes it with a query**, not through the child model: the child's model events and a
@@ -412,11 +416,20 @@ public function allowsTranslationRegrouping(): bool
   are accepted though the record is new (`ResourceForm::rules()` reads the context's source).
 - **A user who may not edit the source** of a new translation sees the rows locked, as `shared()` fields are, and
   `SaveRecord` leaves them alone whatever the request holds. On a saved record the right is its own `edit`.
-- A save locks the group's rows first, as one of `shared()` values does.
+- A save that may write the rows locks the group's records first, as one of `shared()` values does, and so does every new
+  translation, whoever saves it; a delete for good locks them too. A new translation whose source was deleted meanwhile
+  is refused.
+- **A page opened earlier never puts old rows back**: rows left as the form read them are not saved, and rows changed on
+  the page and meanwhile elsewhere (another language in another tab) are the error `rows_changed` under them
+  (`SharedRows::fingerprint()`, `SaveRecord`'s `$rowsSeen`). A save from code that gives no `$rowsSeen` writes the rows
+  it holds. An ordinary relationship `Repeater` keeps the last save.
+- **Another resource over the same table**, which does not show the rows, guards them too: its deletes and the prune take
+  them with the group, and linking and unlinking there are refused (`fixed`).
 - **Replicate** inserts copies of the rows into the new record's own group.
 - **The rows go with the group's last record** deleted for good (`Hata\Support\Resources\SharedRows`: a delete without a
   trash, "Delete forever", emptying the trash and the prune), without the child's model events. A translation in the
-  trash still counts. A record deleted past Hata's actions leaves its rows to the site.
+  trash still counts. A record deleted past Hata's actions (a model's own
+  `delete()`, a relation manager without a related resource) leaves its rows to the site.
 - On a site with several content languages a line under the rows says they are the same in every language.
 
 ## Relation managers
