@@ -2,7 +2,9 @@
 
 use App\Models\User;
 use Hata\Actions\Action;
+use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Section;
+use Hata\Forms\Components\Textarea;
 use Hata\Forms\Components\TextInput;
 use Hata\Forms\Components\Toggle;
 use Hata\Hata;
@@ -469,3 +471,41 @@ it('gives the media library the record\'s edit page', function () {
     expect($machine->mediaUsageUrl('photo_id', $viewer))->toBe(route('admin.resources.edit', ['resource' => 'machines', 'record' => $machine->id]))
         ->and($machine->mediaUsageUrl('photo_id', User::factory()->withPermissions(['admin.access'])->create()))->toBeNull();
 });
+
+it('shows a number under a plain text field and keeps it when another field is saved', function (Closure $field) {
+    app(Resources::class)->register(new class($field()) extends Resource
+    {
+        public static string $model = Machine::class;
+
+        public function __construct(private Field $field) {}
+
+        public function key(): string
+        {
+            return 'numbered-machines';
+        }
+
+        public function form(): array
+        {
+            return [TextInput::make('name'), $this->field];
+        }
+
+        public function table(): array
+        {
+            return [];
+        }
+    });
+    actingAsFormUser(['numbered-machines.view', 'numbered-machines.edit']);
+    $machine = formMachine('Drill', ['power' => 750]);
+
+    Livewire::test('hata::admin.resources.edit', ['resource' => 'numbered-machines', 'record' => $machine->id])
+        ->assertSet('data.power', '750')
+        ->set('data.name', 'Drill 2')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($machine->fresh()?->power)->toBe(750)
+        ->and($machine->fresh()?->name)->toBe('Drill 2');
+})->with([
+    'TextInput' => [fn () => TextInput::make('power')],
+    'Textarea' => [fn () => Textarea::make('power')],
+]);
