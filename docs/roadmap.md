@@ -13,7 +13,7 @@ file and the designs are **living**: see "How the documents are kept".
 | 6 | Export of lists to CSV and XLSX | v0.39.0 | released | [export](superpowers/specs/2026-12-22-export-design.md) |
 | 7 | Sign-in pages a site can make its own: layouts, a picture, a theme's frame | v0.40.0 | released | [sign-in pages](superpowers/specs/2026-12-23-auth-pages-design.md) |
 | 8 | Rows shared by the translations: `Repeater::relationship()->sharedByTranslations()`; `unique()` in a relationship's rows | v0.41.0 | released | spec [resources](specs/resources.md), "Rows shared by the translations" |
-| 9 | What the shop's catalogue needs: a list ordered by drag, a package's own public views, the trail of a flat address, `minItems()` on rows | v0.42.0 | in progress | spec [resources](specs/resources.md), "Order by hand" |
+| 9 | What the shop's catalogue needs: a list ordered by drag, a package's own public views, the trail of a flat address, `minItems()` on rows | v0.42.0 | released | spec [resources](specs/resources.md), "Order by hand" |
 
 After items 1 and 2 the shop (a separate package, `hata-shop`) may begin; items 3 to 5 are needed before the first real site
 opens, item 6 when there are orders to export. Item 7 (owner, 2026-12-23) comes before the shop. Item 8 is what the shop's variants need (Part 0 of its design).
