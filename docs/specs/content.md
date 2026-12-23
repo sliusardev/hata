@@ -437,8 +437,8 @@ or in the trash, never a block (`Hata\Rules\LinkTargets`: one instance per valid
 the data in **one query**, so a menu of many items costs one query; a trashed target keeps the menu savable and is left
 out on the public side); `resource` and `record` (only for `record`) a resource with public pages and one of its
 records, live or in the trash, by its `getEloquentQuery()` (the same `LinkTargets`: **one query per resource** the data
-links, whatever the number of links); `type` (only for `list`) a type with a list (`Link::listTypes()`: active, routable, not a
-taxonomy, with a base in a language of the site, `ContentType::hasList($locale)`; pages, at the root, have none);
+links, whatever the number of links); `type` (only for `list`) a type or another public resource with a list (`Link::listTypes()`: active, routable, not a
+taxonomy, with a base of its own in a language of the site, `Resource::listUrl($locale)`; pages, at the root, have none);
 `url` (only for `url`) at most 2048 characters and **`MenuLink::isAllowedUrl()`**, the security boundary: `http://` or
 `https://` with a host, `mailto:`, `tel:`, or a site path starting with a single `/`; anything else is refused
 (`javascript:`, `data:`, `//host`, `/\host`, a bare word), whatever its case and the white space or control characters

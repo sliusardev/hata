@@ -4,7 +4,6 @@ namespace Hata\Forms\Components;
 
 use Closure;
 use Hata\Blocks\MenuLink;
-use Hata\Content\ContentType;
 use Hata\Contracts\HataUser;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceKind;
@@ -86,10 +85,10 @@ class Link extends Field
     }
 
     /**
-     * The types a `list` link may name: the active ones with a list at their base in a language of the site (in
-     * `$locale` only, when given).
+     * What a `list` link may name: the active content types, then the other public resources, with a list at their
+     * base in a language of the site (in `$locale` only, when given).
      *
-     * @return array<string, ContentType>
+     * @return array<string, resource>
      */
     public static function listTypes(?string $locale = null, bool $registered = false): array
     {
@@ -97,8 +96,8 @@ class Link extends Field
         $types = [];
         $registry = app(ContentTypes::class);
 
-        foreach ($registered ? $registry->registeredRoutable() : $registry->routable() as $type) {
-            if (array_any($locales, fn (string $code): bool => $type->hasList($code))) {
+        foreach ([...$registered ? $registry->registeredRoutable() : $registry->routable(), ...self::linkableResources()] as $type) {
+            if (array_any($locales, fn (string $code): bool => $type->listUrl($code) !== null)) {
                 $types[$type->key()] = $type;
             }
         }

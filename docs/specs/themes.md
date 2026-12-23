@@ -1048,7 +1048,7 @@ public record above it (null at the top or under a draft). A record its type's o
 is in none of them. Each costs one query (plus one for the images when any record
 has one) and is remembered for the request by its arguments, so a view that asks twice (`isNotEmpty()`, then the loop)
 pays once; a page that calls none of them pays nothing. `content_type('posts')` is the type when it is switched on (else
-null), `list_url('posts')` the address of its list in the page's language (null without one) and `home_url()` the home
+null), `list_url('posts')` the address of its list, or of a resource's, in the page's language (null without one) and `home_url()` the home
 page's. Tests: `tests/Feature/Content/PublicRecordsTest.php`.
 
 `resource_records(string $key, ?int $limit = null, ?Model $under = null, bool $latest = false)` gives a resource's public records in the

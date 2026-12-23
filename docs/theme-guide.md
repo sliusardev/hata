@@ -599,7 +599,7 @@ variable stays set after the loop.
 | the newest pages of a template (new products) | `records('pages', limit: 6, template: 'product', newest: true)` |
 | the pages under the page shown (a section's products) | `$entry->subpages()` |
 | the page above the page shown (a product's section) | `$entry->parentPage()` (null at the top: wrap it in `@if`) |
-| the link to a type's list | `list_url('posts')` (null when the type has no list) |
+| the link to a type's or a resource's list | `list_url('posts')`, `list_url('equipment-categories')` (null without a list) |
 
 Calling the same list twice (`isNotEmpty()`, then the loop) costs one query, not two. Never write a query yourself.
 

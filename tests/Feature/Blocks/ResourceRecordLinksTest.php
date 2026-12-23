@@ -8,6 +8,7 @@ use Hata\Content\Types\Blocks\MenuBlock;
 use Hata\Content\Types\Blocks\SliderBlock;
 use Hata\Enums\EntryStatus;
 use Hata\Enums\SystemRole;
+use Hata\Forms\Components\Link;
 use Hata\Models\BlockPlacement;
 use Hata\Models\Entry;
 use Hata\Resources\Resources;
@@ -484,4 +485,22 @@ it('picks nothing for a key that cannot be the record\'s, and offers the kind on
     $this->actingAs(User::factory()->withPermissions(['admin.access', 'menu.view', 'menu.edit'])->create());
 
     expect(Livewire::test('hata::admin.resources.edit', ['resource' => 'menu', 'record' => $menu->id])->instance()->linkResources)->toBe([]);
+});
+
+it('leads to the list of a public resource, current on it, and offers no list a resource does not have', function () {
+    $list = ['kind' => 'list', 'type' => 'catalog-sections'];
+    $url = (string) app(Resources::class)->find('catalog-sections')?->listUrl('en');
+
+    expect(recordMenuErrors($this->admin, [recordItem($list, 'Catalogue')]))->toBe([])
+        ->and(array_keys(Link::listTypes('en')))->toContain('catalog-sections', 'dealers')->not->toContain('catalog-items', 'notes')
+        ->and($url)->not->toBe('')
+        ->and(list_url('catalog-sections'))->toBe($url)
+        ->and(list_url('catalog-items'))->toBeNull();
+
+    $links = new MenuResolver('en', app(BlockContext::class), app(ContentTypes::class), app(ContentLocales::class));
+    expect($links->link($list, 'Catalogue'))->toBe(['url' => $url, 'label' => 'Catalogue', 'current' => false]);
+
+    app(BlockContext::class)->forList(app(Resources::class)->find('catalog-sections') ?? new CatalogSectionResource);
+    expect($links->link($list)['current'] ?? null)->toBeTrue()
+        ->and($links->link(['kind' => 'list', 'type' => 'catalog-items']))->toBeNull();
 });

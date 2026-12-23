@@ -26,6 +26,7 @@ use Hata\Resources\RelationManagers\RelationManager;
 use Hata\Support\Admin\ContentWidth;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\PublicSite\Slugs;
+use Hata\Support\Resources\ResourcePage;
 use Hata\Support\Resources\ResourceSource;
 use Hata\Support\Resources\SharedDifferences;
 use Hata\Support\Seo\PageMeta;
@@ -1175,6 +1176,17 @@ abstract class Resource
     public function hasPublicList(): bool
     {
         return true;
+    }
+
+    /**
+     * The address of the public list at the resource's own base in a language; null without public pages, a base there
+     * or a list, and for a resource whose base is another's (`under()`). In memory.
+     */
+    public function listUrl(string $locale): ?string
+    {
+        return $this->hasPublicPages() && app(Resources::class)->baseOwner($this) === $this
+            ? app(ResourcePage::class)->listUrl($this, $locale)
+            : null;
     }
 
     /**
