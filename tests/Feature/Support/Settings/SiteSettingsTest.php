@@ -2,9 +2,11 @@
 
 use Hata\Models\Setting;
 use Hata\Support\Settings\SiteSettings;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Queue\Jobs\SyncJob;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 test('removing a setting brings back the value from the config file', function () {
     $original = config('app.name');
@@ -90,4 +92,71 @@ test('stored-only values never reach config and are removed when set to null', f
         ->and($settings->has('media_direct_checked_at'))->toBeFalse()
         ->and(Setting::query()->whereIn('key', ['media_direct_state', 'media_direct_checked_at'])->exists())->toBeFalse()
         ->and($settings->value('media_direct_url'))->toBe('https://example.test/storage');
+});
+
+test('a save that commits while another request reads the rows for the cache is not lost', function (string $store) {
+    config(['cache.default' => $store, 'cache.stores.file.path' => storage_path('framework/settings-race'), 'cache.stores.file.lock_path' => null]);
+    app(SiteSettings::class)->put(['site_name' => 'Old']);
+    Cache::forget(SiteSettings::CACHE_KEY);
+
+    $saved = false;
+    DB::listen(function (QueryExecuted $query) use (&$saved) {
+        if (! $saved && str_starts_with($query->sql, 'select') && preg_match('/from .settings.$/', $query->sql) === 1) {
+            $saved = true;
+            app()->build(SiteSettings::class)->define('site_name', 'app.name')->put(['site_name' => 'New']);
+        }
+    });
+
+    // the reader has the old rows and writes them to the cache after the save
+    expect(app()->build(SiteSettings::class)->stored()['site_name'])->toBe('Old')
+        ->and($saved)->toBeTrue()
+        ->and(app()->build(SiteSettings::class)->stored()['site_name'])->toBe('New');
+})->with(['array', 'file', 'database']);
+
+test('the stored settings are read from the cache once they are there, with one cache read', function () {
+    app(SiteSettings::class)->put(['site_name' => 'Hata']);
+    app()->build(SiteSettings::class)->stored();
+    $queries = 0;
+    DB::listen(function () use (&$queries) {
+        $queries++;
+    });
+
+    config(['cache.default' => 'database']);
+    app()->build(SiteSettings::class)->stored();   // fills the database store
+    $queries = 0;
+
+    expect(app()->build(SiteSettings::class)->stored()['site_name'])->toBe('Hata')
+        ->and($queries)->toBe(1);
+});
+
+test('rows read inside a transaction that rolls back never reach the cache', function () {
+    app(SiteSettings::class)->put(['site_name' => 'Kept']);
+    Cache::forget(SiteSettings::CACHE_KEY);
+
+    try {
+        DB::transaction(function () {
+            Setting::query()->where('key', 'site_name')->update(['value' => json_encode('Rolled back')]);
+            expect(app()->build(SiteSettings::class)->stored()['site_name'])->toBe('Rolled back');
+
+            throw new RuntimeException;
+        });
+    } catch (RuntimeException) {
+    }
+
+    expect(app()->build(SiteSettings::class)->stored()['site_name'])->toBe('Kept');
+});
+
+test('a row written outside put() is read again after forgetStored(), once the transaction commits', function () {
+    $settings = app(SiteSettings::class);
+    $settings->put(['site_name' => 'Old']);
+
+    DB::transaction(function () use ($settings) {
+        Setting::query()->where('key', 'site_name')->update(['value' => json_encode('New')]);
+        $settings->forgetStored();
+
+        expect(app()->build(SiteSettings::class)->stored()['site_name'])->toBe('Old');
+    });
+
+    expect($settings->stored()['site_name'])->toBe('New')
+        ->and(app()->build(SiteSettings::class)->stored()['site_name'])->toBe('New');
 });
