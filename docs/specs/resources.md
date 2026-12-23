@@ -1778,10 +1778,11 @@ Schema::table('products', function (Blueprint $table) {
   left empty); it refuses another resource's record, a trashed one, one already in the group
   (`resources.translations.cannot_link`) and a language the group holds, trashed counted (`resources.translations.taken`,
   also when the unique index refuses). The rows of both groups are locked in id order and the decision is taken from
-  what the lock shows. `UnlinkTranslation::handle($actor, $resource, $record)` gives the record a new group (the model's
+  what the lock shows. Unlinking locks its group's rows in the same order, the record's own too, so neither deadlocks
+  with a save of shared values. `UnlinkTranslation::handle($actor, $resource, $record)` gives the record a new group (the model's
   `newTranslationGroup()`, made inside the transaction once the record is known not to be alone), keeping its shared
   values (they are its own columns), and tells the model of the group it left; it refuses a trashed record (`resources.translations.trashed`)
-  and one alone in its group, a trashed translation counted (`resources.translations.alone`). Neither is an edit:
+  and one alone in its group, a trashed translation counted, or taken out of the group meanwhile (`resources.translations.alone`). Neither is an edit:
   `updated_at` stays.
 - **`Resource::sharedDifferences($record, $other)`**: the shared fields whose value `$other` would change on linking,
   keyed by label, `['from' => …, 'to' => …]`, as stored (no query; the link dialog shows them through
