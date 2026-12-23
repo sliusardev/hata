@@ -28,7 +28,7 @@ Schema::create('equipment_categories', function (Blueprint $table) {
 Schema::create('equipment', function (Blueprint $table) {
     $table->id();
     $table->string('name');
-    $table->foreignId('equipment_category_id')->nullable()->constrained()->nullOnDelete();
+    $table->foreignId('equipment_category_id')->nullable()->index()->constrained()->nullOnDelete();
     $table->text('summary')->nullable();
     $table->unsignedBigInteger('photo_id')->nullable();
     $table->boolean('featured')->default(false);
@@ -38,12 +38,14 @@ Schema::create('equipment', function (Blueprint $table) {
 
 Schema::create('equipment_specs', function (Blueprint $table) {
     $table->id();
-    $table->foreignId('equipment_id')->constrained()->cascadeOnDelete();
+    $table->foreignId('equipment_id')->index()->constrained()->cascadeOnDelete();
     $table->string('name');
     $table->string('value');
     $table->unsignedInteger('position')->default(0);
 });
 ```
+
+Keep the `->index()` on a foreign key: PostgreSQL and SQLite, unlike MySQL, do not index one by themselves.
 
 ```php
 use Hata\Contracts\UsesMedia;
