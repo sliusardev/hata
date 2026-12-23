@@ -458,3 +458,31 @@ it('reads no relation when the resource is registered, and names a missing one w
         ->and(fn () => ResourceForm::for($resource)->fillChildren(Machine::query()->forceCreate(['name' => 'Press'])))
         ->toThrow(InvalidArgumentException::class, 'has no hasMany relation [nothing]');
 });
+
+it('asks for the fewest rows, set before or after relationship()', function (Closure $rows) {
+    $resource = registerMachinesWithRows('machines', $rows());
+    $machine = machineWithSpecs('Press', ['Power' => '1500']);
+    $save = fn (array $children, ?Machine $record = null) => app(SaveRecord::class)->handle(rowsEditor(), $resource, $record, ['name' => 'Lathe'], null, $children);
+    $errors = function (Closure $save): array {
+        try {
+            $save();
+        } catch (ValidationException $exception) {
+            return array_keys($exception->errors());
+        }
+
+        return [];
+    };
+
+    expect($errors(fn () => $save(['specs' => []])))->toBe(['children.specs'])
+        // a new record from code that says nothing of its rows
+        ->and($errors(fn () => $save([])))->toBe(['children.specs'])
+        ->and($errors(fn () => $save(['specs' => []], $machine)))->toBe(['children.specs'])
+        ->and(Machine::query()->count())->toBe(1)
+        ->and(storedSpecs($machine))->toHaveCount(1)
+        // a saved record keeps the rows a save does not name
+        ->and($errors(fn () => $save([], $machine)))->toBe([])
+        ->and($errors(fn () => $save(['specs' => [['name' => 'Power', 'value' => '9']]])))->toBe([]);
+})->with([
+    'before' => [fn () => Repeater::make('specs')->minItems(1)->relationship()->schema([TextInput::make('name')->required(), TextInput::make('value')])->orderColumn('position')],
+    'after' => [fn () => Repeater::make('specs')->relationship()->minItems(1)->schema([TextInput::make('name')->required(), TextInput::make('value')])->orderColumn('position')],
+]);

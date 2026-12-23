@@ -116,7 +116,7 @@ class ResourcePage
             ? app(BlockContext::class)->forHome(null)
             : app(BlockContext::class)->forResourceRecord($resource->key(), $record->getKey());
 
-        $ancestors = $this->ancestors($resource, $address, $record, $locale);
+        $ancestors = $resource->getPublicAncestors($record, $this->ancestors($resource, $address, $record, $locale));
         $children = $address->treeRelation() === null
             ? new Collection
             : PublicResourceRecords::ordered($resource, PublicResourceRecords::withAddress($resource->getPublicChildrenQuery($record)))->get();
@@ -172,7 +172,7 @@ class ResourcePage
         $data = app(PublicPage::class)->prepare(ResourceSource::KEY, $resource->target(), $match, null, $data, $resource->publicViewData($record));
         $views = app(ThemeViews::class);
         $view = $views->resource($resource, $record);
-        $response = $views->response($home ? $views->home(null, $view) : $view, 'hata::site.resource', $data);
+        $response = $views->response($home ? $views->home(null, $view) : $view, ThemeViews::builtInResource($resource, $record), $data);
 
         return $preview ? $response->header('Cache-Control', 'no-store') : $response;
     }
@@ -292,7 +292,7 @@ class ResourcePage
         ], $resource->publicListViewData());
         $views = app(ThemeViews::class);
 
-        return $views->response($views->resourceList($resource), 'hata::site.resource-list', $data);
+        return $views->response($views->resourceList($resource), ThemeViews::builtInResourceList($resource), $data);
     }
 
     /**

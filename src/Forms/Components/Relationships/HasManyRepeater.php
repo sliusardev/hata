@@ -73,6 +73,8 @@ class HasManyRepeater extends Field
      */
     public bool $isSharedByTranslations = false;
 
+    public int $minRows = 0;
+
     public int $maxRows = 100;
 
     /**
@@ -89,7 +91,7 @@ class HasManyRepeater extends Field
 
     /**
      * The repeater as the rows of the model's `hasMany` relation, carrying what was set on it (label, helper text,
-     * rules, side column, sub-fields, `maxItems()`).
+     * rules, side column, sub-fields, `minItems()`, `maxItems()`).
      *
      * @param  string  $relation  the name of the model's `hasMany` relation
      */
@@ -169,6 +171,19 @@ class HasManyRepeater extends Field
     public function sharedByTranslations(bool $condition = true): static
     {
         $this->isSharedByTranslations = $condition;
+
+        return $this;
+    }
+
+    /**
+     * The fewest rows the form takes (none unless set). A new record then needs its rows, from code too; a save of a
+     * stored record that does not name them keeps the ones it has.
+     *
+     * @throws InvalidArgumentException when `$rows` is below 0
+     */
+    public function minItems(int $rows): static
+    {
+        $this->minRows = $rows >= 0 ? $rows : throw new InvalidArgumentException("The field [{$this->name}] takes minItems() of 0 or more, not {$rows}.");
 
         return $this;
     }
@@ -309,8 +324,8 @@ class HasManyRepeater extends Field
     }
 
     /**
-     * The rules of the rows at an attribute (`children.specs`): at most `maxItems()` rows, each an array, a row's `id`
-     * an integer used once, and each sub-field's rules in every row (`children.specs.*.value`). Whether an id names
+     * The rules of the rows at an attribute (`children.specs`): `minItems()` to `maxItems()` rows, each an array, a row's
+     * `id` an integer used once, and each sub-field's rules in every row (`children.specs.*.value`). Whether an id names
      * a child of the record is checked by the form (`ResourceForm::rules()`).
      *
      * @return array<string, list<mixed>|NestedRules>
@@ -318,7 +333,7 @@ class HasManyRepeater extends Field
     public function rulesAt(string $attribute): array
     {
         $rules = [
-            $attribute => ['sometimes', 'array', 'list', "max:{$this->maxRows}"],
+            $attribute => ['sometimes', 'array', 'list', ...($this->minRows > 0 ? ["min:{$this->minRows}"] : []), "max:{$this->maxRows}"],
             "{$attribute}.*" => ['array'],
             "{$attribute}.*.id" => ['nullable', 'integer', 'distinct'],
         ];

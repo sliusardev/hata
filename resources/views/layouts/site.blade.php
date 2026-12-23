@@ -39,6 +39,9 @@
                 }
             })();
         </script>
+
+        {{-- what a page's own view adds to the head: a package's stylesheet --}}
+        @stack('head')
     </head>
     <body @class([
         'min-h-screen font-sans antialiased',

@@ -496,6 +496,11 @@ class ResourceForm extends Form
             $attribute = "children.{$field->relation}";
             $rules = [...$rules, ...$field->rulesAt($attribute)];
 
+            // a new record has no rows to keep, so code that names none is refused; a translation joins its group's
+            if ($field->minRows > 0 && $record === null && ! ($field->isSharedByTranslations && $context?->source !== null)) {
+                $rules[$attribute] = ['required', ...array_values(array_filter(self::listAt($rules, $attribute), fn (mixed $rule): bool => $rule !== 'sometimes'))];
+            }
+
             if ($field->uniqueSubFields() !== []) {
                 $rules[$attribute] = [...self::listAt($rules, $attribute), $this->uniqueRowsRule($field, $record ?? ($field->isSharedByTranslations ? $context?->source : null))];
             }

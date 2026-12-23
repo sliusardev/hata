@@ -86,20 +86,38 @@ final class ThemeViews
 
     /**
      * A resource's record: the template its resource names for it in code (`theme::resources.<key>.<template>`, a key
-     * other than `show` and `list`, else skipped) → `theme::resources.<key>.show` → `hata::site.resource`.
+     * other than `show` and `list`, else skipped) → `theme::resources.<key>.show` → the resource's own
+     * (`builtInResource()`).
      */
     public function resource(Resource $resource, Model $record): string
     {
-        return $this->first([...$this->own($resource, $resource->template($record)), "resources.{$resource->key()}.show"], 'hata::site.resource');
+        return $this->first([...$this->own($resource, $resource->template($record)), "resources.{$resource->key()}.show"], self::builtInResource($resource, $record));
+    }
+
+    /**
+     * The end of a record's chain, also what replaces a theme's view that throws: the view the resource brings
+     * (`Resource::publicView()`, a package's), else `hata::site.resource`.
+     */
+    public static function builtInResource(Resource $resource, Model $record): string
+    {
+        return $resource->publicView($record) ?? 'hata::site.resource';
     }
 
     /**
      * A resource's list at its bare base: the template its resource names in code
-     * (`theme::resources.<key>.<listTemplate>`) → `theme::resources.<key>.list` → `hata::site.resource-list`.
+     * (`theme::resources.<key>.<listTemplate>`) → `theme::resources.<key>.list` → the resource's own (`builtInResourceList()`).
      */
     public function resourceList(Resource $resource): string
     {
-        return $this->first([...$this->own($resource, $resource->listTemplate()), "resources.{$resource->key()}.list"], 'hata::site.resource-list');
+        return $this->first([...$this->own($resource, $resource->listTemplate()), "resources.{$resource->key()}.list"], self::builtInResourceList($resource));
+    }
+
+    /**
+     * The end of a list's chain: `Resource::publicListView()`, else `hata::site.resource-list`.
+     */
+    public static function builtInResourceList(Resource $resource): string
+    {
+        return $resource->publicListView() ?? 'hata::site.resource-list';
     }
 
     /**

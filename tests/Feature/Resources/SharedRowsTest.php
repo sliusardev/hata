@@ -379,3 +379,31 @@ it('refuses shared rows a group cannot hold', function (string $model, string $r
     'groups that change' => [Crate::class, 'sizes', true, 'return false from allowsTranslationRegrouping()'],
     'a relation keyed by the record' => [Crate::class, 'ownSizes', false, 'give hasMany() the group column [translation_group] as its local key'],
 ]);
+
+it('lets a translator who may not edit the source save a translation of a record that needs a row', function () {
+    app(Resources::class)->register($resource = new class extends CrateResource
+    {
+        public function key(): string
+        {
+            return 'full-crates';
+        }
+
+        public function form(): array
+        {
+            return [
+                TextInput::make('name')->required(),
+                Repeater::make('sizes')->relationship()->sharedByTranslations()->minItems(1)->orderColumn('position')->schema([
+                    TextInput::make('label')->required(),
+                    TextInput::make('price')->required()->numeric(),
+                ]),
+            ];
+        }
+    });
+    $crate = crateWithSizes();
+    $user = User::factory()->withPermissions(['admin.access', 'full-crates.view', 'full-crates.create'])->create();
+
+    app(SaveRecord::class)->handle($user, $resource, null, ['name' => 'Ящик'], null, [], new NewTranslation('uk', $crate));
+
+    expect(Crate::query()->where('locale', 'uk')->exists())->toBeTrue()
+        ->and(storedSizes())->toHaveCount(2);
+});
