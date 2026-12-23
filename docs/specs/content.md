@@ -532,8 +532,15 @@ of the type's shared fields, the same on every record of a group. Lengths:
 `type` 40, `locale` 12, `title`, `slug` and `path` 255. Unique indexes: (`entry_group_id`, `locale`) and
 (`type`, `locale`, `path`); (`type`, `locale`, `deleted_at`, `status`, `published_at`) is a plain index (the list's counters and page count
 read it alone), and so is `deleted_at` (the trash prune). `published_at` is a `dateTime`, not a `timestamp`, whose
-range on MySQL is 1970 to 2038. `parent_id` has no explicit
-index: MySQL creates one for its foreign key; on SQLite the column has none. The
+range on MySQL is 1970 to 2038. `entries_listing_index` (`type`, `coalesce(published_at, created_at)` descending, `id`
+descending) is the default order of a flat type's list, the same expression as `ContentType::applyDefaultSort()`: the
+page of rows is read from it and nothing is sorted (100,000 records: 169 ms to 0.7 ms on MySQL). An index on
+an expression needs MySQL 8.0.13, PostgreSQL or SQLite; MariaDB has none (an open request there, MDEV-35853), so its lists
+sort the rows. `created_at` is a `dateTime` on MySQL too: of a `timestamp` MySQL would index the text in the writing
+connection's time zone, and one write from another zone (a database client) corrupts the index. `updated_at` is
+indexed for the dashboard's recent changes and the sitemap's `Last-Modified`. `parent_id`, `author_id` and `image_id`
+are indexed on every database: by the foreign key itself on MySQL and MariaDB, by the migration
+`add_listing_indexes` on PostgreSQL and SQLite (as `media.uploaded_by` is). The
 path index is 307 characters wide, which fits MySQL's limit on utf8mb4 (checked on MySQL 8). Deleting a user
 nulls `author_id`, deleting a media file nulls `image_id`, deleting a parent nulls `parent_id`, deleting an entry
 for good removes its redirects (the purge's delete, no foreign key: `resource_redirects` serves every resource). `template` (nullable, 64) holds the key
