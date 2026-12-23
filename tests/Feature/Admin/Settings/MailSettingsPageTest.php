@@ -114,8 +114,8 @@ it('switching to the SMTP mailer stores every SMTP field', function () {
         ->call('save')
         ->assertHasNoErrors();
 
-    expect(Setting::query()->pluck('value', 'key')->only(['mail_mailer', 'mail_host', 'mail_port', 'mail_scheme', 'mail_username'])->all())
-        ->toBe(['mail_mailer' => 'smtp', 'mail_host' => 'smtp.example.com', 'mail_port' => 587, 'mail_scheme' => 'smtp', 'mail_username' => 'mailer']);
+    expect(Setting::query()->pluck('value', 'key')->only(['mail_mailer', 'mail_host', 'mail_port', 'mail_scheme', 'mail_username'])->sortKeys()->all())
+        ->toBe(['mail_host' => 'smtp.example.com', 'mail_mailer' => 'smtp', 'mail_port' => 587, 'mail_scheme' => 'smtp', 'mail_username' => 'mailer']);
 });
 
 it('switching back to the server mailer removes the SMTP settings', function () {

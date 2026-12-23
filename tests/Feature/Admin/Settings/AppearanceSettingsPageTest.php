@@ -207,8 +207,8 @@ it('saves a custom scheme with its company colour and gray, and every page appli
         ->call('save')
         ->assertHasNoErrors();
 
-    expect(Setting::query()->pluck('value', 'key')->only(['color_scheme', 'color_accent', 'color_gray', 'color_tint_sidebar'])->all())
-        ->toBe(['color_scheme' => 'custom', 'color_accent' => '#8a1c7c', 'color_gray' => 'stone', 'color_tint_sidebar' => false]);
+    expect(Setting::query()->pluck('value', 'key')->only(['color_scheme', 'color_accent', 'color_gray', 'color_tint_sidebar'])->sortKeys()->all())
+        ->toBe(['color_accent' => '#8a1c7c', 'color_gray' => 'stone', 'color_scheme' => 'custom', 'color_tint_sidebar' => false]);
 
     $this->get(route('admin.dashboard'))->assertSee('<style id="color-scheme">:root{', false)->assertSee('--color-accent:#8a1c7c', false);
 });

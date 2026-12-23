@@ -517,7 +517,7 @@ In `partials/record-card.blade.php` one record is `$record`:
 | the excerpt | `{{ $record->excerpt }}` |
 | the picture | `{{ $record->image->thumbUrl() ?? $record->image->url() }}` inside `@if ($record->image?->isImage())` |
 
-The heading of a list is `{{ $type->pluralModelLabel() }}`; of a term, `{{ $entry->title }}`.
+The heading of a list is `{{ $type->publicListLabel() }}`; of a term, `{{ $entry->title }}`.
 
 ## Step 8. The home page: `home.blade.php`
 
@@ -540,7 +540,8 @@ starter's `@section('strip')` as it is and give `@section('content')` this shape
 
 If the home record should not look like an article here (no breadcrumbs, no date), print its parts yourself instead of
 the include: `<h1>{{ $record->title }}</h1>` and `<div class="prose">{{ $body }}</div>`. A site that gives its home
-its own fields (a `HomeType` subclass) reads them with `$record->fieldValue('hero_title')`.
+its own fields (a `HomeType` subclass) reads a text with `$record->fieldValue('hero_title')`; for pictures, links and rows the
+type hands them over ready: `publicViewData()` returning `['home' => $record->publicFields()]`, then `$home['hero_image']?->url()`.
 
 Each section of the template's home page is one of three things:
 
@@ -553,7 +554,7 @@ Each section of the template's home page is one of three things:
 
 ```blade
 @if (records('posts', limit: 3)->isNotEmpty())
-    <h2>{{ content_type('posts')->pluralModelLabel() }}</h2>
+    <h2>{{ content_type('posts')->publicListLabel() }}</h2>
 
     @foreach (records('posts', limit: 3) as $post)
         @include('theme::partials.record-card', ['record' => $post])
@@ -599,7 +600,7 @@ variable stays set after the loop.
 | the newest pages of a template (new products) | `records('pages', limit: 6, template: 'product', newest: true)` |
 | the pages under the page shown (a section's products) | `$entry->subpages()` |
 | the page above the page shown (a product's section) | `$entry->parentPage()` (null at the top: wrap it in `@if`) |
-| the link to a type's list | `list_url('posts')` (null when the type has no list) |
+| the link to a type's or a resource's list | `list_url('posts')`, `list_url('equipment-categories')` (null without a list) |
 
 Calling the same list twice (`isNotEmpty()`, then the loop) costs one query, not two. Never write a query yourself.
 
@@ -1049,5 +1050,5 @@ On a record (`$entry`, `$record`): `title`, `excerpt`, `url()`, `publishedOn()`,
 `breadcrumbs()`, `subpages()` (the pages under it), `parentPage()` (the page above it, or null).
 
 Anywhere: `records('type', limit: 3)`, `resource_records('key', limit: 6)`, `list_url('type')`,
-`content_type('type')?->pluralModelLabel()`, `home_url()`. On a file (`$entry->image`, a gallery's image): `url()`,
+`content_type('type')?->publicListLabel()`, `home_url()`. On a file (`$entry->image`, a gallery's image): `url()`,
 `thumbUrl()`, `altFor(app()->getLocale())`, `width`, `height`.

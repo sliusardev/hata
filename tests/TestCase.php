@@ -15,6 +15,7 @@ use Hata\Support\Permissions\PermissionRegistry;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Foundation\Application;
 use Illuminate\Testing\TestResponse;
+use Illuminate\View\DynamicComponent;
 use Laravel\Fortify\Features;
 use Livewire\Livewire;
 use Orchestra\Testbench\Concerns\WithWorkbench;
@@ -111,6 +112,9 @@ abstract class TestCase extends BaseTestCase
         // a developer's running `npm run dev` leaves a `hot` file in the package root: tests never read it
         $this->app->instance('hata.hot_file', sys_get_temp_dir().'/hata-test-hot-'.getmypid());
         $this->app->forgetScopedInstances();
+
+        // Laravel keeps the first application's compiler here, which knows none of a later test's component paths
+        (fn () => [static::$compiler, static::$componentClasses] = [null, []])->bindTo(null, DynamicComponent::class)();
 
         $this->useKitContentTypes();
 

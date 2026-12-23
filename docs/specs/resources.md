@@ -2398,6 +2398,7 @@ selects columns itself; Hata uses it as a subquery and joins it (a menu's links)
 | `getPublicRecordsQuery($record)` | the records of the first resource `under()` this one filed directly under it | the records on a record's page; null shows none |
 | `publicPerPage()` | 24 | the page size of a list of the resource's records (at its base, and under a parent's page: the records' resource decides) |
 | `template($record)` / `listTemplate()` | null | a view of the theme chosen in code (below) |
+| `publicListLabel()` | `pluralModelLabel()` | what visitors read as the list's name: its heading and title, the first step of every record's trail (and its structured data), a menu link to a type's list without a label. For a list the admin calls "Categories" and the site "Our products" |
 | `publicView($record)` / `publicListView()` | null | the resource's own view behind the theme's (below; v0.42.0) |
 | `getPublicAncestors($record, $ancestors)` | `$ancestors` | the records above it, when the address does not show them all (below; v0.42.0) |
 | `publicViewData($record)` / `publicListViewData()` | `[]` | extra variables, merged over Hata's |

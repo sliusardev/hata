@@ -1012,6 +1012,7 @@ positions (`@hataBlocks('key')`). It does not validate, parse, query or build ar
 | the language switcher | `@hataLanguages`, which has no look of its own: styled by its `hata-languages-*` classes or by the classes a call gives each part, `@hataLanguages(['current' => '…', 'list' => '…', 'link' => '…'])` ([languages](languages.md)); `ContentLocales::switcher()` only for markup of the theme's own |
 | the page's language for `<html>` | `content_language()->hreflang()` and `->direction()` |
 | a block's values | `$fields` in its view: contacts checked, slides without empty ones, menu items with `current` and `active` ([blocks](blocks.md), "The variables contract") |
+| every field of a content record ready to print (a file its `Media`, a link its `url` and `label`, rows arrays) | `$entry->publicFields()`, called once in the type's `publicViewData()`: one query for the files, one for the links |
 | one block's values in several places | `block_fields('position')` |
 | a theme setting | `theme('name')` or `$theme->setting('name')` |
 | data only this theme has | `$theme->method()`, a public method of its `src/Theme.php` |
@@ -1019,7 +1020,7 @@ positions (`@hataBlocks('key')`). It does not validate, parse, query or build ar
 | the latest records of a type, the records of a template | `records('posts', limit: 3)`, `records('pages', template: 'section', top: true)` |
 | a resource's records, the newest, those under a record | `resource_records('equipment', 6)`, `resource_records('equipment', 6, latest: true)`, `resource_records('equipment', under: $category)` ([resources](resources.md), "Public pages: the sitemap and `resource_records()`") |
 | the pages under a record, the page above it | `$entry->subpages()`, `$entry->parentPage()` |
-| a type's label and the address of its list, the home page | `content_type('posts')?->pluralModelLabel()`, `list_url('posts')`, `home_url()` |
+| a type's label and the address of its list, the home page | `content_type('posts')?->publicListLabel()`, `list_url('posts')`, `home_url()` |
 | the site's name in the page's language | `site_name()` |
 | a field of the whole site (contacts, opening hours, a file), declared by the site | `global_field('phones')`, with a fallback `global_field('phones', '…')` ([global-fields](global-fields.md)) |
 | the address of a public form, by its key, for your own form's `action` | `hata_form_url('contact')`, empty while the site's forms are off ([inbox](inbox.md)) |
@@ -1048,7 +1049,7 @@ public record above it (null at the top or under a draft). A record its type's o
 is in none of them. Each costs one query (plus one for the images when any record
 has one) and is remembered for the request by its arguments, so a view that asks twice (`isNotEmpty()`, then the loop)
 pays once; a page that calls none of them pays nothing. `content_type('posts')` is the type when it is switched on (else
-null), `list_url('posts')` the address of its list in the page's language (null without one) and `home_url()` the home
+null), `list_url('posts')` the address of its list, or of a resource's, in the page's language (null without one) and `home_url()` the home
 page's. Tests: `tests/Feature/Content/PublicRecordsTest.php`.
 
 `resource_records(string $key, ?int $limit = null, ?Model $under = null, bool $latest = false)` gives a resource's public records in the

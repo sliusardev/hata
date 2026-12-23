@@ -260,7 +260,7 @@ class ResourcePage
     {
         $locale = $this->locales()->current()->code;
         $url = $this->listUrl($resource, $locale);
-        $label = $resource->pluralModelLabel();
+        $label = $resource->publicListLabel();
         $replaced = $resource->getPublicPages()['list'] ?? null;
 
         $meta = app(PageMeta::class)
@@ -505,7 +505,7 @@ class ResourcePage
         $owner = $this->resources->baseOwner($resource);
         $listUrl = $this->listUrl($resource, $locale);
         // no list at the root (or for an owner without one): the trail starts at the ancestors
-        $trail = $listUrl === null ? [] : [['label' => $owner->pluralModelLabel(), 'url' => $listUrl]];
+        $trail = $listUrl === null ? [] : [['label' => $owner->publicListLabel(), 'url' => $listUrl]];
 
         foreach ($ancestors as $ancestor) {
             $holder = $this->paths->publicResourceOf($ancestor) ?? $owner;

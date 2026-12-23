@@ -2,6 +2,7 @@
 
 namespace Hata\Blocks;
 
+use Hata\Forms\Components\Link;
 use Hata\Models\Entry;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
@@ -263,15 +264,16 @@ final class MenuResolver
      */
     private function listLink(string $key, ?string $label): ?array
     {
-        $type = $this->types->find($key);
+        $type = $this->types->isActive($key) ? $this->types->find($key) : (Link::linkableResources()[$key] ?? null);
+        $url = $type?->listUrl($this->locale);
 
-        if ($type === null || ! $this->types->isActive($key) || ! $type->hasList($this->locale)) {
+        if ($type === null || $url === null) {
             return null;
         }
 
         return [
-            'url' => (string) $type->listUrl($this->locale),
-            'label' => $label ?? $type->pluralModelLabel(),
+            'url' => $url,
+            'label' => $label ?? $type->publicListLabel(),
             'current' => $this->context->kind() === BlockContext::LIST && $this->context->typeKey() === $key,
         ];
     }

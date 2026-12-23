@@ -2,19 +2,14 @@
 
 namespace Hata\Support\Content;
 
-use Hata\Blocks\BlockContext;
 use Hata\Blocks\BlockView;
-use Hata\Blocks\MenuResolver;
 use Hata\Forms\Components\Builder;
 use Hata\Models\Entry;
-use Hata\Models\Media;
 use Hata\Resources\ResourceForm;
 use Hata\Resources\Resources;
-use Hata\Support\Localization\ContentLocales;
 use Hata\Themes\Themes;
 use Hata\Themes\ThemeViews;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Collection;
 use Illuminate\Support\HtmlString;
 use InvalidArgumentException;
 use Throwable;
@@ -117,18 +112,7 @@ final class BuilderBlocks
      */
     private function values(Builder $builder, mixed $stored): FieldValues
     {
-        $ids = $builder->mediaIds($stored);
-        $locales = app(ContentLocales::class);
-        $links = new MenuResolver($locales->current()->code, app(BlockContext::class), app(ContentTypes::class), $locales);
-
-        if ($builder->holdsLinks()) {
-            $links->load($builder->links($stored));
-        }
-
-        /** @var Collection<int, Media> $media */
-        $media = $ids === [] ? new Collection : Media::query()->whereKey($ids)->get()->keyBy('id');
-
-        return new FieldValues($media, $links, $this->renderer);
+        return FieldValues::load($builder->mediaIds($stored), $builder->holdsLinks() ? $builder->links($stored) : [], $this->renderer);
     }
 
     /**

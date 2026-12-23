@@ -2,6 +2,7 @@
 
 namespace Hata\Models;
 
+use Hata\Blocks\BlockFields;
 use Hata\Content\ContentType;
 use Hata\Content\Types\HomeType;
 use Hata\Contracts\HataUser;
@@ -17,8 +18,10 @@ use Hata\Resources\Concerns\Searchable;
 use Hata\Resources\Concerns\Translatable;
 use Hata\Resources\Concerns\UsesMediaAsResource;
 use Hata\Resources\Resource;
+use Hata\Support\Content\BodyRenderer;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\DisplayFields;
+use Hata\Support\Content\FieldValues;
 use Hata\Support\Content\PublicRecords;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\PublicSite\PublicRecord;
@@ -463,7 +466,7 @@ class Entry extends Model implements PublicRecord, UsesMedia
         $list = $this->type()->listUrl($this->locale);
 
         return [
-            ...($list === null ? [] : [['label' => $this->type()->pluralModelLabel(), 'url' => $list]]),
+            ...($list === null ? [] : [['label' => $this->type()->publicListLabel(), 'url' => $list]]),
             ['label' => $this->title, 'url' => null],
         ];
     }
@@ -488,6 +491,26 @@ class Entry extends Model implements PublicRecord, UsesMedia
         }
 
         return $this->fields[$name] ?? null;
+    }
+
+    /**
+     * Every field of the record by its name, ready to print as a block's are (`FieldValues`): a file is its `Media`, a
+     * gallery a list of them, a link `{url, label, current}`, rows a list of arrays, rich text an `HtmlString`. For a
+     * page whose layout is code and whose texts are fields (a site's `HomeType`): call it once, in the type's
+     * `publicViewData()`. One query for the files, one for the links' targets.
+     *
+     * @return array<string, mixed>
+     */
+    public function publicFields(): array
+    {
+        $values = FieldValues::load(BlockFields::mediaIds($this, body: false), BlockFields::links($this), app(BodyRenderer::class));
+        $fields = [];
+
+        foreach ($this->type()->valueFields() as $field) {
+            $fields[$field->name] = $values->value($field, $this->fieldValue($field->name));
+        }
+
+        return $fields;
     }
 
     /**

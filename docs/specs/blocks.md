@@ -195,7 +195,7 @@ visitor's language:
 - `entry` leads to the group's public record in the language (its address; the home records are not routable, so a menu reaches the home through `home`). With no public record there (one its type's own `getPublicEloquentQuery()` leaves out is not public), the item is left out, for everyone, editors included, with its
   children. Only records of routable types are ever linked: the picker offers the active ones, and validation accepts a stored link to a type that is switched off, so such a menu can still be saved (the public side leaves the item out).
 - `home` leads to `ContentLocales::route('home')` in the language.
-- `list` leads to the type's list (`ContentLocales::route('content', ['path' => <base>])`); left out when the type is
+- `list` leads to the list of a content type, or of another resource with public pages, at its base (`Resource::listUrl()`); left out when the type is
   off, not routable, or has no list in the language (`ContentType::hasList()`, which asks `hasPublicList()`).
 - `url` is printed as stored after `MenuLink::isAllowedUrl()` passes again; left out when it fails.
 - `record` leads to a resource's record (stored as the resource's key and the record's, never an address): the address

@@ -2,6 +2,7 @@
 
 use Hata\Blocks\Blocks;
 use Hata\Content\ContentType;
+use Hata\Forms\Components\Link;
 use Hata\Models\Entry;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\PublicRecords;
@@ -159,11 +160,12 @@ if (! function_exists('content_type')) {
 
 if (! function_exists('list_url')) {
     /**
-     * The address of a type's public list in the page's language; null for a type that is off or has no list.
+     * The address of the public list of a content type or a resource in the page's language; null for one that is off
+     * or has no list.
      */
     function list_url(string $type): ?string
     {
-        return content_type($type)?->listUrl(content_language()->code);
+        return (content_type($type) ?? Link::linkableResources()[$type] ?? null)?->listUrl(content_language()->code);
     }
 }
 

@@ -632,6 +632,28 @@ it('prints what a page\'s view pushes to the head of the built-in layout', funct
         ->and(strpos($head, 'package.css'))->toBeGreaterThan((int) strrpos($head, 'color-scheme'));
 });
 
+it('names the list for visitors apart from the admin', function () {
+    pageLanguages();
+    app(Resources::class)->register(new class extends CatalogSectionResource
+    {
+        public function key(): string
+        {
+            return 'catalog-sections';
+        }
+
+        public function publicListLabel(): string
+        {
+            return 'Our products';
+        }
+    });
+    $section = pageSection('pumps');
+
+    $this->get(Str::beforeLast((string) $section->publicUrl(), '/'))->assertOk()
+        ->assertSee('Our products</h1>', escape: false)
+        ->assertSee('<title>Our products - ', escape: false);
+    expect($this->get($section->publicUrl())->assertOk()->viewData('breadcrumbs')[0]['label'])->toBe('Our products');
+});
+
 it('lets a resource complete the trail of a tree its address does not show', function () {
     pageCatalog(new class extends CatalogItemResource
     {

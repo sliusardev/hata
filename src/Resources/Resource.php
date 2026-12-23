@@ -26,6 +26,7 @@ use Hata\Resources\RelationManagers\RelationManager;
 use Hata\Support\Admin\ContentWidth;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\PublicSite\Slugs;
+use Hata\Support\Resources\ResourcePage;
 use Hata\Support\Resources\ResourceSource;
 use Hata\Support\Resources\SharedDifferences;
 use Hata\Support\Seo\PageMeta;
@@ -1178,6 +1179,17 @@ abstract class Resource
     }
 
     /**
+     * The address of the public list at the resource's own base in a language; null without public pages, a base there
+     * or a list, and for a resource whose base is another's (`under()`). In memory.
+     */
+    public function listUrl(string $locale): ?string
+    {
+        return $this->hasPublicPages() && app(Resources::class)->baseOwner($this) === $this
+            ? app(ResourcePage::class)->listUrl($this, $locale)
+            : null;
+    }
+
+    /**
      * Whether the resource has public pages: it registered with an address (`Resources::address()`).
      */
     final public function hasPublicPages(): bool
@@ -1281,6 +1293,15 @@ abstract class Resource
     public function publicView(Model $record): ?string
     {
         return null;
+    }
+
+    /**
+     * What visitors read as the name of the list at the bare base: its heading and title, the first step of every
+     * record's trail and a menu link without a label. By default the admin's name of the records.
+     */
+    public function publicListLabel(): string
+    {
+        return $this->pluralModelLabel();
     }
 
     /**

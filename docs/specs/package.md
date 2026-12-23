@@ -103,6 +103,16 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.43.0 (lists of resources by name and by link, fields ready to print)
+
+The reference is [resources](resources.md), [blocks](blocks.md) and [themes](themes.md). To update: `composer update sliusardev/hata`.
+No migration, no permission, no new assets.
+
+- **`Resource::publicListLabel()`**: the name of a public list for visitors (heading, title, trail, menu), apart from the
+  admin's plural, which it is by default.
+- **A menu item, a `Link` field and `list_url()`** may lead to the public list of any resource, not of content types alone; `Resource::listUrl($locale)`.
+- **`Entry::publicFields()`**: every field of a content record as a theme prints it, pictures and relations loaded at once.
+
 ### What changed for v0.42.0 (order by hand, a package's own public views)
 
 Decision 138; the reference is [resources](resources.md). To update: `composer update sliusardev/hata`, then
