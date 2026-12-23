@@ -11,6 +11,8 @@ use Hata\Actions\Contracts\HasActions;
 use Hata\Actions\EmptyTrashAction;
 use Hata\Actions\Resources\EmptyRecordTrash;
 use Hata\Actions\Resources\PruneRecordTrash;
+use Hata\Actions\Resources\ReorderRecords;
+use Hata\Exceptions\ProtectedActionException;
 use Hata\Livewire\Admin\Concerns\HasListExtensions;
 use Hata\Livewire\Admin\Concerns\HasListTabs;
 use Hata\Livewire\Admin\Concerns\QueriesResourceList;
@@ -22,6 +24,7 @@ use Hata\Resources\Resource;
 use Hata\Resources\ResourceGroup;
 use Hata\Resources\Resources;
 use Hata\Support\Admin\PageWidgets;
+use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Resources\RecordTrash;
 use Hata\Support\Resources\RecordTree;
 use Hata\Support\Resources\ResourceTranslations;
@@ -35,6 +38,7 @@ use Hata\Widgets\Concerns\DrawsPageWidgets;
 use Hata\Widgets\HasPageWidgets;
 use Hata\Widgets\WidgetGrid;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Cache;
@@ -74,6 +78,7 @@ use Throwable;
  * @property-read array<string, int> $counts
  * @property-read \Hata\Resources\Resource $resource
  * @property-read LengthAwarePaginator<int, Model> $records
+ * @property-read Collection<int, Model> $reorderRecords
  * @property-read bool $searchable
  * @property-read bool $hasAnyRecords
  * @property-read array<string, bool> $abilities
@@ -100,6 +105,17 @@ abstract class ResourceListPage extends Component implements HasActions, HasPage
 
     #[Locked]
     public string $resourceKey = '';
+
+    /**
+     * Whether the page shows the order of the records instead of the list (`reorderAction()`).
+     */
+    #[Locked]
+    public bool $reordering = false;
+
+    /**
+     * The language whose list is being ordered; empty without translations. Another code lists nothing.
+     */
+    public string $reorderLocale = '';
 
     public function mount(string $resource): void
     {
@@ -329,7 +345,10 @@ abstract class ResourceListPage extends Component implements HasActions, HasPage
         [$base, $map] = match ($placement) {
             'record' => [ResourceListActions::record($resource), $resource->recordActions()],
             'bulk' => [ResourceListActions::bulk($resource), $resource->bulkActions()],
-            'toolbar' => [$resource->trashes() ? ['emptyTrash' => $this->emptyTrashAction()] : [], $resource->toolbarActions()],
+            'toolbar' => [[
+                ...($this->keepsOrder() ? ['reorder' => $this->reorderAction()] : []),
+                ...($resource->trashes() ? ['emptyTrash' => $this->emptyTrashAction()] : []),
+            ], $resource->toolbarActions()],
             default => [[], []],
         };
 
@@ -352,6 +371,73 @@ abstract class ResourceListPage extends Component implements HasActions, HasPage
         $resource = $this->resource;
 
         return ActionList::compile(ResourceListActions::indexHeader($resource), $resource->getHeaderActions('index'), 'header', [$this->listContext()->target], "the resource [{$resource->key()}]", $resource->translationKey('actions'), page: 'index', known: ResourceListActions::HEADER_NAMES['index'])->all();
+    }
+
+    /**
+     * Whether the resource's records are put in order by hand: `reorderable()`, on neither a tree nor a group.
+     */
+    private function keepsOrder(): bool
+    {
+        return $this->resource->reorderable() !== null && ! $this->resource->isGroup() && $this->resource->treeRelation() === null;
+    }
+
+    /**
+     * "Order" in the toolbar: opens the whole list to be dragged. Offered where the list shows all it has: on a tab
+     * that does not narrow, unsearched, unfiltered (the language aside), with more than one record.
+     */
+    private function reorderAction(): Action
+    {
+        return Action::make('reorder')
+            ->label('hata::resources.reorder.open')
+            ->icon('arrows-up-down')
+            ->button()
+            ->visible(fn (): bool => ! $this->inTrashTab() && ! ($this->openTab()?->narrows() ?? false) && trim($this->search) === ''
+                && array_diff_key($this->activeListFilters(), ['locale' => true]) === [] && $this->records->total() > 1)
+            ->guard(fn (): bool => $this->resource->allows('edit', $this->listUser()))
+            ->action(function (): void {
+                $locales = app(ContentLocales::class);
+                $this->reorderLocale = $this->resource->isTranslatable() ? $this->listContext()->locale ?? $locales->defaultCode() : '';
+                $this->selected = [];
+                $this->reordering = true;
+            });
+    }
+
+    public function stopReordering(): void
+    {
+        $this->reordering = false;
+        unset($this->records, $this->reorderRecords);
+    }
+
+    /**
+     * The language's list to be put in order, whole; one record over `ReorderRecords::LIMIT` when it is too long.
+     *
+     * @return Collection<int, Model>
+     */
+    #[Computed]
+    public function reorderRecords(): Collection
+    {
+        abort_unless($this->keepsOrder(), 404);
+
+        return app(ReorderRecords::class)->records($this->resource, $this->reorderLocale);
+    }
+
+    /**
+     * Puts the record at the place `$to` of the open order (counted from 0): a drop, the keyboard, the up and down
+     * buttons.
+     */
+    public function reorderTo(string $id, int $to): void
+    {
+        abort_unless($this->keepsOrder(), 404);
+        // opened by the "Order" action alone, so a site that removes or narrows the action closes this too
+        abort_unless($this->reordering, 403);
+
+        try {
+            app(ReorderRecords::class)->handle($this->listUser(), $this->resource, $this->reorderLocale, $id, $to);
+        } catch (ProtectedActionException $exception) {
+            Notification::refused($exception)->send();
+        }
+
+        unset($this->records, $this->reorderRecords);
     }
 
     /**

@@ -38,6 +38,7 @@ use Hata\Widgets\Widget;
 use Hata\Widgets\WidgetEntry;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -424,8 +425,19 @@ abstract class Resource
     }
 
     /**
-     * The actions beside the list's search and filters, an override map over Hata's built-in `emptyTrash` (the Trash
-     * tab's), as `recordActions()`; a module's `Hata::toolbarActions('resources.<key>')`.
+     * The column that keeps the records' order by hand (Filament's name), or null for none: "Order" beside the list's
+     * search then opens the whole list of one language to be dragged (`ReorderRecords`), for a user who may edit. An
+     * integer column of the model; sort by it too (`defaultSort()`, ascending). A new record's number is the
+     * site's to give. Not for a tree (`treeRelation()`), whose list has an order of its own, nor a group.
+     */
+    public function reorderable(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * The actions beside the list's search and filters, an override map over Hata's built-ins `emptyTrash` (the Trash
+     * tab's) and `reorder` (`reorderable()`), as `recordActions()`; a module's `Hata::toolbarActions('resources.<key>')`.
      *
      * @return array<array-key, mixed>
      */
@@ -1259,6 +1271,38 @@ abstract class Resource
     public function listTemplate(): ?string
     {
         return null;
+    }
+
+    /**
+     * The whole name of the view that draws the record's page when the theme has none (`shop::site.product`), or null
+     * for `hata::site.resource`: how a package brings a look of its own that a theme still replaces. It also draws the
+     * page when the theme's view throws.
+     */
+    public function publicView(Model $record): ?string
+    {
+        return null;
+    }
+
+    /**
+     * As `publicView()`, for the bare base's list; null for `hata::site.resource-list`.
+     */
+    public function publicListView(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * The records above this one, root first, as the trail, its structured data and the view's `ancestors` name them.
+     * `$ancestors` are those its address shows; a resource whose tree is not in the address (flat addresses over
+     * nested categories) adds the rest here. Called once per record page, so a query here is one more per page. Give
+     * public records of a resource with public pages only: each is linked.
+     *
+     * @param  Collection<int, Model>  $ancestors
+     * @return Collection<int, Model>
+     */
+    public function getPublicAncestors(Model $record, Collection $ancestors): Collection
+    {
+        return $ancestors;
     }
 
     /**

@@ -31,14 +31,18 @@ new #[Layout('hata::layouts.app')] class extends ResourceListPage {
         @endif
     </x-hata::admin.page-header>
 
-    @if ($this->showsTabs())
-        @include('hata::partials.admin.lists.tabs', [
-            'tabs' => $this->tabs(),
-            'counts' => $this->counts,
-            'active' => $this->openTabKey(),
-            'label' => $resource->pluralModelLabel(),
-        ])
-    @endif
+    @if ($this->reordering)
+        @include('hata::partials.admin.resources.reorder', ['resource' => $resource, 'records' => $this->reorderRecords])
+    @else
+        @if ($this->showsTabs())
+            @include('hata::partials.admin.lists.tabs', [
+                'tabs' => $this->tabs(),
+                'counts' => $this->counts,
+                'active' => $this->openTabKey(),
+                'label' => $resource->pluralModelLabel(),
+            ])
+        @endif
 
-    {{ $this->table }}
+        {{ $this->table }}
+    @endif
 </x-hata::admin.content>

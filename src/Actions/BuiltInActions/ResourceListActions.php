@@ -36,7 +36,7 @@ use Hata\Support\Resources\ViewOnSite;
  * `replicate` (off until the map turns it on, `OPTIONAL`), `delete`
  * (asks first, into the trash on a resource with one; its modal says why a record may not be deleted, with no
  * Submit), and in the Trash tab `restore` and `forceDelete`. Bulk: `delete`, `publish`, `unpublish`, and in the trash
- * `restore`, `forceDelete`. Toolbar: `emptyTrash` (`ResourceListPage`'s own, with its counts). Each built-in shows
+ * `restore`, `forceDelete`. Toolbar: `reorder` (a `reorderable()` resource's) and `emptyTrash` (`ResourceListPage`'s own, with its counts). Each built-in shows
  * outside the trash or in it, never both, and holds Hata's permission in its guard (`Action::guard()`), which a site's
  * `authorize()` narrows. On a group's list (`ResourceGroup`) every record asks its own member
  * (`Resource::recordResource()`). Code only: the actions are value objects, their checks run per record as drawn.
@@ -50,7 +50,7 @@ final class ResourceListActions
     public const array NAMES = [
         'record' => ['edit', 'view', 'viewOnSite', 'publish', 'unpublish', 'replicate', 'delete', 'restore', 'forceDelete'],
         'bulk' => ['export', 'delete', 'publish', 'unpublish', 'restore', 'forceDelete'],
-        'toolbar' => ['emptyTrash'],
+        'toolbar' => ['reorder', 'emptyTrash'],
         'form' => ['save', 'cancel'],
     ];
 

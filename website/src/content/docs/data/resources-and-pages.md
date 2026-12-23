@@ -211,6 +211,25 @@ class TagsRelationManager extends RelationManager
 
 Count it in the list with `TextColumn::make('equipment_count')->counts('equipment')->sortable()`.
 
+### Order by hand
+
+A list the visitors see in an order of your own, such as categories, keeps it in an integer column:
+
+```php
+public function reorderable(): ?string
+{
+    return 'position';
+}
+
+public function defaultSort(): array
+{
+    return ['position', 'asc'];
+}
+```
+
+"Order" then stands over the list. It opens the records of one language to be dragged, or moved with the arrows, and saves each
+move at once, for the translations too. It takes up to 200 records.
+
 ### Tabs over the list
 
 A list has tabs above it: All, and Published, Drafts and Scheduled when the resource publishes, and Trash when its

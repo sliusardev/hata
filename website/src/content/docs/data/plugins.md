@@ -152,4 +152,16 @@ return view(theme_view('reviews.index', 'acme-reviews::index'), $data);
 
 A theme with `reviews/index.blade.php` in its folder draws the page its own way; without it the package's view is drawn.
 
+The public pages of a resource have this built in: the resource names the package's view, and a theme's
+`resources/<key>/show.blade.php` still wins.
+
+```php
+public function publicView(Model $record): ?string
+{
+    return 'acme-reviews::review';   // publicListView() for the list
+}
+```
+
+The view may extend `hata::layouts.site` and add its stylesheet with `@push('head')`.
+
 The full reference is [Panels](/hata/reference/panels/), "Plugins".

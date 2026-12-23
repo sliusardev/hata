@@ -12,6 +12,7 @@ use Hata\Resources\Resources;
 use Hata\Support\Content\DisplayFields;
 use Hata\Support\Seo\PageMeta;
 use Hata\Support\Settings\SiteSettings;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -551,4 +552,109 @@ it('names a scheduled record in the preview strip of a theme view that includes 
         ->assertSee('data-test="preview-strip"', escape: false)
         ->assertSeeText(__('hata::content.public.scheduled', ['date' => $scheduled->published_at->tz('UTC')->isoFormat('LLL')]))
         ->assertDontSeeText(__('hata::content.public.draft'));
+});
+
+/**
+ * The items resource with a public view of its own, as a package brings one.
+ */
+function pageItemsWithOwnViews(): CatalogItemResource
+{
+    app('view')->addNamespace('package', dirname(__DIR__, 2).'/fixtures/views/package');
+
+    return new class extends CatalogItemResource
+    {
+        public function key(): string
+        {
+            return 'catalog-items';
+        }
+
+        public function publicView(Model $record): ?string
+        {
+            return 'package::item';
+        }
+    };
+}
+
+it('draws a record with the resource\'s own view while the theme has none, and the theme\'s first', function () {
+    pageCatalog(pageItemsWithOwnViews());
+    $item = pageItem('alpha', pageSection('pumps'));
+
+    $this->get($item->publicUrl())->assertOk()->assertSee('package item: Alpha');
+
+    useThemesFolder(['own' => "<?php return ['name' => 'Own'];"]);
+    app(SiteSettings::class)->put(['theme' => 'own']);
+    $this->get($item->publicUrl())->assertOk()->assertSee('package item: Alpha');
+
+    File::ensureDirectoryExists(config('hata.themes.path').'/own/resources/catalog-items');
+    File::put(config('hata.themes.path').'/own/resources/catalog-items/show.blade.php', "theme item: {{ \$record->name }}\n");
+    $this->get($item->publicUrl())->assertOk()->assertSee('theme item: Alpha')->assertDontSee('package item');
+});
+
+it('draws the resource\'s own view when the theme\'s fails, without what the failed one pushed', function () {
+    pageCatalog(pageItemsWithOwnViews());
+    $item = pageItem('alpha', pageSection('pumps'));
+    useThemesFolder(['own' => "<?php return ['name' => 'Own'];"]);
+    app(SiteSettings::class)->put(['theme' => 'own']);
+    File::ensureDirectoryExists(config('hata.themes.path').'/own/resources/catalog-items');
+    File::put(config('hata.themes.path').'/own/resources/catalog-items/show.blade.php', "@push('head')<meta name=\"left-behind\">@endpush @php throw new RuntimeException('Broken theme.') @endphp\n");
+
+    $this->get($item->publicUrl())->assertOk()->assertSee('package item: Alpha')->assertDontSee('left-behind', false);
+});
+
+it('draws a list with the resource\'s own view', function () {
+    app('view')->addNamespace('package', dirname(__DIR__, 2).'/fixtures/views/package');
+    pageLanguages();
+    app(Resources::class)->register(new class extends CatalogSectionResource
+    {
+        public function key(): string
+        {
+            return 'catalog-sections';
+        }
+
+        public function publicListView(): ?string
+        {
+            return 'package::sections';
+        }
+    });
+    $section = pageSection('pumps');
+
+    $this->get(Str::beforeLast((string) $section->publicUrl(), '/'))->assertOk()->assertSee('package sections: Pumps');
+});
+
+it('prints what a page\'s view pushes to the head of the built-in layout', function () {
+    pageCatalog(pageItemsWithOwnViews());
+    $item = pageItem('alpha', pageSection('pumps'));
+
+    $head = Str::before((string) $this->get($item->publicUrl())->assertOk()->getContent(), '</head>');
+
+    expect($head)->toContain('<link rel="stylesheet" href="/vendor/package/package.css">')
+        // after Hata's own styles, so a package's rules win
+        ->and(strpos($head, 'package.css'))->toBeGreaterThan((int) strrpos($head, 'color-scheme'));
+});
+
+it('lets a resource complete the trail of a tree its address does not show', function () {
+    pageCatalog(new class extends CatalogItemResource
+    {
+        public function key(): string
+        {
+            return 'catalog-items';
+        }
+
+        public function getPublicAncestors(Model $record, Collection $ancestors): Collection
+        {
+            return CatalogSection::query()->where('slug', 'machines')->get()->concat($ancestors);
+        }
+    });
+    $machines = pageSection('machines');
+    $pumps = pageSection('pumps');
+    $item = pageItem('alpha', $pumps);
+
+    $response = $this->get($item->publicUrl())->assertOk();
+
+    expect(array_slice($response->viewData('breadcrumbs'), 1))->toBe([
+        ['label' => 'Machines', 'url' => $machines->publicUrl()],
+        ['label' => 'Pumps', 'url' => $pumps->publicUrl()],
+        ['label' => 'Alpha', 'url' => null],
+    ])->and($response->viewData('ancestors')->pluck('name')->all())->toBe(['Machines', 'Pumps'])
+        ->and(array_column(app(PageMeta::class)->schemas()['breadcrumbs']['itemListElement'] ?? [], 'name'))->toContain('Machines');
 });

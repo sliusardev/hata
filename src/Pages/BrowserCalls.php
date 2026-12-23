@@ -73,6 +73,9 @@ final class BrowserCalls
         'previousPage',
         'setPage',
         'resetPage',
+        // a resource list's order
+        'reorderTo',
+        'stopReordering',
         // forms
         'save',
         'saveAndGo',

@@ -43,6 +43,19 @@ return [
         ],
     ],
 
+    'reorder' => [
+        'open' => 'Order',
+        'title' => 'Order of the records',
+        'hint' => 'Drag a record to its place, or move it with the arrows. Each move is saved at once.',
+        'hint_languages' => 'Drag a record to its place, or move it with the arrows. Each move is saved at once, for the translations too.',
+        'done' => 'Done',
+        'gone' => 'This record is no longer in the list.',
+        'too_many' => 'A list of more than :max records cannot be ordered by hand.',
+        'off' => 'These records have no order of their own.',
+        'fixed' => 'This list holds records you may not edit, so you cannot change its order.',
+        'few' => 'There is nothing to order in this language yet.',
+    ],
+
     'table' => [
         'empty' => [
             'title' => 'Nothing to show',
