@@ -2,6 +2,8 @@
 
 namespace Hata\Support\Content;
 
+use Hata\Blocks\BlockContext;
+use Hata\Blocks\MenuLink;
 use Hata\Blocks\MenuResolver;
 use Hata\Forms\Components\Builder;
 use Hata\Forms\Components\Field;
@@ -12,12 +14,13 @@ use Hata\Forms\Components\MenuItems;
 use Hata\Forms\Components\RichEditor;
 use Hata\Forms\Components\RowsField;
 use Hata\Models\Media;
+use Hata\Support\Localization\ContentLocales;
 use Illuminate\Support\Collection;
 
 /**
  * A field's stored value as a public view prints it, from files and link targets loaded before in batches (the files
  * in `$media`, the links in `$links`), so no value runs a query. One resolver for a block type's fields
- * (`BlockFields`) and a `Builder`'s blocks (`BuilderBlocks`). By field kind:
+ * (`BlockFields`), a record's (`Entry::publicFields()`) and a `Builder`'s blocks (`BuilderBlocks`). By field kind:
  *
  * - `MediaFile`: the `Media` record, or null (no file, a file that is gone, or not an image for an image field);
  * - `Gallery`: a list of the `Media` images that still exist, in order;
@@ -40,6 +43,28 @@ final class FieldValues
         private readonly MenuResolver $links,
         private readonly BodyRenderer $renderer,
     ) {}
+
+    /**
+     * The resolver for the values of one page's record: its files (one query) and the targets of its links (one query,
+     * and one per linked resource) loaded in the page's language; no query for what the values do not hold.
+     *
+     * @param  list<int>  $mediaIds
+     * @param  list<MenuLink>  $links
+     */
+    public static function load(array $mediaIds, array $links, BodyRenderer $renderer): self
+    {
+        $locales = app(ContentLocales::class);
+        $resolver = new MenuResolver($locales->current()->code, app(BlockContext::class), app(ContentTypes::class), $locales);
+
+        if ($links !== []) {
+            $resolver->load($links);
+        }
+
+        /** @var Collection<int, Media> $media */
+        $media = $mediaIds === [] ? new Collection : Media::query()->whereKey($mediaIds)->get()->keyBy('id');
+
+        return new self($media, $resolver, $renderer);
+    }
 
     public function value(Field $field, mixed $stored): mixed
     {

@@ -540,7 +540,8 @@ starter's `@section('strip')` as it is and give `@section('content')` this shape
 
 If the home record should not look like an article here (no breadcrumbs, no date), print its parts yourself instead of
 the include: `<h1>{{ $record->title }}</h1>` and `<div class="prose">{{ $body }}</div>`. A site that gives its home
-its own fields (a `HomeType` subclass) reads them with `$record->fieldValue('hero_title')`.
+its own fields (a `HomeType` subclass) reads a text with `$record->fieldValue('hero_title')`; for pictures, links and rows the
+type hands them over ready: `publicViewData()` returning `['home' => $record->publicFields()]`, then `$home['hero_image']?->url()`.
 
 Each section of the template's home page is one of three things:
 

@@ -36,14 +36,14 @@ final class BlockFields
     }
 
     /**
-     * The files a block's body and fields use.
+     * The files a block's body (unless `$body` is false) and fields use.
      *
      * @return list<int>
      */
-    public static function mediaIds(Entry $block): array
+    public static function mediaIds(Entry $block, bool $body = true): array
     {
         $type = $block->type();
-        $ids = $type->supports('body') ? app(BodySanitizer::class)->mediaIds($block->body) : [];
+        $ids = $body && $type->supports('body') ? app(BodySanitizer::class)->mediaIds($block->body) : [];
 
         foreach ($type->valueFields() as $field) {
             if ($field->holdsMedia()) {

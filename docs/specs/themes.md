@@ -1012,6 +1012,7 @@ positions (`@hataBlocks('key')`). It does not validate, parse, query or build ar
 | the language switcher | `@hataLanguages`, which has no look of its own: styled by its `hata-languages-*` classes or by the classes a call gives each part, `@hataLanguages(['current' => '…', 'list' => '…', 'link' => '…'])` ([languages](languages.md)); `ContentLocales::switcher()` only for markup of the theme's own |
 | the page's language for `<html>` | `content_language()->hreflang()` and `->direction()` |
 | a block's values | `$fields` in its view: contacts checked, slides without empty ones, menu items with `current` and `active` ([blocks](blocks.md), "The variables contract") |
+| every field of a content record ready to print (a file its `Media`, a link its `url` and `label`, rows arrays) | `$entry->publicFields()`, called once in the type's `publicViewData()`: one query for the files, one for the links |
 | one block's values in several places | `block_fields('position')` |
 | a theme setting | `theme('name')` or `$theme->setting('name')` |
 | data only this theme has | `$theme->method()`, a public method of its `src/Theme.php` |

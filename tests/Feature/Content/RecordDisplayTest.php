@@ -5,15 +5,20 @@ use Hata\Content\Types\PostsType;
 use Hata\Forms\Components\ColorPicker;
 use Hata\Forms\Components\DatePicker;
 use Hata\Forms\Components\Gallery;
+use Hata\Forms\Components\Link;
+use Hata\Forms\Components\MediaFile;
+use Hata\Forms\Components\Repeater;
 use Hata\Forms\Components\RichEditor;
 use Hata\Forms\Components\Select;
 use Hata\Forms\Components\Textarea;
 use Hata\Forms\Components\TextInput;
 use Hata\Forms\Components\Toggle;
 use Hata\Models\Entry;
+use Hata\Models\Media;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Settings\SiteSettings;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
 
 beforeEach(function () {
@@ -127,4 +132,41 @@ it('gives the language switcher its links: this page\'s translation, else that l
     $this->get('/alone')->assertOk();
 
     expect(app(ContentLocales::class)->switcher()[1]['url'])->toBe(url('/uk'));
+});
+
+it('hands over every field of a record ready to print, its files and links in one query each', function () {
+    app(ContentTypes::class)->register(new class extends PostsType
+    {
+        public function fields(): array
+        {
+            return [
+                TextInput::make('maker'),
+                MediaFile::make('cover')->accept('image')->shared(),
+                Gallery::make('photos'),
+                Repeater::make('steps')->schema([TextInput::make('text'), MediaFile::make('picture')->accept('image'), Link::make('link')]),
+            ];
+        }
+    });
+    [$cover, $photo, $picture] = Media::factory()->count(3)->create()->all();
+    $page = Entry::factory()->published()->create(['title' => 'Delivery']);
+    $post = Entry::factory()->published()->create([
+        'type' => 'posts',
+        'shared' => ['cover' => $cover->id],
+        'fields' => [
+            'maker' => 'Mill',
+            'photos' => [$photo->id, 999999],
+            'steps' => [['text' => 'Pour', 'picture' => $picture->id, 'link' => ['kind' => 'entry', 'group' => $page->entry_group_id]], ['text' => 'Stir', 'picture' => null, 'link' => null]],
+        ],
+    ]);
+    DB::enableQueryLog();
+
+    $fields = $post->publicFields();
+
+    expect(DB::getQueryLog())->toHaveCount(2)
+        ->and($fields['maker'])->toBe('Mill')
+        ->and($fields['cover']->id)->toBe($cover->id)
+        ->and(array_column($fields['photos'], 'id'))->toBe([$photo->id])
+        ->and($fields['steps'][0]['picture']->id)->toBe($picture->id)
+        ->and($fields['steps'][0]['link'])->toBe(['url' => $page->url(), 'label' => 'Delivery', 'current' => false])
+        ->and($fields['steps'][1])->toBe(['text' => 'Stir', 'picture' => null, 'link' => null]);
 });
