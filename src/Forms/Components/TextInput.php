@@ -235,7 +235,7 @@ class TextInput extends Field
             return '';
         }
 
-        return is_string($stored) ? $stored : '';
+        return self::shownText($stored);
     }
 
     /**

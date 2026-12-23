@@ -9,11 +9,15 @@ use Hata\Models\Media;
 use Hata\Models\MediaFolder;
 use Hata\Models\MediaUsage;
 use Hata\Models\Setting;
+use Hata\Support\Content\ContentTypes;
 use Hata\Support\Settings\SiteSettings;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Livewire;
 use Tests\Fixtures\MediaUsingModel;
+use Tests\Fixtures\ProductsType;
 
 require_once __DIR__.'/../../fixtures/MediaUsingModel.php';
 
@@ -144,4 +148,69 @@ it('reaches a usable in the trash and keeps reaching usables without soft delete
         ->and($trashed->body)->toBe('<p>Text</p>')
         ->and($trashed->trashed())->toBeTrue()
         ->and(app(SiteSettings::class)->value('logo_light'))->toBeNull();
+});
+
+it('names the first places in a fixed number of queries and counts the rest', function (int $places) {
+    $media = Media::factory()->create();
+    $other = Media::factory()->create();
+    $records = Entry::factory()->count($places)->create(['type' => 'pages', 'body' => 'A body the names do not read']);
+    $records->each(fn (Entry $entry) => usageOf($media, $entry, 'image_id'));
+    usageOf($media, MediaUsingModel::query()->create());
+    $this->actingAs(User::factory()->withRole('super-admin')->create());
+
+    $queries = function (Closure $act): array {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $component = $act(Livewire::test(MediaLibraryPage::class));
+        DB::disableQueryLog();
+
+        return [$component, collect(DB::getQueryLog())
+            ->map(fn (array $query): string => str_replace(['`', '"'], '', $query['query']))
+            ->filter(fn (string $sql): bool => preg_match('/from (entries|media_usages|media_using_models) /', $sql) === 1 && ! str_contains($sql, 'from media '))
+            ->values()];
+    };
+
+    [$details, $sql] = $queries(fn ($page) => $page->call('select', $media->id));
+
+    $details->assertSee(route('admin.content.edit', ['pages', $records->first()->id]));
+    $places + 1 > MediaUsage::SHOWN
+        ? $details->assertSee('and '.($places + 1 - MediaUsage::SHOWN).' more places')
+        : $details->assertDontSee('more place');
+    expect($sql->filter(fn (string $query): bool => str_contains($query, 'entries'))->count())->toBe(1)
+        ->and($sql->count())->toBeLessThanOrEqual(3)
+        ->and($sql->implode("\n"))->not->toContain('body');
+
+    [$dialog, $sql] = $queries(fn ($page) => $page->call('confirmDelete', $media->id));
+
+    $dialog->assertSee('Used in '.($places + 1).' places:');
+    expect($sql->count())->toBeLessThanOrEqual(3);
+
+    // several files: how many of them are used, no names
+    [$bulk] = $queries(fn ($page) => $page->set('selected', [$media->id, $other->id])->call('confirmBulkDelete'));
+
+    $bulk->assertSee('1 of the 2 selected files is used somewhere.');
+})->with([3, 45]);
+
+it('keeps what another request saved between the read of a record and the removal of a deleted file', function () {
+    seedRolesAndPermissions();
+    app(ContentTypes::class)->register(new ProductsType);
+    $actor = User::factory()->withRole('super-admin')->create();
+    $media = Media::factory()->create();
+    $entry = saveEntry($actor, 'products', 'en', ['title' => 'Drill', 'slug' => 'drill', 'fields' => ['price' => 5, 'cover' => $media->id, 'subtitle' => 'old']]);
+    $saved = false;
+
+    // the other request commits after the usage's record was read and before it is written
+    DB::listen(function (QueryExecuted $query) use (&$saved, $entry) {
+        if (! $saved && preg_match('/^select .* from .entries. where .entries.\..id./', $query->sql) === 1) {
+            $saved = true;
+            $fields = json_decode((string) DB::table('entries')->where('id', $entry->id)->value('fields'), true);
+            DB::table('entries')->where('id', $entry->id)->update(['fields' => json_encode([...$fields, 'subtitle' => 'new'])]);
+        }
+    });
+
+    app(DeleteMedia::class)->handle($actor, $media);
+
+    expect($saved)->toBeTrue()
+        ->and($entry->fresh()?->fields['subtitle'])->toBe('new')
+        ->and($entry->fresh()?->fields['cover'])->toBeNull();
 });

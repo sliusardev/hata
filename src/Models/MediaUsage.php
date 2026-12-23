@@ -5,6 +5,8 @@ namespace Hata\Models;
 use Hata\Contracts\HataUser;
 use Hata\Contracts\UsesMedia;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
@@ -24,6 +26,11 @@ use Illuminate\Support\Carbon;
 class MediaUsage extends Model
 {
     /**
+     * How many of a file's usages are named; the rest are counted.
+     */
+    public const int SHOWN = 20;
+
+    /**
      * @return BelongsTo<Media, $this>
      */
     public function media(): BelongsTo
@@ -40,6 +47,23 @@ class MediaUsage extends Model
     public function usable(): MorphTo
     {
         return $this->morphTo()->withTrashed();
+    }
+
+    /**
+     * The first usages of a file (SHOWN), their models loaded together: one query for the usages and one per kind of
+     * model, a content record without its body. A model that is gone, or a kind that names nothing, asks nothing later.
+     *
+     * @return Collection<int, self>
+     */
+    public static function shownFor(int $mediaId): Collection
+    {
+        $usages = self::query()->where('media_id', $mediaId)->orderBy('id')->limit(self::SHOWN)->get();
+
+        $usages->filter(fn (self $usage): bool => $usage->usableClass() !== null)->load(['usable' => function (MorphTo $usable): void {
+            $usable->constrain([Entry::class => fn (Builder $entries) => $entries->select(Entry::LIST_COLUMNS)]);
+        }]);
+
+        return $usages;
     }
 
     /**
@@ -79,6 +103,17 @@ class MediaUsage extends Model
     }
 
     /**
+     * Forgets every usage of a model that is deleted for good (one query).
+     */
+    public static function forgetUsable(Model $usable): void
+    {
+        static::query()
+            ->where('usable_type', $usable->getMorphClass())
+            ->where('usable_id', $usable->getKey())
+            ->delete();
+    }
+
+    /**
      * What the usable calls this place; "Type #id" when it does not name itself or no longer exists.
      */
     public function label(): string
@@ -101,7 +136,9 @@ class MediaUsage extends Model
 
     /**
      * Tell every usable that implements UsesMedia to drop its reference to these files.
-     * Call before the media rows are deleted: the usage rows cascade away with them.
+     * Call before the media rows are deleted, in their transaction: the usage rows cascade away with them. Each
+     * usable is read again under a row lock first (one query per usage), so a save that committed since is not
+     * undone and a later one waits; in one order, by type and key, so two deletes do not deadlock.
      *
      * @param  iterable<Media>  $media
      */
@@ -114,26 +151,36 @@ class MediaUsage extends Model
         }
 
         foreach (array_chunk($ids, 500) as $chunk) {
-            foreach (static::query()->whereIn('media_id', $chunk)->get() as $usage) {
+            foreach (static::query()->whereIn('media_id', $chunk)->orderBy('usable_type')->orderBy('usable_id')->orderBy('id')->get() as $usage) {
                 $usable = $usage->usesMedia();
-                $usable?->forgetMedia($usage->field, $usage->media_id);
+                $usable = $usable?->newQueryWithoutScopes()->whereKey($usable->getKey())->lockForUpdate()->first();
+
+                if ($usable instanceof UsesMedia) {
+                    $usable->forgetMedia($usage->field, $usage->media_id);
+                }
             }
         }
     }
 
     /**
-     * The usable model when it exists and implements UsesMedia. An unknown morph type is not an error here.
+     * The usable model when it exists and implements UsesMedia.
      */
     private function usesMedia(): (Model&UsesMedia)|null
     {
-        $class = Relation::getMorphedModel($this->usable_type) ?? $this->usable_type;
-
-        if (! is_a($class, UsesMedia::class, true) || ! is_a($class, Model::class, true)) {
-            return null;
-        }
-
-        $usable = $this->usable;
+        $usable = $this->usableClass() === null ? null : $this->usable;
 
         return $usable instanceof UsesMedia ? $usable : null;
+    }
+
+    /**
+     * The usable's class when it implements UsesMedia. An unknown morph type is not an error here.
+     *
+     * @return class-string<Model&UsesMedia>|null
+     */
+    private function usableClass(): ?string
+    {
+        $class = Relation::getMorphedModel($this->usable_type) ?? $this->usable_type;
+
+        return is_a($class, UsesMedia::class, true) && is_a($class, Model::class, true) ? $class : null;
     }
 }

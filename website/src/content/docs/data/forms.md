@@ -25,7 +25,7 @@ Schema::create('equipment', function (Blueprint $table) {
     $table->id();
     $table->string('name');
     $table->string('sku')->unique();
-    $table->foreignId('equipment_category_id')->nullable()->constrained()->nullOnDelete();
+    $table->foreignId('equipment_category_id')->nullable()->index()->constrained()->nullOnDelete();
     $table->string('condition')->nullable();
     $table->text('summary')->nullable();
     $table->unsignedBigInteger('photo_id')->nullable();
@@ -35,6 +35,8 @@ Schema::create('equipment', function (Blueprint $table) {
     $table->timestamps();
 });
 ```
+
+The `->index()` on the foreign key is for PostgreSQL and SQLite, which, unlike MySQL, do not index one by themselves.
 
 `php artisan hata:resource Equipment` writes a first form from these columns. Open
 `app/Hata/Resources/EquipmentResource.php` and replace `form()` with the version we build below.

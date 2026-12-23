@@ -22,6 +22,7 @@ use Hata\Resources\RelationManagers\RelationManagerRegistry;
 use Hata\Rules\PublicSlug;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Permissions\PermissionRegistry;
+use Hata\Support\PublicSite\PublicSources;
 use Hata\Tables\Columns\Layout\Component as LayoutComponent;
 use Hata\Tables\Columns\Layout\Stack;
 use Hata\Tables\Columns\TextColumn;
@@ -162,6 +163,9 @@ class Resources
      * is one definition with one set of permissions. The same class twice for one panel, or another class under a
      * taken key, is refused, as before.
      *
+     * The checks that need a model built (its key, a `BelongsTo` it names) are left out on a web request of a production
+     * site (`buildsModels()`).
+     *
      * A resource group (`ResourceGroup`) registers no permissions (its members' decide), and is refused
      * (`InvalidArgumentException`) when its members cannot share one list (`ResourceGroup::checkMembers()`).
      *
@@ -199,18 +203,16 @@ class Resources
 
         if ($core) {
             $model = '';
-            $instance = null;
             $coreModel = self::coreModel($resource);
 
             // its pages address a record by an integer id: a ULID or UUID key would 404 on every edit page
-            if ($coreModel !== null && (! ($probe = new $coreModel)->getIncrementing() || ! in_array($probe->getKeyType(), ['int', 'integer'], true))) {
+            if ($coreModel !== null && ! self::hasIntegerKey($coreModel)) {
                 throw ResourceRegistrationException::coreKeyNotInteger($resource, $coreModel);
             }
         } elseif ($kind === ResourceKind::Content) {
             // a content type's model is `Entry`, never built here: a type may register before the database's event
             // dispatcher is set, and a model booted then would keep no event listener
             $model = $resource::getModel();
-            $instance = null;
         } else {
             $model = isset($resource::$model) ? $resource::getModel() : '';
 
@@ -218,9 +220,7 @@ class Resources
                 throw ResourceRegistrationException::unknownModel($resource::class, $model);
             }
 
-            $instance = new $model;
-
-            if (! $instance->getIncrementing() || ! in_array($instance->getKeyType(), ['int', 'integer'], true)) {
+            if (! self::hasIntegerKey($model)) {
                 throw ResourceRegistrationException::keyNotInteger($key, $model);
             }
         }
@@ -260,7 +260,7 @@ class Resources
         // A content type's form is built when a page first asks for it (its taxonomies may register after it, and its
         // Template select reads the request's theme): `ResourceForm::for()` runs the same checks then, once per type.
         if ($kind !== ResourceKind::Content) {
-            $this->checkForm($resource, ResourceForm::for($resource)->declared(), $instance, $searchable, $searchHint);
+            $this->checkForm($resource, ResourceForm::for($resource)->declared(), $searchable, $searchHint);
         }
 
         // its action maps as each list compiles them: a mistake refuses the resource now (as a Hata page's)
@@ -294,8 +294,8 @@ class Resources
         $baseOwner = match (true) {
             $address === null => null,
             $kind === ResourceKind::Content => $this->checkContentAddress($resource, $address),
-            $instance === null => null,
-            default => $this->checkPublicAddress($resource, $address, $instance),
+            $core => null,
+            default => $this->checkPublicAddress($resource, $address, $model),
         };
 
         $this->resources[$key] = $resource;
@@ -361,6 +361,32 @@ class Resources
     }
 
     /**
+     * Whether registering may build a resource's model for a check: not on a web request of a production site
+     * (`PublicSources::checksBases()`), where every model of the admin would be booted on each request to be asked what
+     * development, the suite and the deployment's Artisan commands have checked.
+     */
+    private static function buildsModels(): bool
+    {
+        return PublicSources::checksBases();
+    }
+
+    /**
+     * Whether the model's key is an auto-incrementing integer; taken as true where no model is built (`buildsModels()`).
+     *
+     * @param  class-string<Model>  $model
+     */
+    private static function hasIntegerKey(string $model): bool
+    {
+        if (! self::buildsModels()) {
+            return true;
+        }
+
+        $probe = new $model;
+
+        return $probe->getIncrementing() && in_array($probe->getKeyType(), ['int', 'integer'], true);
+    }
+
+    /**
      * Checks a resource's cluster (`Resource::cluster()`), if any, as a page's is (`Pages::clusterForResource()`: the
      * class, its key, no path of its own), and refuses a core resource in a cluster (its routes are Hata's own), a slug
      * that is not lowercase letters, digits and hyphens, and a slug a page or another resource of the cluster already
@@ -421,13 +447,16 @@ class Resources
      * (`nestedIn()`) or a parent (`under()`) relation that is not a `BelongsTo` to the same model or to the parent's;
      * a model without `HasPublicAddress`; a form that declares `slug` or `path`, which Hata fills, and a public field
      * (`fields()`) the form does not declare; a model that already has a resource with public pages (a record has one
-     * address). Builds models and relations, runs no query; the reserved names and the claims are read once.
+     * address). Builds models and relations (`buildsModels()`), runs no query; the reserved names and the claims are
+     * read once.
+     *
+     * @param  class-string<Model>  $model
      *
      * @throws ResourceRegistrationException
      */
-    private function checkPublicAddress(Resource $resource, PublicAddress $address, Model $model): string
+    private function checkPublicAddress(Resource $resource, PublicAddress $address, string $model): string
     {
-        foreach ($this->publicByModel[$model::class] ?? [] as $public) {
+        foreach ($this->publicByModel[$model] ?? [] as $public) {
             // a shared model (content's `entries`) is several resources' only when each tells its records apart
             if (! self::sharesModel($public) || ! self::sharesModel($resource)) {
                 throw ResourceRegistrationException::modelAlreadyPublic($resource, $public);
@@ -453,11 +482,11 @@ class Resources
         }
 
         if ($address->treeRelation() !== null) {
-            $this->checkBelongsTo($resource, $model, $address->treeRelation(), $model::class, 'nestedIn()');
+            $this->checkBelongsTo($resource, $model, $address->treeRelation(), $model, 'nestedIn()');
         }
 
         if (! in_array(HasPublicAddress::class, class_uses_recursive($model), true)) {
-            throw ResourceRegistrationException::publicPages($resource, 'its model ['.$model::class.'] must use the HasPublicAddress trait, and its table $table->sluggable().');
+            throw ResourceRegistrationException::publicPages($resource, 'its model ['.$model.'] must use the HasPublicAddress trait, and its table $table->sluggable().');
         }
 
         $names = array_map(fn (Field $field): string => $field->name, ResourceForm::for($resource)->declared());
@@ -582,22 +611,27 @@ class Resources
      * as `BelongsTo` (or a subclass), read by reflection without calling it, so a name such as `save` or `restore`
      * never runs; only then is it called, on a new model, to read the related model: no query.
      *
+     * @param  class-string<Model>  $model
      * @param  class-string<Model>  $related
      *
      * @throws ResourceRegistrationException
      */
-    private function checkBelongsTo(Resource $resource, Model $model, string $relation, string $related, string $method): void
+    private function checkBelongsTo(Resource $resource, string $model, string $relation, string $related, string $method): void
     {
         $type = method_exists($model, $relation) ? (new ReflectionMethod($model, $relation))->getReturnType() : null;
 
         if (! $type instanceof ReflectionNamedType || $type->isBuiltin() || ! is_a($type->getName(), BelongsTo::class, true)) {
-            throw ResourceRegistrationException::publicPages($resource, "{$method} names [{$relation}], which must be a BelongsTo relation method of [".$model::class.'] that declares its return type as BelongsTo.');
+            throw ResourceRegistrationException::publicPages($resource, "{$method} names [{$relation}], which must be a BelongsTo relation method of [{$model}] that declares its return type as BelongsTo.");
         }
 
-        $built = $model->{$relation}();
+        if (! self::buildsModels()) {
+            return;
+        }
+
+        $built = (new $model)->{$relation}();
 
         if (! $built instanceof BelongsTo || $built->getRelated()::class !== $related) {
-            throw ResourceRegistrationException::publicPages($resource, "{$method} names [{$relation}], which must be a BelongsTo relation of [".$model::class."] to [{$related}].");
+            throw ResourceRegistrationException::publicPages($resource, "{$method} names [{$relation}], which must be a BelongsTo relation of [{$model}] to [{$related}].");
         }
     }
 
@@ -862,7 +896,7 @@ class Resources
      *
      * @param  list<Field>  $declared
      */
-    public function checkForm(Resource $resource, array $declared, ?Model $instance = null, ?bool $searchable = null, string $searchHint = 'Add $table->searchable() to its migration and the Searchable trait to the model'): void
+    public function checkForm(Resource $resource, array $declared, ?bool $searchable = null, string $searchHint = 'Add $table->searchable() to its migration and the Searchable trait to the model'): void
     {
         $searchable ??= in_array(Searchable::class, class_uses_recursive($resource::getModel()), true);
 
@@ -882,7 +916,7 @@ class Resources
             }
 
             if ($field->isShared) {
-                $this->ensureMayShare($resource, $instance ?? $resource->newModel(), $field);
+                $this->ensureMayShare($resource, $field);
             }
 
             if ($field->isSearchable && ! $searchable) {
@@ -905,7 +939,7 @@ class Resources
      *
      * @throws ResourceRegistrationException
      */
-    private function ensureMayShare(Resource $resource, Model $model, Field $field): void
+    private function ensureMayShare(Resource $resource, Field $field): void
     {
         if (! $resource->isTranslatable()) {
             throw ResourceRegistrationException::sharedWithoutTranslations($resource, $field->name);
@@ -915,12 +949,12 @@ class Resources
             throw ResourceRegistrationException::sharedRows($resource, $field->name);
         }
 
-        if (! $field instanceof BelongsToSelect) {
+        if (! $field instanceof BelongsToSelect || ! self::buildsModels()) {
             return;
         }
 
         try {
-            $related = $field->relatedModel($model);
+            $related = $field->relatedModel($resource->newModel());
         } catch (InvalidArgumentException) {
             return;
         }

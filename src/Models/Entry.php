@@ -22,6 +22,7 @@ use Hata\Support\Content\DisplayFields;
 use Hata\Support\Content\PublicRecords;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\PublicSite\PublicRecord;
+use Hata\Support\Search\IndexText;
 use Hata\Support\Seo\SiteName;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
@@ -99,9 +100,13 @@ class Entry extends Model implements PublicRecord, UsesMedia
     use UsesMediaAsResource;
 
     /**
-     * How much of one field's text goes into the search index.
+     * What a row of a list, or a record's name and link elsewhere, reads: never the body, the excerpt, the SEO texts or
+     * the search index.
      */
-    public const int SEARCH_TEXT_LIMIT = 1000;
+    public const array LIST_COLUMNS = [
+        'id', 'entry_group_id', 'type', 'locale', 'parent_id', 'author_id', 'image_id', 'title', 'slug', 'path',
+        'template', 'status', 'published_at', 'fields', 'shared', 'created_at', 'updated_at', 'deleted_at',
+    ];
 
     /**
      * @return array<string, string>
@@ -135,7 +140,7 @@ class Entry extends Model implements PublicRecord, UsesMedia
         foreach ($type->searchableFields() as $field) {
             $stored = $field->isShared ? ($this->shared[$field->name] ?? null) : ($this->fields[$field->name] ?? null);
 
-            $parts[] = mb_substr($field->searchText($stored), 0, self::SEARCH_TEXT_LIMIT);
+            $parts[] = IndexText::ofField($field->searchText($stored));
         }
 
         return implode(' ', array_filter($parts, fn (string $part): bool => $part !== ''));
@@ -149,7 +154,7 @@ class Entry extends Model implements PublicRecord, UsesMedia
      */
     protected function searchIndexOf(array $texts): string
     {
-        return mb_strtolower($this->searchIndexSource());
+        return IndexText::whole($this->searchIndexSource());
     }
 
     /**
@@ -158,7 +163,7 @@ class Entry extends Model implements PublicRecord, UsesMedia
      */
     public function refreshSearchIndex(): bool
     {
-        $index = mb_strtolower($this->searchIndexSource());
+        $index = IndexText::whole($this->searchIndexSource());
 
         if ($index === $this->search_index) {
             return false;
@@ -594,8 +599,8 @@ class Entry extends Model implements PublicRecord, UsesMedia
     /**
      * The resource whose form names the record's media usages (`UsesMediaAsResource::forgetMedia()`): its type. A
      * deleted file is taken out of the field that uses it: the image (`image_id`), the body, a field in `fields` or
-     * `shared` (each record of a group holds its own usage of a shared file). A field its type no longer declares is
-     * left as it is.
+     * `shared` (each record of a group holds its own usage of a shared file). A field in `fields` or `shared` its type
+     * no longer declares is left as it is.
      */
     private function mediaResource(): ?Resource
     {

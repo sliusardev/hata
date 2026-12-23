@@ -152,7 +152,10 @@ on the model (below).
 - `register()` refuses, with a `ResourceRegistrationException` that names the resource:
   - a key that is not lowercase letters, digits and hyphens;
   - a model that does not exist or is not an Eloquent model;
-  - a model whose key is not an auto-incrementing integer (ULID and UUID keys are a known limit);
+  - a model whose key is not an auto-incrementing integer (ULID and UUID keys are a known limit). The checks that build
+    a model (its key, the `BelongsTo` that `under()`, `nestedIn()` and a shared `Select` name) are left out on a web
+    request of a production site, as the bases' are (`PublicSources::checksBases()`): the code has met them in
+    development, in the suite and in the deployment's Artisan commands;
   - a key another resource has, or that is already a permission group (a content type's, a page's, Hata's own such
     as `users`);
   - a searchable column or field on a model without `Searchable` (the message names the migration line);
@@ -288,7 +291,8 @@ the resources' own:
 - `disabled()` (or `disabled(fn (?Model $record, ?FormContext $context) => …)`, `$record` null on the create page) draws
   the field disabled (a media field as its read-only list, a relationship `Repeater` without its row actions) and
   `SaveRecord` never validates it nor takes it from the request: a saved record keeps its stored value, a new one gets
-  the field's `default()` (else nothing is written, so the column's own default applies). A forged value is ignored.
+  the field's `default()` (else nothing is written, so the column's own default applies). A forged value is ignored. A
+  `shared()` one of a new translation has the group's value instead ("Saving translations", shared values).
 - `unique()` (`TextInput`): no other record of the model may hold the value as it would be stored (after
   `dehydrateStateUsing()`, so a lowercased e-mail is checked lowercased; the record itself excepted), through
   `scopeFor()`.
@@ -634,7 +638,8 @@ as on the form page, which an action's own `schema()` (`FormPlace::Action`) refu
   foreign key, or the morph type and id, of a `hasMany` or `morphMany` set from the parent after
   `mutateFormDataBeforeCreate()`/`mutateFormDataBeforeSave()` (`SaveRecord`'s `$fixed`) and its field left out of the
   form (`FormContext::$fixed`), so a forged `data.<fk>` moves nothing. With an own `form()` the record is saved
-  through the relation (the form's stored values and the tie, in one transaction).
+  through the relation (the form's stored values, the tie and the usages of its media fields, in one transaction);
+  without a related resource the manager's own delete (and delete for good) forgets those usages with the row.
 - **Many-to-many:** create runs `SaveRecord` and the attach with the pivot in its `$alsoSave`, one transaction (a
   failing attach leaves no related row); edit saves the related form and the pivot together. A user with `edit` on
   the parent but not on the related record edits the pivot alone (the related form is not drawn or saved).
@@ -1328,7 +1333,9 @@ are `hata::forms.*`.
 **Media fields** (`MediaFile`, `Gallery`, `RichEditor`). Their usages are recorded on save and forgotten on delete. The
 model should also implement `Hata\Contracts\UsesMedia` and use `Hata\Resources\Concerns\UsesMediaAsResource`.
 Without them the usages are still recorded, but the media library cannot name the record or link to its edit page,
-and deleting a file does not take it out of the field.
+and deleting a file does not take it out of the field. A deleted file is taken out of the record as it is then, read
+again under a row lock (`MediaUsage::forgetAll()`), so a save made meanwhile is kept. A file field that only a relation
+manager's own `form()` declares loses the id too; rich text there keeps the dead image.
 
 ```php
 class Equipment extends Model implements UsesMedia
@@ -1765,7 +1772,9 @@ Schema::table('products', function (Blueprint $table) {
   MySQL or PostgreSQL. A shared media field's usages and, when a shared field is `searchable()`, the search index
   follow on each record (one query reads them). A translation saved by a user who may only `create` takes the group's
   shared values (read from the source) on its own row; what the form posted for them is ignored and the others are
-  left alone. Its form draws them disabled, with a line in the translation callout saying why
+  left alone. A shared field the form does not take (`disabled()`, `hidden()`, a `dehydrated()` that says no) keeps the
+  group's value on a new translation, in a plain column as in a JSON one: its `default()` never applies there, so it
+  never reaches the group. The creator's form draws them disabled, with a line in the translation callout saying why
   (`ResourceFormPage::sharedFieldsLocked()`, `data-test="shared-locked"`, `resources.form.translation.shared_locked`),
   as content's form does. A relationship value is never synced across a group.
 - **Link and unlink** (`Hata\Actions\Resources`; both need `edit` on every record they change and refuse with a
@@ -1775,10 +1784,11 @@ Schema::table('products', function (Blueprint $table) {
   left empty); it refuses another resource's record, a trashed one, one already in the group
   (`resources.translations.cannot_link`) and a language the group holds, trashed counted (`resources.translations.taken`,
   also when the unique index refuses). The rows of both groups are locked in id order and the decision is taken from
-  what the lock shows. `UnlinkTranslation::handle($actor, $resource, $record)` gives the record a new group (the model's
+  what the lock shows. Unlinking locks its group's rows in the same order, the record's own too, so neither deadlocks
+  with a save of shared values. `UnlinkTranslation::handle($actor, $resource, $record)` gives the record a new group (the model's
   `newTranslationGroup()`, made inside the transaction once the record is known not to be alone), keeping its shared
   values (they are its own columns), and tells the model of the group it left; it refuses a trashed record (`resources.translations.trashed`)
-  and one alone in its group, a trashed translation counted (`resources.translations.alone`). Neither is an edit:
+  and one alone in its group, a trashed translation counted, or taken out of the group meanwhile (`resources.translations.alone`). Neither is an edit:
   `updated_at` stays.
 - **`Resource::sharedDifferences($record, $other)`**: the shared fields whose value `$other` would change on linking,
   keyed by label, `['from' => …, 'to' => …]`, as stored (no query; the link dialog shows them through
@@ -1962,7 +1972,8 @@ parents first, so a picked parent brings back (or takes) the records that went w
   unique index of `$table->translatable()` counts trashed rows, so Hata's own actions never get there, but hand-made
   columns without the index may.
 - **`ForceDeleteRecord::handle($actor, $resource, $record): void`**: needs `delete` and a record in the trash
-  (`resources.trash.not_trashed`), and is refused with the resource's `deletionDenial()` when it gives one
+  (`resources.trash.not_trashed`), checked again on the row locked inside the transaction (a record another request
+  restored since it was read is kept, and counted as refused in a bulk delete), and is refused with the resource's `deletionDenial()` when it gives one
   (`ProtectedActionException`, as `DeleteRecord`); Empty trash and the prune bypass `deletionDenial()`, as they
   bypass the model events. Its media usages and the row (the model's `forceDelete()`, so its events run; the
   `beforeDelete()` hook ran when it was trashed) in one transaction. A foreign key that still refuses is the "in use"
@@ -2191,6 +2202,8 @@ an import, a seeder, a site's own code) keeps them, not only `SaveRecord`:
 `Hata\Resources\Concerns\Searchable` marks the model. The text of the fields and columns marked `searchable()` (own
 attributes only) is written there, lowercased, **when the form saves the record**.
 
+- **At most 1000 characters of each field or column** (`Hata\Support\Search\IndexText::FIELD_LIMIT`, the same for content),
+  and 65,535 bytes in all, what MySQL's `text` holds: words further on are not found.
 - **Only the form and the reindex command fill it.** A record written elsewhere (a seeder, an import, the site's own
   code, the public form that sends a request) has no index until it is saved in the admin or reindexed.
 - **A related column is not indexed** (`category.name`): search by the record's own attributes.
@@ -2383,7 +2396,11 @@ records (asserted for 3 and 30). A resource that narrows `getPublicEloquentQuery
 from both the lines and the alternates (asserted). `lastModified()` adds, for each public resource in
 the sitemap but the content types (`Sitemap`'s own query reads `entries`), the newest `updated_at` of its table (trashed rows too: a trash sets it) and, for one that publishes, the
 latest `published_at` that has come (a scheduled record goes live without a write): one query per table, run only for
-`/sitemap.xml` (`Sitemap::latest()` takes the newest of every source's).
+`/sitemap.xml` (`Sitemap::latest()` takes the newest of every source's). `sitemapVersion()`, by which the finished
+sitemap is kept ([content](content.md), "Sitemap and robots"), adds what each open resource says in code (its bases, its
+list, `inSitemap()`) and its table's number of rows and newest key, one query per table; it is null, and the sitemap built
+on each request, while a resource in the sitemap overrides `getPublicEloquentQuery()` (its conditions may change
+unseen) or has a model without `updated_at`.
 
 **`resource_records(string $key, ?int $limit = null, ?Model $under = null, bool $latest = false)`**, the theme helper
 (`Hata\Support\Resources\PublicResourceRecords`, scoped): a resource's public records (`getPublicEloquentQuery()`) in
@@ -2410,7 +2427,8 @@ per linked resource for all the links of a page, a translatable one too ([blocks
 ## Cost per request
 
 Every resource listed in the config is instantiated, and its columns and filters are compiled, on every request that
-builds the registry (every admin request, and any that reads permissions). It is code only: no query, no file read.
+builds the registry (every admin request, and any that reads permissions). It is code only: no query, no file read, and
+on a web request of a production site no model is built (`Resources::buildsModels()`).
 
 A save of a translatable record adds, for a new one, a read of its source and a check of the language (one query each),
 a save by an editor of a record with `shared()` fields one locking read of its group, and, when a shared value changed,
@@ -2440,7 +2458,8 @@ and the public file and gallery fields' images (none when none has one); asserte
 the pictures. The module registries cost nothing on a site that registers no hook (`isEmpty()`, no registry is built).
 Registering costs the base checks only outside a production web request (`PublicSources::checksBases()`).
 
-`/sitemap.xml` adds one query per public resource table for `Last-Modified` (the 304 answer included), then one per 500
+`/sitemap.xml` adds one query per public resource table for `Last-Modified` (the 304 answer included), one more per table to
+know whether the kept file is current, and only when it is not one per 500
 records and one per 500 for a translatable resource's alternates; `resource_records()` two queries per distinct call,
 remembered for the request.
 

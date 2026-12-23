@@ -6,6 +6,7 @@ use Hata\Models\Entry;
 use Hata\Resources\Resource;
 use Hata\Resources\Resources;
 use Hata\Support\Content\ContentTypes;
+use Hata\Support\Content\PublicEntries;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Resources\PublicResourceRecords;
 use Hata\Support\Resources\TranslationGroup;
@@ -68,7 +69,7 @@ final class MenuResolver
     }
 
     /**
-     * Reads the public records of the groups in the language, of active routable types: one query for all the groups
+     * Reads the public records of the groups in the language, of active routable types (`PublicEntries`): one query for all the groups
      * not asked for before, none when there are none.
      *
      * @param  list<int>  $groups
@@ -85,13 +86,10 @@ final class MenuResolver
             $this->loaded[$group] = true;
         }
 
-        $routable = array_map(fn ($type): string => $type->key(), $this->types->routable());
-        $rows = Entry::query()
+        $rows = PublicEntries::ofTypes(Entry::query(), $this->types->routable())
             ->select(['id', 'entry_group_id', 'type', 'locale', 'title', 'path', 'status', 'published_at', 'deleted_at'])
             ->whereIn('entry_group_id', $groups)
             ->where('locale', $this->locale)
-            ->whereIn('type', $routable === [] ? [''] : $routable)
-            ->public()
             ->get();
 
         foreach ($rows as $row) {

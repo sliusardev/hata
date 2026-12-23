@@ -362,6 +362,45 @@ class ResourceSource extends PublicSource
     }
 
     /**
+     * What each open resource says of itself in code (its bases, its list, whether it is in the sitemap) and, for one
+     * with a table of its own, the number of rows and the newest key: one query per table (`Sitemap::version()` counts
+     * content's). Null when a resource's lines may change with nothing here or in lastModified() telling: its public
+     * query has conditions of the site's own (`narrows()`), or its model has no `updated_at`.
+     */
+    public function sitemapVersion(array $activeLocales): ?string
+    {
+        $parts = [];
+
+        foreach ($this->served() as $resource) {
+            $listed = $resource->inSitemap();
+            $parts[$resource->key()] = [$listed, $resource->hasPublicList(), array_map(fn (string $code): ?string => $this->resources->baseFor($resource, $code), $activeLocales)];
+
+            if (! $listed) {
+                continue;
+            }
+
+            if (self::narrows($resource)) {
+                return null;
+            }
+
+            if ($resource instanceof ContentType) {
+                continue;
+            }
+
+            $model = $resource->newModel();
+
+            if (! $model->usesTimestamps() || $model->getUpdatedAtColumn() === null) {
+                return null;
+            }
+
+            $rows = $model->newQueryWithoutScopes()->toBase();
+            $parts[$resource->key()][] = [(clone $rows)->count(), $rows->max($model->getKeyName())];
+        }
+
+        return hash('xxh128', serialize($parts));
+    }
+
+    /**
      * The list at the resource's bare base in each language, the others as its alternates. No query.
      *
      * @param  list<string>  $locales

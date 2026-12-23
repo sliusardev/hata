@@ -192,11 +192,11 @@ never hold it) does the work.
 `Hata\Blocks\MenuResolver` turns stored links (`MenuLink`: a menu's items, a slide's link) into addresses in the
 visitor's language:
 
-- `entry` leads to the group's public record in the language (its address; the home records are not routable, so a menu reaches the home through `home`). With no public record there, the item is left out, for everyone, editors included, with its
+- `entry` leads to the group's public record in the language (its address; the home records are not routable, so a menu reaches the home through `home`). With no public record there (one its type's own `getPublicEloquentQuery()` leaves out is not public), the item is left out, for everyone, editors included, with its
   children. Only records of routable types are ever linked: the picker offers the active ones, and validation accepts a stored link to a type that is switched off, so such a menu can still be saved (the public side leaves the item out).
 - `home` leads to `ContentLocales::route('home')` in the language.
 - `list` leads to the type's list (`ContentLocales::route('content', ['path' => <base>])`); left out when the type is
-  off, not routable, or has no list in the language (`ContentType::hasList()`).
+  off, not routable, or has no list in the language (`ContentType::hasList()`, which asks `hasPublicList()`).
 - `url` is printed as stored after `MenuLink::isAllowedUrl()` passes again; left out when it fails.
 - `record` leads to a resource's record (stored as the resource's key and the record's, never an address): the address
   is the resource's `getPublicUrl($record, $locale)` in the visitor's language, worked out on each render, so a renamed
