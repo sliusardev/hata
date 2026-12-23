@@ -90,6 +90,7 @@ return [
         'title' => 'Title',
         'usage' => 'Where it’s used',
         'usage_item' => ':type #:id',
+        'usage_more' => 'and :count more place|and :count more places',
         'url' => 'File link',
         'copy' => 'Copy',
         'copied' => 'Link copied.',

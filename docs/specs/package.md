@@ -103,6 +103,15 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.39.2
+
+To update: `composer update sliusardev/hata`, then `php artisan migrate`.
+
+- **Migration** `add_listing_indexes`: indexes for the content lists, the recent changes and the foreign keys PostgreSQL and SQLite leave
+  without one. On MySQL it also turns `entries.created_at` into a `dateTime`, which rewrites the table (2.5 s for 100,000 records).
+  MariaDB gets no index for the lists' order: it cannot index an expression.
+- **Media library**: a file's details and its delete dialog name the first 20 places it is used in and count the rest.
+
 ### What changed for v0.39.1
 
 - A settings page (global fields included) comes back to the open tab after Save, when its `Tabs` have `persistTabInQueryString()`.
