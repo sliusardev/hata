@@ -288,7 +288,8 @@ the resources' own:
 - `disabled()` (or `disabled(fn (?Model $record, ?FormContext $context) => …)`, `$record` null on the create page) draws
   the field disabled (a media field as its read-only list, a relationship `Repeater` without its row actions) and
   `SaveRecord` never validates it nor takes it from the request: a saved record keeps its stored value, a new one gets
-  the field's `default()` (else nothing is written, so the column's own default applies). A forged value is ignored.
+  the field's `default()` (else nothing is written, so the column's own default applies). A forged value is ignored. A
+  `shared()` one of a new translation has the group's value instead ("Saving translations", shared values).
 - `unique()` (`TextInput`): no other record of the model may hold the value as it would be stored (after
   `dehydrateStateUsing()`, so a lowercased e-mail is checked lowercased; the record itself excepted), through
   `scopeFor()`.
@@ -1765,7 +1766,9 @@ Schema::table('products', function (Blueprint $table) {
   MySQL or PostgreSQL. A shared media field's usages and, when a shared field is `searchable()`, the search index
   follow on each record (one query reads them). A translation saved by a user who may only `create` takes the group's
   shared values (read from the source) on its own row; what the form posted for them is ignored and the others are
-  left alone. Its form draws them disabled, with a line in the translation callout saying why
+  left alone. A shared field the form does not take (`disabled()`, `hidden()`, a `dehydrated()` that says no) keeps the
+  group's value on a new translation, in a plain column as in a JSON one: its `default()` never applies there, so it
+  never reaches the group. The creator's form draws them disabled, with a line in the translation callout saying why
   (`ResourceFormPage::sharedFieldsLocked()`, `data-test="shared-locked"`, `resources.form.translation.shared_locked`),
   as content's form does. A relationship value is never synced across a group.
 - **Link and unlink** (`Hata\Actions\Resources`; both need `edit` on every record they change and refuse with a

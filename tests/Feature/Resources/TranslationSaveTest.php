@@ -3,12 +3,17 @@
 use App\Models\User;
 use Hata\Actions\Resources\SaveRecord;
 use Hata\Exceptions\FormCardFailed;
+use Hata\Forms\Components\Field;
 use Hata\Forms\Components\MediaFile;
+use Hata\Forms\Components\TextInput;
+use Hata\Models\Entry;
 use Hata\Models\Media;
 use Hata\Models\MediaUsage;
 use Hata\Resources\NewTranslation;
 use Hata\Resources\Resource;
 use Hata\Resources\ResourceForm;
+use Hata\Resources\Resources;
+use Hata\Support\Content\ContentTypes;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
@@ -17,6 +22,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
+use Tests\Fixtures\ProductsType;
 use Tests\Fixtures\Resources\Inquiry;
 use Tests\Fixtures\Resources\InquiryResource;
 use Tests\Fixtures\Resources\Maker;
@@ -323,3 +329,90 @@ it('runs the same queries for a resource without translations', function () {
 
     expect(count(DB::getQueryLog()))->toBe(3);
 });
+
+/**
+ * The products resource with one shared field, over a source whose code is `REAL`.
+ */
+function productsWithShared(Field $field): ProductResource
+{
+    return new class($field) extends ProductResource
+    {
+        public function __construct(private Field $field) {}
+
+        public function key(): string
+        {
+            return 'products';
+        }
+
+        public function form(): array
+        {
+            return [TextInput::make('name')->required(), TextInput::make('slug')->required(), $this->field];
+        }
+    };
+}
+
+it('keeps the group\'s value of a shared field the form does not take, on a new translation', function (Closure $field) {
+    $source = storedProduct('Drill', more: ['code' => 'REAL']);
+
+    $new = saveProduct(['name' => 'Дриль', 'slug' => 'dryl', 'code' => 'FORGED'], translation: new NewTranslation('uk', $source), resource: productsWithShared($field()));
+
+    expect($source->fresh()?->code)->toBe('REAL')
+        ->and($new->fresh()?->code)->toBe('REAL');
+})->with([
+    'disabled, with a default' => [fn () => TextInput::make('code')->shared()->disabled()->default('NEW')],
+    'disabled' => [fn () => TextInput::make('code')->shared()->disabled()],
+    'hidden' => [fn () => TextInput::make('code')->shared()->hidden()],
+    'not dehydrated' => [fn () => TextInput::make('code')->shared()->dehydrated(false)],
+]);
+
+it('gives a new record without a source the default of a disabled shared field', function () {
+    $new = saveProduct(['name' => 'Drill', 'slug' => 'drill'], resource: productsWithShared(TextInput::make('code')->shared()->disabled()->default('NEW')));
+
+    expect($new->fresh()?->code)->toBe('NEW');
+});
+
+it('writes a shared field the user may edit to the whole group from a new translation', function () {
+    $source = storedProduct('Drill', more: ['code' => 'REAL']);
+
+    $new = saveProduct(['name' => 'Дриль', 'slug' => 'dryl', 'code' => 'CHANGED'], translation: new NewTranslation('uk', $source), resource: productsWithShared(TextInput::make('code')->shared()));
+
+    expect($source->fresh()?->code)->toBe('CHANGED')
+        ->and($new->fresh()?->code)->toBe('CHANGED');
+});
+
+it('shows and keeps the group\'s value of a disabled shared field on the create page', function () {
+    app(Resources::class)->register(productsWithShared(TextInput::make('code')->shared()->disabled()->default('NEW')));
+    $source = storedProduct('Drill', more: ['code' => 'REAL']);
+    test()->actingAs(productUser());
+
+    Livewire::withQueryParams(['from' => (string) $source->id, 'locale' => 'uk'])
+        ->test('hata::admin.resources.create', ['resource' => 'products'])
+        ->assertSet('data.code', 'REAL')
+        ->set('data.name', 'Дриль')
+        ->set('data.slug', 'dryl')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect(Product::query()->pluck('code')->all())->toBe(['REAL', 'REAL']);
+});
+
+it('keeps the group\'s value of a shared field of a content type the form does not take', function (Closure $field) {
+    app(ContentTypes::class)->register(new class($field()) extends ProductsType
+    {
+        public function __construct(private Field $field) {}
+
+        public function fields(): array
+        {
+            return [$this->field];
+        }
+    });
+    $source = Entry::factory()->inLocale('en')->create(['type' => 'products', 'slug' => 'drill', 'path' => 'drill', 'shared' => ['price' => 'REAL']]);
+
+    $new = saveEntry(User::factory()->withRole('super-admin')->create(), 'products', 'uk', ['title' => 'Дриль', 'slug' => 'dryl'], source: $source);
+
+    expect($source->fresh()?->shared)->toBe(['price' => 'REAL'])
+        ->and($new->fresh()?->shared)->toBe(['price' => 'REAL']);
+})->with([
+    'hidden' => [fn () => TextInput::make('price')->shared()->hidden()],
+    'not dehydrated' => [fn () => TextInput::make('price')->shared()->dehydrated(false)],
+]);
