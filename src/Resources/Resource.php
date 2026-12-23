@@ -1284,6 +1284,15 @@ abstract class Resource
     }
 
     /**
+     * What visitors read as the name of the list at the bare base: its heading and title, the first step of every
+     * record's trail and a menu link without a label. By default the admin's name of the records.
+     */
+    public function publicListLabel(): string
+    {
+        return $this->pluralModelLabel();
+    }
+
+    /**
      * As `publicView()`, for the bare base's list; null for `hata::site.resource-list`.
      */
     public function publicListView(): ?string

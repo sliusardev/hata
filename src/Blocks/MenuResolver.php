@@ -271,7 +271,7 @@ final class MenuResolver
 
         return [
             'url' => (string) $type->listUrl($this->locale),
-            'label' => $label ?? $type->pluralModelLabel(),
+            'label' => $label ?? $type->publicListLabel(),
             'current' => $this->context->kind() === BlockContext::LIST && $this->context->typeKey() === $key,
         ];
     }

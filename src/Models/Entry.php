@@ -463,7 +463,7 @@ class Entry extends Model implements PublicRecord, UsesMedia
         $list = $this->type()->listUrl($this->locale);
 
         return [
-            ...($list === null ? [] : [['label' => $this->type()->pluralModelLabel(), 'url' => $list]]),
+            ...($list === null ? [] : [['label' => $this->type()->publicListLabel(), 'url' => $list]]),
             ['label' => $this->title, 'url' => null],
         ];
     }

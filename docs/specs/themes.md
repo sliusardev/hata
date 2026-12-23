@@ -1019,7 +1019,7 @@ positions (`@hataBlocks('key')`). It does not validate, parse, query or build ar
 | the latest records of a type, the records of a template | `records('posts', limit: 3)`, `records('pages', template: 'section', top: true)` |
 | a resource's records, the newest, those under a record | `resource_records('equipment', 6)`, `resource_records('equipment', 6, latest: true)`, `resource_records('equipment', under: $category)` ([resources](resources.md), "Public pages: the sitemap and `resource_records()`") |
 | the pages under a record, the page above it | `$entry->subpages()`, `$entry->parentPage()` |
-| a type's label and the address of its list, the home page | `content_type('posts')?->pluralModelLabel()`, `list_url('posts')`, `home_url()` |
+| a type's label and the address of its list, the home page | `content_type('posts')?->publicListLabel()`, `list_url('posts')`, `home_url()` |
 | the site's name in the page's language | `site_name()` |
 | a field of the whole site (contacts, opening hours, a file), declared by the site | `global_field('phones')`, with a fallback `global_field('phones', '…')` ([global-fields](global-fields.md)) |
 | the address of a public form, by its key, for your own form's `action` | `hata_form_url('contact')`, empty while the site's forms are off ([inbox](inbox.md)) |
