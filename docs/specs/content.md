@@ -303,7 +303,7 @@ SQLite, MySQL and PostgreSQL, and never queries the JSON `fields` column (decisi
 `Field::searchText()`: text and numbers as they are, a `RichEditor` by its text without the markup, nothing for the
 other kinds (toggle, file, gallery; a `Select` by its stored value, not its label, and only with
 `searchableInList()`: a `Select`'s `searchable()` is its dropdown's search, decision 98); at most 1000 characters per
-field (`Entry::SEARCH_TEXT_LIMIT`). A type also searches the excerpt by returning `['excerpt']` from its protected
+field (`Hata\Support\Search\IndexText::FIELD_LIMIT`) and 65,535 bytes in all, what MySQL's `text` holds. A type also searches the excerpt by returning `['excerpt']` from its protected
 `searchable()` (the body is never indexed: it is too large). A shared field is in the index of every translation:
 saving it in one refreshes the others (`Entry::refreshSearchIndex()`, which writes only the column and leaves
 `updated_at` alone), and so does linking a record into another group. The index is written on save, so records

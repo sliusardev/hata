@@ -16,6 +16,7 @@ use Hata\Forms\Form;
 use Hata\Forms\FormPlace;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Localization\ContentLocales;
+use Hata\Support\Search\IndexText;
 use Hata\Support\Translation\VendorTranslations;
 use Hata\Tables\Columns\Column;
 use Illuminate\Database\Eloquent\Model;
@@ -540,7 +541,8 @@ class ResourceForm extends Form
     /**
      * What a `Searchable` record's index is made of (`Searchable::searchableText()`): the text of the `searchable()`
      * fields, each from `$stored` (the values a save is writing) or else the record's attribute as the fields store
-     * it, and the `searchable()` columns that are the record's own attributes. Reads no relation and runs no query.
+     * it, and the `searchable()` columns that are the record's own attributes, at most `IndexText::FIELD_LIMIT` characters of
+     * each. Reads no relation and runs no query.
      *
      * @param  array<string, mixed>  $stored
      * @return array<string, mixed>
@@ -568,7 +570,7 @@ class ResourceForm extends Form
             }
         }
 
-        return $texts;
+        return array_map(fn (mixed $text): mixed => is_string($text) ? IndexText::ofField($text) : $text, $texts);
     }
 
     /**

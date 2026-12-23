@@ -2199,6 +2199,8 @@ attributes only) is written there, lowercased, **when the form saves the record*
 - **A related column is not indexed** (`category.name`): search by the record's own attributes.
 - `php artisan hata:resources-reindex-search {resource?}` rebuilds the index of every row of one resource or of all of
   them, through the model (neither `getEloquentQuery()` nor global scopes narrow it), 500 rows at a time, leaving dates and
+- **At most 1000 characters of each field or column** (`Hata\Support\Search\IndexText::FIELD_LIMIT`, the same for content),
+  and 65,535 bytes in all, what MySQL's `text` holds: words further on are not found.
   events alone and writing only rows whose index changed. Run it after a field or column becomes searchable. Admin →
   Maintenance has the same action ("Rebuild the data search index"), shown when a resource is searchable.
 
