@@ -52,7 +52,7 @@ it('stores the SMTP password encrypted and keeps it when the field is left empty
     Livewire::test(MailSettingsPage::class)
         ->assertSet('data.mail_mailer', 'smtp')
         ->assertSet('data.mail_password', '')
-        ->set('data.mail_host', 'smtp2.example.com')
+        ->set('data.mail_from_name', 'Another name')
         ->call('save')
         ->assertHasNoErrors();
 
@@ -60,29 +60,57 @@ it('stores the SMTP password encrypted and keeps it when the field is left empty
     expect($stored)->not->toBe('secret')
         ->and(Crypt::decryptString($stored))->toBe('secret')
         ->and(config('mail.default'))->toBe('smtp')
-        ->and(config('mail.mailers.smtp.host'))->toBe('smtp2.example.com')
         ->and(config('mail.mailers.smtp.password'))->toBe('secret');
 });
 
-it('keeps the SMTP password when another SMTP field changes and the password is blank', function () {
+it('asks for the SMTP password again when the connection changes', function (string $field, mixed $value) {
     $this->actingAs(User::factory()->withRole('admin')->create());
-    app(SiteSettings::class)->put(['mail_mailer' => 'smtp', 'mail_host' => 'smtp.example.com', 'mail_port' => 587, 'mail_scheme' => 'smtp', 'mail_password' => 'secret']);
+    app(SiteSettings::class)->put(['mail_mailer' => 'smtp', 'mail_host' => 'smtp.example.com', 'mail_port' => 587, 'mail_scheme' => 'smtp', 'mail_username' => 'mailer', 'mail_password' => 'secret']);
+    $before = config('mail.mailers.smtp');
+
+    $page = Livewire::test(MailSettingsPage::class)->set($field, $value)->call('save')->assertHasErrors(['data.mail_password']);
+    expect(config('mail.mailers.smtp'))->toBe($before);
+
+    $page->set('data.mail_password', 'another')->call('save')->assertHasNoErrors();
+    expect(config('mail.mailers.smtp.password'))->toBe('another');
+})->with([
+    'host' => ['data.mail_host', 'smtp2.example.com'],
+    'port' => ['data.mail_port', 2525],
+    'encryption' => ['data.mail_scheme', 'smtps'],
+    'username' => ['data.mail_username', 'someone'],
+]);
+
+it('sends no old password to a new server without a username', function (array $stored) {
+    $this->actingAs(User::factory()->withRole('admin')->create());
+    config(['mail.mailers.smtp.password' => 'env-secret']);
+    app(SiteSettings::class)->put($stored);
 
     Livewire::test(MailSettingsPage::class)
-        ->set('data.mail_username', 'someone')
+        ->set(smtpPageValues(['data.mail_host' => 'other.example.com', 'data.mail_username' => '', 'data.mail_password' => '']))
         ->call('save')
         ->assertHasNoErrors();
 
-    expect(config('mail.mailers.smtp.password'))->toBe('secret')
-        ->and(config('mail.mailers.smtp.username'))->toBe('someone')
-        ->and(config('mail.default'))->toBe('smtp');
+    expect(config('mail.mailers.smtp.host'))->toBe('other.example.com')
+        ->and(config('mail.mailers.smtp.password'))->toBe('');
+})->with([
+    'from the server mailer' => [[]],
+    'from another SMTP server' => [['mail_mailer' => 'smtp', 'mail_host' => 'smtp.example.com', 'mail_port' => 587, 'mail_scheme' => 'smtp', 'mail_username' => 'mailer', 'mail_password' => 'secret']],
+]);
+
+it('does not send the password of .env to a server chosen in the settings', function () {
+    $this->actingAs(User::factory()->withRole('admin')->create());
+    config(['mail.mailers.smtp.password' => 'env-secret']);
+
+    Livewire::test(MailSettingsPage::class)->set(smtpPageValues(['data.mail_password' => '']))->call('save')->assertHasErrors(['data.mail_password']);
+
+    expect(Setting::count())->toBe(0);
 });
 
 it('switching to the SMTP mailer stores every SMTP field', function () {
     $this->actingAs(User::factory()->withRole('admin')->create());
 
     Livewire::test(MailSettingsPage::class)
-        ->set(smtpPageValues())
+        ->set(smtpPageValues(['data.mail_password' => 'secret']))
         ->call('save')
         ->assertHasNoErrors();
 

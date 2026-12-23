@@ -70,8 +70,8 @@ The numbers are the decisions' rules (decisions 21–31). They bind super admins
 | Rule | What | Where |
 |---|---|---|
 | 2 | only a super admin gives, removes or edits the super-admin role and edits a super admin | `SyncUserRoles`, `userUpdateDenial()` |
-| 3 | the last super admin is never deleted nor loses the role | `userDeletionDenial()` (the list's count), `UserResource::beforeDelete()` and `SyncUserRoles` (locked rows) |
-| 4 | nobody changes their own roles; nobody deletes themselves | `SyncUserRoles`, `userDeletionDenial()` |
+| 3 | the last super admin is never deleted nor loses the role | `userDeletionDenial()` (the list's count), `UserResource::beforeDelete()` (one's own account on the Profile page too) and `SyncUserRoles` (locked rows) |
+| 4 | nobody changes their own roles; nobody deletes themselves in the users list (the Profile page, with the password, is the place: [account](account.md)) | `SyncUserRoles`, `userDeletionDenial()` |
 | 5 | a role is given or removed only by an actor who holds every permission of it (`canAssignRole()`) | `SyncUserRoles`, the form's disabled options |
 | 8 | **a stronger user is view-only**: a non-super-admin actor edits or deletes another user only when that user's permissions (direct and through roles) are a subset of the actor's own (`isStrongerThan()`); a super admin is always stronger than a non-super-admin. Otherwise `can('edit')` and `can('delete')` are false (`hata::users.errors.cannot_manage_stronger`) and the user's page opens read-only | `userUpdateDenial()`, `userDeletionDenial()` |
 

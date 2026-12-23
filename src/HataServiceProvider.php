@@ -159,6 +159,7 @@ use Hata\Widgets\DashboardWidget;
 use Hata\Widgets\PageWidgetsFallback;
 use Hata\Widgets\RecentChangesWidget;
 use Hata\Widgets\WidgetVisibility;
+use Illuminate\Auth\Middleware\RequirePassword;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Console\Scheduling\Schedule;
@@ -175,6 +176,7 @@ use Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull;
 use Illuminate\Foundation\Http\Middleware\TrimStrings;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Event;
@@ -548,6 +550,8 @@ class HataServiceProvider extends ServiceProvider
         Livewire::addPersistentMiddleware(AuthorizeResourcePage::class);
         // A component on the page of a feature stops answering once the feature is switched off.
         Livewire::addPersistentMiddleware(EnsureFeatureIsActive::class);
+        // A page behind `password.confirm` (the account's Security) asks for the confirmation on its update requests too.
+        Livewire::addPersistentMiddleware(RequirePassword::class);
         // The browser calls only the actions of Hata's engine components (pages, resource screens, widgets), never their declaration or records (`BrowserCalls`).
         before('call', fn (mixed $component, mixed $method) => BrowserCalls::guard($component, $method));
         // A Hata page's own `save()` of its form runs only through the form's Save (`Page::guardFormSave()`).
@@ -988,6 +992,8 @@ class HataServiceProvider extends ServiceProvider
 
         Route::aliasMiddleware('hata.feature', EnsureFeatureIsActive::class);
 
+        // A changed password signs the user's other sessions out, at their next request (Livewire's updates are in the group too).
+        $kernel->appendMiddlewareToGroup('web', AuthenticateSession::class);
         $kernel->appendMiddlewareToGroup('web', SetLocale::class);
         $kernel->appendMiddlewareToGroup('web', UseThemeForLivewire::class);
 

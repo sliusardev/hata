@@ -60,6 +60,17 @@ test('a subclass named in the config adds a field that is drawn and saved, at th
         ->and($user->fresh()->gender)->toBe('other');
 });
 
+test('a subclass without the current password field still cannot change the address', function () {
+    config(['hata.account.profile_page' => BareProfilePage::class]);
+    pagesFromConfig();
+    $user = User::factory()->create(['email' => 'old@example.com']);
+    $this->actingAs($user);
+
+    Livewire::test(BareProfilePage::class)->set('data.email', 'thief@example.com')->call('save')->assertHasErrors(['data.email']);
+
+    expect($user->refresh()->email)->toBe('old@example.com');
+});
+
 test('a relationship field of a subclass saves its related records with the user', function () {
     config(['hata.account.profile_page' => SiteProfilePage::class]);
     pagesFromConfig();
@@ -142,3 +153,11 @@ test('a site resource keyed like the internal profile resource never lends it an
 
     expect(app(Resources::class)->address($profile))->toBeNull();
 });
+
+class BareProfilePage extends ProfilePage
+{
+    public function form(): array
+    {
+        return [TextInput::make('email')->label('hata::common.fields.email')];
+    }
+}

@@ -3,9 +3,11 @@
 namespace Hata\Livewire\Account;
 
 use Hata\Actions\Resources\SaveRecord;
+use Hata\Concerns\PasswordValidationRules;
 use Hata\Concerns\ProfileValidationRules;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\FormCardFailed;
+use Hata\Forms\Components\Field;
 use Hata\Forms\Components\Section;
 use Hata\Forms\Components\TextInput;
 use Hata\Forms\Form;
@@ -19,6 +21,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
+use Livewire\Attributes\Locked;
 
 /**
  * The account's Profile page (`/settings/profile`, `account.profile`): the signed-in user's name and e-mail address
@@ -30,7 +33,8 @@ use InvalidArgumentException;
  * the signed-in user's own record), so Save goes through `SaveRecord` as a resource's does: the declared fields are
  * validated and written to the user, a relationship field (`CheckboxList::relationship()`, `Select::relationship()`,
  * `saveRelationshipsUsing()`) saves its related records, and the cards are saved in the same transaction. A changed
- * e-mail address clears `email_verified_at`. The cards are validated first: their errors and the form's are shown
+ * e-mail address clears `email_verified_at` and needs the current password (`emailErrors()`, whatever fields a
+ * subclass declares), since a password reset goes to that address. The cards are validated first: their errors and the form's are shown
  * together and nothing is stored; a card's failure rolls everything back and is shown under its fields. Cost: the
  * page's own requests only; one validation and the save's queries per Save.
  *
@@ -43,7 +47,14 @@ use InvalidArgumentException;
  */
 class ProfilePage extends AccountPage
 {
+    use PasswordValidationRules;
     use ProfileValidationRules;
+
+    /**
+     * The stored address, which the browser compares the typed one with to show the current password.
+     */
+    #[Locked]
+    public string $savedEmail = '';
 
     /**
      * The profile resource of this request (`profileResource()`); not public, never in the state.
@@ -97,6 +108,14 @@ class ProfilePage extends AccountPage
                 ->schema([
                     TextInput::make('name')->label('hata::common.fields.name')->autocomplete('name')->required()->rules(fn (): array => $this->nameRules()),
                     TextInput::make('email')->label('hata::common.fields.email')->email()->autocomplete('email')->required()->rules(fn (): array => $this->emailRules((int) Auth::id())),
+                    TextInput::make('current_password')
+                        ->label('hata::common.fields.current_password')
+                        ->helperText('hata::settings.profile.email_password')
+                        ->password()
+                        ->autocomplete('current-password')
+                        ->revealable()
+                        ->dehydrated(false)
+                        ->visibleJs("\$get('email').trim() !== \$wire.savedEmail"),
                 ]),
         ];
     }
@@ -106,6 +125,7 @@ class ProfilePage extends AccountPage
         $user = $this->user();
 
         $this->form->fill($user);
+        $this->savedEmail = (string) $user->getAttribute('email');
         $this->mountExtensions($user);
     }
 
@@ -122,10 +142,10 @@ class ProfilePage extends AccountPage
         // a block of an unknown kind is saved only as it was stored (`HasRows::$keptRows`)
         $this->data = $this->form->withKeptRows($this->data, $this->keptRows);
 
-        $cardErrors = $this->extensionErrors();
+        $otherErrors = [...$this->emailErrors($user), ...$this->extensionErrors()];
 
-        if ($cardErrors !== []) {
-            $this->showErrors([...$this->formErrors($user), ...$cardErrors]);
+        if ($otherErrors !== []) {
+            $this->showErrors([...$this->formErrors($user), ...$otherErrors]);
 
             return;
         }
@@ -145,6 +165,9 @@ class ProfilePage extends AccountPage
 
             return;
         }
+
+        $this->data['current_password'] = '';
+        $this->savedEmail = (string) $user->getAttribute('email');
 
         // getState() was not called (SaveRecord validates), so the browser is told here that the form is saved.
         $this->dispatch('record-saved', title: null);
@@ -203,6 +226,33 @@ class ProfilePage extends AccountPage
     protected function profileResource(): ProfileResource
     {
         return $this->profileResource ??= new ProfileResource(fn (): array => $this->form());
+    }
+
+    /**
+     * What is wrong with the current password while the address changes, under its field, or under the address where a
+     * subclass's form has no such field.
+     *
+     * @return array<string, list<string>>
+     */
+    private function emailErrors(Model $user): array
+    {
+        $email = $this->data['email'] ?? null;
+
+        if (! array_key_exists('email', $this->data) || (is_string($email) && trim($email) === (string) $user->getAttribute('email'))) {
+            return [];
+        }
+
+        /** @var list<string> $errors */
+        $errors = Validator::make(
+            ['password' => $this->data['current_password'] ?? null],
+            ['password' => ['bail', ...$this->currentPasswordRules()]],
+            [],
+            ['password' => (string) __('hata::common.fields.current_password')],
+        )->errors()->get('password');
+
+        $asked = array_filter($this->form->valueFields(), fn (Field $field): bool => $field->name === 'current_password') !== [];
+
+        return $errors === [] ? [] : [Form::STATE_PATH.'.'.($asked ? 'current_password' : 'email') => $errors];
     }
 
     /**

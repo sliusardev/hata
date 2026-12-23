@@ -15,8 +15,8 @@ The pages are `Hata\Pages\Page`s of the Account cluster (`Hata\Pages\AccountClus
 
 ## Profile
 
-- Name and email (`ProfileValidationRules`). Changing the email resets `email_verified_at`.
-- Deleting your own account (requires the password), in a danger card under the form.
+- Name and email (`ProfileValidationRules`). Changing the email resets `email_verified_at` and **needs the current password**, since a password reset goes to that address: the field `current_password` shows when the typed address differs from the stored one. `ProfilePage::save()` checks it, not the form, so a site's subclass without the field is refused too (the error is then under the address).
+- Deleting your own account (requires the password), in a danger card under the form: `Hata\Actions\Users\DeleteOwnAccount`, the admin's delete of a user (`DeleteRecord::perform()`, `UserResource`'s hooks, the use of files forgotten) without its permission. The last super admin is refused in the dialog ([users](users.md), rule 3).
 - **A site's own Profile page**: `config/hata.php` → `account.profile_page` (default `Hata\Livewire\Account\ProfilePage`) names a subclass whose `form()` adds, removes or reorders fields (`[...parent::form(), ...]`); the form is a resource's form of the user model (the internal, unregistered `Hata\Livewire\Account\ProfileResource`, which allows only `edit` of the signed-in user's own record), so it takes what such a form takes, relationship fields included (`CheckboxList`/`Select` `relationship()`, `saveRelationshipsUsing()`), except a relationship Repeater (`HasManyRepeater`, inline or `asList()`: refused with an `InvalidArgumentException` naming the page when the form is built, since the page neither draws nor saves its rows), and Save goes through `SaveRecord` with the form cards in its transaction; a changed address clears `email_verified_at` (`ProfileResource::beforeSave()`). Labels: `hata_pages.profile.fields.<name>` unless the field sets one. Another class is refused at boot (`InvalidArgumentException` naming the key, `HataServiceProvider::profilePageClass()`). Key, slug, cluster and permission are final, so the page stays `account.profile`.
 - **Form cards** (target `profile`, `docs/specs/admin-extensions.md`): a site's cards are drawn in Hata's card frame around the "Profile information" section (top before it, main and side after it), through the generic `Page::formCardTarget()`. Saving stores the user and the cards in one transaction; with no card the page is unchanged. The same card view serves the user form and registration. Registration (target `register`, Fortify's plain form, a guest) validates the cards with Hata's rules in one pass and creates the user, the default role and the cards in one transaction; a card whose permission is an ability string is never shown to a guest.
 
@@ -30,6 +30,9 @@ The pages are `Hata\Pages\Page`s of the Account cluster (`Hata\Pages\AccountClus
 ## Security
 
 - Password change, 2FA (TOTP plus recovery codes) and passkeys come from the starter kit (Fortify). Strings are translated, and vendor literals are mapped through `Hata\Support\Translation\VendorTranslations`.
+- **A changed password signs the user's other sessions out** at their next request, whoever changed it (this page, a reset, an admin): Laravel's `AuthenticateSession` on the `web` group, which Livewire's updates are in too. The session that changed it stays. No query of its own: `SetLocale` reads the user anyway.
+- **The password confirmation is asked on the page's updates too**, not only when it opens: `RequirePassword` is one of Livewire's persistent middleware, for any page behind `password.confirm`. Once it has expired (`auth.password_timeout`), an action on an open page leads to the confirmation.
+- **Wrong current passwords are limited** to 5 a minute per user, over all the forms that ask (`Hata\Rules\CurrentPassword`, in `PasswordValidationRules::currentPasswordRules()`).
 
 ## Appearance
 
@@ -48,4 +51,4 @@ The pages are `Hata\Pages\Page`s of the Account cluster (`Hata\Pages\AccountClus
 
 ## Tests
 
-`tests/Feature/Settings/*`, `tests/Feature/Pages/OwnPathClustersTest.php` (the cluster engine), `tests/Feature/Localization/SetLocaleTest.php`.
+`tests/Feature/Settings/*` (sessions and the confirmation over real requests: `AccountSessionsTest`), `tests/Feature/Pages/OwnPathClustersTest.php` (the cluster engine), `tests/Feature/Localization/SetLocaleTest.php`.
