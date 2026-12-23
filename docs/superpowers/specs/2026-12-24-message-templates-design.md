@@ -1,6 +1,6 @@
 # Message templates: what the site writes to its team and its customers
 
-Date: 2026-12-24. Target: v0.44.0. Status: **designed, waits for the owner's approval**. Roadmap item 11. The approach is the owner's
+Date: 2026-12-24. Target: v0.44.0. Status: **approved by the owner on 2026-12-24**. Roadmap item 11. The approach is the owner's
 choice; "Call" marks the author's decision, open to correction.
 
 ## Intent
@@ -191,4 +191,6 @@ Class layout beside the names above, index choice, the look of the ready parts, 
 
 ## Changes
 
-None yet.
+- **2026-12-24, while planning** (`docs/superpowers/plans/2026-12-24-message-templates.md`): a message's row is made when the admin opens the list, not
+  when it is first saved, so the admin is an ordinary resource; until then the code's defaults count as before. `defaultLayout` is
+  on the registry's entry, where `modify()` reaches it. "Customer starts off" is the core's rule, not a method.
