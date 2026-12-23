@@ -2,6 +2,7 @@
 
 namespace Hata\Inbox;
 
+use Hata\Channels\Deliveries;
 use Hata\Enums\MessageStatus;
 use Hata\Events\FormMessageReceived;
 use Hata\Hata;
@@ -19,6 +20,8 @@ use function Illuminate\Support\defer;
  * Takes one submission of a public form: the checks in the order of docs/specs/inbox.md, then the message stored under
  * the form's next number, with a delivery for each channel. A submission that filled in the trap is stored as spam and
  * is no refusal: whoever answers must not tell it apart.
+ *
+ * @phpstan-import-type Row from Deliveries
  */
 final class ReceiveMessage
 {
@@ -59,13 +62,13 @@ final class ReceiveMessage
         }
 
         // the channels are read before the transaction: a channel's own code must not cost the message
-        [$message, $delivers] = $this->deliveries->storeWith($form->id, fn (array $rows): array => [
+        [$message, $delivers] = $this->deliveries->storeWith($form->activeChannels(...), fn (array $rows): array => [
             $this->store($form, $request, $submission, $rows),
             $rows !== [],
         ]);
 
         if ($delivers) {
-            $this->deliveries->dispatch($message);
+            $this->deliveries->dispatch($message, config('hata.forms.queue'));
         }
 
         $this->bell->ring($form, $message);
@@ -126,7 +129,7 @@ final class ReceiveMessage
      * One transaction: the number is counted up on the form's row, which stays locked to the end, so two submissions at
      * once never get one number on any database.
      *
-     * @param  list<array{channel_id: int, channel_name: string, type: string, person: string|null, target: string|null}>  $deliveries
+     * @param  list<Row>  $deliveries
      */
     private function store(InboxForm $form, Request $request, Submission $submission, array $deliveries): InboxMessage
     {

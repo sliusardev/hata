@@ -20,7 +20,7 @@ use Hata\Channels\WebhookChannel;
 use Hata\Console\Commands\AdminRegistriesCommand;
 use Hata\Console\Commands\CheckContentAddresses;
 use Hata\Console\Commands\CreateAdmin;
-use Hata\Console\Commands\DeliverFormMessages;
+use Hata\Console\Commands\DeliverDue;
 use Hata\Console\Commands\InstallCommand;
 use Hata\Console\Commands\LinkThemes;
 use Hata\Console\Commands\MakeAction;
@@ -88,10 +88,10 @@ use Hata\Livewire\Admin\Settings\MediaSettingsPage;
 use Hata\Livewire\Admin\Settings\SiteSettingsPage;
 use Hata\Livewire\Admin\ThemesPage;
 use Hata\Models\BlockPlacement;
+use Hata\Models\ChannelConnection;
+use Hata\Models\ChannelDelivery;
 use Hata\Models\Entry;
 use Hata\Models\EntryGroup;
-use Hata\Models\InboxChannel;
-use Hata\Models\InboxDelivery;
 use Hata\Models\InboxForm;
 use Hata\Models\InboxMessage;
 use Hata\Models\Role;
@@ -514,7 +514,7 @@ class HataServiceProvider extends ServiceProvider
             ReindexContentSearch::class,
             ReindexResourceSearch::class,
             CreateAdmin::class,
-            DeliverFormMessages::class,
+            DeliverDue::class,
             InstallCommand::class,
             LinkThemes::class,
             MakeAction::class,
@@ -546,7 +546,7 @@ class HataServiceProvider extends ServiceProvider
             $schedule->command('hata:exports-prune')->daily();
             $schedule->command('hata:forms-prune')->daily();
             // the lock of a killed run ends after five minutes; the default is a day
-            $schedule->command('hata:forms-deliver')->everyMinute()->withoutOverlapping(5);
+            $schedule->command('hata:deliver')->everyMinute()->withoutOverlapping(5);
         });
 
         // A Livewire component on a public page keeps the page's content language on its update requests.
@@ -596,12 +596,13 @@ class HataServiceProvider extends ServiceProvider
         $menu->group('platform', 'hata::navigation.platform', 10)
             ->group('content', 'hata::navigation.content', 100, collapsible: true)
             ->group('forms', 'hata::navigation.forms', 150, collapsible: true)
+            ->group('messaging', 'hata::navigation.messaging', 160, collapsible: true)
             ->group('administration', 'hata::navigation.administration', 200, collapsible: true)
             ->group('account', 'hata::navigation.account', 300)
             ->add(new AdminMenuItem('dashboard', 'hata::navigation.dashboard', 'home', 'admin.dashboard', $admin(), 'platform'))
             ->add(new AdminMenuItem('forms', 'hata::navigation.forms', 'clipboard-document-list', 'admin.forms.index', $admin('forms.view'), 'forms', 10, 'admin.forms.*'))
             ->add(new AdminMenuItem('form-messages', 'hata::navigation.form_messages', 'inbox', 'admin.form-messages.index', $admin('form-messages.view'), 'forms', 20, 'admin.form-messages.*', badge: fn (): ?int => $this->app->make(Messages::class)->newCount()))
-            ->add(new AdminMenuItem('form-channels', 'hata::navigation.form_channels', 'paper-airplane', 'admin.form-channels.index', $admin('form-channels.view'), 'forms', 30, 'admin.form-channels.*'))
+            ->add(new AdminMenuItem('channels', 'hata::navigation.channels', 'paper-airplane', 'admin.channels.index', $admin('channels.view'), 'messaging', 20, 'admin.channels.*'))
             ->add(new AdminMenuItem('users', 'hata::navigation.users', 'users', 'admin.users.index', $admin('users.view'), 'administration', 10, 'admin.users.*'))
             ->add(new AdminMenuItem('roles', 'hata::navigation.roles', 'shield-check', 'admin.roles.index', $admin('roles.view'), 'administration', 20, 'admin.roles.*'))
             ->add(new AdminMenuItem('redirects', 'hata::navigation.redirects', 'arrow-uturn-right', 'admin.redirects.index', $admin('redirects.view'), 'administration', 25, 'admin.redirects.*'))
@@ -691,8 +692,8 @@ class HataServiceProvider extends ServiceProvider
             'setting' => Setting::class,
             'inbox_form' => InboxForm::class,
             'inbox_message' => InboxMessage::class,
-            'inbox_channel' => InboxChannel::class,
-            'inbox_delivery' => InboxDelivery::class,
+            'channel_connection' => ChannelConnection::class,
+            'channel_delivery' => ChannelDelivery::class,
             'url_redirect' => UrlRedirect::class,
         ]);
     }

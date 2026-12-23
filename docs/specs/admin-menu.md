@@ -109,9 +109,14 @@ adds `content.home` ("Home page", `hata::content.types.home.plural`, icon `home`
 
 ## The items of the public forms
 
-Three fixed items in a group of their own, `forms` (150, after the content, [inbox](inbox.md)): `forms` ("Forms", 10, for
-`forms.view`), `form-messages` ("Messages", icon `inbox`, 20, for `form-messages.view`), whose badge is the count of new
-messages (one cache read), and `form-channels` ("Channels", icon `paper-airplane`, 30, for `form-channels.view`).
+Two fixed items in a group of their own, `forms` (150, after the content, [inbox](inbox.md)): `forms` ("Forms", 10, for
+`forms.view`) and `form-messages` ("Messages", icon `inbox`, 20, for `form-messages.view`), whose badge is the count of new
+messages (one cache read).
+
+## Messages and channels
+
+The group `messaging` ("Messages and channels", 160, collapsible; [channels](channels.md)): `channels` ("Channels", icon `paper-airplane`, 20, for
+`channels.view`).
 
 ## The redirects item
 

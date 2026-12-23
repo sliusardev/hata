@@ -6,8 +6,8 @@ use Hata\Enums\DeliveryStatus;
 use Hata\Enums\MessageStatus;
 use Hata\Hata;
 use Hata\Inbox\Messages;
-use Hata\Models\InboxChannel;
-use Hata\Models\InboxDelivery;
+use Hata\Models\ChannelConnection;
+use Hata\Models\ChannelDelivery;
 use Hata\Models\InboxForm;
 use Hata\Models\InboxMessage;
 use Hata\Resources\RelationManagers\DeliveriesRelationManager;
@@ -138,7 +138,7 @@ describe('permissions', function () {
 
     it('refuses the note and "Send again" without edit', function () {
         $message = inboxMessage();
-        $delivery = InboxDelivery::factory()->for($message, 'message')->create(['status' => DeliveryStatus::Failed]);
+        $delivery = ChannelDelivery::factory()->for($message, 'subject')->create(['status' => DeliveryStatus::Failed]);
         inboxReader(['view']);
 
         messagePage($message)->set('data.note', 'mine')->call('save')->assertForbidden();
@@ -343,7 +343,7 @@ describe('a message', function () {
     it('"Not spam" makes it new and its deliveries once', function () {
         Queue::fake();
         $form = InboxForm::factory()->create();
-        InboxChannel::factory()->usedBy($form)->create(['type' => 'recording', 'settings' => ['room' => 'one']]);
+        ChannelConnection::factory()->usedBy($form)->create(['type' => 'recording', 'settings' => ['room' => 'one']]);
         $message = inboxMessage(status: MessageStatus::Spam, form: $form);
         inboxReader();
 
@@ -359,9 +359,9 @@ describe('a message', function () {
 describe('deliveries', function () {
     it('shows where they went and why one failed, and nothing else of the channel', function () {
         $form = InboxForm::factory()->create();
-        $channel = InboxChannel::factory()->usedBy($form)->create(['type' => 'webhook', 'settings' => ['url' => 'https://example.com/hidden-path', 'authorization' => 'bearer', 'token' => 'top-secret']]);
+        $channel = ChannelConnection::factory()->usedBy($form)->create(['type' => 'webhook', 'settings' => ['url' => 'https://example.com/hidden-path', 'authorization' => 'bearer', 'token' => 'top-secret']]);
         $message = inboxMessage(form: $form);
-        InboxDelivery::factory()->for($message, 'message')->create(['channel_id' => $channel->id, 'type' => 'webhook', 'target' => 'https://example.com/…', 'status' => DeliveryStatus::Failed, 'attempts' => 6, 'response_code' => 500, 'error' => 'hata::inbox.errors.http']);
+        ChannelDelivery::factory()->for($message, 'subject')->create(['channel_id' => $channel->id, 'type' => 'webhook', 'target' => 'https://example.com/…', 'status' => DeliveryStatus::Failed, 'attempts' => 6, 'response_code' => 500, 'error' => 'hata::inbox.errors.http']);
         inboxReader();
 
         deliveriesOf($message)
@@ -371,7 +371,7 @@ describe('deliveries', function () {
 
     it('follows "Not spam" without a reload, and says why there were none', function () {
         $form = InboxForm::factory()->create();
-        InboxChannel::factory()->usedBy($form)->create(['name' => 'Managers', 'type' => 'recording', 'settings' => ['room' => 'one']]);
+        ChannelConnection::factory()->usedBy($form)->create(['name' => 'Managers', 'type' => 'recording', 'settings' => ['room' => 'one']]);
         $message = inboxMessage(status: MessageStatus::Spam, form: $form);
         inboxReader();
 
@@ -380,7 +380,7 @@ describe('deliveries', function () {
         $deliveries->dispatch('hata-relations-refresh')->assertSee(['Managers', 'room one']);
 
         // the row tells what it was when the channel is gone
-        InboxChannel::query()->delete();
+        ChannelConnection::query()->delete();
         deliveriesOf($message)->assertSee('Managers');
         deliveriesOf(inboxMessage(form: $form))->assertSee(__('hata::inbox.deliveries.empty.text'));
     });
@@ -389,8 +389,8 @@ describe('deliveries', function () {
         inboxReader();
         Date::use(CarbonImmutable::class);
         $message = inboxMessage();
-        InboxDelivery::factory()->for($message, 'message')->create(['status' => DeliveryStatus::Sent, 'sent_at' => now()]);
-        InboxDelivery::factory()->for($message, 'message')->create(['attempts' => 1, 'error' => 'x', 'next_attempt_at' => now()->addMinute()]);
+        ChannelDelivery::factory()->for($message, 'subject')->create(['status' => DeliveryStatus::Sent, 'sent_at' => now()]);
+        ChannelDelivery::factory()->for($message, 'subject')->create(['attempts' => 1, 'error' => 'x', 'next_attempt_at' => now()->addMinute()]);
 
         deliveriesOf($message)->assertOk()->assertSee(DeliveryStatus::Sent->label());
         messagePage($message)->assertOk();
@@ -398,10 +398,10 @@ describe('deliveries', function () {
 
     it('sends a failed one again', function () {
         $form = InboxForm::factory()->create();
-        $channel = InboxChannel::factory()->usedBy($form)->create(['type' => 'recording', 'settings' => ['room' => 'one']]);
+        $channel = ChannelConnection::factory()->usedBy($form)->create(['type' => 'recording', 'settings' => ['room' => 'one']]);
         $message = inboxMessage(form: $form);
-        $failed = InboxDelivery::factory()->for($message, 'message')->create(['channel_id' => $channel->id, 'type' => 'recording', 'status' => DeliveryStatus::Failed, 'attempts' => 6, 'error' => 'x']);
-        $sent = InboxDelivery::factory()->for($message, 'message')->create(['channel_id' => $channel->id, 'type' => 'recording', 'status' => DeliveryStatus::Sent]);
+        $failed = ChannelDelivery::factory()->for($message, 'subject')->create(['channel_id' => $channel->id, 'type' => 'recording', 'status' => DeliveryStatus::Failed, 'attempts' => 6, 'error' => 'x']);
+        $sent = ChannelDelivery::factory()->for($message, 'subject')->create(['channel_id' => $channel->id, 'type' => 'recording', 'status' => DeliveryStatus::Sent]);
         inboxReader();
 
         deliveriesOf($message)->assertActionHidden('sendAgain', record: $sent)->callAction('sendAgain', record: $failed);
@@ -410,8 +410,8 @@ describe('deliveries', function () {
 
     it('offers to send one that nobody took, not one being sent', function () {
         $message = inboxMessage();
-        $left = InboxDelivery::factory()->for($message, 'message')->create(['next_attempt_at' => now()->subSecond()]);
-        $sending = InboxDelivery::factory()->for($message, 'message')->create(['attempts' => 1, 'next_attempt_at' => now()->addMinute()]);
+        $left = ChannelDelivery::factory()->for($message, 'subject')->create(['next_attempt_at' => now()->subSecond()]);
+        $sending = ChannelDelivery::factory()->for($message, 'subject')->create(['attempts' => 1, 'next_attempt_at' => now()->addMinute()]);
         inboxReader();
 
         deliveriesOf($message)->assertActionVisible('sendAgain', record: $left)->assertActionHidden('sendAgain', record: $sending);
@@ -516,7 +516,7 @@ describe('the badge', function () {
         app()->forgetInstance('cache');
 
         Schema::disableForeignKeyConstraints();
-        Schema::drop('inbox_deliveries');
+        Schema::drop('channel_deliveries');
         Schema::drop('inbox_messages');
         expect(app(Messages::class)->newCount())->toBeNull();
     });

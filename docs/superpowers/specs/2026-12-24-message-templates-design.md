@@ -103,7 +103,7 @@ A layout is a Blade file. The admin's select offers, for each message, two sourc
 
 What is there now belongs to forms by name only: `Hata\Channels` knows no form. So the rest is freed too, in a new migration:
 
-- `inbox_channels` becomes `channels`, model `ChannelConnection`; `inbox_deliveries` becomes `channel_deliveries`, model
+- `inbox_channels` becomes `channel_connections`, model `ChannelConnection`; `inbox_deliveries` becomes `channel_deliveries`, model
   `ChannelDelivery`, with `subject_type` and `subject_id` instead of `message_id`, and `outgoing` (the message's key, null for a form's).
 - The database no longer deletes a subject's deliveries by itself: the trait `HasDeliveries` does when the model is deleted, and the
   pruning of form messages does it in its own batches.
@@ -194,3 +194,5 @@ Class layout beside the names above, index choice, the look of the ready parts, 
 - **2026-12-24, while planning** (`docs/superpowers/plans/2026-12-24-message-templates.md`): a message's row is made when the admin opens the list, not
   when it is first saved, so the admin is an ordinary resource; until then the code's defaults count as before. `defaultLayout` is
   on the registry's entry, where `modify()` reaches it. "Customer starts off" is the core's rule, not a method.
+- **2026-12-24, Task 1:** the table is `channel_connections`, since a host may well have a `channels` of its own. Deliveries get new ids when they are
+  moved (nothing refers to them), so PostgreSQL's sequence stays right. A delivery whose record went past its model is dropped at its next attempt.

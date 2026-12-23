@@ -84,7 +84,7 @@ class MakeChannel extends Command
 
         $this->components->bulletList([
             'Write its fields in schema() and the sending in send().',
-            'It is in "Add channel" at /'.config('hata.panel.path').'/form-channels; "Send a test" there tries it.',
+            'It is in "Add channel" at /'.config('hata.panel.path').'/channels; "Send a test" there tries it.',
             'Where the config is cached (a production server), rebuild the cache when you deploy (`php artisan optimize`).',
         ]);
 

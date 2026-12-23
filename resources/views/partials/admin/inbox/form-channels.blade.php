@@ -3,10 +3,10 @@
     their page for who may open it.
 --}}
 <flux:text data-test="form-channels-note">
-    @if (! \Hata\Models\InboxChannel::query()->exists())
+    @if (! \Hata\Models\ChannelConnection::query()->exists())
         {{ __('hata::inbox.channels.empty.text') }}
     @endif
-    @can('form-channels.view')
-        <flux:link :href="route('admin.form-channels.index')" wire:navigate data-test="form-channels-link">{{ __('hata::inbox.forms.channels_open') }}</flux:link>
+    @can('channels.view')
+        <flux:link :href="route('admin.channels.index')" wire:navigate data-test="form-channels-link">{{ __('hata::inbox.forms.channels_open') }}</flux:link>
     @endcan
 </flux:text>

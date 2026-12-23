@@ -1,23 +1,22 @@
 <?php
 
-namespace Hata\Inbox;
+namespace Hata\Channels;
 
-use Hata\Channels\Channels;
-use Hata\Channels\DeliveryFailed;
-use Hata\Channels\Receipt;
-use Hata\Channels\SendsToPeople;
 use Hata\Enums\DeliveryStatus;
-use Hata\Models\InboxChannel;
-use Hata\Models\InboxDelivery;
+use Hata\Models\ChannelConnection;
+use Hata\Models\ChannelDelivery;
 use Hata\Models\InboxForm;
 use Hata\Models\InboxMessage;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Log;
+use LogicException;
 use Throwable;
 
 /**
- * Sends deliveries (docs/specs/inbox.md, "Deliveries"). The row is the truth: an attempt is claimed on it before it
+ * Sends deliveries (docs/specs/channels.md, "Deliveries"). The row is the truth: an attempt is claimed on it before it
  * starts, so the job, the command and "Send again" may meet at one delivery and it is sent once. While an attempt runs
  * the row is `pending` with no `error` and its next attempt ahead; a process killed in it is found by `due()`.
  */
@@ -48,7 +47,7 @@ final class Deliverer
      * One attempt, when the delivery is due and nobody else has it. Whether it was sent; a failure is on the row, never
      * thrown.
      */
-    public function deliver(InboxDelivery $delivery): bool
+    public function deliver(ChannelDelivery $delivery): bool
     {
         if ($delivery->attempts > count(self::RETRY_MINUTES)) {
             // killed during its last attempt
@@ -69,7 +68,16 @@ final class Deliverer
         }
 
         try {
-            $receipt = $this->send($delivery);
+            $subject = $this->subjectOf($delivery);
+
+            if ($subject === null) {
+                // the record went past its model
+                $delivery->delete();
+
+                return false;
+            }
+
+            $receipt = $this->send($delivery, $subject);
         } catch (Throwable $exception) {
             $this->fail($delivery, $this->failureOf($exception, ['delivery' => $delivery->id, 'channel' => $delivery->type]));
 
@@ -84,7 +92,7 @@ final class Deliverer
             'error' => null,
         ];
         // whatever the row says by now: it did go out
-        InboxDelivery::query()->whereKey($delivery->id)->update($sent);
+        ChannelDelivery::query()->whereKey($delivery->id)->update($sent);
         $delivery->forceFill($sent)->syncOriginal();
 
         return true;
@@ -94,11 +102,11 @@ final class Deliverer
      * "Send again": a failed delivery, or one that waits for its next attempt, starts anew and is sent at once, in this
      * request. One being sent or already sent is left alone, so a second click sends nothing.
      */
-    public function again(InboxDelivery $delivery): void
+    public function again(ChannelDelivery $delivery): void
     {
         $fresh = ['status' => DeliveryStatus::Pending, 'attempts' => 0, 'next_attempt_at' => now(), 'error' => null, 'response_code' => null];
 
-        $reset = InboxDelivery::query()->whereKey($delivery->id)
+        $reset = ChannelDelivery::query()->whereKey($delivery->id)
             ->where(fn (Builder $query) => $query
                 ->where('status', DeliveryStatus::Failed)
                 ->orWhere(fn (Builder $query) => $query
@@ -120,7 +128,7 @@ final class Deliverer
         $sent = 0;
         $end = now()->addSeconds(self::RUN_SECONDS);
 
-        $deliveries = InboxDelivery::query()
+        $deliveries = ChannelDelivery::query()
             ->where('status', DeliveryStatus::Pending)
             ->where('next_attempt_at', '<=', now())
             ->orderBy('next_attempt_at')
@@ -144,25 +152,15 @@ final class Deliverer
     }
 
     /**
-     * "Send a test": a made-up message (number 0) through the channel with its saved settings, on or off. Nothing is
+     * "Send a test" through the channel with its saved settings, on or off: this message, or a made-up one. Nothing is
      * stored.
      *
      * @throws DeliveryFailed always this one, its `text()` safe to show
      */
-    public function test(InboxChannel $channel): Receipt
+    public function test(ChannelConnection $channel, ?ChannelMessage $message = null): Receipt
     {
-        $message = (new InboxMessage)->forceFill([
-            'number' => 0,
-            'data' => [
-                (string) __('hata::inbox.test.name') => 'Hata',
-                (string) __('hata::inbox.test.message') => (string) __('hata::inbox.test.text'),
-            ],
-            'created_at' => now(),
-        ]);
-
         try {
-            // no form: many may use the channel, or none yet
-            $message->setRelation('form', (new InboxForm)->forceFill(['name' => (string) __('hata::inbox.test.form'), 'code' => 'test']));
+            $message ??= self::madeUp();
 
             return $this->testPeople($channel, $message) ?? $this->sendThrough($channel, $message);
         } catch (Throwable $exception) {
@@ -171,10 +169,28 @@ final class Deliverer
     }
 
     /**
+     * A form's message number 0.
+     */
+    private static function madeUp(): ChannelMessage
+    {
+        return (new InboxMessage)->forceFill([
+            'number' => 0,
+            'data' => [
+                (string) __('hata::inbox.test.name') => 'Hata',
+                (string) __('hata::inbox.test.message') => (string) __('hata::inbox.test.text'),
+            ],
+            'created_at' => now(),
+        ])
+            // no form: many may use the channel, or none yet
+            ->setRelation('form', (new InboxForm)->forceFill(['name' => (string) __('hata::inbox.test.form'), 'code' => 'test']))
+            ->toChannelMessage();
+    }
+
+    /**
      * The test to each person chosen, whatever happens to the others; the first failure is told with the person's name.
      * Null when the channel sends to no people, or none is chosen.
      */
-    private function testPeople(InboxChannel $channel, InboxMessage $message): ?Receipt
+    private function testPeople(ChannelConnection $channel, ChannelMessage $message): ?Receipt
     {
         if (! $this->channels->channel($channel->type) instanceof SendsToPeople) {
             return null;
@@ -194,19 +210,34 @@ final class Deliverer
         return $failed === null ? $receipt : throw $failed;
     }
 
-    private function send(InboxDelivery $delivery): Receipt
+    private function send(ChannelDelivery $delivery, Model $subject): Receipt
     {
-        $channel = InboxChannel::query()->find($delivery->channel_id)
+        if (! $subject instanceof Deliverable) {
+            throw new LogicException('The subject of a delivery is not a '.Deliverable::class.'.');
+        }
+
+        $channel = ChannelConnection::query()->find($delivery->channel_id)
             ?? throw new DeliveryFailed('hata::inbox.errors.channel_deleted', final: true);
 
         if (! $channel->is_active) {
             throw new DeliveryFailed('hata::inbox.errors.channel_off', final: true);
         }
 
-        return $this->sendThrough($channel, InboxMessage::query()->with('form')->findOrFail($delivery->message_id), $delivery->person);
+        return $this->sendThrough($channel, $subject->toChannelMessage(), $delivery->person);
     }
 
-    private function sendThrough(InboxChannel $channel, InboxMessage $message, ?string $person = null): Receipt
+    /**
+     * The record it tells of, one in the trash too; null when it is deleted.
+     */
+    private function subjectOf(ChannelDelivery $delivery): ?Model
+    {
+        /** @var class-string<Model> $class a package that is gone fails as any other error */
+        $class = Relation::getMorphedModel($delivery->subject_type) ?? $delivery->subject_type;
+
+        return $class::query()->withoutGlobalScopes()->find($delivery->subject_id);
+    }
+
+    private function sendThrough(ChannelConnection $channel, ChannelMessage $message, ?string $person = null): Receipt
     {
         $handler = $this->channels->channel($channel->type)
             ?? throw new DeliveryFailed('hata::inbox.errors.channel_unknown', final: true);
@@ -227,10 +258,10 @@ final class Deliverer
             $settings['person'] = $person;
         }
 
-        return $handler->send($message->toChannelMessage(), $settings);
+        return $handler->send($message, $settings);
     }
 
-    private function fail(InboxDelivery $delivery, DeliveryFailed $failure): void
+    private function fail(ChannelDelivery $delivery, DeliveryFailed $failure): void
     {
         $minutes = $failure->final ? null : (self::RETRY_MINUTES[$delivery->attempts - 1] ?? null);
 
@@ -238,7 +269,7 @@ final class Deliverer
             'status' => $minutes === null ? DeliveryStatus::Failed : DeliveryStatus::Pending,
             'next_attempt_at' => $minutes === null ? null : now()->addSeconds(max($minutes * 60, min($failure->retryAfter ?? 0, self::RETRY_AFTER_MAX))),
             'response_code' => self::storableCode($failure->responseCode),
-            'error' => InboxDelivery::cut($failure->getMessage()),
+            'error' => ChannelDelivery::cut($failure->getMessage()),
         ]);
     }
 
@@ -248,9 +279,9 @@ final class Deliverer
      *
      * @param  array<string, mixed>  $values
      */
-    private function change(InboxDelivery $delivery, array $values, bool $onlyDue = false): bool
+    private function change(ChannelDelivery $delivery, array $values, bool $onlyDue = false): bool
     {
-        $changed = InboxDelivery::query()->whereKey($delivery->id)
+        $changed = ChannelDelivery::query()->whereKey($delivery->id)
             ->where('status', DeliveryStatus::Pending)
             ->where('attempts', $delivery->attempts)
             ->when($onlyDue, fn (Builder $query) => $query->where('next_attempt_at', '<=', now()))
@@ -284,7 +315,7 @@ final class Deliverer
      */
     private function log(Throwable $exception, array $context): void
     {
-        Log::warning('A form message could not be delivered.', [...$context, 'exception' => $exception::class, 'at' => $exception->getFile().':'.$exception->getLine()]);
+        Log::warning('A message could not be delivered.', [...$context, 'exception' => $exception::class, 'at' => $exception->getFile().':'.$exception->getLine()]);
     }
 
     /**

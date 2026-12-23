@@ -53,7 +53,7 @@ it('says so on the forms\' pages of the admin, which stay open', function () {
         route('admin.forms.index'),
         route('admin.forms.edit', $form),
         route('admin.form-messages.index'),
-        route('admin.form-channels.index'),
+        route('admin.channels.index'),
     ];
     $heading = __('hata::features.forms.off_heading');
 

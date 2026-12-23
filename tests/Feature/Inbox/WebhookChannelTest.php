@@ -1,13 +1,13 @@
 <?php
 
+use Hata\Channels\Deliverer;
 use Hata\Channels\DeliveryFailed;
 use Hata\Channels\HostResolver;
 use Hata\Channels\WebhookChannel;
 use Hata\Enums\DeliveryStatus;
 use Hata\Forms\FormPlace;
-use Hata\Inbox\Deliverer;
-use Hata\Models\InboxChannel;
-use Hata\Models\InboxDelivery;
+use Hata\Models\ChannelConnection;
+use Hata\Models\ChannelDelivery;
 use Hata\Models\InboxForm;
 use Hata\Models\InboxMessage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -29,13 +29,13 @@ beforeEach(function () {
     ]));
 });
 
-function hookDelivery(array $settings = [], array $data = ['name' => 'Оля']): InboxDelivery
+function hookDelivery(array $settings = [], array $data = ['name' => 'Оля']): ChannelDelivery
 {
     $form = InboxForm::factory()->create(['name' => 'Contact', 'key' => 'contact']);
-    $channel = InboxChannel::factory()->usedBy($form)->create(['type' => 'webhook', 'settings' => ['url' => 'https://hook.test/in?key=QUERYSECRET', ...$settings]]);
+    $channel = ChannelConnection::factory()->usedBy($form)->create(['type' => 'webhook', 'settings' => ['url' => 'https://hook.test/in?key=QUERYSECRET', ...$settings]]);
 
-    return InboxDelivery::factory()->create([
-        'message_id' => InboxMessage::factory()->for($form, 'form')->state(['number' => 7, 'data' => $data, 'page_url' => 'https://example.com/']),
+    return ChannelDelivery::factory()->create([
+        'subject_id' => InboxMessage::factory()->for($form, 'form')->state(['number' => 7, 'data' => $data, 'page_url' => 'https://example.com/']),
         'channel_id' => $channel->id,
         'type' => 'webhook',
     ]);
@@ -48,7 +48,7 @@ it('posts the message as signed JSON', function () {
 
     expect(app(Deliverer::class)->deliver($delivery))->toBeTrue()->and($delivery->fresh()->response_code)->toBe(201);
 
-    $form = $delivery->message->form;
+    $form = $delivery->subject->form;
     Http::assertSent(function (Request $request) use ($form, $delivery): bool {
         $timestamp = (string) now()->getTimestamp();
 
@@ -58,7 +58,7 @@ it('posts the message as signed JSON', function () {
             ->and(json_decode($request->body(), true))->toBe([
                 'event' => 'message.created',
                 'form' => ['code' => $form->code, 'key' => 'contact', 'name' => 'Contact'],
-                'message' => ['number' => 7, 'created_at' => $delivery->message->created_at->toIso8601String(), 'page_url' => 'https://example.com/', 'locale' => null, 'data' => ['name' => 'Оля', 'days' => ['1', '2']]],
+                'message' => ['number' => 7, 'created_at' => $delivery->subject->created_at->toIso8601String(), 'page_url' => 'https://example.com/', 'locale' => null, 'data' => ['name' => 'Оля', 'days' => ['1', '2']]],
             ])
             ->and($request->header('X-Hata-Timestamp'))->toBe([$timestamp])
             ->and($request->header('X-Hata-Signature'))->toBe([hash_hmac('sha256', $timestamp.'.'.$request->body(), 'S3CRET')])
@@ -159,7 +159,7 @@ it('checks the address when it is saved', function () {
 });
 
 it('fails for good without an address', function () {
-    expect(fn () => app(WebhookChannel::class)->send(hookDelivery()->message->toChannelMessage(), []))
+    expect(fn () => app(WebhookChannel::class)->send(hookDelivery()->subject->toChannelMessage(), []))
         ->toThrow(fn (DeliveryFailed $failure) => expect($failure->final)->toBeTrue());
 });
 

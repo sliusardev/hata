@@ -52,7 +52,7 @@ A `modify()` closure must return an entry of the same class with the same key (`
 `Hata\Hata` is the one entry point: a plain class with static methods that resolve the singletons (not a facade, so
 PHPStan and the IDE see the real types): `Hata::menu()`, `Hata::topbar()`, `Hata::dashboard()`,
 `Hata::pages()` (the Hata pages, settings pages too), `Hata::resources()` (the resources, for a module), `Hata::assets()`,
-`Hata::publicSources()` (the public sources), `Hata::channels()` (the ways a public form's messages go on, also listed in `hata.channels.classes`, [inbox](inbox.md)), `Hata::panel($id)`, `Hata::panels()` and `Hata::currentPanel()` (the
+`Hata::publicSources()` (the public sources), `Hata::channels()` (the ways messages leave the site, also listed in `hata.channels.classes`, [channels](channels.md)), `Hata::panel($id)`, `Hata::panels()` and `Hata::currentPanel()` (the
 panels, [panels](panels.md)) and, aimed at a target, `Hata::columns($targets)`,
 `Hata::filters($targets)`, `Hata::tabs($targets)` (a list's tabs), `Hata::recordActions($targets)`,
 `Hata::bulkActions($targets)`, `Hata::toolbarActions($targets)`, `Hata::headerActions($targets, ?$page)`, `Hata::formActions($targets)` (v0.30.0, "Actions" below), `Hata::formCards($targets)` and `Hata::widgets($targets)` (header and footer widgets of any admin screen, [widgets](widgets.md));
@@ -100,7 +100,9 @@ Details, `AdminMenuItem` and the group API: `docs/specs/admin-menu.md`. Hata's o
 | Item | `content.<type>` | 100, 101, … by registry order | group `content`, lazy; taxonomies are nested under their type; never a block type |
 | Item | `blocks` | 800 (`BlocksCluster::navigationSort()`) | group `content`, lazy, no children: the entry of Hata's own Blocks cluster ([blocks](blocks.md), "Admin"); shown to those who may open one of its tabs; route `admin.clusters.blocks` (the redirect to All blocks or Positions); current on both tabs and on block forms (`BlocksResource::activatesClusterMenu()`) |
 | Item | `pages.media` | 900 | group `content`, lazy: the media library is Hata's own Hata page ([media](media.md)), current on crop and the two batch pages too |
-| Item | `forms` / `form-messages` / `form-channels` | 10 / 20 / 30 | group `forms` |
+| Group | `messaging` | 160 | collapsible, "Messages and channels" |
+| Item | `forms` / `form-messages` | 10 / 20 | group `forms` |
+| Item | `channels` | 20 | group `messaging` |
 | Item | `users` / `roles` / `redirects` / `settings` | 10 / 20 / 25 / 30 | group `administration` |
 | Item | `pages.features` | 32 | group `administration`, lazy: Hata's own Hata page ([features](features.md)), there once a feature is declared |
 | Item | `pages.themes` / `maintenance` | 35 / 40 | group `administration`, lazy: the Themes page is Hata's own Hata page, current on `admin.pages.themes.*`; `maintenance` is the menu entry of Hata's own Maintenance cluster (its three pages, [hata-pages](hata-pages.md)), current on its pages |

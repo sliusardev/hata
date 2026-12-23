@@ -4,11 +4,11 @@ namespace Hata\Resources\RelationManagers;
 
 use Hata\Actions\Action;
 use Hata\Channels\Channels;
+use Hata\Channels\Deliverer;
 use Hata\Contracts\HataUser;
 use Hata\Enums\DeliveryStatus;
 use Hata\Enums\MessageStatus;
-use Hata\Inbox\Deliverer;
-use Hata\Models\InboxDelivery;
+use Hata\Models\ChannelDelivery;
 use Hata\Models\InboxMessage;
 use Hata\Notifications\Notification;
 use Hata\Tables\Columns\TextColumn;
@@ -64,10 +64,10 @@ class DeliveriesRelationManager extends RelationManager
                 ->label('hata::inbox.deliveries.send_again')
                 ->icon('arrow-path')
                 ->button()
-                ->visible(fn (?InboxDelivery $record): bool => $record !== null
+                ->visible(fn (?ChannelDelivery $record): bool => $record !== null
                     && ($record->status === DeliveryStatus::Failed || ($record->status === DeliveryStatus::Pending && ($record->error !== null || $record->next_attempt_at?->lessThanOrEqualTo(now())))))
                 ->authorize(fn (HataUser $user): bool => $this->mayOnParent('edit', $user))
-                ->action(function (InboxDelivery $record): void {
+                ->action(function (ChannelDelivery $record): void {
                     app(Deliverer::class)->again($record);
                     $record->refresh();
 

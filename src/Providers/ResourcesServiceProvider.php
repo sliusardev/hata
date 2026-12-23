@@ -11,7 +11,7 @@ use Hata\Pages\Pages;
 use Hata\Pages\ResourceClusterEntry;
 use Hata\Panels\Panel;
 use Hata\Panels\Panels;
-use Hata\Resources\FormChannelResource;
+use Hata\Resources\ChannelResource;
 use Hata\Resources\FormMessageResource;
 use Hata\Resources\FormResource;
 use Hata\Resources\RedirectResource;
@@ -78,7 +78,7 @@ class ResourcesServiceProvider extends ServiceProvider
             // the public forms, their messages and channels
             $resources->register($this->app->make(FormMessageResource::class));
             $resources->register($this->app->make(FormResource::class));
-            $resources->register($this->app->make(FormChannelResource::class));
+            $resources->register($this->app->make(ChannelResource::class));
             $resources->register($this->app->make(RedirectResource::class));
 
             /** @var list<class-string<\Hata\Resources\Resource>> $classes */

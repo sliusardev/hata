@@ -7,6 +7,7 @@ use Hata\Enums\MessageStatus;
 use Hata\Inbox\Messages;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -65,6 +66,7 @@ class InboxForm extends Model
             $form->code ??= self::freshCode();
         });
         // the database deletes its messages, with no event of theirs
+        static::deleting(fn (InboxForm $form) => app(Messages::class)->deleteDeliveries($form->messages()->select('id')->toBase()));
         static::deleted(fn () => app(Messages::class)->forgetCount());
     }
 
@@ -104,11 +106,21 @@ class InboxForm extends Model
     /**
      * The channels picked for it.
      *
-     * @return BelongsToMany<InboxChannel, $this>
+     * @return BelongsToMany<ChannelConnection, $this>
      */
     public function channels(): BelongsToMany
     {
-        return $this->belongsToMany(InboxChannel::class, 'inbox_channel_form', 'form_id', 'channel_id');
+        return $this->belongsToMany(ChannelConnection::class, 'inbox_channel_form', 'form_id', 'channel_id');
+    }
+
+    /**
+     * Those of them that are on, in the order they were made: what a message goes through.
+     *
+     * @return Collection<int, ChannelConnection>
+     */
+    public function activeChannels(): Collection
+    {
+        return $this->channels()->where('is_active', true)->orderBy('channel_connections.id')->get();
     }
 
     /**

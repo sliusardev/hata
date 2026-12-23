@@ -1,12 +1,12 @@
 <?php
 
+use Hata\Channels\Deliverer;
 use Hata\Channels\DeliveryFailed;
 use Hata\Channels\Person;
 use Hata\Channels\SlackChannel;
 use Hata\Channels\TelegramChannel;
-use Hata\Inbox\Deliverer;
-use Hata\Models\InboxChannel;
-use Hata\Models\InboxDelivery;
+use Hata\Models\ChannelConnection;
+use Hata\Models\ChannelDelivery;
 use Hata\Models\InboxForm;
 use Hata\Models\InboxMessage;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -26,19 +26,19 @@ beforeEach(function () {
     config(['app.url' => 'https://site.test']);
 });
 
-function messengerDelivery(string $type, array $settings, array $data = ['name' => 'Оля'], ?string $person = null): InboxDelivery
+function messengerDelivery(string $type, array $settings, array $data = ['name' => 'Оля'], ?string $person = null): ChannelDelivery
 {
     $form = InboxForm::factory()->create(['name' => 'Contact']);
 
-    return InboxDelivery::factory()->create([
-        'message_id' => InboxMessage::factory()->for($form, 'form')->state(['number' => 7, 'data' => $data, 'page_url' => 'https://example.com/']),
-        'channel_id' => InboxChannel::factory()->usedBy($form)->create(['type' => $type, 'settings' => $settings])->id,
+    return ChannelDelivery::factory()->create([
+        'subject_id' => InboxMessage::factory()->for($form, 'form')->state(['number' => 7, 'data' => $data, 'page_url' => 'https://example.com/']),
+        'channel_id' => ChannelConnection::factory()->usedBy($form)->create(['type' => $type, 'settings' => $settings])->id,
         'type' => $type,
         'person' => $person,
     ]);
 }
 
-function telegramDelivery(array $settings = [], array $data = ['name' => 'Оля']): InboxDelivery
+function telegramDelivery(array $settings = [], array $data = ['name' => 'Оля']): ChannelDelivery
 {
     return messengerDelivery('telegram', ['token' => BOT_TOKEN, 'people' => [['id' => '-1001', 'name' => 'Sales', 'about' => null, 'chosen' => true]], ...$settings], $data, '-1001');
 }
@@ -50,13 +50,13 @@ function utf16Length(string $text): int
 
 describe('the text', function () {
     it('has the form, the fields, the page and a link', function () {
-        $message = messengerDelivery('slack', [], ['name' => 'Оля', 'empty' => '', 'text' => '<b>&'])->message;
+        $message = messengerDelivery('slack', [], ['name' => 'Оля', 'empty' => '', 'text' => '<b>&'])->subject;
 
         expect($message->toChannelMessage()->text())->toBe("New message #7: Contact\n\nname: Оля\ntext: <b>&\n\nSent from the page: https://example.com/\nOpen the message: https://site.test/admin/form-messages/{$message->id}/edit");
     });
 
     it('is cut to the limit between whole characters, the link kept', function (string $character) {
-        $message = messengerDelivery('slack', [], ['text' => str_repeat($character, 5000)])->message;
+        $message = messengerDelivery('slack', [], ['text' => str_repeat($character, 5000)])->subject;
 
         foreach (range(990, 1000) as $max) {
             $text = $message->toChannelMessage()->text($max);
@@ -69,7 +69,7 @@ describe('the text', function () {
     })->with(['a', 'ї', '😀', "e\u{301}", '👩‍👩‍👧']);
 
     it('leaves out the address of a page that would take the room of the fields', function () {
-        $message = messengerDelivery('slack', [], ['text' => str_repeat('a', 5000)])->message;
+        $message = messengerDelivery('slack', [], ['text' => str_repeat('a', 5000)])->subject;
         $message->page_url = 'https://example.com/'.str_repeat('😀', 2028);
         $text = $message->toChannelMessage()->text(4096);
 
@@ -115,11 +115,11 @@ describe('telegram', function () {
         Http::fake(fn (Request $request) => $request['chat_id'] === '6' ? Http::response(['ok' => false], 500) : Http::response(['ok' => true]));
         $form = InboxForm::factory()->create();
         $person = fn (string $id, bool $chosen): array => ['id' => $id, 'name' => 'P'.$id, 'about' => null, 'chosen' => $chosen];
-        InboxChannel::factory()->usedBy($form)->create(['type' => 'telegram', 'settings' => ['token' => BOT_TOKEN, 'people' => [$person('5', true), $person('6', true), $person('7', false)]]]);
+        ChannelConnection::factory()->usedBy($form)->create(['type' => 'telegram', 'settings' => ['token' => BOT_TOKEN, 'people' => [$person('5', true), $person('6', true), $person('7', false)]]]);
 
         $this->postJson("/f/{$form->code}", ['name' => 'a'])->assertOk();
 
-        expect(InboxDelivery::query()->orderBy('id')->get()->map(fn (InboxDelivery $row): array => [$row->person, $row->target, $row->status->value])->all())
+        expect(ChannelDelivery::query()->orderBy('id')->get()->map(fn (ChannelDelivery $row): array => [$row->person, $row->target, $row->status->value])->all())
             ->toBe([['5', 'P5', 'sent'], ['6', 'P6', 'pending']]);
 
         $this->travel(2)->minutes();
@@ -145,7 +145,7 @@ describe('telegram', function () {
 
         expect(app(Deliverer::class)->deliver($delivery))->toBeTrue();
         Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api.telegram.org/bot'.BOT_TOKEN.'/sendMessage'
-            && $request->data() === ['chat_id' => '-1001', 'text' => $delivery->message->toChannelMessage()->text(), 'link_preview_options' => ['is_disabled' => true]]);
+            && $request->data() === ['chat_id' => '-1001', 'text' => $delivery->subject->toChannelMessage()->text(), 'link_preview_options' => ['is_disabled' => true]]);
     });
 
     it('never sends more than 4096', function () {

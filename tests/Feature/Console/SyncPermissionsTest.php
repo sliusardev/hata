@@ -8,13 +8,13 @@ test('it creates every registered permission', function () {
 
     expect(Permission::pluck('name')->sort()->values()->all())->toBe([
         'admin.access',
+        'channels.create',
+        'channels.delete',
+        'channels.edit',
+        'channels.view',
         'company.view',
         'features.edit',
         'features.view',
-        'form-channels.create',
-        'form-channels.delete',
-        'form-channels.edit',
-        'form-channels.view',
         'form-messages.delete',
         'form-messages.edit',
         'form-messages.export',

@@ -9,7 +9,7 @@ return [
         'media' => 'Media library',
         'forms' => 'Forms',
         'form-messages' => 'Form messages',
-        'form-channels' => 'Form channels',
+        'channels' => 'Channels',
         'redirects' => 'Redirects',
         'settings' => 'Site settings',
         'features' => 'Features',
@@ -60,11 +60,11 @@ return [
             'delete' => 'Delete messages',
             'export' => 'Export messages to a file',
         ],
-        'form-channels' => [
-            'view' => 'View form channels and their addresses',
-            'create' => 'Add form channels',
-            'edit' => 'Edit and test form channels',
-            'delete' => 'Delete form channels',
+        'channels' => [
+            'view' => 'View channels and their addresses',
+            'create' => 'Add channels',
+            'edit' => 'Edit and test channels',
+            'delete' => 'Delete channels',
         ],
         'redirects' => [
             'view' => 'View redirects',

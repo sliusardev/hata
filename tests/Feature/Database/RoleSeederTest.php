@@ -14,13 +14,13 @@ test('it creates the system roles with their default permissions', function () {
         ->and($roles['super-admin']->permissions)->toBeEmpty()
         ->and($roles['admin']->permissions->pluck('name')->sort()->values()->all())->toBe([
             'admin.access',
+            'channels.create',
+            'channels.delete',
+            'channels.edit',
+            'channels.view',
             'company.view',
             'features.edit',
             'features.view',
-            'form-channels.create',
-            'form-channels.delete',
-            'form-channels.edit',
-            'form-channels.view',
             'form-messages.delete',
             'form-messages.edit',
             'form-messages.export',

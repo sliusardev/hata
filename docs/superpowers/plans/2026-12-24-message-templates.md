@@ -60,9 +60,9 @@
 - `Deliveries::rowsFor(iterable $channels): list<array>`; `storeWith(Closure $channels, Closure $store): mixed`; `store(Model $subject, array $rows, ?string $outgoing = null): void`; `dispatch(Model $subject): void`. `release()` moves to `Hata\Inbox\Messages`: it is about spam.
 - `Deliverer::deliver()`, `again()`, `due()` as before; `test(ChannelConnection $channel, ?ChannelMessage $message = null): Receipt`.
 
-**The migration:** `inbox_channels` renamed to `channels`; `channel_deliveries` created new (`subject_type`, `subject_id`, index on both; `outgoing` nullable, 64; other columns and indexes as they were), filled from `inbox_deliveries` with the subject type `inbox_message`, the old table dropped. Permissions `form-channels.{view,create,edit,delete}` are renamed; where the new name exists, the roles and users of the old one are joined to it and the old one is deleted. spatie's cache is forgotten. `down()` puts the tables back.
+**The migration:** `inbox_channels` renamed to `channel_connections`; `channel_deliveries` created new (`subject_type`, `subject_id`, index on both; `outgoing` nullable, 64; other columns and indexes as they were), filled from `inbox_deliveries` with the subject type `inbox_message`, the old table dropped. Permissions `form-channels.{view,create,edit,delete}` are renamed; where the new name exists, the roles and users of the old one are joined to it and the old one is deleted. spatie's cache is forgotten. `down()` puts the tables back.
 
-- [ ] **Step 1: failing tests**
+- [x] **Step 1: failing tests**
 
 ```php
 it('delivers a record that is not a form message', ...);               // Review with HasDeliveries: Http::fake, webhook gets it, row Sent, subject is the review
@@ -70,16 +70,16 @@ it('deletes the deliveries with their record, and the waiting job does nothing',
 it('keeps the deliveries of a soft-deleted record', ...);
 it('deletes the deliveries of pruned form messages', ...);             // hata:forms-prune goes past model events
 it('deletes the deliveries of a form deleted with its messages', ...); // the cascade goes past them too
-it('moves channels and deliveries with their rows', ...);              // rows before → the same id, status, attempts, target after; subject_type 'inbox_message'
+it('moves channels and deliveries with their rows', ...);              // rows before → the same status, attempts, target after; subject_type 'inbox_message'
 it('renames the permissions and keeps the roles', ...);                // with and without an existing channels.edit
 ```
 
-- [ ] **Step 2:** `vendor/bin/pest tests/Feature/Channels` → FAIL, class not found.
-- [ ] **Step 3: the migration, models and moved classes.** Morph map: `channel_connection`, `channel_delivery`, no `inbox_channel` or `inbox_delivery`. `InboxForm`'s deleting removes its messages' deliveries by a subquery before the cascade.
-- [ ] **Step 4: names.** Resource key and route `channels`, permissions `channels.*`, `hata:deliver` (every minute, `withoutOverlapping(5)`), the menu group `messaging` (order 160, uk «Сповіщення і канали», en "Messages and channels") with Channels in it (order 20). `DeliveriesRelationManager` takes any owner; the words about spam stay with form messages. `hata.forms.queue` stays the forms'; `hata.channels.queue` (null) is new for the rest.
-- [ ] **Step 5:** `grep -rnE "InboxChannel|InboxDelivery|form-channels|forms-deliver|inbox_deliver" src config resources tests stubs workbench docs/specs website/src` → only the new migration's own lines and history.
-- [ ] **Step 6:** `vendor/bin/pest tests/Feature/Channels tests/Feature/Inbox tests/Feature/Admin/Inbox tests/Feature/Admin/AdminMenuTest.php tests/Feature/Console tests/Feature/Database/RoleSeederTest.php tests/Feature/Support/Permissions tests/Feature/Resources/ResourceRegistryTest.php tests/Feature/Features` → PASS; the migration test on MySQL and PostgreSQL too; `vendor/bin/phpstan`, `vendor/bin/pint`.
-- [ ] **Step 7: specs** `channels.md` (cut out of `inbox.md`), `inbox.md`, `admin-menu.md`, `roles.md`, `package.md`; CLAUDE.md's links. Commit.
+- [x] **Step 2:** `vendor/bin/pest tests/Feature/Channels` → FAIL, class not found.
+- [x] **Step 3: the migration, models and moved classes.** Morph map: `channel_connection`, `channel_delivery`, no `inbox_channel` or `inbox_delivery`. `InboxForm`'s deleting removes its messages' deliveries by a subquery before the cascade.
+- [x] **Step 4: names.** Resource key and route `channels`, permissions `channels.*`, `hata:deliver` (every minute, `withoutOverlapping(5)`), the menu group `messaging` (order 160, uk «Сповіщення і канали», en "Messages and channels") with Channels in it (order 20). `DeliveriesRelationManager` takes any owner; the words about spam stay with form messages. `hata.forms.queue` stays the forms'; `hata.channels.queue` (null) is new for the rest.
+- [x] **Step 5:** `grep -rnE "InboxChannel|InboxDelivery|form-channels|forms-deliver|inbox_deliver" src config resources tests stubs workbench docs/specs website/src` → only the new migration's own lines and history.
+- [x] **Step 6:** `vendor/bin/pest tests/Feature/Channels tests/Feature/Inbox tests/Feature/Admin/Inbox tests/Feature/Admin/AdminMenuTest.php tests/Feature/Console tests/Feature/Database/RoleSeederTest.php tests/Feature/Support/Permissions tests/Feature/Resources/ResourceRegistryTest.php tests/Feature/Features` → PASS; the migration test on MySQL and PostgreSQL too; `vendor/bin/phpstan`, `vendor/bin/pint`.
+- [x] **Step 7: specs** `channels.md` (cut out of `inbox.md`), `inbox.md`, `admin-menu.md`, `roles.md`, `package.md`; CLAUDE.md's links. Commit.
 
 ### Task 2: declaring, composing, sending
 

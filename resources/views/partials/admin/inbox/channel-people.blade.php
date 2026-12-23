@@ -1,6 +1,6 @@
 {{--
     How people get on the list of a channel that writes to who wrote first (a Placeholder in "Who gets messages" of
-    FormChannelResource). Receives $record, the channel.
+    ChannelResource). Receives $record, the channel.
 --}}
 @php($url = $record->peopleUrl())
 <div class="space-y-3" data-test="channel-people">
