@@ -105,7 +105,8 @@ is chosen in Site settings → Languages and stored in `content.locales`. See `d
 
 ### What changed for v0.39.2
 
-To update: `composer update sliusardev/hata`, then `php artisan migrate`.
+To update: `composer update sliusardev/hata`, then `php artisan migrate`, and restart the queue workers (`queue:restart`): the cached site
+settings have a new shape.
 
 - **Account** (decision 134; [account](account.md)): a changed password signs the user's other sessions out; another email address needs the
   current password; the Security page's password confirmation holds for its actions too; five wrong passwords a minute; the last super
