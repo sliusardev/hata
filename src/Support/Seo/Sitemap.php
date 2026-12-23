@@ -5,12 +5,15 @@ namespace Hata\Support\Seo;
 use Carbon\CarbonImmutable;
 use Generator;
 use Hata\Features\Features;
+use Hata\Support\Content\ContentTypes;
 use Hata\Support\Content\HomePage;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\PublicSite\PublicSources;
 use Hata\Support\Resources\ResourceSource;
+use Hata\Support\Settings\SiteSettings;
 use Hata\Themes\Themes;
 use Hata\Themes\ThemeViews;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -26,6 +29,8 @@ class Sitemap
         private readonly HomePage $home,
         private readonly Themes $themes,
         private readonly ThemeViews $views,
+        private readonly SiteSettings $settings,
+        private readonly ContentTypes $types,
     ) {}
 
     /**
@@ -63,6 +68,53 @@ class Sitemap
         }
 
         return self::latest($moments);
+    }
+
+    /**
+     * Everything the lines are made of, as one short text that changes when any of it does (`SitemapFile` keeps the
+     * finished XML under it): the last change, the address asked at, the languages, the settings and features as this
+     * request applies them (they may still be cached when their row has changed), the theme's home, the deployed code
+     * with its config, the number of records and the newest (a delete for good moves no `updated_at`; one query, none without a content type) and
+     * each source's own version. Null when a source cannot tell.
+     */
+    public function version(CarbonImmutable $modified): ?string
+    {
+        $active = $this->locales->activeCodes();
+        $sources = [];
+
+        foreach ($this->sources->all() as $source) {
+            $version = $source->sitemapVersion($active);
+
+            if ($version === null) {
+                return null;
+            }
+
+            $sources[$source->key] = $version;
+        }
+
+        $languages = [];
+
+        foreach ($this->locales->active() as $language) {
+            $languages[] = [$language->code, $language->hreflang(), $this->locales->route('home', [], $language->code)];
+        }
+
+        return hash('xxh128', serialize([
+            $modified->getTimestamp(),
+            url('/'),
+            $languages,
+            Arr::only($this->settings->stored(), self::SETTINGS),
+            config('hata.features'),
+            $this->themes->current()?->key,
+            $this->themeHasHome(),
+            [realpath(base_path()), $this->writtenAt(app()->getCachedConfigPath()), $this->writtenAt(app()->getCachedRoutesPath())],
+            $this->types->active() === [] ? null : (array) DB::table('entries')->selectRaw('count(*) as records, max(id) as newest')->first(),
+            $sources,
+        ]));
+    }
+
+    private function writtenAt(string $path): ?int
+    {
+        return is_file($path) ? (int) filemtime($path) : null;
     }
 
     /**

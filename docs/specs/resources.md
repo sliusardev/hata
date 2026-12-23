@@ -2386,7 +2386,11 @@ records (asserted for 3 and 30). A resource that narrows `getPublicEloquentQuery
 from both the lines and the alternates (asserted). `lastModified()` adds, for each public resource in
 the sitemap but the content types (`Sitemap`'s own query reads `entries`), the newest `updated_at` of its table (trashed rows too: a trash sets it) and, for one that publishes, the
 latest `published_at` that has come (a scheduled record goes live without a write): one query per table, run only for
-`/sitemap.xml` (`Sitemap::latest()` takes the newest of every source's).
+`/sitemap.xml` (`Sitemap::latest()` takes the newest of every source's). `sitemapVersion()`, by which the finished
+sitemap is kept ([content](content.md), "Sitemap and robots"), adds what each open resource says in code (its bases, its
+list, `inSitemap()`) and its table's number of rows and newest key, one query per table; it is null, and the sitemap built
+on each request, while a resource in the sitemap overrides `getPublicEloquentQuery()` (its conditions may change
+unseen) or has a model without `updated_at`.
 
 **`resource_records(string $key, ?int $limit = null, ?Model $under = null, bool $latest = false)`**, the theme helper
 (`Hata\Support\Resources\PublicResourceRecords`, scoped): a resource's public records (`getPublicEloquentQuery()`) in
@@ -2444,7 +2448,8 @@ and the public file and gallery fields' images (none when none has one); asserte
 the pictures. The module registries cost nothing on a site that registers no hook (`isEmpty()`, no registry is built).
 Registering costs the base checks only outside a production web request (`PublicSources::checksBases()`).
 
-`/sitemap.xml` adds one query per public resource table for `Last-Modified` (the 304 answer included), then one per 500
+`/sitemap.xml` adds one query per public resource table for `Last-Modified` (the 304 answer included), one more per table to
+know whether the kept file is current, and only when it is not one per 500
 records and one per 500 for a translatable resource's alternates; `resource_records()` two queries per distinct call,
 remembered for the request.
 

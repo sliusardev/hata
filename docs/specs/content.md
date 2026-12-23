@@ -1470,7 +1470,7 @@ without changing the chain.
 
 `GET /sitemap.xml` (route `sitemap`, registered when `hata.seo.sitemap` is true, env `HATA_SITEMAP`, default true) is
 declared `->withoutMiddleware('web')`: no session, cookies or locale, so a proxy can cache it.
-`Hata\Support\Seo\Sitemap` builds it on request, streamed (`response()->stream`) from cursors with no bodies: the homes
+`Hata\Support\Seo\Sitemap` builds it from cursors with no bodies: the homes
 first, then `ResourceSource::sitemap()`: content's lines (`Hata\Support\Content\ContentSitemap`, no query when no
 content type is on), then the other resources', then a module source's (each `<url>` line built by
 `Sitemap::url()`). The homes and content's lines:
@@ -1496,6 +1496,23 @@ content type is on), then the other resources', then a module source's (each `<u
   resource table, [resources](resources.md), "Public pages: the sitemap and `resource_records()`"). A matching
   `If-Modified-Since` gets 304 and no body is built. Moving a page bumps its descendants' `updated_at` (`PathPrefix::replace()`),
   so `lastmod` follows a move; filing a record under other terms touches it (the `Terms` field's save).
+- **The finished XML is kept** (`Hata\Support\Seo\SitemapFile`, `storage/framework/hata-sitemap`) and sent again while
+  nothing it is made of has changed (46,000 URLs: 5.2 s to 0.14 s). `Sitemap::version()` decides, read on
+  each request that is not a 304: the last change above, the address asked at, the languages, the settings and features as
+  the request applies them, the theme's home, the deployed code (its folder and the cached config's and routes' times), the
+  number of `entries` and the newest id (a delete for good leaves no date; one query, none without a content type), and each source's
+  `sitemapVersion()` ([admin-extensions](admin-extensions.md)). One that answers null, as a module's source
+  does until it says otherwise, leaves the sitemap built on each request, streamed as before; so do a site with no
+  last change and a disk that cannot be written.
+  - A copy is kept only from a minute after the last change (`SETTLED_AFTER`: a save not yet committed, or one from a
+    server whose clock is behind, does not move the last change) and for an hour at most (`LIFETIME`, the `max-age`).
+  - One request builds, under a lock of the file system; those that came meanwhile wait and get its file, within that first
+    minute too. The file is put in place whole, in one step.
+  - It is on each server's own disk and checked against the database, so several servers need nothing shared. At
+    most two files, http and https, of the host in `APP_URL`; another host is answered without one, so `APP_URL` must
+    be the address visitors use.
+  - Not seen, for up to that hour: rows changed around the models without their `updated_at`, and a model's own global scope
+    that depends on something else.
 - Known limit: one file; there is no split into several files past 50,000 URLs.
 
 `GET /robots.txt` (route `robots`, `hata.seo.robots`, env `HATA_ROBOTS`, default true), also without the `web` group,

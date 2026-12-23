@@ -111,6 +111,10 @@ To update: `composer update sliusardev/hata`, then `php artisan migrate`.
   without one. On MySQL it also turns `entries.created_at` into a `dateTime`, which rewrites the table (2.5 s for 100,000 records).
   MariaDB gets no index for the lists' order: it cannot index an expression.
 - **Media library**: a file's details and its delete dialog name the first 20 places it is used in and count the rest.
+- **Sitemap**: the finished `/sitemap.xml` is kept in `storage/framework/hata-sitemap` until something changes, for the host in
+  `APP_URL`. A module's public source takes part once it has `sitemapVersion()`; without it the sitemap is built each time, as before.
+- **Resources**: the checks that build a model (its integer key, the relations an address names) no longer run on a web request of a
+  production site, as the bases' already did not.
 
 ### What changed for v0.39.1
 
