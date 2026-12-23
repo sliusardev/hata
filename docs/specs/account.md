@@ -48,7 +48,7 @@ meet in `layouts/auth`, where `Hata\Support\Auth\AuthPage` chooses the frame (de
 
 - **Simple**: the logo over the form. **Card**: the form on a card. With a picture both show it behind the form, darkened, and the form on a
   card with the logo inside, so it is readable on any picture.
-- **Split**: the picture in one half, the heading and text over it in white on a dark gradient; without a picture a dark shade of the site's
+- **Split**: the picture in one half, the heading and text over it in white on a dark gradient as tall as the text (the rest of the picture stays clear but for a light shade under the logo); without a picture a dark shade of the site's
   accent colour, without a heading the site's name. Under `lg` only the form, with the logo.
 - The texts take the page's language, else the default content language's, and are escaped.
 - Every page is `noindex` and carries no trackers and no blocks. The form is always Hata's.
