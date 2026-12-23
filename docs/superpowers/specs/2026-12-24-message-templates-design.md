@@ -12,7 +12,8 @@ the code.
 **Goals**
 - Code declares a message; the admin switches it on or off, picks its channels and edits its words.
 - The team gets a full letter by email and a short text in Telegram, Slack and any channel added later.
-- Email layouts are files: a theme has a folder for them, and the admin picks one.
+- Email layouts are files. A package brings ready ones, so letters work right after it is installed; the site adds its own or
+  overrides the package's in a folder of its own, and the admin picks one.
 - Every delivery is logged, retried and can be sent again, whoever made it.
 - A failed message never costs what it is about: the order is stored first.
 
@@ -30,7 +31,9 @@ admin; a customer written to without the owner having switched it on.
 2. The whole letter as HTML in the admin. Full freedom; one mistake breaks the letter in Gmail or Outlook, and changes go past git.
 3. Everything in code, only switches in the admin. The simplest; every changed word is a deploy.
 
-The owner added to the first: a folder of ready email layouts, switched between in the admin.
+The owner added to the first: ready email layouts, switched between in the admin. They come with the package (the shop has its own
+from the start); a site only adds to them, overrides them or makes new ones, in a folder of the site and **not of the theme**, so a change of
+theme does not touch the letters.
 
 ## Declaring a message
 
@@ -43,7 +46,7 @@ Hata::outbox()->send(OrderForTeam::class, $order); // after the commit
 
 | Method | Says |
 |---|---|
-| `key()` | `shop.order-team`: stored, and the name of the theme's folder with the dot as a hyphen |
+| `key()` | `shop.order-team`: stored, and the name of its folder of layouts with the dot as a hyphen |
 | `label()`, `description()`, `group()` | how the list shows it |
 | `audience()` | `Team` (through the ticked channels) or `Customer` (email only) |
 | `placeholders()` | name => description: `number`, `total`, `name`, `phone` |
@@ -72,17 +75,25 @@ switched off** (the owner's decision); a message may not start a `Customer` one 
 
 ## Email layouts
 
-A layout is a Blade file. The admin's select offers, for each message:
+A layout is a Blade file. The admin's select offers, for each message, two sources as one list:
 
-1. the theme's: `themes/<theme>/mail/<message>/<name>.blade.php`, e.g. `mail/shop-order-team/compact.blade.php`;
-2. the package's `layouts()`.
+1. **the package's**, there from the installation: `layouts()`, files in the package
+   (`hata-shop/resources/views/mail/shop-order-team/full.blade.php`);
+2. **the site's**: `resources/views/hata/mail/<message>/<name>.blade.php`, e.g. `hata/mail/shop-order-team/compact.blade.php`.
 
-A theme's file named as a package's layout replaces it. The list is read from the folder, as the home page's templates are, so a new
-file is offered at once. A name is shown from the theme's `theme::mail.<message>.<name>` when there is such a line, else made of the file's.
+| The site wants | It does |
+|---|---|
+| the ready letter | nothing |
+| to change a ready one | a file with the same name: it replaces the package's, and an update of the package does not touch it |
+| one more | a file with a new name: it is in the select at once |
 
+- `php artisan hata:mail-layout shop.order-team compact` writes such a file as a copy of a ready layout (`--from=full`; the first one when not
+  said), so nobody starts from an empty page. It never overwrites a file.
+- The list is read from the folder, as the home page's templates are. A name is shown from the site's line
+  `hata_mail.<message>.<name>` when there is one, else made of the file's.
 - **From code:** `defaultLayout()` of the message says which one is used until the admin picks another, so a site may settle it in
   code by `modify()`.
-- **A layout must never cost the message.** One that is gone (another theme, a deleted file) or throws gives way to the package's
+- **A layout must never cost the message.** One that is gone (a deleted or renamed file) or throws gives way to the package's
   first layout, with a warning in the log and in the admin.
 - Each layout receives `$subject`, `$intro`, `$outro`, `$url` and the message's `viewData()`. `<x-hata::mail.frame>`, `.button`,
   `.panel` and `.rows` are ready parts with inline styles, so a new layout is short.
@@ -155,13 +166,13 @@ In `hata-shop`, planned there after this release:
 
 ## Cost
 
-Nothing on a public page. Sending: the message's row, its channels and one insert, after the response; the rest is the queue's. The
-theme is put in use in the queue only to draw a letter.
+Nothing on a public page. Sending: the message's row, its channels and one insert, after the response; the rest is the queue's. No theme is
+put in use for a letter.
 
 ## Tests
 
 A customer's letter is not sent until switched on, and not without an address; an unknown placeholder is refused; a value with HTML is
-escaped; a broken or missing layout falls back; a theme's layout is offered and replaces the package's by name; a type of channel
+escaped; a broken or missing layout falls back; a site's layout is offered, and replaces the package's by name; a type of channel
 unknown to Hata gets the short text; two attempts at once send once; the subject's deliveries go with it; the forms' tests stay as they were,
 but for names. The migration with rows in it on SQLite, MySQL and PostgreSQL.
 
@@ -169,8 +180,8 @@ but for names. The migration with rows in it on SQLite, MySQL and PostgreSQL.
 
 1. Channels and deliveries freed from forms: migration, renames, permissions, specs.
 2. `Hata\Outbox`: declaring, words, layouts, sending; a test message in `workbench/packages/reviews`.
-3. The admin: list, form, preview, test; a browser pass.
-4. The guide in `website/`, the theme guide's folder `mail/`, final review, three databases, release.
+3. The admin and `hata:mail-layout`: list, form, preview, test; a browser pass.
+4. The guide in `website/`, final review, three databases, release.
 
 Then the shop: its two messages, orders in the admin, settings.
 
