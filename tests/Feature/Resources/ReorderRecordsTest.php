@@ -6,11 +6,15 @@ use Hata\Exceptions\ProtectedActionException;
 use Hata\Resources\Resources;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Tests\Fixtures\Resources\CatalogSection;
 use Tests\Fixtures\Resources\CatalogSectionResource;
+use Tests\Fixtures\Resources\Machine;
+use Tests\Fixtures\Resources\MachineResource;
 use Tests\Fixtures\Resources\OrderedSectionResource;
 
 beforeEach(function () {
@@ -91,6 +95,74 @@ it('gives every translation of a record its number, a trashed one too', function
         ->and(sectionOrder('uk'))->toBe(['Б' => 1, 'А' => 2]);
 });
 
+it('keeps the places of what the language lacks', function () {
+    $en = collect(range(1, 5))->map(fn (int $number): CatalogSection => orderedSection("G{$number}", $number));
+    $two = orderedSection('Г2', 2, ['locale' => 'uk', 'translation_group' => $en[1]->translation_group]);
+    $four = orderedSection('Г4', 4, ['locale' => 'uk', 'translation_group' => $en[3]->translation_group]);
+    $user = orderUser();
+
+    // to where it already is: nothing moves in either language
+    moveSection($user, $two, 0, 'uk');
+    expect(sectionOrder())->toBe(['G1' => 1, 'G2' => 2, 'G3' => 3, 'G4' => 4, 'G5' => 5]);
+
+    moveSection($user, $four, 0, 'uk');
+    expect(sectionOrder('uk'))->toBe(['Г4' => 2, 'Г2' => 4])
+        ->and(sectionOrder())->toBe(['G1' => 1, 'G4' => 2, 'G3' => 3, 'G2' => 4, 'G5' => 5]);
+});
+
+it('numbers every language when some numbers are equal, the rest in their places', function () {
+    $en = collect(range(1, 4))->map(fn (int $number): CatalogSection => orderedSection("G{$number}"));
+    orderedSection('Г2', 0, ['locale' => 'uk', 'translation_group' => $en[1]->translation_group]);
+    $four = orderedSection('Г4', 0, ['locale' => 'uk', 'translation_group' => $en[3]->translation_group]);
+
+    moveSection(orderUser(), $four, 0, 'uk');
+
+    expect(sectionOrder())->toBe(['G1' => 1, 'G4' => 2, 'G3' => 3, 'G2' => 4])
+        ->and(sectionOrder('uk'))->toBe(['Г4' => 2, 'Г2' => 4]);
+});
+
+it('keeps the numbers a list has, gaps too, and leaves a hidden record alone', function () {
+    orderedSection('A', 10);
+    orderedSection('Hidden', 15);
+    orderedSection('B', 20);
+    $c = orderedSection('C', 30);
+
+    moveSection(orderUser(), $c, 0);
+
+    expect(sectionOrder())->toBe(['C' => 10, 'Hidden' => 15, 'A' => 20, 'B' => 30]);
+});
+
+it('orders records without translations, unnumbered ones from where the list draws them', function () {
+    $resource = new class extends MachineResource
+    {
+        public function key(): string
+        {
+            return 'ordered-machines';
+        }
+
+        public function reorderable(): ?string
+        {
+            return 'rank';
+        }
+    };
+    app(Resources::class)->register($resource);
+    Schema::table('fixture_machines', fn (Blueprint $table) => $table->integer('rank')->nullable());
+    $user = User::factory()->withPermissions(['admin.access', 'ordered-machines.view', 'ordered-machines.edit'])->create();
+    $this->actingAs($user);
+
+    foreach (['A' => null, 'B' => 0, 'C' => 5] as $name => $rank) {
+        (new Machine)->forceFill(['name' => $name, 'rank' => $rank])->save();
+    }
+
+    $order = app(ReorderRecords::class);
+    $drawn = $order->records($resource, null)->pluck('name');
+    $last = $drawn->pop();
+    $order->handle($user, $resource, null, Machine::query()->where('name', $last)->value('id'), 0);
+
+    expect($order->records($resource, null)->pluck('name')->all())->toBe([$last, ...$drawn->all()])
+        ->and($order->records($resource, null)->pluck('rank')->map(fn (mixed $rank): int => (int) $rank)->all())->toBe([1, 2, 3]);
+})->skip(fn (): bool => DB::connection()->getDriverName() === 'mysql', 'MySQL commits the test\'s transaction when a column is added.');
+
 it('writes only the numbers that change', function () {
     orderedSection('A', 1);
     orderedSection('B', 2);
@@ -114,7 +186,7 @@ it('needs edit on every record of the list', function () {
     expect(fn () => moveSection(orderUser(['view']), $b, 0))->toThrow(AuthorizationException::class);
 
     orderedSection('Fixed', 3);
-    expect(fn () => moveSection(orderUser(), $b, 0))->toThrow(AuthorizationException::class)
+    expect(fn () => moveSection(orderUser(), $b, 0))->toThrow(ProtectedActionException::class)
         ->and(sectionOrder())->toBe(['A' => 1, 'B' => 2, 'Fixed' => 3]);
 });
 
@@ -191,6 +263,10 @@ it('refuses a forged move from a user who may not edit, and on a list without an
     $a = orderedSection('Alpha', 1);
     $b = orderedSection('Beta', 2);
     orderUser(['view']);
+    orderList()->set('reorderLocale', 'en')->call('reorderTo', (string) $b->id, 0)->assertForbidden();
+
+    // an editor who did not open the order: the action may be removed or narrowed by the site
+    orderUser();
     orderList()->set('reorderLocale', 'en')->call('reorderTo', (string) $b->id, 0)->assertForbidden();
 
     // a tree has an order of its own

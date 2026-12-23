@@ -1128,13 +1128,17 @@ public function defaultSort(): array
   than one record. Not on a tree (its list has an order of its own) nor on a group. A site renames or removes it as any built-in
   (`toolbarActions()`: `'reorder' => false`).
 - **`Hata\Actions\Resources\ReorderRecords`** does the move: `handle($actor, $resource, $locale, $id, $to)`, the place counted from
-  0. The list is what `recordQuery()` shows the user, live records only; `edit` is needed on every record of it, since any number may change.
-  It is numbered 1, 2, 3 …; a record's number goes to all its translations, trashed ones too. Only the numbers that changed are written,
+  0. The list is what `recordQuery()` shows the user, live records only; `edit` is needed on every record of it, since any number may change (else the move is refused with a toast).
+  The listed records trade the numbers they have, so a record without a translation in this language keeps its place among the
+  others; where two numbers are equal or one is missing, the records of every language are numbered 1, 2, 3 …. A record's number goes to
+  all its translations, trashed ones too. Only the numbers that changed are written,
   without model events, and `updated_at` stays: an order is no change of the records.
 - **At most 200 records** (`ReorderRecords::LIMIT`): all of them are read and drawn. A longer list says so.
 - A new record's number is the site's to give (its model's `creating` event).
-- **Cost**: nothing until "Order" is opened. Open, one query for the list; a move adds a locking read and one `UPDATE` per
-  changed number.
+- **Cost**: nothing until "Order" is opened. Open, one query for the list. A move reads the list twice (before and
+  for the redraw), the keys and numbers of all the resource's records (two locking reads, no models) and writes one `UPDATE` per
+  changed number: at most the places between the old and the new one, all of them only when they are first numbered.
+- `reorderTo()` answers only while the order is open, so removing or narrowing the action closes it too.
 - A list page a site replaces (`getPages()`) with a view of its own draws the order itself, while `$this->reordering` is true.
 
 ## View on site
@@ -2458,7 +2462,8 @@ other than `show` and `list`, else skipped; a name the theme lacks falls through
 `hata::site.resource`. `ThemeViews::resourceList()`: `theme::resources.<key>.<listTemplate()>` →
 `theme::resources.<key>.list` → `hata::site.resource-list`. A resource may name its own last step (v0.42.0): `publicView($record)`
 and `publicListView()` give a whole view name (`shop::site.product`) used instead of Hata's, so a package brings a look
-that a theme still replaces; it also draws the page when the theme's view throws. Such a view may extend `hata::layouts.site`
+that a theme still replaces; it also draws the page when the theme's view throws. It has no fallback of its own: an error in it is the
+package's, and shows as one. Such a view may extend `hata::layouts.site`
 and add its stylesheet with `@push('head')`. The built-in views are plain Blade in `site.css`, in the
 look of `site.entry` and `site.list`, sharing their partials (`partials/site/record-cards`, `card`, `pagination`,
 `breadcrumbs`, `preview-strip`, `edit-link`, and `field-value` for a field row). No query in any of them. The pager's

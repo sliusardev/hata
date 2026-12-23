@@ -21,7 +21,7 @@ use Throwable;
 
 /**
  * Which view draws a public page: the first that exists of a chain that starts in the theme in use and always ends at
- * Hata's built-in view (never at another theme). Scoped: each answer is remembered for the request. Without a theme
+ * Hata's built-in view, or a resource's own (`Resource::publicView()`), never at another theme. Scoped: each answer is remembered for the request. Without a theme
  * every chain is its last step and no theme is decided or put in use beyond `Themes::inUse()`, which runs no query.
  */
 final class ThemeViews

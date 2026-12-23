@@ -384,7 +384,7 @@ never errors on a deleted theme's usage.
 ## Choosing the template
 
 `Hata\Themes\ThemeViews` (scoped) answers which view draws a public page: the first that exists of a chain that starts
-in the theme in use and always ends at Hata's built-in view, never at another theme. Existence is `view()->exists()`
+in the theme in use and always ends at Hata's built-in view (or the view a resource brings, `publicView()`), never at another theme. Existence is `view()->exists()`
 of the `theme::` name; each chain's answer is remembered for the request. Without a theme (none chosen, missing,
 broken, or failed to be put in use) every chain is its last step, so the site renders as before and a site's
 overrides in `resources/views/vendor/hata/site/…` keep working.

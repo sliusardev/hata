@@ -590,6 +590,17 @@ it('draws a record with the resource\'s own view while the theme has none, and t
     $this->get($item->publicUrl())->assertOk()->assertSee('theme item: Alpha')->assertDontSee('package item');
 });
 
+it('draws the resource\'s own view when the theme\'s fails, without what the failed one pushed', function () {
+    pageCatalog(pageItemsWithOwnViews());
+    $item = pageItem('alpha', pageSection('pumps'));
+    useThemesFolder(['own' => "<?php return ['name' => 'Own'];"]);
+    app(SiteSettings::class)->put(['theme' => 'own']);
+    File::ensureDirectoryExists(config('hata.themes.path').'/own/resources/catalog-items');
+    File::put(config('hata.themes.path').'/own/resources/catalog-items/show.blade.php', "@push('head')<meta name=\"left-behind\">@endpush @php throw new RuntimeException('Broken theme.') @endphp\n");
+
+    $this->get($item->publicUrl())->assertOk()->assertSee('package item: Alpha')->assertDontSee('left-behind', false);
+});
+
 it('draws a list with the resource\'s own view', function () {
     app('view')->addNamespace('package', dirname(__DIR__, 2).'/fixtures/views/package');
     pageLanguages();

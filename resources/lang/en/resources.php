@@ -52,6 +52,7 @@ return [
         'gone' => 'This record is no longer in the list.',
         'too_many' => 'A list of more than :max records cannot be ordered by hand.',
         'off' => 'These records have no order of their own.',
+        'fixed' => 'This list holds records you may not edit, so you cannot change its order.',
         'few' => 'There is nothing to order in this language yet.',
     ],
 

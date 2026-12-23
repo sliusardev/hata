@@ -428,6 +428,8 @@ abstract class ResourceListPage extends Component implements HasActions, HasPage
     public function reorderTo(string $id, int $to): void
     {
         abort_unless($this->keepsOrder(), 404);
+        // opened by the "Order" action alone, so a site that removes or narrows the action closes this too
+        abort_unless($this->reordering, 403);
 
         try {
             app(ReorderRecords::class)->handle($this->listUser(), $this->resource, $this->reorderLocale, $id, $to);
