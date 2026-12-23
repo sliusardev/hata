@@ -173,6 +173,7 @@ name to this index, in the same commit.
 135. The finished sitemap is kept on each server under a version of everything it is made of
 136. The frame of the sign-in pages is replaceable (a layout, a picture, a theme's `auth.blade.php`), the form is always Hata's
 137. Rows may belong to a group of translations (`sharedByTranslations()`), and then the group is kept
+138. A list is put in order in a mode of its own (`reorderable()`), and a package's public look (`publicView()`) ends the theme's chain
 
 ## Conventions
 

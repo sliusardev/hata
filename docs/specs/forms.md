@@ -1062,6 +1062,7 @@ parent in one transaction. It returns the internal `Relationships\HasManyRepeate
 | `schema(array $fields)` | the row fields: `TextInput`, `Textarea`, `DatePicker`, `Toggle`, `Select` (not a relationship one) and `ColorPicker` only (`HasManyRepeater::SUB_FIELDS`); none named `id` or like the order column. A `TextInput` may be `unique()` here (v0.41.0): checked over the related table ([resources](resources.md)) |
 | `orderColumn(string $column = 'sort')` | the child's column that keeps the rows' order; a drag rewrites it |
 | `reorderable(bool $condition = true)` | the rows change places by a drag or up and down (on by default); `false` draws neither and hides the `reorder` row action (a forged call is a 403) |
+| `minItems(int $rows)` | the fewest rows (none unless set; may be given before `relationship()`; v0.42.0) |
 | `maxItems(int $rows)` | the most rows (100 unless set, or the value given before `relationship()`) |
 | `sharedByTranslations(bool $condition = true)` | after `relationship()`: the rows belong to the group of translations, one set for every language ([resources](resources.md), "Rows shared by the translations") |
 

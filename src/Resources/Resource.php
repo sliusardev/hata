@@ -425,8 +425,19 @@ abstract class Resource
     }
 
     /**
-     * The actions beside the list's search and filters, an override map over Hata's built-in `emptyTrash` (the Trash
-     * tab's), as `recordActions()`; a module's `Hata::toolbarActions('resources.<key>')`.
+     * The column that keeps the records' order by hand (Filament's name), or null for none: "Order" beside the list's
+     * search then opens the whole list of one language to be dragged (`ReorderRecords`), for a user who may edit. An
+     * integer column of the model; sort by it too (`defaultSort()`, ascending). A new record's number is the
+     * site's to give. Not for a tree (`treeRelation()`), whose list has an order of its own, nor a group.
+     */
+    public function reorderable(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * The actions beside the list's search and filters, an override map over Hata's built-ins `emptyTrash` (the Trash
+     * tab's) and `reorder` (`reorderable()`), as `recordActions()`; a module's `Hata::toolbarActions('resources.<key>')`.
      *
      * @return array<array-key, mixed>
      */

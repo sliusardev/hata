@@ -371,6 +371,9 @@ removed ones deleted.
   placement, a row named by its index; changed by the repeater's `addAction()`, `deleteAction()`, `reorderAction()`);
   `reorderable(false)` draws neither and hides `reorder` (a forged call is a 403). A read-only form has none of them
   (a 404). Nothing is stored before Save.
+- `minItems(n)` (v0.42.0): the fewest rows (none unless set), given before or after `relationship()`; the error stands under the
+  rows (`children.<relation>`). A new record then needs its rows from code too; a save of a stored record that does not
+  name them keeps what it has, and a translation joining a group with shared rows needs none of its own.
 - `maxItems(n)`: the most rows the form takes (100 unless set).
 - A row's sub-fields sit side by side when the row itself is wide enough (about 11rem a field, a container query),
   and one under another below that, in a narrow main column as on a phone.
@@ -967,6 +970,7 @@ through its member; a site may use one in its own map (`DeleteAction::make()` re
 | record | `delete` | confirmed in a modal that names the record (and on a tree how many records go with it); a record that may not go (`deletionDenial()`, a role in use) shows why, without a submit; not in the trash |
 | record | `restore`, `forceDelete` | in the Trash tab only |
 | bulk | `delete`, `publish`, `unpublish`; trash: `restore`, `forceDelete` | each selected record the user may act on; the toast counts the done and the kept ones |
+| toolbar | `reorder` | "Order", on a `reorderable()` resource ("Order by hand" below; v0.42.0) |
 | toolbar | `emptyTrash` | in the Trash tab without a search, while it holds something the user may delete |
 | header (`index`) | `create` | a primary button to the create page (labelled by `createLabel()`), for a user who may `create`; not on a group's list, which keeps its members' own create control (`createMembers()`) |
 | header (`index`), bulk | `export` | with an exporter (`$exporter`), for users with `<key>.export`: the list or the ticked rows in a file ([exports](exports.md)) |
@@ -1099,6 +1103,39 @@ apart.
 **Cost.** The page query, the count, and one query per eager-loaded relation, whatever the number of rows; a
 relation filter's options add one query, an image column one query for the page's files. Hata's own tests assert it
 with `AssertsListQueries`.
+
+### Order by hand
+
+`reorderable(): ?string` (v0.42.0, Filament's name; null by default) names the integer column that keeps the records' order.
+
+```php
+public function reorderable(): ?string
+{
+    return 'position';
+}
+
+public function defaultSort(): array
+{
+    return ['position', 'asc'];
+}
+```
+
+- **"Order"** in the list's toolbar opens the whole list of one language in place of the table
+  (`partials/admin/resources/reorder`), with a language select on a multilingual site. A record moves by a drag of its handle, by the
+  keyboard on it and by the up and down buttons (the shared drag, [admin-extensions](admin-extensions.md), "Drag to
+  reorder"); each move is one request, saved at once. "Done" goes back.
+- **Offered** to a user who may `edit`, on a tab that does not narrow, unsearched, unfiltered (the language aside), with more
+  than one record. Not on a tree (its list has an order of its own) nor on a group. A site renames or removes it as any built-in
+  (`toolbarActions()`: `'reorder' => false`).
+- **`Hata\Actions\Resources\ReorderRecords`** does the move: `handle($actor, $resource, $locale, $id, $to)`, the place counted from
+  0. The list is what `recordQuery()` shows the user, live records only; `edit` is needed on every record of it, since any number may change.
+  It is numbered 1, 2, 3 …; a record's number goes to all its translations, trashed ones too. Only the numbers that changed are written,
+  without model events, and `updated_at` stays: an order is no change of the records.
+- **At most 200 records** (`ReorderRecords::LIMIT`): all of them are read and drawn. A longer list says so.
+- A new record's number is the site's to give (its model's `creating` event).
+- **Cost**: nothing until "Order" is opened. Open, one query for the list; a move adds a locking read and one `UPDATE` per
+  changed number.
+- A list page a site replaces (`getPages()`) with a view of its own draws the order itself, while `$this->reordering` is true.
 
 ## View on site
 
@@ -2357,6 +2394,8 @@ selects columns itself; Hata uses it as a subquery and joins it (a menu's links)
 | `getPublicRecordsQuery($record)` | the records of the first resource `under()` this one filed directly under it | the records on a record's page; null shows none |
 | `publicPerPage()` | 24 | the page size of a list of the resource's records (at its base, and under a parent's page: the records' resource decides) |
 | `template($record)` / `listTemplate()` | null | a view of the theme chosen in code (below) |
+| `publicView($record)` / `publicListView()` | null | the resource's own view behind the theme's (below; v0.42.0) |
+| `getPublicAncestors($record, $ancestors)` | `$ancestors` | the records above it, when the address does not show them all (below; v0.42.0) |
 | `publicViewData($record)` / `publicListViewData()` | `[]` | extra variables, merged over Hata's |
 | `publicMeta($record, $meta)` | nothing | the head, after Hata filled it |
 | `getPublicPages()` | `[]` | replacing the page whole |
@@ -2389,6 +2428,9 @@ one). Each record links to its page with
 **Ancestors** are the public records at the prefixes of the record's path, one query per resource that may hold them
 (its own when it is a tree, and each resource up its `under()` chain; one for a catalogue's item or section), by
 `whereIn(path, prefixes)` in its language: none for a record at the top. A draft ancestor is left out of the trail.
+`getPublicAncestors($record, $ancestors)` has the last word (v0.42.0): a resource whose tree is not in its addresses (flat addresses
+over nested categories) returns them completed, root first, and the trail, its structured data and `ancestors` follow. It is
+called once per record page; a query in it is one more per page. Give public records only, since each is linked.
 
 **The list** at a bare base gets `resource` and `records` (a `LengthAwarePaginator` of `getPublicListQuery()`, the
 current language, in `defaultSort()`, `publicPerPage()` a page, each with `publicImage`).
@@ -2414,7 +2456,10 @@ theme without positions costs nothing.
 **Views.** `ThemeViews::resource()`: `theme::resources.<key>.<template($record)>` (a key, `ThemeRepository::isKey()`,
 other than `show` and `list`, else skipped; a name the theme lacks falls through) → `theme::resources.<key>.show` →
 `hata::site.resource`. `ThemeViews::resourceList()`: `theme::resources.<key>.<listTemplate()>` →
-`theme::resources.<key>.list` → `hata::site.resource-list`. The built-in views are plain Blade in `site.css`, in the
+`theme::resources.<key>.list` → `hata::site.resource-list`. A resource may name its own last step (v0.42.0): `publicView($record)`
+and `publicListView()` give a whole view name (`shop::site.product`) used instead of Hata's, so a package brings a look
+that a theme still replaces; it also draws the page when the theme's view throws. Such a view may extend `hata::layouts.site`
+and add its stylesheet with `@push('head')`. The built-in views are plain Blade in `site.css`, in the
 look of `site.entry` and `site.list`, sharing their partials (`partials/site/record-cards`, `card`, `pagination`,
 `breadcrumbs`, `preview-strip`, `edit-link`, and `field-value` for a field row). No query in any of them. The pager's
 "Previous" and "Next" are `hata::public.pager.*`, a group for the public pages of any source.

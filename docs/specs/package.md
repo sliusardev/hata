@@ -103,6 +103,18 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.42.0 (order by hand, a package's own public views)
+
+Decision 138; the reference is [resources](resources.md). To update: `composer update sliusardev/hata`, then
+`php artisan vendor:publish --tag=hata-assets --force`. No migration, no permission.
+
+- **`Resource::reorderable()`**: "Order" over a list opens it to be dragged.
+- **`Resource::publicView()`, `publicListView()`**: a package's own look of its public pages, behind the theme's; `@stack('head')` in
+  the built-in site layout takes its stylesheet (a site that overrides `layouts/site` adds the line).
+- **`Resource::getPublicAncestors()`**: the trail of a tree the address does not show.
+- **`minItems()`** works on a relationship `Repeater`. It was dropped without a word when given before `relationship()`: a
+  form that has it now asks for its rows.
+
 ### What changed for v0.40.0 (sign-in pages)
 
 Decision 136; the reference is [account](account.md#sign-in-pages). To update: `composer update sliusardev/hata`, then

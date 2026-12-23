@@ -398,8 +398,8 @@ overrides in `resources/views/vendor/hata/site/…` keep working.
 | Home, a home record exists in some language, none is public here | `unpublishedHome($key, …)` | `theme::home.unpublished.<HomeType::unpublishedTemplate($locale)>` → `theme::home.unpublished.default` → `theme::home` (`$record` null) → `hata::site.home-plain` |
 | Home, no home record anywhere (or the home type is off) | `home(null, 'hata::site.home')` | `theme::home` (`$record` null) → `hata::site.home` (the introduction) |
 | An error on a public address | `error($status)` | `theme::errors.<status>` → null (Laravel's own page); see "Error pages" |
-| A resource's record | `resource($resource, $record)` | `theme::resources.<key>.<template>` → `theme::resources.<key>.show` → `hata::site.resource` |
-| A resource's list at its base | `resourceList($resource)` | `theme::resources.<key>.<listTemplate>` → `theme::resources.<key>.list` → `hata::site.resource-list` |
+| A resource's record | `resource($resource, $record)` | `theme::resources.<key>.<template>` → `theme::resources.<key>.show` → the resource's own `publicView()` → `hata::site.resource` |
+| A resource's list at its base | `resourceList($resource)` | `theme::resources.<key>.<listTemplate>` → `theme::resources.<key>.list` → the resource's own `publicListView()` → `hata::site.resource-list` |
 | The page after a message sent through a public form | `formThanks()` | `theme::forms.thanks` (gets `$form`) → `hata::site.form-thanks` ([inbox](inbox.md)) |
 
 A resource's `<template>` step is chosen in code, not by an editor: `Resource::template($record)` (`listTemplate()`

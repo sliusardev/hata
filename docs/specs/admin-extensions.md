@@ -824,6 +824,7 @@ resource's own override map (`recordActions()`: `'viewOnSite' => false`). Labels
 | record | `restore` / `forceDelete` | `RestoreRecord` / `ForceDeleteRecord` (asks first), in the Trash tab only |
 | bulk | `delete`, `publish`, `unpublish` | as the record ones, for each selected record (one refused is kept and counted), not in a trash |
 | bulk | `restore`, `forceDelete` | in the Trash tab only |
+| toolbar | `reorder` | "Order" on a `reorderable()` resource: its list of one language, dragged (`ReorderRecords`; [resources](resources.md), "Order by hand") |
 | toolbar | `emptyTrash` | `EmptyRecordTrash`, confirmed, in the Trash tab without a search, while it holds something the user may delete |
 
 | Registry | Target | Key | Order | What |
