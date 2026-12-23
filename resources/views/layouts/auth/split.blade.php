@@ -1,45 +1,45 @@
+{{-- The sign-in pages in two halves: the picture (or the site's colour) with the heading and text, and the form; on a phone the form alone. --}}
+@php
+    $authPage = app(\Hata\Support\Auth\AuthPage::class);
+    $image = $authPage->image();
+    $heading = $authPage->heading() ?? site_name();
+    $text = $authPage->text();
+@endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="dark">
     <head>
-        @include('hata::partials.head')
+        @include('hata::partials.auth-head')
     </head>
     <body class="min-h-screen bg-white antialiased dark:bg-linear-to-b dark:from-neutral-950 dark:to-neutral-900">
-        <div class="relative grid h-dvh flex-col items-center justify-center px-8 sm:px-0 lg:max-w-none lg:grid-cols-2 lg:px-0">
-            <div class="bg-muted relative hidden h-full flex-col p-10 text-white lg:flex dark:border-e dark:border-neutral-800">
-                <div class="absolute inset-0 bg-neutral-900"></div>
-                <a href="{{ home_url() }}" class="relative z-20 flex items-center text-lg font-medium" wire:navigate>
-                    <span class="flex h-10 w-10 items-center justify-center rounded-md">
-                        <x-hata::site-logo variant="dark" class="me-2 h-7" />
-                    </span>
-                    {{ config('app.name', 'Laravel') }}
+        <div class="grid min-h-dvh lg:grid-cols-2">
+            <div class="relative hidden overflow-hidden text-white lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col" style="background: linear-gradient(to bottom right, color-mix(in oklab, var(--color-accent) 35%, #0a0a0a), #0a0a0a)" data-test="auth-aside">
+                @if ($image)
+                    <x-hata::auth-picture :image="$image" />
+                    <div class="absolute inset-x-0 top-0 h-40 bg-linear-to-b from-black/35 to-transparent"></div>
+                @endif
+
+                <a href="{{ home_url() }}" class="relative self-start p-10 xl:p-14" wire:navigate>
+                    <x-hata::site-logo variant="dark" class="h-10" />
+                    <span class="sr-only">{{ config('app.name', 'Laravel') }}</span>
                 </a>
 
-                @php
-                    [$message, $author] = str(Illuminate\Foundation\Inspiring::quotes()->random())->explode('-');
-                @endphp
-
-                <div class="relative z-20 mt-auto">
-                    <blockquote class="space-y-2">
-                        <flux:heading size="lg">&ldquo;{{ trim($message) }}&rdquo;</flux:heading>
-                        <footer><flux:heading>{{ trim($author) }}</flux:heading></footer>
-                    </blockquote>
+                {{-- the shade is the text's own, so it grows with the text and leaves the rest of the picture clear --}}
+                <div @class(['relative mt-auto space-y-4 p-10 xl:p-14', 'bg-linear-to-t from-black/85 via-black/65 via-55% to-transparent pt-36! xl:pt-36!' => $image])>
+                    <p class="max-w-xl text-3xl font-semibold tracking-tight text-balance xl:text-4xl">{{ $heading }}</p>
+                    @if ($text)
+                        <p class="max-w-xl text-lg/relaxed whitespace-pre-line text-white/85">{{ $text }}</p>
+                    @endif
                 </div>
             </div>
-            <div class="w-full lg:p-8">
-                <div class="mx-auto flex w-full flex-col justify-center space-y-6 sm:w-[350px]">
-                    <a href="{{ home_url() }}" class="z-20 flex flex-col items-center gap-2 font-medium lg:hidden" wire:navigate>
-                        <x-hata::site-logo class="h-9" />
 
-                        <span class="sr-only">{{ config('app.name', 'Laravel') }}</span>
-                    </a>
+            <div class="flex flex-col items-center justify-center p-6 sm:p-10">
+                <div class="w-full max-w-sm space-y-6">
+                    <x-hata::auth-logo class="lg:hidden" />
                     {{ $slot }}
                 </div>
             </div>
         </div>
 
-        <x-hata::notifications.toasts />
-        <x-hata::notifications.flash />
-
-        @fluxScripts
+        @include('hata::partials.auth-scripts')
     </body>
 </html>

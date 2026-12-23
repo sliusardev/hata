@@ -133,6 +133,25 @@ return [
 
         /*
         |--------------------------------------------------------------------------
+        | Sign-in Pages
+        |--------------------------------------------------------------------------
+        |
+        | The frame around the forms of the six sign-in pages: `layout` is
+        | 'simple', 'card' or 'split'; `image` a media library id; `heading` and
+        | `text` (shown by 'split') a text per language code. All are set in the
+        | site settings, and a theme with an auth.blade.php draws its own frame.
+        |
+        */
+
+        'auth' => [
+            'layout' => 'simple',
+            'image' => null,
+            'heading' => null,
+            'text' => null,
+        ],
+
+        /*
+        |--------------------------------------------------------------------------
         | Content Width And Alignment
         |--------------------------------------------------------------------------
         |

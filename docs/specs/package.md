@@ -103,6 +103,19 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.40.0 (sign-in pages)
+
+Decision 136; the reference is [account](account.md#sign-in-pages). To update: `composer update sliusardev/hata`, then
+`php artisan vendor:publish --tag=hata-assets --force`. No migration, no permission.
+
+- **Site settings → Appearance → Sign-in pages**: a layout (simple, card, two halves), a picture, a heading and a text per language. A site
+  that changes nothing looks as before.
+- **Themes**: `auth.blade.php` draws the frame of all six pages, with `@hataAuthHead` and `@hataAuthScripts` ([theme guide](../theme-guide.md)).
+- **Config** `hata.panel.auth` (`layout`, `image`, `heading`, `text`).
+- **Forms**: `Radio::optionPreview()`, a drawing in each card.
+- The sign-in pages are `noindex`. The split layout no longer shows a random quote.
+- The folder of the kept sitemap (`storage/framework/hata-sitemap`) has a `.gitignore` of its own.
+
 ### What changed for v0.39.2
 
 To update: `composer update sliusardev/hata`, then `php artisan migrate`, and restart the queue workers (`queue:restart`): the cached site

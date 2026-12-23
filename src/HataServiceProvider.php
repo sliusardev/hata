@@ -131,6 +131,7 @@ use Hata\Support\Admin\PageWidgets;
 use Hata\Support\Admin\TopbarItem;
 use Hata\Support\Assets\HataAssets;
 use Hata\Support\Assets\HataVite;
+use Hata\Support\Auth\AuthPage;
 use Hata\Support\Config\HataConfig;
 use Hata\Support\Content\BodySanitizer;
 use Hata\Support\Content\BuilderBlocks;
@@ -359,6 +360,7 @@ class HataServiceProvider extends ServiceProvider
         $this->app->scoped(BellRefresh::class);
         $this->app->scoped(Themes::class);
         $this->app->scoped(ThemeViews::class);
+        $this->app->scoped(AuthPage::class);
         $this->app->scoped(HataVite::class, fn ($app): HataVite => HataAssets::makeVite(
             $app->bound('hata.hot_file') ? $app->make('hata.hot_file') : Hata::path('hot'),
         ));
@@ -425,6 +427,12 @@ class HataServiceProvider extends ServiceProvider
         // Logo
         $settings->define('logo_light', 'hata.panel.logo.light', 'int');
         $settings->define('logo_dark', 'hata.panel.logo.dark', 'int');
+
+        // Sign-in pages
+        $settings->define('auth_layout', 'hata.panel.auth.layout');
+        $settings->define('auth_image', 'hata.panel.auth.image', 'int');
+        $settings->define('auth_heading', 'hata.panel.auth.heading', 'array');
+        $settings->define('auth_text', 'hata.panel.auth.text', 'array');
 
         // Colors
         $settings->define('color_scheme', 'hata.panel.colors.scheme');
@@ -977,6 +985,8 @@ class HataServiceProvider extends ServiceProvider
         Blade::directive('hataBlocks', fn (string $position): string => '<?php echo app(\\'.Blocks::class."::class)->render({$position}); ?>");
         Blade::directive('hataBuilder', fn (string $arguments): string => '<?php echo app(\\'.BuilderBlocks::class."::class)->render({$arguments}); ?>");
         Blade::if('hataFeature', fn (string $key): bool => Hata::features()->active($key));
+        Blade::directive('hataAuthHead', fn (): string => "<?php echo view('hata::partials.auth-head', ['title' => \$title ?? null, 'layers' => true])->render(); ?>");
+        Blade::directive('hataAuthScripts', fn (): string => "<?php echo view('hata::partials.auth-scripts')->render(); ?>");
         Blade::directive('hataFonts', fn (): string => '<?php echo \\'.HataAssets::class.'::fonts(); ?>');
     }
 

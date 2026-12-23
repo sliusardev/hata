@@ -3,21 +3,14 @@
 namespace Hata\Actions\Settings;
 
 use Hata\Contracts\HataUser;
-use Hata\Models\Media;
-use Hata\Models\MediaUsage;
-use Hata\Models\Setting;
-use Hata\Rules\MediaSelection;
 use Hata\Support\Settings\SiteLogo;
-use Hata\Support\Settings\SiteSettings;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 class SetLogo
 {
-    public function __construct(private SiteSettings $settings) {}
+    public function __construct(private SettingImage $image) {}
 
     /**
      * Use a library image as the light or dark logo and record where it is used.
@@ -32,18 +25,7 @@ class SetLogo
             throw new InvalidArgumentException("Unknown logo variant [{$variant}].");
         }
 
-        // Without media.view a file can't be browsed, so only the logo already in place may be kept.
-        if (config("hata.panel.logo.{$variant}") !== $mediaId) {
-            Gate::forUser($actor)->authorize('viewAny', Media::class);
-        }
-
-        Validator::make(
-            ['media' => $mediaId],
-            ['media' => [new MediaSelection(accept: 'image', multiple: false, extensions: SiteLogo::EXTENSIONS)]],
-            attributes: ['media' => __("hata::site_settings.logo.{$variant}")],
-        )->validate();
-
-        $this->assign($variant, $mediaId);
+        $this->image->set($actor, "logo_{$variant}", $mediaId, SiteLogo::EXTENSIONS, (string) __("hata::site_settings.logo.{$variant}"));
     }
 
     /**
@@ -52,10 +34,6 @@ class SetLogo
      */
     public function assign(string $variant, int $mediaId): void
     {
-        DB::transaction(function () use ($variant, $mediaId): void {
-            $this->settings->put(["logo_{$variant}" => $mediaId]);
-
-            MediaUsage::sync(Setting::query()->where('key', "logo_{$variant}")->firstOrFail(), "logo_{$variant}", [$mediaId]);
-        });
+        $this->image->assign("logo_{$variant}", $mediaId);
     }
 }

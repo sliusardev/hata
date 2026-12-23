@@ -62,6 +62,11 @@ class SitemapFile
             return null;
         }
 
+        // the folder is the site's storage, but none of the ones Laravel's own .gitignore names
+        if (! is_file(dirname($path).'/.gitignore')) {
+            @file_put_contents(dirname($path).'/.gitignore', "*\n");
+        }
+
         $lock = @fopen($path.'.lock', 'c');
 
         if ($lock === false) {

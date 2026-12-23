@@ -1473,7 +1473,7 @@ details are not fixed yet.
 | `Select::multiple()` | planned |
 | `Checkbox` | `Toggle`; planned |
 | `CheckboxList` | the same name (fixed options, or `relationship()` on a `belongsToMany`) |
-| `Radio` | the same name (a `Select` underneath; with Hata's `cards()` and `swatches()`) |
+| `Radio` | the same name (a `Select` underneath; with Hata's `cards()`, `swatches()` and `optionPreview('view')`, a Blade view with the option's `$value` drawn at the top of each card) |
 | `ToggleButtons` | `Radio::cards()` |
 | `TagsInput` | planned (a content type files records under terms through a taxonomy) |
 | `KeyValue` | a `Repeater` with two `TextInput`s; planned |
@@ -1499,7 +1499,7 @@ details are not fixed yet.
 
 Hata's own, with no Filament counterpart: `MediaFile`, `Gallery`, `Link`, `MenuItems`, `shared()`, `translatable()`,
 `aside()`, `Placeholder::blade()`, `Select::searchableInList()`,
-`Textarea::recommendedLength()`, `Radio::cards()`/`swatches()`, `Slider::rangeLabels()` and the automatic search of a long
+`Textarea::recommendedLength()`, `Radio::cards()`/`swatches()`/`optionPreview()`, `Slider::rangeLabels()` and the automatic search of a long
 `Select`.
 
 ## Cost per request

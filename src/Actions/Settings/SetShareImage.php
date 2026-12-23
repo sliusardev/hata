@@ -3,20 +3,12 @@
 namespace Hata\Actions\Settings;
 
 use Hata\Contracts\HataUser;
-use Hata\Models\Media;
-use Hata\Models\MediaUsage;
-use Hata\Models\Setting;
-use Hata\Rules\MediaSelection;
 use Hata\Support\Seo\PageMeta;
-use Hata\Support\Settings\SiteSettings;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 class SetShareImage
 {
-    public function __construct(private SiteSettings $settings) {}
+    public function __construct(private SettingImage $image) {}
 
     /**
      * Use a library image as the site's image for sharing and record where it is used.
@@ -25,23 +17,6 @@ class SetShareImage
      */
     public function handle(HataUser $actor, int $mediaId): void
     {
-        Gate::forUser($actor)->authorize('settings.edit');
-
-        // Without media.view a file can't be browsed, so only the image already in place may be kept.
-        if (config('hata.seo.image') !== $mediaId) {
-            Gate::forUser($actor)->authorize('viewAny', Media::class);
-        }
-
-        Validator::make(
-            ['media' => $mediaId],
-            ['media' => [new MediaSelection(accept: 'image', multiple: false, extensions: PageMeta::IMAGE_EXTENSIONS)]],
-            attributes: ['media' => __('hata::site_settings.seo.image')],
-        )->validate();
-
-        DB::transaction(function () use ($mediaId): void {
-            $this->settings->put(['og_image' => $mediaId]);
-
-            MediaUsage::sync(Setting::query()->where('key', 'og_image')->firstOrFail(), 'og_image', [$mediaId]);
-        });
+        $this->image->set($actor, 'og_image', $mediaId, PageMeta::IMAGE_EXTENSIONS, (string) __('hata::site_settings.seo.image'));
     }
 }

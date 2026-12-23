@@ -3,7 +3,7 @@
     and $readOnly; optional $fieldLabel and $optionLabel (a closure translating an option's label or description, for a
     theme's settings), $record and $context. Native radio inputs sharing one name: the arrow keys move between them
     and Tab leaves the group. Stacked, in a row (inline()) or as cards (cards(), in the grid of columns()) with the
-    option's swatches, label and description, the chosen card ringed in the accent colour. The options
+    option's drawing (optionPreview()), swatches, label and description, the chosen card ringed in the accent colour. The options
     disableOptionWhen() names are drawn disabled; the hint is drawn under the label, the error once under the options.
 --}}
 @php
@@ -51,6 +51,9 @@
                     @disabled($optionDisabled)
                     @class(['sr-only' => $field->asCards, 'mt-0.5 size-4 shrink-0 accent-accent' => ! $field->asCards])
                 />
+                @if ($field->asCards && $field->optionPreview !== null)
+                    @include($field->optionPreview, ['value' => (string) $value])
+                @endif
                 @if ($optionSwatches !== [])
                     <span class="flex items-center gap-1" aria-hidden="true">
                         @foreach ($optionSwatches as $swatch)

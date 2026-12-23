@@ -40,7 +40,7 @@
 @endif
 @include('hata::partials.color-scheme')
 @fluxAppearance
-@if (app(\Hata\Panels\Panels::class)->hasLightOnlyPanel())
-    {{-- a panel is always light (darkMode(false)): on its pages (<html data-hata-light>, also after wire:navigate swaps it) the stored appearance is neither applied nor saved --}}
+@if (app(\Hata\Panels\Panels::class)->hasLightOnlyPanel() || ($authPage ?? false))
+    {{-- a panel is always light (darkMode(false)), or a theme's sign-in page is: on its pages (<html data-hata-light>, also after wire:navigate swaps it) the stored appearance is neither applied nor saved --}}
     <script>(apply => window.Flux.applyAppearance = appearance => document.documentElement.hasAttribute('data-hata-light') ? document.documentElement.classList.remove('dark') : apply(appearance))(window.Flux.applyAppearance); if (document.documentElement.hasAttribute('data-hata-light')) document.documentElement.classList.remove('dark')</script>
 @endif

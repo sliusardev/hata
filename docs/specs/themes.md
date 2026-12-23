@@ -25,6 +25,7 @@ themes/nyam/
   home/<key>.blade.php            templates of the published home, listed from the files (no manifest entry)
   home/unpublished/default.blade.php, home/unpublished/<key>.blade.php   the home not published in a language
   errors/<status>.blade.php       public error pages (404, 500, 503, ...)
+  auth.blade.php                  the frame of the sign-in pages (optional)
   builder/<type>.blade.php, builder/<field>/<type>.blade.php   a Builder field's blocks (@hataBuilder)
   partials/                       anything the theme includes
   lang/<locale>/<group>.php       the theme's strings: __('theme::<group>.<key>') (Laravel's namespaced layout)
@@ -533,6 +534,15 @@ Cost and privacy: deciding the theme reads the settings already loaded (no query
 many queries with a theme as without, for a theme whose 404 prints no block position; a 404 whose layout prints
 positions pays the blocks' queries, at most three, decision 87 and "Blocks in a theme" below); nothing touches the session, so a 404 answered before the session still starts
 none and sets no cookie (decision 59; asserted).
+
+### The sign-in pages (`auth.blade.php`)
+
+`ThemeViews::auth()` → `theme::auth` for all six sign-in pages ([account](account.md#sign-in-pages); decision 136), else the layout from the settings. The
+file is looked for in the folder of the theme in use, so a theme without it is not booted there; a preview does not count, and neither
+does the admin. A whole page around `$slot`, Hata's form; `$title`, `$page`, `$image`, `$heading` and `$text` beside it. `@hataAuthHead` (with
+the order of the CSS layers, the theme's own CSS in `site`) and `@hataAuthScripts` print what the form needs. A view that throws is logged once a
+day and the layout from the settings is drawn (`BlockView` puts the page's view state back). A complete example is in the
+[theme guide](../theme-guide.md). `hata:theme` writes none.
 
 ### What a template receives (the contract)
 

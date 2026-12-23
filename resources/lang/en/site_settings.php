@@ -236,6 +236,23 @@ return [
         'usage_dark' => 'Site logo (dark)',
     ],
 
+    'auth' => [
+        'heading' => 'Sign-in pages',
+        'description' => 'How the pages for signing in, registering, a forgotten password and the two-factor code look. A theme may draw them in its own way.',
+        'layout' => 'Layout',
+        'layouts' => [
+            'simple' => 'Simple',
+            'card' => 'Card',
+            'split' => 'Two halves',
+        ],
+        'image' => 'Picture',
+        'image_hint' => 'JPG, PNG or WebP. Behind the form, or in the other half of the page with “Two halves”. On a phone, “Two halves” shows only the form.',
+        'title' => 'Heading',
+        'title_hint' => 'Over the picture. Without it the site name is shown.',
+        'text' => 'Text',
+        'usage' => 'Picture of the sign-in pages',
+    ],
+
     'colors' => [
         'heading' => 'Colors',
         'description' => 'The color scheme of the admin panel and the sign-in pages: buttons, links, the active menu item, switches, the sidebar and the logo tile, in the light and the dark theme.',

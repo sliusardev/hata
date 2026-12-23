@@ -4,6 +4,7 @@ namespace Hata\Livewire\Admin\Settings;
 
 use Hata\Actions\Settings\RemoveLogo;
 use Hata\Actions\Settings\SetLogo;
+use Hata\Actions\Settings\SettingImage;
 use Hata\Actions\Settings\UpdateSiteSettings;
 use Hata\Contracts\HataUser;
 use Hata\Forms\Components\ColorPicker;
@@ -12,10 +13,14 @@ use Hata\Forms\Components\Placeholder;
 use Hata\Forms\Components\Radio;
 use Hata\Forms\Components\Section;
 use Hata\Forms\Components\Select;
+use Hata\Forms\Components\Textarea;
+use Hata\Forms\Components\TextInput;
 use Hata\Forms\Components\Toggle;
+use Hata\Livewire\Admin\Settings\Concerns\KeepsTextsPerLanguage;
 use Hata\Models\Media;
 use Hata\Notifications\Notification;
 use Hata\Pages\SettingsPage;
+use Hata\Support\Auth\AuthPage;
 use Hata\Support\ColorScheme\ColorScheme;
 use Hata\Support\Media\MediaAcceptance;
 use Hata\Support\Settings\SiteLogo;
@@ -27,7 +32,8 @@ use Livewire\Attributes\Renderless;
 
 /**
  * The Appearance tab of Site settings (`/admin/settings/appearance`, `admin.pages.appearance-settings`): a logo per
- * theme (library images, SVG allowed) and the colour scheme of the admin and the sign-in pages: a preset or a company
+ * theme (library images, SVG allowed), the look of the sign-in pages (a layout, a picture, and a heading and text per
+ * content language shown for "Split" only) and the colour scheme of the admin and the sign-in pages: a preset or a company
  * colour with a base gray (shown for "Custom" only, without a request), and the tinted sidebar (not for "Neutral").
  *
  * Logos and colours are stored together or not at all: a refused logo (its file, its format, `media.view` for a new
@@ -46,6 +52,8 @@ use Livewire\Attributes\Renderless;
  */
 final class AppearanceSettingsPage extends SettingsPage
 {
+    use KeepsTextsPerLanguage;
+
     /**
      * @var list<string>
      */
@@ -82,6 +90,14 @@ final class AppearanceSettingsPage extends SettingsPage
 
         $custom = "\$get('color_scheme') === '".ColorScheme::CUSTOM."'";
 
+        $layouts = [];
+
+        foreach (AuthPage::LAYOUTS as $layout) {
+            $layouts[$layout] = "hata::site_settings.auth.layouts.{$layout}";
+        }
+
+        $split = "\$get('auth_layout') === 'split'";
+
         return [
             Section::make('hata::site_settings.logo.heading')->description('hata::site_settings.logo.description')->columns(['sm' => 2])->schema([
                 Placeholder::make('logo_preview_light')->label('hata::site_settings.logo.light')->blade('hata::partials.admin.settings.logo-preview'),
@@ -89,6 +105,31 @@ final class AppearanceSettingsPage extends SettingsPage
                 $this->logoField('light'),
                 $this->logoField('dark'),
                 Placeholder::make('logo_requirements')->blade('hata::partials.admin.settings.logo-requirements')->columnSpan('full'),
+            ]),
+            Section::make('hata::site_settings.auth.heading')->description('hata::site_settings.auth.description')->schema([
+                Radio::make('auth_layout')
+                    ->label('hata::site_settings.auth.layout')
+                    ->options($layouts)
+                    ->cards()
+                    ->columns(['default' => 1, 'sm' => 3])
+                    ->optionPreview('hata::partials.admin.settings.auth-layout-drawing')
+                    ->required(),
+                MediaFile::make('auth_image')
+                    ->label('hata::site_settings.auth.image')
+                    ->helperText('hata::site_settings.auth.image_hint')
+                    ->accept('image')
+                    ->extensions(AuthPage::IMAGE_EXTENSIONS),
+                TextInput::make('auth_heading')
+                    ->label('hata::site_settings.auth.title')
+                    ->helperText('hata::site_settings.auth.title_hint')
+                    ->translatable()
+                    ->maxLength(80)
+                    ->visibleJs($split),
+                Textarea::make('auth_text')
+                    ->label('hata::site_settings.auth.text')
+                    ->translatable()
+                    ->maxLength(300)
+                    ->visibleJs($split),
             ]),
             Section::make('hata::site_settings.colors.heading')->description('hata::site_settings.colors.description')->columns(['sm' => 2])->schema([
                 Radio::make('color_scheme')
@@ -122,7 +163,7 @@ final class AppearanceSettingsPage extends SettingsPage
     }
 
     /**
-     * The logos are the files chosen (a setting whose file is gone opens an empty slot); a company colour that is not
+     * The logos and the sign-in pages' picture are the files chosen (a setting whose file is gone opens an empty slot); a company colour that is not
      * one yet opens as Hata's blue.
      */
     protected function mutateFormDataBeforeFill(array $data): array
@@ -130,6 +171,9 @@ final class AppearanceSettingsPage extends SettingsPage
         foreach (SiteLogo::VARIANTS as $variant) {
             $data["logo_{$variant}"] = SiteLogo::own($variant)?->id;
         }
+
+        $data['auth_layout'] = app(AuthPage::class)->layout();
+        $data['auth_image'] = app(AuthPage::class)->image()?->id;
 
         $data['color_accent'] = ColorScheme::isHexColor($data['color_accent'] ?? null) ? $data['color_accent'] : '#2563eb';
 
@@ -157,7 +201,7 @@ final class AppearanceSettingsPage extends SettingsPage
     }
 
     /**
-     * The logos through `SetLogo`/`RemoveLogo` (the file's checks, its usage), the colours through
+     * The logos through `SetLogo`/`RemoveLogo` and the sign-in pages' picture through `SettingImage` (the file's checks, its usage), the rest through
      * `UpdateSiteSettings`, inside the save's one transaction: a refused logo rolls everything back.
      */
     protected function persist(array $changed): void
@@ -188,10 +232,35 @@ final class AppearanceSettingsPage extends SettingsPage
             }
         }
 
-        $colors = array_diff_key($changed, array_flip(self::LOGO_FIELDS));
+        if (array_key_exists('auth_image', $changed)) {
+            $this->persistAuthImage($actor, $changed['auth_image'] === null ? null : (int) $changed['auth_image']);
+        }
 
-        if ($colors !== []) {
-            app(UpdateSiteSettings::class)->handle($actor, $colors);
+        foreach (['auth_heading' => 'heading', 'auth_text' => 'text'] as $key => $config) {
+            if (array_key_exists($key, $changed)) {
+                $changed[$key] = $this->perLanguage("hata.panel.auth.{$config}", $changed[$key]);
+            }
+        }
+
+        $rest = array_diff_key($changed, array_flip([...self::LOGO_FIELDS, 'auth_image']));
+
+        if ($rest !== []) {
+            app(UpdateSiteSettings::class)->handle($actor, $rest);
+        }
+    }
+
+    private function persistAuthImage(HataUser $actor, ?int $mediaId): void
+    {
+        if ($mediaId === null) {
+            app(SettingImage::class)->remove($actor, 'auth_image');
+
+            return;
+        }
+
+        try {
+            app(SettingImage::class)->set($actor, 'auth_image', $mediaId, AuthPage::IMAGE_EXTENSIONS, (string) __('hata::site_settings.auth.image'));
+        } catch (ValidationException|AuthorizationException) {
+            throw ValidationException::withMessages(['data.auth_image' => __('hata::media.picker.invalid')]);
         }
     }
 
