@@ -693,7 +693,7 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
      */
     public function fieldReadOnly(Field $field): bool
     {
-        return $this->formFieldReadOnly($field) || ($field->isShared && $this->sharedFieldsLocked);
+        return $this->formFieldReadOnly($field) || (self::isOfTheGroup($field) && $this->sharedFieldsLocked);
     }
 
     /**
@@ -704,8 +704,16 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
     public function sharedFieldsLocked(): bool
     {
         return $this->source !== null
-            && collect($this->form->valueFields())->contains(fn (Field $field): bool => $field->isShared)
+            && collect($this->form->fields())->contains(self::isOfTheGroup(...))
             && ! $this->resource->allows('edit', $this->user(), $this->source);
+    }
+
+    /**
+     * Whether the field holds what every translation shares: a `shared()` value, or rows `sharedByTranslations()`.
+     */
+    private static function isOfTheGroup(Field $field): bool
+    {
+        return $field->isShared || ($field instanceof HasManyRepeater && $field->isSharedByTranslations);
     }
 
     /**
@@ -1404,7 +1412,7 @@ abstract class ResourceFormPage extends Component implements HasActions, HasPage
     private function formErrors(?Model $record): array
     {
         /** @var array<string, list<string>> */
-        return Validator::make(['data' => $this->data, 'children' => $this->children], $this->form->rules($record ?? $this->choosingRecord()), [], $this->form->attributeLabels($this->data))->errors()->toArray();
+        return Validator::make(['data' => $this->data, 'children' => $this->children], $this->form->rules($record ?? $this->choosingRecord(), $this->formContext()), [], $this->form->attributeLabels($this->data))->errors()->toArray();
     }
 
     /**

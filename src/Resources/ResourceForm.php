@@ -464,7 +464,8 @@ class ResourceForm extends Form
      * model holds, within the resource's `scopeFor()` (and, for a `Translatable` model, within the record's language,
      * trashed rows counted); a `BelongsToSelect` holds the key of a record its choices offer (`exists` through its
      * `modifyQueryUsing()` and `scopeFor()`, in the record's language between translatable models); a row's `id` names
-     * a child of the record (none for a new record), read in one query per relation the first time a row carries an id.
+     * a child of the record (none for a new record; for a new translation, the rows its group shares:
+     * `sharedByTranslations()`, through the context's source), read in one query per relation the first time a row carries an id.
      *
      * The record may be an unsaved model with its `locale` set: a new record of a translatable resource, whose language
      * limits `unique()` and the relationships; everything else treats it as no record (a create form).
@@ -494,7 +495,7 @@ class ResourceForm extends Form
 
             $attribute = "children.{$field->relation}";
             $rules = [...$rules, ...$field->rulesAt($attribute)];
-            $rules["{$attribute}.*.id"] = [...self::listAt($rules, "{$attribute}.*.id"), $this->childRule($field, $record)];
+            $rules["{$attribute}.*.id"] = [...self::listAt($rules, "{$attribute}.*.id"), $this->childRule($field, $record ?? ($field->isSharedByTranslations ? $context?->source : null))];
         }
 
         return $rules;
@@ -584,13 +585,20 @@ class ResourceForm extends Form
         $children = [];
 
         foreach ($this->inlineChildren() as $field) {
-            $children[$field->relation] = $record === null || ! $record->exists ? [] : array_map(
-                fn (Model $child): array => $field->formRow($child, Form::storedValue(...)),
-                $field->children($record),
-            );
+            $children[$field->relation] = $record === null || ! $record->exists ? [] : $this->rowsOf($field, $record);
         }
 
         return $children;
+    }
+
+    /**
+     * The saved record's rows of one `HasManyRepeater` field as the form holds them, in their order: one query.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function rowsOf(HasManyRepeater $field, Model $record): array
+    {
+        return array_map(fn (Model $child): array => $field->formRow($child, Form::storedValue(...)), $field->children($record));
     }
 
     /**
@@ -656,8 +664,8 @@ class ResourceForm extends Form
     }
 
     /**
-     * The rule that a row's id names a child of the record through the relation (`validation.exists`): never for a
-     * new record. The children's ids are read once, the first time a row carries one.
+     * The rule that a row's id names a child of the record through the relation (`validation.exists`): never without
+     * one (a new record). The children's ids are read once, the first time a row carries one.
      */
     private function childRule(HasManyRepeater $field, ?Model $record): Closure
     {

@@ -1063,6 +1063,7 @@ parent in one transaction. It returns the internal `Relationships\HasManyRepeate
 | `orderColumn(string $column = 'sort')` | the child's column that keeps the rows' order; a drag rewrites it |
 | `reorderable(bool $condition = true)` | the rows change places by a drag or up and down (on by default); `false` draws neither and hides the `reorder` row action (a forged call is a 403) |
 | `maxItems(int $rows)` | the most rows (100 unless set, or the value given before `relationship()`) |
+| `sharedByTranslations(bool $condition = true)` | after `relationship()`: the rows belong to the group of translations, one set for every language ([resources](resources.md), "Rows shared by the translations") |
 
 Related records that have a form of their own (a resource) are listed under the parent by a relation manager, not by a
 field ([resources](resources.md), "Relation managers"; `asList()` was removed in v0.28.0).

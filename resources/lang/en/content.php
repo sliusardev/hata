@@ -172,6 +172,7 @@ return [
             'move_down' => 'Move down',
             'remove' => 'Remove the row',
             'empty' => 'No rows yet.',
+            'shared' => 'These rows are the same in every language: a change here applies to all translations.',
             'count' => ':count of :max',
             'duplicate' => 'Duplicate',
             'reorder' => 'Reorder',

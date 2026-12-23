@@ -172,6 +172,7 @@ name to this index, in the same commit.
 134. A password protects what it was given for: other sessions end when it changes, and a new address or mail server asks for it again
 135. The finished sitemap is kept on each server under a version of everything it is made of
 136. The frame of the sign-in pages is replaceable (a layout, a picture, a theme's `auth.blade.php`), the form is always Hata's
+137. Rows may belong to a group of translations (`sharedByTranslations()`), and then the group is kept
 
 ## Conventions
 

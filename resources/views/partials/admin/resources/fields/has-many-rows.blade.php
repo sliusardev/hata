@@ -8,6 +8,7 @@
     index as `item`), so the rows change only on the server. Add and Remove are drawn by the shared action button
     (`<x-hata::actions.button>`: label, icon, colour, tooltip, disabled); a disabled reorder draws its arrows disabled
     and no drag.
+    Rows that every translation shares (`sharedByTranslations()`) say so under them on a site with several languages.
     A field that is not `reorderable()`, or holds a single row, draws neither the handle nor up and down and loads no
     drag; the list is keyed by whether it reorders, so the second row added makes it anew, draggable. A new row has no
     id, so a drop sends its index, and the next drag waits for the drop's answer (`sortSent()`).
@@ -116,6 +117,10 @@
     @endif
 
     <flux:error :name="$model" />
+
+    @if ($field->isSharedByTranslations && count(app(Hata\Support\Localization\ContentLocales::class)->activeCodes()) > 1)
+        <flux:text class="text-xs" data-test="has-many-{{ $relation }}-shared">{{ __('hata::content.form.rows.shared') }}</flux:text>
+    @endif
 
     @if ($field->getHelperText() !== null)
         <flux:description>{{ $field->getHelperText() }}</flux:description>

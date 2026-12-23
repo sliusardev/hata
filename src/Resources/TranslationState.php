@@ -17,10 +17,11 @@ final class TranslationState
      * As an empty form: the `shared()` fields hold the source's (the group's) values, a relationship `Select` to a
      * `Translatable` model the translation, in `$locale`, of the record the source points at (else nothing), and every
      * other field its `default()` or nothing. As a copy (`$copy`): every other value of the source as well, media and
-     * relationship rows included (the rows without their ids, so Save inserts them). A `unique()` field starts empty
-     * in both: it names the record in its own language. No field's `afterStateHydrated()` runs. Nothing is written.
-     * One query per relationship `Select` to a `Translatable` model the source points at, and for a copy one per
-     * relationship's rows.
+     * relationship rows included (the rows without their ids, so Save inserts them). Rows shared by the translations
+     * (`sharedByTranslations()`) are the group's own in both, with their ids, so Save updates them. A `unique()` field
+     * starts empty in both: it names the record in its own language. No field's `afterStateHydrated()` runs. Nothing is written.
+     * One query per relationship `Select` to a `Translatable` model the source points at, one per relation of shared
+     * rows, and for a copy one per relationship's rows.
      *
      * @return array{data: array<string, mixed>, children: array<string, list<array<string, mixed>>>}
      */
@@ -56,12 +57,13 @@ final class TranslationState
         }
 
         $children = [];
-        $rows = $copy ? $form->fillChildren($source) : [];
 
         foreach ($form->inlineChildren() as $field) {
-            $children[$field->relation] = array_map(
+            $rows = $copy || $field->isSharedByTranslations ? $form->rowsOf($field, $source) : [];
+
+            $children[$field->relation] = $field->isSharedByTranslations ? $rows : array_map(
                 fn (array $row): array => ['id' => null, ...array_diff_key($row, ['id' => true])],
-                $rows[$field->relation] ?? [],
+                $rows,
             );
         }
 

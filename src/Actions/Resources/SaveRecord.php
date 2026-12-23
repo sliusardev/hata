@@ -68,7 +68,9 @@ class SaveRecord
      * first) by a user who may `edit`; a translation saved by one who may not takes the group's values on its own row
      * and leaves the others alone. A shared field the form does not take (`disabled()`, `hidden()`, `dehydrated()` says
      * no) keeps the group's value on a new translation, never its `default()`. A shared field in a JSON column (`shared.price`) shares the whole column: the sync,
-     * the change check and the copy work on the column (`ResourceForm::storageColumn()`).
+     * the change check and the copy work on the column (`ResourceForm::storageColumn()`). The rows of a
+     * `HasManyRepeater` with `sharedByTranslations()` are the group's in the same way: a new translation updates them
+     * by their ids, and one saved by a user who may not edit its source leaves them as they are.
      *
      * On a `Publishable` model, `$publication` (`status`: `draft` or `published`; `published_at`: a `Y-m-d\TH:i` date
      * in the site's display timezone, or empty; `author_id` where the form shows the author, left out: a saved record keeps
@@ -147,6 +149,15 @@ class SaveRecord
         }
 
         $form = ResourceForm::for($resource);
+        // The rows of a group of translations are the group's: a translation saved by a user who may not edit its source
+        // leaves them alone, whatever the request holds.
+        $sharedRows = $translatable ? array_filter($form->inlineChildren(), fn (HasManyRepeater $field): bool => $field->isSharedByTranslations) : [];
+
+        if ($sharedRows !== [] && $source !== null && ! $resource->allows('edit', $actor, $source)) {
+            $children = array_diff_key($children, array_flip(array_map(fn (HasManyRepeater $field): string => $field->relation, $sharedRows)));
+            $sharedRows = [];
+        }
+
         $context = new FormContext($resource->target(), $resource->contentType(), $actor, $isNew, $resource, $translatable ? ($record?->getAttribute('locale') ?? $locale) : null, $record, $source, array_keys($fixed));
         // A new translatable record is validated in its language (`unique()`, the relationships' choices).
         $validatedFor = $record ?? ($translatable ? $resource->newModel()->setAttribute('locale', $locale) : null);
@@ -185,7 +196,7 @@ class SaveRecord
         $shared = $translatable ? array_values(array_filter($form->valueFields(), fn (Field $field): bool => $field->isShared)) : [];
         // A translation saved by a user who may not edit the group takes its shared values; an editor's writes them.
         $takesShared = $shared !== [] && $source !== null && ! $resource->allows('edit', $actor, $source);
-        $writesShared = $shared !== [] && ! $takesShared && ($isNew ? $source !== null : true);
+        $writesShared = ($shared !== [] || $sharedRows !== []) && ! $takesShared && ($isNew ? $source !== null : true);
 
         $slug = $addressed ? trim(is_string($address['slug'] ?? null) ? $address['slug'] : '') : null;
 
@@ -261,7 +272,8 @@ class SaveRecord
 
             foreach ($form->inlineChildren() as $field) {
                 if (is_array($rows[$field->relation] ?? null) && ! $form->isFieldDisabled($field, $isNew ? null : $record, $context) && ! $form->isFieldHidden($field, $isNew ? null : $record, $context)) {
-                    $this->writeRows($form, $field, $record, $isNew, array_values($rows[$field->relation]));
+                    // a new translation's shared rows are there already: its group's
+                    $this->writeRows($form, $field, $record, $isNew && ! ($source !== null && $field->isSharedByTranslations), array_values($rows[$field->relation]));
                 }
             }
 
@@ -601,12 +613,12 @@ class SaveRecord
      *
      * @throws ValidationException
      */
-    private function writeRows(ResourceForm $form, HasManyRepeater $field, Model $record, bool $isNew, array $rows): void
+    private function writeRows(ResourceForm $form, HasManyRepeater $field, Model $record, bool $hasNone, array $rows): void
     {
         $relation = $field->relationOf($record);
         $existing = [];
 
-        if (! $isNew) {
+        if (! $hasNone) {
             foreach ($relation->getQuery()->lockForUpdate()->get() as $child) {
                 $existing[(int) $child->getKey()] = $child;
             }

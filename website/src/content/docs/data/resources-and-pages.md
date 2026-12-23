@@ -133,6 +133,10 @@ class EquipmentResource extends Resource
 - `Select::make('equipment_category_id')->relationship('category', 'name')` is a select of the categories (a search
   dialog when there are more than 200); the field is named by the relation's foreign key.
 - `Repeater::make('specs')->relationship()` edits the specifications as rows inside the form, saved with the item; drag them to reorder.
+- On a resource with translations, `->relationship()->sharedByTranslations()` keeps one set of rows for every language
+  (a product's variants and prices). The relation is keyed by the group,
+  `hasMany(Variant::class, 'product_group', 'translation_group')`, and the resource returns `false` from
+  `allowsTranslationRegrouping()`.
 - `aside()` puts a field in the side column; `Section::make(...)->schema([...])` groups fields in a card.
 - The list's query count does not grow with its rows: `category.name` is loaded once for the page.
 
