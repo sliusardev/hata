@@ -963,13 +963,14 @@ class Form implements Htmlable
 
     /**
      * `MediaUsage::sync()` for each media field of the form whose name is in the stored values (`getState()`'s), so
-     * the media library names the owner, links to it and empties its value when a file is deleted. Two queries per
+     * the media library names the owner, links to it and empties its value when a file is deleted (an owner that
+     * implements `UsesMedia`; another is only counted as using it). Two queries per
      * media field (the stale usages deleted, the kept ones read) and one insert per new file; for a page that stores
      * its form into a model of its own.
      *
      * @param  array<string, mixed>  $stored
      */
-    public function recordMediaUsages(Model&UsesMedia $owner, array $stored): void
+    public function recordMediaUsages(Model $owner, array $stored): void
     {
         foreach ($this->valueFields() as $field) {
             if ($field->holdsMedia() && array_key_exists($field->name, $stored)) {

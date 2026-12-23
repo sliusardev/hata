@@ -400,7 +400,8 @@ changes.
 
 ### TextInput
 
-One line of text, or a number.
+One line of text, or a number. Without `numeric()` a stored number (an integer column) is shown as text and saved as
+it was, in a `Textarea` too.
 
 | Method | Meaning |
 |---|---|

@@ -92,6 +92,18 @@ abstract class PublicSource implements Entry
     }
 
     /**
+     * What the source's sitemap lines are made of besides `lastModified()`, as a text that changes when it does (the
+     * number of records and the newest key, for a delete that leaves no date behind), so the finished sitemap may be
+     * kept and sent again. Null when the source cannot tell, as by default: the sitemap is then built on each request.
+     *
+     * @param  list<string>  $activeLocales
+     */
+    public function sitemapVersion(array $activeLocales): ?string
+    {
+        return null;
+    }
+
+    /**
      * Who holds a base in the language, for the messages of a clash: the source's key; a source with several owners
      * (content: one per type) names the one.
      */

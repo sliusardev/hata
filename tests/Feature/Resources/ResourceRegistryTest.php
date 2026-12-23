@@ -123,6 +123,40 @@ test('a mistake in a resource is refused at registration', function (Closure $re
     })::class), 'auto-incrementing integer'],
 ]);
 
+test('a web request of a production site builds no model to register its resources', function () {
+    $wrong = new class extends Model
+    {
+        public static int $boots = 0;
+
+        public $incrementing = false;
+
+        protected static function booted(): void
+        {
+            self::$boots++;
+        }
+    };
+    $wrong::clearBootedModels();
+    $wrong::$boots = 0;
+
+    $console = new ReflectionProperty(app(), 'isRunningInConsole');
+    $was = $console->getValue(app());
+    $environment = app()->environment();
+
+    try {
+        $console->setValue(app(), false);
+        app()->detectEnvironment(fn (): string => 'production');
+
+        app(Resources::class)->register(resourceOf($wrong::class));
+    } finally {
+        $console->setValue(app(), $was);
+        app()->detectEnvironment(fn (): string => $environment);
+    }
+
+    expect($wrong::$boots)->toBe(0)
+        ->and(fn () => app(Resources::class)->register(resourceOf($wrong::class, 'others')))
+        ->toThrow(ResourceRegistrationException::class, 'auto-incrementing integer');
+});
+
 test('a resource registers its permissions, labelled by the site', function () {
     $registry = app(PermissionRegistry::class);
 

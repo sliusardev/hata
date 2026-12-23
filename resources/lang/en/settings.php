@@ -15,6 +15,7 @@ return [
         'description' => 'Update your name and email address',
         'section' => 'Profile information',
         'saved' => 'Profile updated.',
+        'email_password' => 'To change the email address, enter your current password.',
     ],
 
     'language' => [
@@ -34,6 +35,7 @@ return [
         'password_heading' => 'Update password',
         'password_description' => 'Ensure your account is using a long, random password to stay secure',
         'password_updated' => 'Password updated.',
+        'too_many_attempts' => 'Too many wrong passwords. Try again in :seconds seconds.',
     ],
 
     'two_factor' => [

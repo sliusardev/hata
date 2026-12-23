@@ -128,6 +128,21 @@ class DeleteRecord
             throw new ProtectedActionException($denial);
         }
 
+        return $this->perform($actor, $resource, $record);
+    }
+
+    /**
+     * The delete itself, once the caller has settled that the user may delete the record: `handle()`, and a user's own
+     * account (`DeleteOwnAccount`). The resource's `beforeDelete()` may still refuse.
+     *
+     * @internal
+     *
+     * @return list<int|string> as `handle()`
+     *
+     * @throws ProtectedActionException
+     */
+    public function perform(HataUser $actor, Resource $resource, Model $record): array
+    {
         if ($resource->trashes()) {
             // Already in the trash (another tab, another user): nothing to do.
             if (RecordTrash::isTrashed($record)) {
@@ -162,10 +177,7 @@ class DeleteRecord
             RecordTransaction::run($record, function () use ($resource, $record): void {
                 $resource->beforeDelete($record);
 
-                MediaUsage::query()
-                    ->where('usable_type', $record->getMorphClass())
-                    ->where('usable_id', $record->getKey())
-                    ->delete();
+                MediaUsage::forgetUsable($record);
 
                 $record->delete();
 

@@ -47,13 +47,15 @@ class UnlinkTranslation
         $left = $record->getAttribute($column);
 
         $group = RecordTransaction::run($record, function () use ($record, $column, $left): mixed {
-            $others = $record->newQueryWithoutScopes()
+            // The whole group in key order, the record's own row too, as `SaveRecord` and `LinkTranslation` lock it.
+            $rows = $record->newQueryWithoutScopes()
                 ->where($column, $left)
-                ->whereKeyNot($record->getKey())
+                ->orderBy($record->getKeyName())
                 ->lockForUpdate()
-                ->first([$record->getKeyName()]);
+                ->get([$record->getKeyName()]);
 
-            if ($others === null) {
+            // alone, or taken out of the group meanwhile
+            if ($rows->count() < 2 || ! $rows->contains(fn (Model $row): bool => $row->is($record))) {
                 throw ProtectedActionException::because('hata::resources.translations.alone');
             }
 

@@ -67,7 +67,7 @@ class Textarea extends Field
 
     public function toForm(mixed $stored): mixed
     {
-        return is_string($stored) ? $stored : '';
+        return self::shownText($stored);
     }
 
     public function view(): string

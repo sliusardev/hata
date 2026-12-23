@@ -3,6 +3,7 @@
 namespace Hata\Resources\Concerns;
 
 use Hata\Support\Search\ContainsTerm;
+use Hata\Support\Search\IndexText;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
@@ -17,7 +18,8 @@ use Illuminate\Database\Eloquent\Model;
 trait Searchable
 {
     /**
-     * The index text of the given values: the non-empty ones, joined by spaces and lowercased.
+     * The index text of the given values: the non-empty ones, joined by spaces, lowercased and cut to what the column
+     * holds (`IndexText`).
      *
      * @param  array<int|string, mixed>  $texts
      */
@@ -28,7 +30,7 @@ trait Searchable
             fn (string $text): bool => $text !== '',
         );
 
-        return mb_strtolower(implode(' ', $parts));
+        return IndexText::whole(implode(' ', $parts));
     }
 
     /**

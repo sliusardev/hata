@@ -7,6 +7,7 @@ use Hata\Exceptions\ProtectedActionException;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Tests\Fixtures\Resources\Product;
 use Tests\Fixtures\Resources\ProductCategory;
 use Tests\Fixtures\Resources\ProductResource;
@@ -130,4 +131,31 @@ it('refuses to unlink a record alone in its group or in the trash', function () 
 
     expect(linkRefusal(fn () => app(UnlinkTranslation::class)->handle($editor, new ProductResource, $alone)))->toBe(__('hata::resources.translations.alone'))
         ->and(linkRefusal(fn () => app(UnlinkTranslation::class)->handle($editor, new ProductResource, $trashed)))->toBe(__('hata::resources.translations.trashed'));
+});
+
+it('locks the whole group in key order to unlink, the record\'s own row too', function () {
+    $en = linkProduct('drill');
+    $uk = linkProduct('dryl', 'uk', $en->translation_group);
+    $editor = linkEditor();
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+
+    app(UnlinkTranslation::class)->handle($editor, new ProductResource, $uk);
+
+    $first = collect(DB::getQueryLog())->first(fn (array $query): bool => str_contains($query['query'], 'fixture_products'));
+    $sql = str_replace(['"', '`'], '', $first['query']);
+
+    expect($sql)->toStartWith('select id from fixture_products where translation_group = ? order by id asc')
+        ->and($first['bindings'])->toBe([$en->translation_group]);
+});
+
+it('refuses to unlink a record another request took out of the group meanwhile', function () {
+    $en = linkProduct('drill');
+    $uk = linkProduct('dryl', 'uk', $en->translation_group);
+    linkProduct('bohrer', 'de', $en->translation_group);
+    $stale = Product::query()->findOrFail($uk->id);
+    app(UnlinkTranslation::class)->handle(linkEditor(), new ProductResource, $uk);
+
+    expect(linkRefusal(fn () => app(UnlinkTranslation::class)->handle(linkEditor(), new ProductResource, $stale)))->toBe(__('hata::resources.translations.alone'))
+        ->and($uk->fresh()?->translation_group)->toBe($uk->translation_group);
 });

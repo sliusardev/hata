@@ -1,6 +1,8 @@
 <?php
 
+use Hata\Actions\Users\DeleteOwnAccount;
 use Hata\Concerns\PasswordValidationRules;
+use Hata\Exceptions\ProtectedActionException;
 use Hata\Livewire\Actions\Logout;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
@@ -11,15 +13,23 @@ new class extends Component {
     public string $password = '';
 
     /**
-     * Delete the currently authenticated user.
+     * Deletes the signed-in user's account and signs them out, or says in the dialog why it stays.
      */
-    public function deleteUser(Logout $logout): void
+    public function deleteUser(DeleteOwnAccount $delete, Logout $logout): void
     {
         $this->validate([
             'password' => $this->currentPasswordRules(),
         ]);
 
-        tap(Auth::user(), $logout(...))->delete();
+        try {
+            $delete->handle(Auth::user());
+        } catch (ProtectedActionException $exception) {
+            $this->addError('password', $exception->getMessage());
+
+            return;
+        }
+
+        $logout();
 
         $this->redirect('/', navigate: true);
     }

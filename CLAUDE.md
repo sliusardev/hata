@@ -169,6 +169,8 @@ name to this index, in the same commit.
 131. A page describes itself to search engines through `PageMeta::schema()`, and says only what is true and visible
 132. The whole site has fields as a page has, and the site declares them in code
 133. An export is the list itself, written to a file, and a resource switches it on by naming an exporter
+134. A password protects what it was given for: other sessions end when it changes, and a new address or mail server asks for it again
+135. The finished sitemap is kept on each server under a version of everything it is made of
 
 ## Conventions
 

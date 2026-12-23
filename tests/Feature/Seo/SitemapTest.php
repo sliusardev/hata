@@ -9,8 +9,10 @@ use Hata\Content\Types\TagsType;
 use Hata\Models\Entry;
 use Hata\Support\Content\ContentTypes;
 use Hata\Support\Settings\SiteSettings;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
+use Tests\Fixtures\ProductsType;
 
 beforeEach(function () {
     app(ContentTypes::class)->register(new PostsType)->register(new CategoriesType)->register(new TagsType);
@@ -276,4 +278,113 @@ it('moves Last-Modified when the home record is edited', function () {
     $home->update(['title' => 'Welcome back']);
 
     expect(sitemapLastModified())->toBeGreaterThan($before);
+});
+
+/**
+ * A taxonomy `topics` of the products.
+ */
+function sitemapTopics(bool $inSitemap = true): TagsType
+{
+    return new class($inSitemap) extends TagsType
+    {
+        public function __construct(private bool $listed) {}
+
+        public function key(): string
+        {
+            return 'topics';
+        }
+
+        public function base(string $locale): ?string
+        {
+            return 'topics';
+        }
+
+        public function taxonomyOf(): array
+        {
+            return ['products'];
+        }
+
+        public function inSitemap(): bool
+        {
+            return $this->listed;
+        }
+    };
+}
+
+it('leaves out the list of a type without a public list, and keeps its records', function () {
+    app(ContentTypes::class)->register($type = new class extends ProductsType
+    {
+        public function hasPublicList(): bool
+        {
+            return false;
+        }
+    });
+    sitemapEntry('products', 'drill');
+
+    $this->get('/products')->assertNotFound();
+
+    expect(sitemapLocs(sitemap()))->toContain(url('/products/drill'))->not->toContain(url('/products'))
+        ->and($type->hasList('en'))->toBeFalse()
+        ->and($type->listUrl('en'))->toBeNull()
+        ->and(list_url('products'))->toBeNull();
+});
+
+it('leaves out a type that is not in the sitemap, and keeps the terms its records are filed under', function () {
+    app(ContentTypes::class)->register(new class extends ProductsType
+    {
+        public function inSitemap(): bool
+        {
+            return false;
+        }
+    })->register(sitemapTopics());
+    $post = sitemapEntry('products', 'hello');
+    $tag = sitemapEntry('topics', 'news');
+    DB::table('entry_terms')->insert(['entry_id' => $post->id, 'term_id' => $tag->id]);
+
+    expect(sitemapLocs(sitemap()))->toContain(url('/topics/news'))->not->toContain(url('/products/hello'), url('/products'));
+});
+
+it('leaves out a taxonomy that is not in the sitemap', function () {
+    app(ContentTypes::class)->register(new ProductsType)->register(sitemapTopics(inSitemap: false));
+    $post = sitemapEntry('products', 'hello');
+    $tag = sitemapEntry('topics', 'news');
+    DB::table('entry_terms')->insert(['entry_id' => $post->id, 'term_id' => $tag->id]);
+
+    expect(sitemapLocs(sitemap()))->toContain(url('/products/hello'))->not->toContain(url('/topics/news'));
+});
+
+it('lists only what a type\'s own public query leaves open, with no query more', function () {
+    $count = function (): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        sitemap();
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+    app(ContentTypes::class)->register(new class extends ProductsType
+    {
+        public function getPublicEloquentQuery(): Builder
+        {
+            return parent::getPublicEloquentQuery()->where('title', '!=', 'Secret');
+        }
+    })->register(sitemapTopics());
+    $secret = sitemapEntry('products', 'secret', attributes: ['title' => 'Secret']);
+    $open = sitemapEntry('products', 'open', attributes: ['title' => 'Open']);
+    sitemapEntry('products', 'taiemnyi', 'uk', ['title' => 'Secret', 'entry_group_id' => $open->entry_group_id]);
+    $hidden = sitemapEntry('topics', 'only-secret');
+    $shown = sitemapEntry('topics', 'with-open');
+    DB::table('entry_terms')->insert([
+        ['entry_id' => $secret->id, 'term_id' => $hidden->id],
+        ['entry_id' => $open->id, 'term_id' => $shown->id],
+    ]);
+
+    $this->get('/products/secret')->assertNotFound();
+    $xml = sitemap();
+
+    expect(sitemapLocs($xml))->toContain(url('/products/open'), url('/topics/with-open'), url('/products'))
+        ->not->toContain(url('/products/secret'), url('/uk/products/taiemnyi'), url('/uk/products'), url('/topics/only-secret'))
+        ->and($xml)->not->toContain('taiemnyi')
+        // Last-Modified, the records, the lists' dates and the terms, as for types that narrow nothing
+        ->and($count())->toBe(4);
 });

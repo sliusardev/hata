@@ -303,7 +303,7 @@ SQLite, MySQL and PostgreSQL, and never queries the JSON `fields` column (decisi
 `Field::searchText()`: text and numbers as they are, a `RichEditor` by its text without the markup, nothing for the
 other kinds (toggle, file, gallery; a `Select` by its stored value, not its label, and only with
 `searchableInList()`: a `Select`'s `searchable()` is its dropdown's search, decision 98); at most 1000 characters per
-field (`Entry::SEARCH_TEXT_LIMIT`). A type also searches the excerpt by returning `['excerpt']` from its protected
+field (`Hata\Support\Search\IndexText::FIELD_LIMIT`) and 65,535 bytes in all, what MySQL's `text` holds. A type also searches the excerpt by returning `['excerpt']` from its protected
 `searchable()` (the body is never indexed: it is too large). A shared field is in the index of every translation:
 saving it in one refreshes the others (`Entry::refreshSearchIndex()`, which writes only the column and leaves
 `updated_at` alone), and so does linking a record into another group. The index is written on save, so records
@@ -532,8 +532,15 @@ of the type's shared fields, the same on every record of a group. Lengths:
 `type` 40, `locale` 12, `title`, `slug` and `path` 255. Unique indexes: (`entry_group_id`, `locale`) and
 (`type`, `locale`, `path`); (`type`, `locale`, `deleted_at`, `status`, `published_at`) is a plain index (the list's counters and page count
 read it alone), and so is `deleted_at` (the trash prune). `published_at` is a `dateTime`, not a `timestamp`, whose
-range on MySQL is 1970 to 2038. `parent_id` has no explicit
-index: MySQL creates one for its foreign key; on SQLite the column has none. The
+range on MySQL is 1970 to 2038. `entries_listing_index` (`type`, `coalesce(published_at, created_at)` descending, `id`
+descending) is the default order of a flat type's list, the same expression as `ContentType::applyDefaultSort()`: the
+page of rows is read from it and nothing is sorted (100,000 records: 169 ms to 0.7 ms on MySQL). An index on
+an expression needs MySQL 8.0.13, PostgreSQL or SQLite; MariaDB has none (an open request there, MDEV-35853), so its lists
+sort the rows. `created_at` is a `dateTime` on MySQL too: of a `timestamp` MySQL would index the text in the writing
+connection's time zone, and one write from another zone (a database client) corrupts the index. `updated_at` is
+indexed for the dashboard's recent changes and the sitemap's `Last-Modified`. `parent_id`, `author_id` and `image_id`
+are indexed on every database: by the foreign key itself on MySQL and MariaDB, by the migration
+`add_listing_indexes` on PostgreSQL and SQLite (as `media.uploaded_by` is). The
 path index is 307 characters wide, which fits MySQL's limit on utf8mb4 (checked on MySQL 8). Deleting a user
 nulls `author_id`, deleting a media file nulls `image_id`, deleting a parent nulls `parent_id`, deleting an entry
 for good removes its redirects (the purge's delete, no foreign key: `resource_redirects` serves every resource). `template` (nullable, 64) holds the key
@@ -1463,7 +1470,7 @@ without changing the chain.
 
 `GET /sitemap.xml` (route `sitemap`, registered when `hata.seo.sitemap` is true, env `HATA_SITEMAP`, default true) is
 declared `->withoutMiddleware('web')`: no session, cookies or locale, so a proxy can cache it.
-`Hata\Support\Seo\Sitemap` builds it on request, streamed (`response()->stream`) from cursors with no bodies: the homes
+`Hata\Support\Seo\Sitemap` builds it from cursors with no bodies: the homes
 first, then `ResourceSource::sitemap()`: content's lines (`Hata\Support\Content\ContentSitemap`, no query when no
 content type is on), then the other resources', then a module source's (each `<url>` line built by
 `Sitemap::url()`). The homes and content's lines:
@@ -1472,10 +1479,12 @@ content type is on), then the other resources', then a module source's (each `<u
   public record of its language: one more query, only for such a home: `ResourceSource::newestPerType()`; the home
   records come by one query without bodies, `HomePage::all()`, none with the home type off) (none while no home record
   exists and the stored theme has no home view: the introduction is `noindex`); every public record of an active
-  routable type (the home type is not one: its records are the homes), a group of translations written together with `xhtml:link` alternates
-  (rows ordered by group and language); the list of a type with a base that has a public record in the language (a
-  taxonomy has no list: the router has none for a taxonomy base); every term with a public record of an active type
-  filed under it. The other resources' lists and records ([resources](resources.md), "Public
+  routable type in the sitemap (`inSitemap()`; the home type is not routable: its records are the homes), a group of translations written together with `xhtml:link` alternates
+  (rows ordered by group and language); the list of a type with a base and `hasPublicList()` that has a public record in the language (a
+  taxonomy has none by default); every term of a taxonomy in the sitemap with a public record of an active type
+  filed under it, whether or not that type is in the sitemap. Public means the page opens: a type's own
+  `getPublicEloquentQuery()` counts (`Hata\Support\Content\PublicEntries`, a subquery in the same statements, no query
+  more). The other resources' lists and records ([resources](resources.md), "Public
   pages: the sitemap and `resource_records()`").
 - Headers: `Content-Type: application/xml; charset=utf-8`, `Cache-Control: public, max-age=3600` and `Last-Modified`
   from one query: the latest of `entries.updated_at` (trashed included), the latest `published_at` that has come (a
@@ -1489,6 +1498,23 @@ content type is on), then the other resources', then a module source's (each `<u
   resource table, [resources](resources.md), "Public pages: the sitemap and `resource_records()`"). A matching
   `If-Modified-Since` gets 304 and no body is built. Moving a page bumps its descendants' `updated_at` (`PathPrefix::replace()`),
   so `lastmod` follows a move; filing a record under other terms touches it (the `Terms` field's save).
+- **The finished XML is kept** (`Hata\Support\Seo\SitemapFile`, `storage/framework/hata-sitemap`) and sent again while
+  nothing it is made of has changed (46,000 URLs: 5.2 s to 0.14 s). `Sitemap::version()` decides, read on
+  each request that is not a 304: the last change above, the address asked at, the languages, the settings and features as
+  the request applies them, the theme's home, the deployed code (its folder and the cached config's and routes' times), the
+  number of `entries` and the newest id (a delete for good leaves no date; one query, none without a content type), and each source's
+  `sitemapVersion()` ([admin-extensions](admin-extensions.md)). One that answers null, as a module's source
+  does until it says otherwise, leaves the sitemap built on each request, streamed as before; so do a site with no
+  last change and a disk that cannot be written.
+  - A copy is kept only from a minute after the last change (`SETTLED_AFTER`: a save not yet committed, or one from a
+    server whose clock is behind, does not move the last change) and for an hour at most (`LIFETIME`, the `max-age`).
+  - One request builds, under a lock of the file system; those that came meanwhile wait and get its file, within that first
+    minute too. The file is put in place whole, in one step.
+  - It is on each server's own disk and checked against the database, so several servers need nothing shared. At
+    most two files, http and https, of the host in `APP_URL`; another host is answered without one, so `APP_URL` must
+    be the address visitors use.
+  - Not seen, for up to that hour: rows changed around the models without their `updated_at`, and a model's own global scope
+    that depends on something else.
 - Known limit: one file; there is no split into several files past 50,000 URLs.
 
 `GET /robots.txt` (route `robots`, `hata.seo.robots`, env `HATA_ROBOTS`, default true), also without the `web` group,

@@ -519,6 +519,7 @@ trait HasRelationDialog
             $saved = DB::transaction(function () use ($record, $state, $attachOrUpdatePivot): Model {
                 $model = $record ?? $this->newModel();
                 $model->forceFill($state)->forceFill($this->tieAttributes())->save();
+                $this->form->recordMediaUsages($model, $state);
                 $attachOrUpdatePivot($model);
 
                 return $model;

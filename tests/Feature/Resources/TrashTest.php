@@ -10,6 +10,7 @@ use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\Media;
 use Hata\Models\MediaUsage;
 use Hata\Resources\Resources;
+use Hata\Support\Admin\Lists\ListContext;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Console\Scheduling\Schedule;
@@ -427,4 +428,23 @@ it('refuses a delete for good with the resource\'s deletionDenial(), which Empty
         ->and(Product::onlyTrashed()->find($product->id))->not->toBeNull()
         ->and(app(EmptyRecordTrash::class)->handle($actor, $resource))->toBe(1)
         ->and(Product::withTrashed()->find($product->id))->toBeNull();
+});
+
+it('keeps a record another request restored since it was read, alone and in a bulk delete for good', function () {
+    $actor = actingAsTrashUser();
+    $drill = trashedProduct('Drill');
+    $saw = trashedProduct('Saw');
+    $usage = photoUsage($drill);
+    $loaded = Product::onlyTrashed()->orderBy('id')->get();
+    Product::withTrashed()->find($drill->id)?->restore();
+
+    expect(fn () => app(ForceDeleteRecord::class)->handle($actor, new ProductResource, $loaded->first()))
+        ->toThrow(ProtectedActionException::class, __('hata::resources.trash.not_trashed'));
+
+    $message = app(ForceDeleteRecord::class)($loaded, $actor, new ListContext('resources.products', null, resource: new ProductResource));
+
+    expect($message)->toStartWith(trans_choice('hata::resources.trash.deleted_many', 1))
+        ->and(Product::query()->find($drill->id))->not->toBeNull()
+        ->and($usage->fresh())->not->toBeNull()
+        ->and(Product::withTrashed()->find($saw->id))->toBeNull();
 });

@@ -13,8 +13,8 @@
 
 @php
     $deleting = $this->deletingMedia;
-    $deletingUsages = $deleting->flatMap->usages;
-    $deletingUsedFiles = $deleting->filter(fn ($media) => $media->usages->isNotEmpty())->count();
+    $deletingUsageCount = (int) $deleting->sum('usages_count');
+    $deletingUsedFiles = $deleting->where('usages_count', '>', 0)->count();
 @endphp
 
 <x-hata::confirm-modal
@@ -30,16 +30,16 @@
         {{ __('hata::media.delete.body_many', ['files' => trans_choice('hata::media.index.file_count', $deleting->count())]) }}
     @endif
 
-    @if ($deletingUsages->isNotEmpty())
+    @if ($deletingUsageCount > 0)
         <x-slot:extra>
             <div class="space-y-1.5 rounded-lg bg-amber-50 px-3 py-2.5 text-sm text-amber-800 dark:bg-amber-400/10 dark:text-amber-300">
                 @if ($deleting->count() > 1)
                     {{-- A bulk selection states how many files are used; their places are listed in each file's details. --}}
                     <div class="font-medium">{{ trans_choice('hata::media.delete.used_files', $deletingUsedFiles, ['total' => $deleting->count()]) }}</div>
                 @else
-                    <div class="font-medium">{{ trans_choice('hata::media.delete.used', $deletingUsages->count()) }}</div>
+                    <div class="font-medium">{{ trans_choice('hata::media.delete.used', $deletingUsageCount) }}</div>
                     <ul class="list-disc space-y-0.5 ps-5">
-                        @foreach ($deletingUsages as $usage)
+                        @foreach ($this->deletingUsages as $usage)
                             <li wire:key="deleting-usage-{{ $usage->id }}">
                                 @if (($usageUrl = $usage->url(auth()->user())) !== null)
                                     <a href="{{ $usageUrl }}" class="underline underline-offset-2" wire:navigate>{{ $usage->label() }}</a>
@@ -49,6 +49,9 @@
                             </li>
                         @endforeach
                     </ul>
+                    @if ($deletingUsageCount > $this->deletingUsages->count())
+                        <div data-test="deleting-usages-more">{{ trans_choice('hata::media.details.usage_more', $deletingUsageCount - $this->deletingUsages->count()) }}</div>
+                    @endif
                 @endif
                 <div>{{ __('hata::media.delete.used_warning') }}</div>
             </div>

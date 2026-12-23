@@ -12,9 +12,10 @@ use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Content's lines of `/sitemap.xml`, which the `resources` public source writes first (`ResourceSource::sitemap()`):
- * the public records of the switched-on routable types (a group's translations together, as each other's alternates;
+ * the public records of the switched-on routable types in the sitemap (`inSitemap()`; a group's translations together, as each other's alternates;
  * the home page's records are not routable: the homes come first, from `Sitemap::lines()`), each type's list where it
- * has one and a public record, and the terms of the switched-on taxonomies with a public record filed under them.
+ * has one (`hasPublicList()`) and a public record, and the terms of the switched-on taxonomies in the sitemap with a
+ * public record filed under them. Public is what opens: within a type's own `getPublicEloquentQuery()` too.
  */
 class ContentSitemap
 {
@@ -32,15 +33,14 @@ class ContentSitemap
      */
     public function lines(array $activeLocales): Generator
     {
-        $activeTypes = $this->sitemapTypes();
+        $listed = $this->sitemapTypes();
 
-        if ($activeTypes === []) {
-            return;
+        if ($listed !== []) {
+            yield from $this->records($listed, $activeLocales);
+            yield from $this->lists($listed, $this->newestPerType($activeLocales));
         }
 
-        yield from $this->records($activeTypes, $activeLocales);
-        yield from $this->lists($activeTypes, $this->newestPerType($activeLocales));
-        yield from $this->terms($activeTypes, $activeLocales);
+        yield from $this->terms($activeLocales);
     }
 
     /**
@@ -53,15 +53,13 @@ class ContentSitemap
      */
     public function newestPerType(array $locales): array
     {
-        $types = array_keys($this->sitemapTypes());
+        $types = $this->sitemapTypes();
 
         if ($types === []) {
             return [];
         }
 
-        $rows = Entry::query()
-            ->public()
-            ->whereIn('type', $types)
+        $rows = PublicEntries::ofTypes(Entry::query(), $types)
             ->whereIn('locale', $locales)
             ->selectRaw('type, locale, max(updated_at) as updated, max(published_at) as published')
             ->groupBy('type', 'locale')
@@ -79,11 +77,21 @@ class ContentSitemap
     }
 
     /**
-     * The active types whose records the sitemap lists (routable, not taxonomies: their terms come apart).
+     * The active types whose records the sitemap lists (routable, `inSitemap()`, not taxonomies: their terms come apart).
      *
      * @return array<string, ContentType>
      */
     private function sitemapTypes(): array
+    {
+        return array_filter($this->recordTypes(), fn (ContentType $type): bool => $type->inSitemap());
+    }
+
+    /**
+     * The active routable types that are not taxonomies: a term's page lists their records, in the sitemap or not.
+     *
+     * @return array<string, ContentType>
+     */
+    private function recordTypes(): array
     {
         return array_filter($this->types->active(), fn (ContentType $type): bool => $type->routable() && ! $type->isTaxonomy());
     }
@@ -97,9 +105,7 @@ class ContentSitemap
      */
     private function records(array $types, array $locales): Generator
     {
-        $query = Entry::query()
-            ->public()
-            ->whereIn('type', array_keys($types))
+        $query = PublicEntries::ofTypes(Entry::query(), $types)
             ->whereIn('locale', $locales)
             ->select(['id', 'entry_group_id', 'type', 'locale', 'path', 'updated_at']);
 
@@ -107,7 +113,7 @@ class ContentSitemap
     }
 
     /**
-     * The list of a type with a base, when it has a public record in the language.
+     * The list of a type that has one (`listUrl()`), when it has a public record in the language.
      *
      * @param  array<string, ContentType>  $types
      * @param  array<string, array<string, CarbonImmutable>>  $newest
@@ -117,36 +123,33 @@ class ContentSitemap
     {
         foreach ($types as $key => $type) {
             foreach ($newest[$key] ?? [] as $locale => $latest) {
-                $base = $type->publicBase($locale);
+                $url = $type->listUrl($locale);
 
-                if ($base === null || $base === '') {
-                    continue;
+                if ($url !== null) {
+                    yield Sitemap::url($url, $latest, []);
                 }
-
-                yield Sitemap::url($this->locales->route('content', ['path' => $base], $locale), $latest, []);
             }
         }
     }
 
     /**
-     * The terms of the active taxonomies that have a public record of an active type filed under them.
+     * The terms of the active taxonomies in the sitemap that have a public record of an active type filed under them.
      *
-     * @param  array<string, ContentType>  $types
      * @param  list<string>  $locales
      * @return Generator<int, string>
      */
-    private function terms(array $types, array $locales): Generator
+    private function terms(array $locales): Generator
     {
-        $taxonomies = array_keys(array_filter($this->types->active(), fn (ContentType $type): bool => $type->routable() && $type->isTaxonomy()));
+        $taxonomies = array_filter($this->types->active(), fn (ContentType $type): bool => $type->routable() && $type->isTaxonomy() && $type->inSitemap());
+        $types = $this->recordTypes();
 
-        if ($taxonomies === []) {
+        if ($taxonomies === [] || $types === []) {
             return;
         }
 
-        $query = Entry::query()
-            ->whereIn('type', $taxonomies)
+        $query = PublicEntries::ofTypes(Entry::query(), $taxonomies)
             ->whereIn('locale', $locales)
-            ->whereHas('termRecords', fn (Builder $records) => $records->public()->whereIn('type', array_keys($types)))
+            ->whereHas('termRecords', fn (Builder $records) => PublicEntries::ofTypes($records, $types))
             ->select(['id', 'entry_group_id', 'type', 'locale', 'path', 'updated_at']);
 
         yield from $this->grouped($query);

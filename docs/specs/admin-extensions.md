@@ -704,6 +704,7 @@ module adds its own with
 | `respond(PublicMatch $match, Request $request): Response` | the page |
 | `sitemap(array $activeLocales): Generator` | its `<url>` chunks (`Sitemap::url()` builds one) |
 | `lastModified(): ?CarbonImmutable` | when its addresses last changed, for the sitemap's `Last-Modified`; null by default |
+| `sitemapVersion(array $activeLocales): ?string` | what its lines are made of besides that, as a text that changes when it does (the number of records and the newest key: a delete leaves no date), so the finished sitemap may be kept ([content](content.md), "Sitemap and robots"). Null by default: the whole sitemap is then built on each request |
 | `holds(string $locale, string $path): bool` | for a source at the root: whether a record of it holds the path there (trashed ones included where it has a trash). By default `lookup($locale, '', $path) !== null`; Hata's counts its root records (pages included), trashed ones and old paths included |
 | `baseOwner($base, $locale): string` | who holds a base, for the message of a clash: the source's key by default (Hata's names the type or resource) |
 | `checksOwnBases(): bool` | false by default: the source's bases are checked when it is added. Hata's answers true, since their types and resources check their own bases as they register |

@@ -159,7 +159,7 @@
 
             <div class="space-y-1.5">
                 <flux:label>{{ __('hata::media.details.usage') }}</flux:label>
-                @forelse ($media->usages as $usage)
+                @forelse ($usages as $usage)
                     @php($usageUrl = $usage->url(auth()->user()))
                     <div class="text-[13px] text-zinc-700 dark:text-zinc-300" wire:key="usage-{{ $usage->id }}">
                         @if ($usageUrl !== null)
@@ -171,6 +171,9 @@
                 @empty
                     <div><flux:badge size="sm" color="amber">{{ __('hata::media.index.nowhere') }}</flux:badge></div>
                 @endforelse
+                @if ($media->usages_count > $usages->count())
+                    <div class="text-[13px] text-zinc-500" data-test="media-usages-more">{{ trans_choice('hata::media.details.usage_more', $media->usages_count - $usages->count()) }}</div>
+                @endif
             </div>
 
             {{-- copyText() (resources/js/copy-text.js) copies over HTTPS and plain HTTP; only when the browser refuses is the link selected with a hint. --}}
