@@ -29,14 +29,17 @@
     $reorderOff = $reorders && $rowActions['reorder']->isDisabled();
     $drags = $reorders && ! $reorderOff;
     $removes = ! $readOnly && $rowActions->has('delete');
-    // the sub-fields sit side by side once the row's own width gives each about 11rem, stacked below that (a container
-    // query, so a narrow main column stacks them as a phone does); the classes are literal for Tailwind's scan
-    $columns = match (min(count($field->subFields), 5)) {
+    // the sub-fields sit side by side as many to a line as the row's own width gives about 11rem each, stacked on a
+    // phone (a container query, so a narrow main column counts, not the screen); a count that would leave one field
+    // alone on a line is passed over; the classes are literal for Tailwind's scan
+    $columns = match (min(count($field->subFields), 7)) {
         1 => '',
-        2 => '@[22rem]:grid-flow-col @[22rem]:auto-cols-fr',
-        3 => '@[33rem]:grid-flow-col @[33rem]:auto-cols-fr',
-        4 => '@[44rem]:grid-flow-col @[44rem]:auto-cols-fr',
-        default => '@[55rem]:grid-flow-col @[55rem]:auto-cols-fr',
+        2 => '@[22rem]:grid-cols-2',
+        3 => '@[33rem]:grid-cols-3',
+        4 => '@[22rem]:grid-cols-2 @[44rem]:grid-cols-4',
+        5 => '@[22rem]:grid-cols-2 @[33rem]:grid-cols-3 @[55rem]:grid-cols-5',
+        6 => '@[22rem]:grid-cols-2 @[33rem]:grid-cols-3 @[66rem]:grid-cols-6',
+        default => '@[22rem]:grid-cols-2 @[33rem]:grid-cols-3 @[44rem]:grid-cols-4',
     };
 @endphp
 

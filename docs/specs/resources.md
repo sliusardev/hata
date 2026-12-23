@@ -375,8 +375,8 @@ removed ones deleted.
   rows (`children.<relation>`). A new record then needs its rows from code too; a save of a stored record that does not
   name them keeps what it has, and a translation joining a group with shared rows needs none of its own.
 - `maxItems(n)`: the most rows the form takes (100 unless set).
-- A row's sub-fields sit side by side when the row itself is wide enough (about 11rem a field, a container query),
-  and one under another below that, in a narrow main column as on a phone.
+- A row's sub-fields sit side by side, as many to a line as the row itself has room for (about 11rem a field, a
+  container query): six of them are one line, two lines of three, three of two, or on a phone one under another.
 - A row keeps its element across a move (keyed by its id), and its sub-fields are keyed by its place too: their
   inputs bind to the row's index, so a moved or shifted row's inputs are made anew at its new place and show its own
   values.
