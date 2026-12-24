@@ -98,7 +98,6 @@ class SiteSettings
         $this->definitions[$key] = new SettingDefinition($key, $config, $cast, $encrypted);
 
         if ($this->applied && $config !== null && ! self::buildingConfigCache()) {
-            $this->memo = null;
             $this->applyKey($this->definitions[$key]);
         }
 

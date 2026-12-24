@@ -154,3 +154,14 @@ it('ignores stored rows with an unknown key', function () {
 
     expect(settingsRegistry()->stored())->toHaveKey('gone_module_key');
 });
+
+it('reads nothing again for a key defined after the settings were applied', function () {
+    $settings = app(SiteSettings::class);
+    $settings->put(['site_name' => 'Kept']);
+    $settings->apply();
+
+    Cache::spy();
+    $settings->define('late_one', 'app.late_one')->define('late_two', 'app.late_two');
+
+    Cache::shouldNotHaveReceived('many');
+});
