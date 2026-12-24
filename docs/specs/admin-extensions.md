@@ -433,7 +433,9 @@ mounted action that became hidden, refused or gone (its record left the view) le
 read in one query and is at most one page of the list: a selection of more than `BulkAction::MAX_RECORDS` (1000) keys
 is refused with a 422 before any query. `halt()` or `cancel()` while the modal is filled (`beforeFormFilled()`,
 `mountUsing()`, `fillForm()`, `afterFormFilled()`) works as at the call: `halt()` leaves it mounted with what was
-filled, `cancel()` closes it (Filament's).
+filled, `cancel()` closes it (Filament's). `mergeArguments([...])` while the modal is filled is kept with the mounted
+action, so the submit's `$arguments` hold it: what the dialog was opened with, to compare with the record at the submit.
+It goes through the browser, as any argument does.
 
 One registry per placement, aimed at the usual targets (`resources.*`, `resources.<key>`, `content.*`,
 `content.<type>`, `pages.<key>`, `relations.*`, `relations.<resource>.<relationship>`, `widgets.<key>` for record

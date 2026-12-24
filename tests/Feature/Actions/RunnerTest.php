@@ -360,3 +360,10 @@ it('asserts a halt only when halt() ran in the last call', function () {
 
     expect(fn () => $component->assertActionHalted('confirmIt'))->toThrow(ExpectationFailedException::class);
 });
+
+it('keeps what mountUsing() added to the arguments until the submit', function () {
+    Livewire::test(RunnerPage::class)
+        ->mountAction('remembering', arguments: ['row' => '7'])
+        ->callMountedAction()
+        ->assertSet('ran', 'saw first 7');
+});

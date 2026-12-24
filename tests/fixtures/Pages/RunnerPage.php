@@ -141,6 +141,12 @@ class RunnerPage extends Page
                 $this->ran = 'fill halted';
                 $action->halt();
             })->action(fn () => null),
+            Action::make('remembering')
+                ->requiresConfirmation()
+                ->mountUsing(fn (Action $action) => $action->mergeArguments(['seen' => 'first']))
+                ->action(function (array $arguments): void {
+                    $this->ran = 'saw '.($arguments['seen'] ?? 'nothing').' '.($arguments['row'] ?? '');
+                }),
             Action::make('cancellingFill')->requiresConfirmation()->beforeFormFilled(function (Action $action): void {
                 $this->ran = 'fill cancelled';
                 $action->cancel();

@@ -266,6 +266,19 @@ class Action implements Arrayable
     }
 
     /**
+     * Adds to the arguments (Filament's `mergeArguments()`). From `mountUsing()` they are kept with the open dialog, so
+     * the submit is told what the dialog was opened with. They go through the browser: check them as what it sent.
+     *
+     * @param  array<string, mixed>  $arguments
+     */
+    public function mergeArguments(array $arguments): static
+    {
+        $this->arguments = [...$this->arguments, ...$arguments];
+
+        return $this;
+    }
+
+    /**
      * @internal the runner: the form's validated values
      *
      * @param  array<string, mixed>  $data
