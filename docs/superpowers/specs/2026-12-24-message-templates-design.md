@@ -202,3 +202,6 @@ Class layout beside the names above, index choice, the look of the ready parts, 
 - **2026-12-24, Task 3:** a customer's words are folded sections per language, not tabs (tabs cannot be hidden for a team's
   message); a team's words are kept under `team`; the menu item shows only while a message is declared; the messengers'
   link says "Open". Preview, test and "Default words" are header actions, so that who may only view can preview.
+- **2026-12-24, final review:** the preview says when a layout gave way to the package's (layouts are drawn by a copy of the view
+  factory); a channel's templates are counted before it is deleted; a record's deliveries show when its resource lists
+  `DeliveriesRelationManager`; the list is ordered by group and order, and a message's `permission` hides it.
