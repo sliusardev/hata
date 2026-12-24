@@ -14,7 +14,7 @@ Hata::outbox()->send(OrderForTeam::class, $order); // where it happens
 
 A message extends `OutgoingMessage`: `key()`, `audience()` (`Audience::Team` or `Customer`), `label()`, `group()`,
 `placeholders()`, `values($record)`, `defaults($locale)`, `layouts()`, `sample()`; and, with defaults, `description()`,
-`viewData()`, `recipient()`, `locale()`, `replyTo()`, `url()`, `payload()`, `event()`. The registry (`Outbox`) is on the
+`viewData()`, `notice()`, `recipient()`, `locale()`, `replyTo()`, `url()`, `payload()`, `event()`. The registry (`Outbox`) is on the
 shared base ([admin-extensions](admin-extensions.md)) of `OutgoingEntry` (`key`, the class, `order`, `defaultLayout`,
 `permission`), so `modify()` and `remove()` work. The admin lists the messages by `group()`, then `order`; one with a
 `permission` is listed and opened only for who has it.
@@ -57,8 +57,14 @@ the default content language.
 ## Where they went
 
 A delivery shows under its record when the record's resource lists it: `getRelations()` returns
-`[DeliveriesRelationManager::class]` (`Hata\Resources\RelationManagers`), with "Send again" for who may edit the record. A
+`[DeliveriesRelationManager::class]` (`Hata\Resources\RelationManagers`), with "Send again" for who may edit the record, or, when the resource names a permission
+(`sendAgainPermission()`), for who has it and may view the record, so a read-only resource offers it too. A
 customer's row says "The customer". A resource that does not list it shows nothing: the failure stays on the row.
+
+## A notice
+
+`notice($record)` returns words put before the subject and before the messengers' short text ("Corrected:"), in the
+letter's language. The admin's words cannot lose it, since it is not among them.
 
 ## Email layouts
 

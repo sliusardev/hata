@@ -10,10 +10,12 @@ use Hata\Enums\DeliveryStatus;
 use Hata\Hata;
 use Hata\Models\ChannelConnection;
 use Hata\Models\ChannelDelivery;
+use Hata\Outbox\OutgoingEntry;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Tests\Fixtures\Inbox\RecordingChannel;
+use Tests\Fixtures\Outbox\AgainTeamReview;
 
 require_once __DIR__.'/../../fixtures/Outbox/helpers.php';
 
@@ -175,4 +177,14 @@ it('says a message is gone even when its record\'s model went with its package',
     deliverDue();
 
     expect(ChannelDelivery::query()->sole())->status->toBe(DeliveryStatus::Failed)->error->toContain('outgoing_unknown');
+});
+
+it('puts a message\'s notice before its subject and short text', function () {
+    Hata::outbox()->add(new OutgoingEntry('reviews.new-team', AgainTeamReview::class));
+
+    $message = composed('reviews.new-team');
+
+    expect($message->title)->toBe('Again: New review from Olena')
+        ->and($message->text())->toStartWith('Again: Olena')
+        ->and($message->letter?->subject)->toBe('Again: New review from Olena');
 });

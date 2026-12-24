@@ -74,6 +74,15 @@ abstract class OutgoingMessage
     }
 
     /**
+     * Words put before the subject and the short text for this record ("Corrected:"), which the admin's words cannot
+     * lose. Asked in the letter's language; null: none.
+     */
+    public function notice(Model $record): ?string
+    {
+        return null;
+    }
+
+    /**
      * The customer's address; null: nothing is sent.
      */
     public function recipient(Model $record): ?string

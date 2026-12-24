@@ -5,6 +5,7 @@ use Acme\Reviews\Resources\ReviewResource;
 use App\Models\User;
 use Hata\Channels\ChannelMail;
 use Hata\Channels\LetterMail;
+use Hata\Enums\DeliveryStatus;
 use Hata\Hata;
 use Hata\Models\ChannelConnection;
 use Hata\Models\ChannelDelivery;
@@ -14,6 +15,7 @@ use Hata\Resources\RelationManagers\DeliveriesRelationManager;
 use Illuminate\Support\Facades\Mail;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
+use Tests\Fixtures\Outbox\SealedReviewResource;
 
 require_once __DIR__.'/../../fixtures/Outbox/helpers.php';
 
@@ -226,4 +228,23 @@ it('shows where a record\'s messages went, under it, with "Send again"', functio
 
     Livewire::test(DeliveriesRelationManager::class, ['ownerResource' => 'reviews', 'ownerKey' => $review->id])
         ->assertSee('olena@example.com')->assertSee(__('hata::inbox.deliveries.customer'));
+});
+
+it('offers "Send again" on a read-only record by the permission it names', function () {
+    Mail::fake();
+    Hata::resources()->register(new SealedReviewResource);
+    outgoingSetting('reviews.thanks-customer', ['is_active' => true]);
+    $review = review();
+    Hata::outbox()->send(ThanksCustomer::class, $review);
+    $delivery = ChannelDelivery::query()->sole();
+    $delivery->forceFill(['status' => DeliveryStatus::Failed, 'sent_at' => null])->save();
+    $manager = fn () => Livewire::test(DeliveriesRelationManager::class, ['ownerResource' => 'reviews', 'ownerKey' => $review->id]);
+
+    templatesUser(['reviews.view']);
+    $manager()->assertActionHidden('sendAgain', record: $delivery)->callAction('sendAgain', record: $delivery);
+    expect($delivery->refresh()->status)->toBe(DeliveryStatus::Failed);
+
+    test()->actingAs(User::factory()->withPermissions(['admin.access', 'reviews.view', 'users.delete'])->create(['email' => 'sender@example.com']));
+    $manager()->assertSee(__('hata::inbox.deliveries.send_again'))->callAction('sendAgain', record: $delivery);
+    expect($delivery->refresh()->status)->toBe(DeliveryStatus::Sent);
 });

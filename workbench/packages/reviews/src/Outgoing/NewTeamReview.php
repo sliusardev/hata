@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * A new review, told to the site's team.
  */
-final class NewTeamReview extends OutgoingMessage
+class NewTeamReview extends OutgoingMessage
 {
     public static function key(): string
     {
