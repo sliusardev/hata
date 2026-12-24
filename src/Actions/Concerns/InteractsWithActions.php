@@ -824,7 +824,19 @@ trait InteractsWithActions
         }
 
         abort_if($action->hasUrl(), 404);
-        abort_if($action->isHidden() || ! $action->isAuthorized() || $action->isDisabled(), 403);
+        $hidden = $action->isHidden();
+
+        // the record moved on under an open page: an action that names that says so
+        if ($hidden && ($title = $action->getStaleNotificationTitle()) !== null && $action->isAuthorized() && ! $action->isDisabled()) {
+            if (! $quiet) {
+                Notification::make()->title((string) __($title))->warning()->send();
+                $this->forgetMountedFrom($index);
+            }
+
+            return null;
+        }
+
+        abort_if($hidden || ! $action->isAuthorized() || $action->isDisabled(), 403);
 
         return $action;
     }

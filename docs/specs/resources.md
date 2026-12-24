@@ -1215,7 +1215,9 @@ are `hata::forms.*`.
   then the Trash tab), each where it allows the record (a header action is told the list's context, the Trash tab's
   for a trashed record). Then the resource's `getHeaderActions('edit')` map (`'create'` on the create page), then a
   module's `Hata::headerActions('resources.<key>', page: 'edit')`; the list's record actions are another placement
-  and do not change these. A header action runs on the runner (`mountAction('delete')`) with the page's record; a
+  and do not change these. An action that names `staleNotificationTitle()` and has gone hidden between the page's drawing
+  and the press shows that as a warning, and the card reads the record again; any other hidden action is a 403 (any
+  action, wherever it stands). A header action runs on the runner (`mountAction('delete')`) with the page's record; a
   refusal reads the record again and stays. On a trashed record's page only Hata's trash actions show: a resource's
   own header action without `belongsToTrash()` is hidden there, as on the Trash tab. Each call checks again what
   opening the page checked (`view`, or `create` on the create page), and a context naming another record is a 404.

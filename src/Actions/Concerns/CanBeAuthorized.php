@@ -30,6 +30,8 @@ trait CanBeAuthorized
      */
     protected ?Closure $guard = null;
 
+    private ?string $staleNotificationTitle = null;
+
     public function visible(bool|Closure $condition = true): static
     {
         $this->isVisible = $condition;
@@ -108,6 +110,23 @@ trait CanBeAuthorized
         }
 
         return $this;
+    }
+
+    /**
+     * What to say when the action has gone hidden between the page's drawing and the press (the record moved on), in
+     * place of a 403: a warning toast with this title, and the page reads the record again. A translation key or a plain
+     * string. An action the user may not take, or a disabled one, is still refused.
+     */
+    public function staleNotificationTitle(?string $title): static
+    {
+        $this->staleNotificationTitle = $title;
+
+        return $this;
+    }
+
+    public function getStaleNotificationTitle(): ?string
+    {
+        return $this->staleNotificationTitle;
     }
 
     /**
