@@ -196,3 +196,6 @@ Class layout beside the names above, index choice, the look of the ready parts, 
   on the registry's entry, where `modify()` reaches it. "Customer starts off" is the core's rule, not a method.
 - **2026-12-24, Task 1:** the table is `channel_connections`, since a host may well have a `channels` of its own. Deliveries get new ids when they are
   moved (nothing refers to them), so PostgreSQL's sequence stays right. A delivery whose record went past its model is dropped at its next attempt.
+- **2026-12-24, Task 2:** a site's layouts folder is `hata.outbox.layouts_path` (null: `resources/views/hata/mail`), and the queue
+  `hata.outbox.queue`. A `Team` message's words are kept under the site's language. A record need only use `HasDeliveries`. A package
+  layout without a `-text` view gets the words and the link as its plain version.

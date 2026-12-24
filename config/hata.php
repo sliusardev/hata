@@ -606,6 +606,23 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Outgoing messages
+    |--------------------------------------------------------------------------
+    |
+    | What the site writes to its team and customers (Hata::outbox()). `queue`
+    | is the queue their deliveries are sent on, null for the default one.
+    | `layouts_path` holds the site's own email layouts, a folder a message;
+    | null is resources/views/hata/mail.
+    |
+    */
+
+    'outbox' => [
+        'queue' => null,
+        'layouts_path' => null,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Users
     |--------------------------------------------------------------------------
     |

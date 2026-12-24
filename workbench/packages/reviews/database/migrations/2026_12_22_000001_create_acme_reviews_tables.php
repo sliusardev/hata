@@ -13,6 +13,9 @@ return new class extends Migration
             $table->string('author');
             $table->unsignedTinyInteger('rating');
             $table->boolean('approved')->default(false);
+            // Who wrote, for the thanks by email.
+            $table->string('email')->nullable();
+            $table->string('locale', 12)->nullable();
             $table->timestamps();
         });
 

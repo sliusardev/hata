@@ -3,10 +3,15 @@
 namespace Hata\Channels;
 
 use Hata\Enums\DeliveryStatus;
+use Hata\Inbox\Contacts;
 use Hata\Models\ChannelConnection;
 use Hata\Models\ChannelDelivery;
 use Hata\Models\InboxForm;
 use Hata\Models\InboxMessage;
+use Hata\Models\OutgoingSetting;
+use Hata\Outbox\Audience;
+use Hata\Outbox\Composer;
+use Hata\Outbox\Outbox;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -212,10 +217,54 @@ final class Deliverer
 
     private function send(ChannelDelivery $delivery, Model $subject): Receipt
     {
+        if ($delivery->outgoing !== null) {
+            return $this->sendOutgoing($delivery, $delivery->outgoing, $subject);
+        }
+
         if (! $subject instanceof Deliverable) {
             throw new LogicException('The subject of a delivery is not a '.Deliverable::class.'.');
         }
 
+        return $this->sendThrough($this->connectionOf($delivery), $subject->toChannelMessage(), $delivery->person);
+    }
+
+    /**
+     * A message declared in code, composed now: the switch, the words and the record as they are.
+     */
+    private function sendOutgoing(ChannelDelivery $delivery, string $key, Model $record): Receipt
+    {
+        $message = app(Outbox::class)->message($key)
+            ?? throw new DeliveryFailed('hata::inbox.errors.outgoing_unknown', final: true);
+        $setting = OutgoingSetting::for($key);
+
+        if (! $setting->is_active) {
+            throw new DeliveryFailed('hata::inbox.errors.outgoing_off', final: true);
+        }
+
+        if ($message::audience() === Audience::Team) {
+            $channel = $this->connectionOf($delivery);
+
+            return $this->sendThrough($channel, app(Composer::class)->compose($message, $setting, $record), $delivery->person);
+        }
+
+        $address = (string) $message->recipient($record);
+
+        if (! Contacts::isEmail($address)) {
+            throw new DeliveryFailed('hata::inbox.errors.no_recipient', final: true);
+        }
+
+        if ($delivery->target !== ChannelDelivery::cut($address)) {
+            $this->change($delivery, ['target' => ChannelDelivery::cut($address)]);
+        }
+
+        $mail = $this->channels->channel('email')
+            ?? throw new DeliveryFailed('hata::inbox.errors.channel_unknown', final: true);
+
+        return $mail->send(app(Composer::class)->compose($message, $setting, $record), ['recipients' => [$address]]);
+    }
+
+    private function connectionOf(ChannelDelivery $delivery): ChannelConnection
+    {
         $channel = ChannelConnection::query()->find($delivery->channel_id)
             ?? throw new DeliveryFailed('hata::inbox.errors.channel_deleted', final: true);
 
@@ -223,7 +272,7 @@ final class Deliverer
             throw new DeliveryFailed('hata::inbox.errors.channel_off', final: true);
         }
 
-        return $this->sendThrough($channel, $subject->toChannelMessage(), $delivery->person);
+        return $channel;
     }
 
     /**

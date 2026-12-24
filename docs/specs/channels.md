@@ -60,6 +60,9 @@ page, the link) in the site's default interface language; with `$max` the fields
 left out when its address leaves them no room, and the link stays. It escapes nothing. A form's message makes its own with
 `InboxMessage::toChannelMessage()` (`filledFields()` gives the filled in fields as text, a group as "a, b").
 
+A message declared in code ([outbox](outbox.md)) also gives `short`, which `text()` then is, with the link, and `letter`,
+an email already drawn, which `EmailChannel` sends instead of its own.
+
 A helper for a channel: `OutgoingRequest::make()` and `post()`: ten seconds, no redirects, "the server did not answer" without the address (it
 may hold a token), and 429 as a failure with its wait.
 

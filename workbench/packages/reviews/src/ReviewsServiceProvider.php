@@ -2,6 +2,8 @@
 
 namespace Acme\Reviews;
 
+use Acme\Reviews\Outgoing\NewTeamReview;
+use Acme\Reviews\Outgoing\ThanksCustomer;
 use Hata\Features\Feature;
 use Hata\Hata;
 use Hata\Support\Settings\SiteSettings;
@@ -22,6 +24,9 @@ class ReviewsServiceProvider extends ServiceProvider
     {
         $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
         $this->loadTranslationsFrom(__DIR__.'/../resources/lang', 'acme-reviews');
+        $this->loadViewsFrom(__DIR__.'/../resources/views', 'acme-reviews');
+
+        Hata::outbox()->add(NewTeamReview::class)->add(ThanksCustomer::class);
 
         Hata::features()
             ->category('reviews', 'acme-reviews::features.category', order: 50)

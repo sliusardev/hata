@@ -94,6 +94,7 @@ use Hata\Models\Entry;
 use Hata\Models\EntryGroup;
 use Hata\Models\InboxForm;
 use Hata\Models\InboxMessage;
+use Hata\Models\OutgoingSetting;
 use Hata\Models\Role;
 use Hata\Models\Setting;
 use Hata\Models\UrlRedirect;
@@ -101,6 +102,7 @@ use Hata\Notifications\BellRefresh;
 use Hata\Notifications\Testing\LivewireAssertions;
 use Hata\Notifications\Testing\SentNotifications;
 use Hata\Notifications\ToastDelivery;
+use Hata\Outbox\Outbox;
 use Hata\Pages\AccountCluster;
 use Hata\Pages\BrowserCalls;
 use Hata\Pages\ClusterNavigation;
@@ -298,6 +300,7 @@ class HataServiceProvider extends ServiceProvider
 
             return $channels;
         });
+        $this->app->singleton(Outbox::class);
         $this->app->singleton(GlobalFields::class);
         // Keeps the values it resolved for the rest of the request.
         $this->app->scoped(GlobalFieldValues::class);
@@ -694,6 +697,7 @@ class HataServiceProvider extends ServiceProvider
             'inbox_message' => InboxMessage::class,
             'channel_connection' => ChannelConnection::class,
             'channel_delivery' => ChannelDelivery::class,
+            'outgoing_message' => OutgoingSetting::class,
             'url_redirect' => UrlRedirect::class,
         ]);
     }
