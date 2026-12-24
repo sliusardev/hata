@@ -5,7 +5,7 @@ return [
     'open' => 'Open',
     'title' => 'Templates',
     'empty' => ['heading' => 'No messages yet', 'text' => 'A message appears here when the site or a package declares one.'],
-    'columns' => ['name' => 'Message', 'audience' => 'For', 'where' => 'Goes to', 'is_active' => 'On'],
+    'columns' => ['group' => 'Group', 'name' => 'Message', 'audience' => 'For', 'where' => 'Goes to', 'is_active' => 'On'],
     'audience' => ['team' => 'The team', 'customer' => 'The customer'],
     'to_customer' => 'Email to the customer',
     'nobody' => 'Nobody gets it',

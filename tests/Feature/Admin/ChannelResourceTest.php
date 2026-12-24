@@ -236,7 +236,7 @@ it('says how many forms use it before it is deleted, and leaves them', function 
     $form = InboxForm::factory()->create();
     $channel = ChannelConnection::factory()->usedBy($form)->create();
 
-    channelsPage()->mountAction('delete', record: $channel)->assertSee(trans_choice('hata::inbox.channels.delete_used', 1))->callMountedAction();
+    channelsPage()->mountAction('delete', record: $channel)->assertSee(trans_choice('hata::inbox.channels.delete_forms', 1))->callMountedAction();
     expect($channel->fresh())->toBeNull()->and($form->fresh())->not->toBeNull()->and(DB::table('inbox_channel_form')->count())->toBe(0);
 });
 

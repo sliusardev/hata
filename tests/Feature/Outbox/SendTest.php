@@ -12,6 +12,7 @@ use Hata\Models\ChannelConnection;
 use Hata\Models\ChannelDelivery;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Tests\Fixtures\Inbox\RecordingChannel;
 
 require_once __DIR__.'/../../fixtures/Outbox/helpers.php';
@@ -163,3 +164,15 @@ it('ends a waiting delivery whose message is off or gone', function (Closure $ch
     'off' => [fn () => outgoingSetting(attributes: ['is_active' => false]), 'hata::inbox.errors.outgoing_off'],
     'gone' => [fn () => Hata::outbox()->remove('reviews.new-team'), 'hata::inbox.errors.outgoing_unknown'],
 ]);
+
+it('says a message is gone even when its record\'s model went with its package', function () {
+    outgoingSetting('reviews.thanks-customer', ['is_active' => true]);
+    Queue::fake();
+    Hata::outbox()->send(ThanksCustomer::class, review());
+    Hata::outbox()->remove('reviews.thanks-customer');
+    ChannelDelivery::query()->update(['subject_type' => 'acme_gone']);
+
+    deliverDue();
+
+    expect(ChannelDelivery::query()->sole())->status->toBe(DeliveryStatus::Failed)->error->toContain('outgoing_unknown');
+});

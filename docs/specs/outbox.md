@@ -16,7 +16,8 @@ A message extends `OutgoingMessage`: `key()`, `audience()` (`Audience::Team` or 
 `placeholders()`, `values($record)`, `defaults($locale)`, `layouts()`, `sample()`; and, with defaults, `description()`,
 `viewData()`, `recipient()`, `locale()`, `replyTo()`, `url()`, `payload()`, `event()`. The registry (`Outbox`) is on the
 shared base ([admin-extensions](admin-extensions.md)) of `OutgoingEntry` (`key`, the class, `order`, `defaultLayout`,
-`permission`), so `modify()` and `remove()` work.
+`permission`), so `modify()` and `remove()` work. The admin lists the messages by `group()`, then `order`; one with a
+`permission` is listed and opened only for who has it.
 
 **The record uses `HasDeliveries`** ([channels](channels.md), "What a delivery is about"): a delivery holds a customer's
 address and goes with the record. It need not be `Deliverable`.
@@ -46,12 +47,18 @@ channel ones.
 
 `subject`, `intro` and `outro` are the email's, `short` the text for every other channel, followed by the link to the
 record ("Open: …"). `{name}` is replaced once (`Words::fill()`), never compiled; `Words::unknown()` names what the message does not
-have. An empty field takes the default of the language. Line breaks are taken out of a subject. A layout escapes what it
+have, a mistyped `{Name}` or `{ total }` too. An empty field takes the default of the language. Line breaks are taken out of a subject. A layout escapes what it
 prints.
 
 A `Team` message is in the site's default interface language, its words kept under `team`, so they stay when that
 language changes. A `Customer` one is in the record's content language, or
 the default content language.
+
+## Where they went
+
+A delivery shows under its record when the record's resource lists it: `getRelations()` returns
+`[DeliveriesRelationManager::class]` (`Hata\Resources\RelationManagers`), with "Send again" for who may edit the record. A
+customer's row says "The customer". A resource that does not list it shows nothing: the failure stays on the row.
 
 ## Email layouts
 

@@ -6,6 +6,7 @@ use Acme\Reviews\Models\Review;
 use Hata\Actions\Action;
 use Hata\Forms\Components\TextInput;
 use Hata\Forms\Components\Toggle;
+use Hata\Resources\RelationManagers\DeliveriesRelationManager;
 use Hata\Resources\Resource;
 use Hata\Tables\Columns\TextColumn;
 use Hata\Tables\Filters\TernaryFilter;
@@ -49,6 +50,6 @@ class ReviewResource extends Resource
 
     public function getRelations(): array
     {
-        return [RepliesRelationManager::class];
+        return [RepliesRelationManager::class, DeliveriesRelationManager::class];
     }
 }

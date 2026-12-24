@@ -1,5 +1,7 @@
 <?php
 
+use Acme\Reviews\Outgoing\ThanksCustomer;
+use Acme\Reviews\Resources\ReviewResource;
 use App\Models\User;
 use Hata\Channels\ChannelMail;
 use Hata\Channels\LetterMail;
@@ -7,6 +9,8 @@ use Hata\Hata;
 use Hata\Models\ChannelConnection;
 use Hata\Models\ChannelDelivery;
 use Hata\Models\OutgoingSetting;
+use Hata\Outbox\OutgoingEntry;
+use Hata\Resources\RelationManagers\DeliveriesRelationManager;
 use Illuminate\Support\Facades\Mail;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -185,4 +189,41 @@ it('says in the preview that a broken layout gave way to the package\'s', functi
     templatePage()->set('data.layout', 'compact')->mountAction('preview', placement: 'header')
         ->assertSee(__('hata::outbox.preview.fell_back'));
     templatePage()->mountAction('preview', placement: 'header')->assertDontSee(__('hata::outbox.preview.fell_back'));
+});
+
+it('counts the templates of a channel before it is deleted', function () {
+    test()->actingAs(User::factory()->withRole('super-admin')->create());
+    $channel = ChannelConnection::factory()->create();
+    outgoingSetting(channels: [$channel]);
+
+    Livewire::test('hata::admin.resources.index', ['resource' => 'channels'])->mountAction('delete', record: $channel)
+        ->assertSee(trans_choice('hata::inbox.channels.delete_templates', 1))
+        ->assertDontSee(__('hata::inbox.channels.delete_unused'));
+});
+
+it('keeps a message with a permission of its own from who lacks it', function () {
+    templatesUser();
+    Hata::outbox()->modify('reviews.new-team', fn (OutgoingEntry $entry) => $entry->with(permission: 'users.delete'));
+
+    templatesList()->assertDontSee('New review')->assertSee(__('hata::outbox.audience.customer'));
+    templatePage()->assertStatus(404);
+});
+
+it('lists the messages by their group and then their order', function () {
+    templatesUser();
+    Hata::outbox()->modify('reviews.thanks-customer', fn (OutgoingEntry $entry) => $entry->with(order: 1));
+
+    templatesList()->assertSeeInOrder([Hata::outbox()->message('reviews.thanks-customer')->label(), Hata::outbox()->message('reviews.new-team')->label()]);
+});
+
+it('shows where a record\'s messages went, under it, with "Send again"', function () {
+    Mail::fake();
+    test()->actingAs(User::factory()->withRole('super-admin')->create());
+    Hata::resources()->register(new ReviewResource);
+    outgoingSetting('reviews.thanks-customer', ['is_active' => true]);
+    $review = review();
+    Hata::outbox()->send(ThanksCustomer::class, $review);
+
+    Livewire::test(DeliveriesRelationManager::class, ['ownerResource' => 'reviews', 'ownerKey' => $review->id])
+        ->assertSee('olena@example.com')->assertSee(__('hata::inbox.deliveries.customer'));
 });

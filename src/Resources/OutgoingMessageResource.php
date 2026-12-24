@@ -87,16 +87,37 @@ class OutgoingMessageResource extends Resource
 
     public function defaultSort(): array
     {
+        // within the order of getEloquentQuery()
         return ['key', 'asc'];
     }
 
     public function getEloquentQuery(): Builder
     {
         OutgoingSetting::sync();
+        $keys = self::listedKeys();
+        $query = parent::getEloquentQuery()->whereIn('key', $keys)->with('channels');
 
-        return parent::getEloquentQuery()
-            ->whereIn('key', array_map(fn (OutgoingEntry $entry): string => $entry->key, Hata::outbox()->all()))
-            ->with('channels');
+        // the registry's order, which the database does not know; a handful of messages, a clause each
+        foreach ($keys as $key) {
+            $query->orderByRaw('case when outgoing_messages.key = ? then 0 else 1 end', [$key]);
+        }
+
+        return $query;
+    }
+
+    /**
+     * The messages the user may see, by their group and then their order.
+     *
+     * @return list<string>
+     */
+    private static function listedKeys(): array
+    {
+        $user = auth()->user();
+        $outbox = Hata::outbox();
+        $entries = array_filter($outbox->all(), fn (OutgoingEntry $entry): bool => $user instanceof HataUser && $outbox->allows($user, $entry));
+        usort($entries, fn (OutgoingEntry $a, OutgoingEntry $b): int => [(string) $outbox->message($a->key)?->group(), $a->order, $a->key] <=> [(string) $outbox->message($b->key)?->group(), $b->order, $b->key]);
+
+        return array_map(fn (OutgoingEntry $entry): string => $entry->key, $entries);
     }
 
     public function getPages(): array
@@ -107,7 +128,10 @@ class OutgoingMessageResource extends Resource
     public function can(string $action, HataUser $user, ?Model $record = null): bool
     {
         // a super-admin passes every Gate check: what has no permission is not there at all
-        return in_array($action, ['view', 'edit'], true) && parent::can($action, $user, $record);
+        $entry = $record === null ? null : Hata::outbox()->find((string) $record->getAttribute('key'));
+
+        return in_array($action, ['view', 'edit'], true) && parent::can($action, $user, $record)
+            && ($entry === null || Hata::outbox()->allows($user, $entry));
     }
 
     public function emptyStateHeading(): string
@@ -124,6 +148,7 @@ class OutgoingMessageResource extends Resource
     {
         return [
             TextColumn::make('name')->label('hata::outbox.columns.name')->formatStateUsing(fn (mixed $state, Model $record): string => $this->getRecordTitle($record)),
+            TextColumn::make('group')->label('hata::outbox.columns.group')->formatStateUsing(fn (mixed $state, Model $record): ?string => self::messageOf($record)?->group())->visibleFrom('lg'),
             TextColumn::make('audience')->label('hata::outbox.columns.audience')->formatStateUsing(fn (mixed $state, Model $record): ?string => ($message = self::messageOf($record)) === null ? null : (string) __('hata::outbox.audience.'.$message::audience()->value))->visibleFrom('md'),
             ViewColumn::make('channels')->view('hata::partials.admin.outbox.where-cell')->label('hata::outbox.columns.where')->visibleFrom('md'),
             IconColumn::make('is_active')->boolean()->label('hata::outbox.columns.is_active'),

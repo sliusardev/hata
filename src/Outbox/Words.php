@@ -31,7 +31,8 @@ final class Words
      */
     public static function unknown(string $text, array $placeholders): array
     {
-        preg_match_all('/\{([a-z][a-z0-9_]*)\}/', $text, $found);
+        // whatever looks like one, a mistyped one too: it would reach the reader as it stands
+        preg_match_all('/\{(\s*[\p{L}_][\p{L}\p{N}_ʼ\x{2019}\']*\s*)\}/u', $text, $found);
 
         return array_values(array_unique(array_diff($found[1], array_keys($placeholders))));
     }

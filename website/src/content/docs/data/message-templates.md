@@ -111,6 +111,17 @@ class Booking extends Model
 
 `send()` waits for the database commit and never throws, so a mail server that is down does not cost you the booking.
 
+To see under a booking where its messages went, and to send one again, list the deliveries in the booking's resource:
+
+```php
+use Hata\Resources\RelationManagers\DeliveriesRelationManager;
+
+public function getRelations(): array
+{
+    return [DeliveriesRelationManager::class];
+}
+```
+
 ## To the team or to the customer
 
 | `audience()` | Goes to | Starts |

@@ -120,6 +120,7 @@ class ChannelResource extends Resource
             TextColumn::make('target')->label('hata::inbox.channels.columns.target')->formatStateUsing(fn (mixed $state, Model $record): ?string => $record instanceof ChannelConnection ? self::targetOf($record) : null)->visibleFrom('md'),
             IconColumn::make('is_active')->boolean()->label('hata::inbox.channels.columns.is_active')->visibleFrom('md'),
             TextColumn::make('forms_count')->counts('forms')->label('hata::inbox.channels.columns.forms')->sortable()->visibleFrom('md'),
+            TextColumn::make('outgoing_count')->counts('outgoing')->label('hata::inbox.channels.columns.templates')->sortable()->visibleFrom('lg'),
         ];
     }
 
@@ -198,12 +199,28 @@ class ChannelResource extends Resource
                         Notification::make()->title((string) __('hata::inbox.channels.test_failed'))->body($failure->text())->danger()->send();
                     }
                 }),
-            DeleteAction::make()->modalDescription(fn (ChannelConnection $record): string => trans_choice('hata::inbox.channels.delete_used', $record->forms()->count())),
+            DeleteAction::make()->modalDescription(fn (ChannelConnection $record): string => self::whatUses($record)),
         ];
     }
 
     /**
-     * One at a time: the dialog says how many forms use it.
+     * What stops being sent with it: forms and templates.
+     */
+    private static function whatUses(ChannelConnection $channel): string
+    {
+        $lines = [];
+
+        foreach (['delete_forms' => $channel->forms()->count(), 'delete_templates' => $channel->outgoing()->count()] as $line => $count) {
+            if ($count > 0) {
+                $lines[] = trans_choice("hata::inbox.channels.{$line}", $count);
+            }
+        }
+
+        return implode(' ', [...$lines ?: [(string) __('hata::inbox.channels.delete_unused')], (string) __('hata::inbox.channels.delete_for_good')]);
+    }
+
+    /**
+     * One at a time: the dialog says what uses it.
      */
     public function bulkActions(): array
     {

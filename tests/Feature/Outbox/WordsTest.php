@@ -32,3 +32,7 @@ it('uses the default words of the language where a field is empty', function () 
     expect($letter->subject)->toBe('Дякуємо, Olena!')
         ->and($letter->html)->toContain(__('acme-reviews::outgoing.customer.intro', locale: 'uk'));
 });
+
+it('names a placeholder typed with capitals, spaces or other letters', function () {
+    expect(Words::unknown('{Name} { total } {імʼя} {name} {"a": 1}', ['name' => '']))->toBe(['Name', ' total ', 'імʼя']);
+});

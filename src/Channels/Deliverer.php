@@ -73,6 +73,11 @@ final class Deliverer
         }
 
         try {
+            // first: a package that is gone took its record's model with its messages
+            if ($delivery->outgoing !== null && app(Outbox::class)->message($delivery->outgoing) === null) {
+                throw new DeliveryFailed('hata::inbox.errors.outgoing_unknown', final: true);
+            }
+
             $subject = $this->subjectOf($delivery);
 
             if ($subject === null) {

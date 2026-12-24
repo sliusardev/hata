@@ -185,7 +185,8 @@ $deliveries->dispatch($record, $queue);         // after it
 
 An item of the menu group `messaging` ([admin-menu](admin-menu.md)), the permissions `channels.view`, `create`, `edit`, `delete` (a test needs `edit`).
 
-`ChannelResource`, `/admin/channels`: the name, the type, where to, on or off, how many forms use it. It has no form
+`ChannelResource`, `/admin/channels`: the name, the type, where to, on or off, how many forms and how many
+templates use it. It has no form
 pages (`getPages()` gives `false`); everything is in slide-overs.
 
 - **"Add channel"** is one button with a menu of the registered types (`addEmail`, `addTelegram`, `addSlack`, `addWebhook`; a
@@ -194,8 +195,8 @@ pages (`getPages()` gives `false`); everything is in slide-overs.
 - **"Who gets messages"** (`people`, only for a `SendsToPeople` channel; needs `channels.edit`) opens by itself after such a channel
   is added: the bot's link to copy, and everyone who wrote to it with a checkbox. It asks the messenger when it opens and on "Refresh the list"; when
   that fails the known ones stay.
-- **Edit** (the pencil in the row, the same dialog), **"Send a test"** and **Delete**, whose dialog says how many forms use the
-  channel; the forms stay. No bulk delete.
+- **Edit** (the pencil in the row, the same dialog), **"Send a test"** and **Delete**, whose dialog says how many forms and
+  templates use the channel; they stay. No bulk delete.
 - **Secrets.** A `password()` field of the schema is never sent to the browser, neither in the page nor in Livewire's
   state. One left empty keeps what is stored, also when it is required, and its input says so: the typed values are merged into
   `settings` (`ChannelConnection::mergeSettings()`), with keys the schema does not know kept too. A channel's secrets belong in

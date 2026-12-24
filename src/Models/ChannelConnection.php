@@ -74,6 +74,16 @@ class ChannelConnection extends Model
     }
 
     /**
+     * The declared messages it is ticked on.
+     *
+     * @return BelongsToMany<OutgoingSetting, $this>
+     */
+    public function outgoing(): BelongsToMany
+    {
+        return $this->belongsToMany(OutgoingSetting::class, 'channel_outgoing_message', 'channel_id', 'outgoing_message_id');
+    }
+
+    /**
      * @return HasMany<ChannelDelivery, $this>
      */
     public function deliveries(): HasMany
