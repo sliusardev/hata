@@ -54,7 +54,7 @@ it('sends a team message to each ticked channel, the letter by mail and the shor
     $message = heard();
 
     expect($message->text())->toBe("Olena: 5 of 5\n\n".__('hata::outbox.open').": {$message->url}")
-        ->and($message->text(60))->toStartWith('Olena')->toContain('…')->toEndWith($message->url)
+        ->and($message->text(50))->toStartWith('Olena')->toContain('…')->toEndWith($message->url)
         ->and($message->event)->toBe('reviews.new-team')
         ->and($message->payload)->toBe(['review' => $review->id, 'message' => ['number' => $review->id]]);
     Mail::assertSent(LetterMail::class, fn (LetterMail $sent): bool => $sent->hasTo('owner@example.com') && $sent->letter->subject === 'New review from Olena');
