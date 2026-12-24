@@ -335,9 +335,9 @@
                     {{ $canRestore ? __('hata::resources.trash.restore_hint') : __('hata::resources.trash.no_restore') }}
                 </flux:callout.text>
             </flux:callout>
-        @elseif ($readOnly)
+        @elseif ($readOnly && ($notice = $this->resource->getReadOnlyNotice()) !== null)
             <flux:callout icon="eye" data-test="read-only-callout">
-                <flux:callout.text>{{ __('hata::resources.form.read_only') }}</flux:callout.text>
+                <flux:callout.text>{{ $notice }}</flux:callout.text>
             </flux:callout>
         @endif
 

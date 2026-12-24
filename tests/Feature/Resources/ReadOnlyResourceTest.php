@@ -1,10 +1,12 @@
 <?php
 
 use App\Models\User;
+use Hata\Actions\Action;
 use Hata\Actions\Resources\DeleteRecord;
 use Hata\Actions\Resources\SaveRecord;
 use Hata\Contracts\HataUser;
 use Hata\Http\Middleware\AuthorizeResourcePage;
+use Hata\Notifications\Notification;
 use Hata\Resources\Resources;
 use Hata\Support\Permissions\PermissionRegistry;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -19,6 +21,8 @@ use Tests\Fixtures\Resources\OfficeResource;
 
 beforeEach(function () {
     seedRolesAndPermissions();
+    OfficeResource::$notice = false;
+    OfficeResource::$headerActions = [];
 });
 
 function actingAsOfficeViewer(): User
@@ -199,3 +203,44 @@ it('holds a read-only resource to view even when its can() allows everything', f
         ->and($resource->allows('edit', $user))->toBeFalse()
         ->and($resource->allows('delete', $user))->toBeFalse();
 });
+
+it('lets a resource change the line over a read-only form, or remove it', function () {
+    actingAsOfficeViewer();
+
+    OfficeResource::$notice = 'Offices come from the head office.';
+    officeForm(1)->assertSeeHtml('data-test="read-only-callout"')->assertSee('Offices come from the head office.');
+
+    OfficeResource::$notice = null;
+    officeForm(1)->assertDontSeeHtml('data-test="read-only-callout"');
+});
+
+it('says a button went stale instead of refusing it, when the action names that', function (bool $dialog) {
+    actingAsOfficeViewer();
+    $open = true;
+    $ran = 0;
+    $action = Action::make('close')->visible(function () use (&$open): bool {
+        return $open;
+    })->staleNotificationTitle('Changed meanwhile')->action(function () use (&$ran): void {
+        $ran++;
+    });
+    OfficeResource::$headerActions = [$dialog ? $action->requiresConfirmation() : $action];
+
+    $page = officeForm(1);
+    $dialog && $page->mountAction('close');
+    $open = false;
+    $dialog ? $page->callMountedAction() : $page->callAction('close');
+
+    $page->assertOk()->assertActionNotMounted();
+    Notification::assertNotified('Changed meanwhile');
+    expect($ran)->toBe(0);
+})->with(['a plain button' => false, 'a dialog open already' => true]);
+
+it('still refuses a hidden action without that name, and one the user may not take', function (Closure $action) {
+    actingAsOfficeViewer();
+    OfficeResource::$headerActions = [$action()];
+
+    officeForm(1)->callAction('close')->assertForbidden();
+})->with([
+    'no name' => [fn () => Action::make('close')->visible(false)->action(fn () => null)],
+    'not allowed' => [fn () => Action::make('close')->visible(false)->authorize(fn (): bool => false)->staleNotificationTitle('Changed meanwhile')->action(fn () => null)],
+]);

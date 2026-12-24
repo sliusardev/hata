@@ -14,6 +14,28 @@ class OfficeResource extends Resource
 {
     public static string $model = Office::class;
 
+    /**
+     * A test's own line over the form; false leaves Hata's, null removes it.
+     */
+    public static string|false|null $notice = false;
+
+    /**
+     * A test's header actions of the record page.
+     *
+     * @var array<array-key, mixed>
+     */
+    public static array $headerActions = [];
+
+    public function getHeaderActions(string $page): array
+    {
+        return $page === 'edit' ? self::$headerActions : [];
+    }
+
+    public function getReadOnlyNotice(): ?string
+    {
+        return self::$notice === false ? parent::getReadOnlyNotice() : self::$notice;
+    }
+
     public function readOnly(): bool
     {
         return true;

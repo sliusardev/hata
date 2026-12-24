@@ -1021,6 +1021,15 @@ abstract class Resource
     }
 
     /**
+     * The line over a form that opens for viewing only (a read-only resource's, or a viewer's), or null for none. A
+     * read-only resource whose records are changed by actions of its own says so here, or says nothing.
+     */
+    public function getReadOnlyNotice(): ?string
+    {
+        return (string) __('hata::resources.form.read_only');
+    }
+
+    /**
      * @return class-string<Exporter>|null
      */
     public function getExporter(): ?string
