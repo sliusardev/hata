@@ -23,6 +23,7 @@ export default defineConfig({
                         { label: 'Resources and pages', slug: 'data/resources-and-pages' },
                         { label: 'Forms and fields', slug: 'data/forms' },
                         { label: 'Contact forms', slug: 'data/public-forms' },
+                        { label: 'Message templates', slug: 'data/message-templates' },
                         { label: 'Widgets and dashboards', slug: 'data/widgets' },
                         { label: 'Notifications', slug: 'data/notifications' },
                         { label: 'Features to switch on and off', slug: 'data/features' },

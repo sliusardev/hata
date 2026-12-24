@@ -62,7 +62,8 @@ permission to export messages, separate from reading them. More: [Exports to Exc
 
 ## 4. Pass them on
 
-Admin → Channels → Add channel. A channel is set up once and used by any number of forms: "Send a test" checks it, then
+Admin → Messages and channels → Channels → Add channel. A channel is set up once and used by any number of forms and
+[messages](/hata/data/message-templates/): "Send a test" checks it, then
 tick it on the form's Edit tab.
 
 | Channel | What it needs |
@@ -79,7 +80,7 @@ Sentry, Nightwatch), hide `api.telegram.org` and `hooks.slack.com` there: the ad
 ### Telegram: who gets messages
 
 1. In Telegram write `/newbot` to @BotFather and copy the token it gives.
-2. Admin → Channels → Add channel → Telegram: paste the token and save. "Who gets messages" opens.
+2. Admin → Messages and channels → Channels → Add channel → Telegram: paste the token and save. "Who gets messages" opens.
 3. Give people the bot's link from there. Each opens it and presses Start.
 4. "Refresh the list", tick who gets messages, save.
 
