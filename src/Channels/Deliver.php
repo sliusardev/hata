@@ -1,8 +1,8 @@
 <?php
 
-namespace Hata\Inbox;
+namespace Hata\Channels;
 
-use Hata\Models\InboxDelivery;
+use Hata\Models\ChannelDelivery;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
@@ -10,7 +10,7 @@ use Illuminate\Foundation\Queue\Queueable;
  * Sends one delivery. One try, for the retries are the row's own (`Deliverer`): the job is only a wake-up call, and one
  * whose delivery is gone, sent or not due does nothing.
  */
-final class DeliverMessage implements ShouldQueue
+final class Deliver implements ShouldQueue
 {
     use Queueable;
 
@@ -19,14 +19,11 @@ final class DeliverMessage implements ShouldQueue
     /** Below the queues' usual `retry_after` (90) and the time a delivery is claimed for. */
     public int $timeout = 60;
 
-    public function __construct(public int $deliveryId)
-    {
-        $this->onQueue(config('hata.forms.queue'));
-    }
+    public function __construct(public int $deliveryId) {}
 
     public function handle(Deliverer $deliverer): void
     {
-        $delivery = InboxDelivery::query()->find($this->deliveryId);
+        $delivery = ChannelDelivery::query()->find($this->deliveryId);
 
         if ($delivery !== null) {
             $deliverer->deliver($delivery);

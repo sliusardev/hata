@@ -14,7 +14,7 @@ use Hata\Forms\Components\Textarea;
 use Hata\Forms\Components\TextInput;
 use Hata\Forms\Components\Toggle;
 use Hata\Inbox\Widgets\FormsOffWidget;
-use Hata\Models\InboxChannel;
+use Hata\Models\ChannelConnection;
 use Hata\Models\InboxForm;
 use Hata\Resources\RelationManagers\ContentTabPosition;
 use Hata\Resources\RelationManagers\MessagesRelationManager;
@@ -28,7 +28,7 @@ use stdClass;
 /**
  * The public forms: Hata's own (core) resource, at `<admin>/forms`, with the permissions `forms.*`. A form's page has
  * two tabs: its messages, and its settings with the address, an example of HTML and the channels it uses: picked by name,
- * nothing of their settings is shown (`FormChannelResource`).
+ * nothing of their settings is shown (`ChannelResource`).
  *
  * The list costs a fixed number of queries: the page with its two counts, and the page's count.
  */
@@ -146,10 +146,10 @@ class FormResource extends Resource
                     ->label('hata::inbox.forms.sections.channels')
                     ->label(false)
                     ->relationship('channels', 'name')
-                    ->descriptions(fn (): array => InboxChannel::query()->toBase()->get(['id', 'type', 'is_active'])
+                    ->descriptions(fn (): array => ChannelConnection::query()->toBase()->get(['id', 'type', 'is_active'])
                         ->mapWithKeys(fn (stdClass $channel): array => [$channel->id => app(Channels::class)->label($channel->type).($channel->is_active ? '' : ', '.__('hata::inbox.forms.channel_off'))])
                         ->all())
-                    ->visible(fn (): bool => InboxChannel::query()->exists()),
+                    ->visible(fn (): bool => ChannelConnection::query()->exists()),
                 Placeholder::make('channels_link')->blade('hata::partials.admin.inbox.form-channels'),
             ]),
             Section::make('hata::inbox.forms.sections.protection')->schema([

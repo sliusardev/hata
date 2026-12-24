@@ -19,6 +19,8 @@ final readonly class ChannelMessage
      * @param  string|null  $replyTo  the email address of who wrote, a valid one
      * @param  string  $event  what happened, for programs: `message.created`
      * @param  array<string, mixed>  $payload  the same for programs, as JSON beside `event`
+     * @param  string|null  $short  the whole text for a messenger, in place of the title and the fields
+     * @param  Letter|null  $letter  the whole email, in place of the one `EmailChannel` makes of the fields
      */
     public function __construct(
         public string $title,
@@ -28,10 +30,13 @@ final readonly class ChannelMessage
         public ?string $replyTo = null,
         public string $event = 'message.created',
         public array $payload = [],
+        public ?string $short = null,
+        public ?Letter $letter = null,
     ) {}
 
     /**
-     * The message as plain text: the title, the fields a line each, the page and the link.
+     * The message as plain text: the title, the fields a line each, the page and the link; with a short text, it and the
+     * link.
      *
      * @param  int|null  $max  the longest text, in UTF-16 units (as Telegram counts; never fewer than the characters): the
      *                         fields are cut, a page's address that leaves them no room is left out, the link stays
@@ -39,6 +44,16 @@ final readonly class ChannelMessage
     public function text(?int $max = null): string
     {
         $locale = app(ContentLocales::class)->interfaceDefault();
+        $link = $this->url === null ? null : __('hata::inbox.mail.open', locale: $locale).': '.$this->url;
+
+        if ($this->short !== null) {
+            // a record of any kind, not a message
+            $link = $this->url === null ? null : __('hata::outbox.open', locale: $locale).': '.$this->url;
+            $short = $max === null ? $this->short : self::cut($this->short, $max - self::length((string) $link) - 2);
+
+            return implode("\n\n", array_filter([$short, (string) $link], fn (string $part): bool => $part !== ''));
+        }
+
         $fields = [];
 
         foreach ($this->fields as $name => $text) {
@@ -47,7 +62,6 @@ final readonly class ChannelMessage
 
         $body = implode("\n", $fields);
         $page = $this->pageUrl === null ? null : __('hata::inbox.mail.page', locale: $locale).': '.$this->pageUrl;
-        $link = $this->url === null ? null : __('hata::inbox.mail.open', locale: $locale).': '.$this->url;
         $foot = implode("\n", array_filter([$page, $link]));
 
         if ($max !== null) {

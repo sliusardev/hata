@@ -4,18 +4,18 @@ namespace Hata\Resources\RelationManagers;
 
 use Hata\Actions\Action;
 use Hata\Channels\Channels;
+use Hata\Channels\Deliverer;
 use Hata\Contracts\HataUser;
 use Hata\Enums\DeliveryStatus;
 use Hata\Enums\MessageStatus;
-use Hata\Inbox\Deliverer;
-use Hata\Models\InboxDelivery;
+use Hata\Models\ChannelDelivery;
 use Hata\Models\InboxMessage;
 use Hata\Notifications\Notification;
 use Hata\Tables\Columns\TextColumn;
 use Hata\Tables\Columns\ViewColumn;
 
 /**
- * Where a message of a public form went, under it: each channel's name, type and target with the result, and "Send again".
+ * Where a message of a public form, or what was written about any record with `HasDeliveries`, went, under it: each channel's name, type and target with the result, and "Send again".
  * It reads the deliveries alone, never a channel's settings, which are not for who may only view messages.
  */
 class DeliveriesRelationManager extends RelationManager
@@ -31,7 +31,8 @@ class DeliveriesRelationManager extends RelationManager
     public function table(): array
     {
         return [
-            TextColumn::make('channel_name')->label('hata::inbox.deliveries.columns.channel'),
+            // a customer's letter goes through no channel
+            TextColumn::make('channel_name')->label('hata::inbox.deliveries.columns.channel')->formatStateUsing(fn (?string $state): string => $state ?? (string) __('hata::inbox.deliveries.customer')),
             TextColumn::make('type')->label('hata::inbox.deliveries.columns.type')->formatStateUsing(fn (string $state): string => app(Channels::class)->label($state))->visibleFrom('md'),
             TextColumn::make('target')->label('hata::inbox.deliveries.columns.target')->visibleFrom('md'),
             ViewColumn::make('status')->view('hata::partials.admin.inbox.delivery-status-cell')->label('hata::inbox.deliveries.columns.status'),
@@ -64,10 +65,10 @@ class DeliveriesRelationManager extends RelationManager
                 ->label('hata::inbox.deliveries.send_again')
                 ->icon('arrow-path')
                 ->button()
-                ->visible(fn (?InboxDelivery $record): bool => $record !== null
+                ->visible(fn (?ChannelDelivery $record): bool => $record !== null
                     && ($record->status === DeliveryStatus::Failed || ($record->status === DeliveryStatus::Pending && ($record->error !== null || $record->next_attempt_at?->lessThanOrEqualTo(now())))))
                 ->authorize(fn (HataUser $user): bool => $this->mayOnParent('edit', $user))
-                ->action(function (InboxDelivery $record): void {
+                ->action(function (ChannelDelivery $record): void {
                     app(Deliverer::class)->again($record);
                     $record->refresh();
 

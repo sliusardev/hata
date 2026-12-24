@@ -16,7 +16,7 @@ use Hata\Support\Admin\Registry\Registry;
 final class Channels extends Registry
 {
     /**
-     * The length of `inbox_channels.type`.
+     * The length of `channel_connections.type`.
      */
     private const int TYPE_MAX = 64;
 

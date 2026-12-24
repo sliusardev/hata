@@ -2,19 +2,19 @@
 
 namespace Hata\Database\Factories;
 
-use Hata\Models\InboxDelivery;
+use Hata\Models\ChannelDelivery;
 use Hata\Models\InboxMessage;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
- * @extends Factory<InboxDelivery>
+ * @extends Factory<ChannelDelivery>
  */
-class InboxDeliveryFactory extends Factory
+class ChannelDeliveryFactory extends Factory
 {
     /**
-     * @var class-string<InboxDelivery>
+     * @var class-string<ChannelDelivery>
      */
-    protected $model = InboxDelivery::class;
+    protected $model = ChannelDelivery::class;
 
     /**
      * @return array<string, mixed>
@@ -22,7 +22,8 @@ class InboxDeliveryFactory extends Factory
     public function definition(): array
     {
         return [
-            'message_id' => InboxMessage::factory(),
+            'subject_type' => 'inbox_message',
+            'subject_id' => InboxMessage::factory(),
             'type' => 'email',
             'target' => 'owner@example.com',
             'next_attempt_at' => now(),

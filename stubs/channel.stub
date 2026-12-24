@@ -10,7 +10,7 @@ use Hata\Channels\Receipt;
 use Hata\Channels\DeliveryFailed;
 
 /**
- * A way messages leave the site, in "Add channel" at <admin path>/form-channels.
+ * A way messages leave the site, in "Add channel" at <admin path>/channels.
  */
 class {{ class }} implements Channel
 {

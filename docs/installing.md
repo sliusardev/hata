@@ -158,6 +158,22 @@ against new views (or none at all after `composer install`), and without `view:c
 component names. After changing `.env` or `config/hata.php` on a site that
 caches its config and routes, run `php artisan optimize` (or Admin → Maintenance → Rebuild caches).
 
+### What changed in v0.44.0
+
+Run `php artisan migrate`, then `php artisan hata:permissions-sync`. Channels and the delivery log are no longer the
+forms' own, so these are renamed:
+
+| Before | Now |
+|---|---|
+| permissions `form-channels.*` | `channels.*` (the migration moves roles' grants) |
+| `hata:forms-deliver` | `hata:deliver` (Hata schedules it itself; change a cron line of your own) |
+| tables `inbox_channels`, `inbox_deliveries` | `channel_connections`, `channel_deliveries` |
+| `Hata\Models\InboxChannel`, `InboxDelivery` | `ChannelConnection`, `ChannelDelivery` |
+| `FormChannelResource`, `/admin/form-channels` | `ChannelResource`, `/admin/channels`, in the menu group "Messages and channels" |
+
+Deliveries waiting in the queue during the update are picked up by cron. New permissions `outgoing-messages.view|edit`
+are for [message templates](specs/outbox.md).
+
 ### What changed in v0.29.0
 
 - Run `php artisan migrate` (or Admin → Maintenance → Run migrations, which opens before the table exists): Hata

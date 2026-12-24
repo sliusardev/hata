@@ -15,6 +15,7 @@ file and the designs are **living**: see "How the documents are kept".
 | 8 | Rows shared by the translations: `Repeater::relationship()->sharedByTranslations()`; `unique()` in a relationship's rows | v0.41.0 | released | spec [resources](specs/resources.md), "Rows shared by the translations" |
 | 9 | What the shop's catalogue needs: a list ordered by drag, a package's own public views, the trail of a flat address, `minItems()` on rows | v0.42.0 | released | spec [resources](specs/resources.md), "Order by hand" |
 | 10 | What a shop's theme needs: a list's public name, menu items and links to a resource's list, a content record's fields ready to print | v0.43.0 | released | spec [themes](specs/themes.md), [blocks](specs/blocks.md) |
+| 11 | Message templates: what the site writes to its team and its customers, with ready email layouts a site may add to; channels for everyone, not forms alone | v0.44.0 | done | [message templates](superpowers/specs/2026-12-24-message-templates-design.md) |
 
 After items 1 and 2 the shop (a separate package, `hata-shop`) may begin; items 3 to 5 are needed before the first real site
 opens, item 6 when there are orders to export. Item 7 (owner, 2026-12-23) comes before the shop. Item 8 is what the shop's variants need (Part 0 of its design).

@@ -2,7 +2,7 @@
 
 use Hata\Enums\MessageStatus;
 use Hata\Inbox\Messages;
-use Hata\Models\InboxDelivery;
+use Hata\Models\ChannelDelivery;
 use Hata\Models\InboxForm;
 use Hata\Models\InboxMessage;
 use Illuminate\Console\Scheduling\Schedule;
@@ -21,15 +21,15 @@ it('deletes nothing while it is off', function () {
 it('deletes what is older, whatever its status, with its deliveries', function () {
     config(['hata.forms.prune' => true, 'hata.forms.retention_months' => 12]);
     foreach (MessageStatus::cases() as $status) {
-        InboxDelivery::factory()->for(InboxMessage::factory()->status($status)->create(['created_at' => now()->subMonths(13)]), 'message')->create();
+        ChannelDelivery::factory()->for(InboxMessage::factory()->status($status)->create(['created_at' => now()->subMonths(13)]), 'subject')->create();
     }
-    $kept = InboxDelivery::factory()->for(InboxMessage::factory()->create(['created_at' => now()->subMonths(11)]), 'message')->create();
+    $kept = ChannelDelivery::factory()->for(InboxMessage::factory()->create(['created_at' => now()->subMonths(11)]), 'subject')->create();
     expect(app(Messages::class)->newCount())->toBe(2);
 
     $this->artisan('hata:forms-prune')->expectsOutputToContain('4')->assertSuccessful();
 
-    expect(InboxMessage::query()->pluck('id')->all())->toBe([$kept->message_id])
-        ->and(InboxDelivery::query()->pluck('id')->all())->toBe([$kept->id])
+    expect(InboxMessage::query()->pluck('id')->all())->toBe([$kept->subject_id])
+        ->and(ChannelDelivery::query()->pluck('id')->all())->toBe([$kept->id])
         ->and(app(Messages::class)->newCount())->toBe(1);
 });
 

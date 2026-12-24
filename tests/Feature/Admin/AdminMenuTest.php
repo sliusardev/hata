@@ -87,8 +87,8 @@ it('shows hata\'s sections to a super admin in today\'s order', function () {
         'Forms' => [
             sidebarItem('Forms', '/admin/forms', 'clipboard-document-list'),
             sidebarItem('Messages', '/admin/form-messages', 'inbox'),
-            sidebarItem('Channels', '/admin/form-channels', 'paper-airplane'),
         ],
+        'Messages and channels' => [sidebarItem('Channels', '/admin/channels', 'paper-airplane')],
         'Administration' => [
             sidebarItem('Users', '/admin/users', 'users'),
             sidebarItem('Roles', '/admin/roles', 'shield-check'),
@@ -170,7 +170,7 @@ it('adds a module item and group', function () {
 
     $sidebar = renderedSidebar($this->get(route('admin.dashboard')));
 
-    expect(array_keys($sidebar))->toBe(['Platform', 'Shop', 'Content', 'Forms', 'Administration', 'Account', 'Data'])
+    expect(array_keys($sidebar))->toBe(['Platform', 'Shop', 'Content', 'Forms', 'Messages and channels', 'Administration', 'Account', 'Data'])
         ->and($sidebar['Shop'][0]['label'])->toBe('Orders')
         ->and($sidebar['Shop'][0]['path'])->toBe('/admin');
 });

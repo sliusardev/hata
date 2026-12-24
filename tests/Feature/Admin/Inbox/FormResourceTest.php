@@ -1,7 +1,7 @@
 <?php
 
 use App\Models\User;
-use Hata\Models\InboxChannel;
+use Hata\Models\ChannelConnection;
 use Hata\Models\InboxForm;
 use Hata\Models\InboxMessage;
 use Hata\Resources\RelationManagers\MessagesRelationManager;
@@ -146,7 +146,7 @@ describe('forms', function () {
 
 describe('its channels', function () {
     it('picks them when it is new and later, by name and type alone', function () {
-        [$telegram, $email] = [InboxChannel::factory()->create(['name' => 'Managers', 'type' => 'telegram', 'settings' => ['token' => 'TOPSECRET', 'chat_id' => '-100777']]), InboxChannel::factory()->create(['name' => 'Owner', 'is_active' => false])];
+        [$telegram, $email] = [ChannelConnection::factory()->create(['name' => 'Managers', 'type' => 'telegram', 'settings' => ['token' => 'TOPSECRET', 'chat_id' => '-100777']]), ChannelConnection::factory()->create(['name' => 'Owner', 'is_active' => false])];
         formsUser();
 
         newFormPage()->assertSee(['Managers', 'Telegram', 'Owner', __('hata::inbox.forms.channel_off')])
@@ -163,8 +163,8 @@ describe('its channels', function () {
     });
 
     it('stays usable when a channel\'s settings cannot be read', function () {
-        $channel = InboxChannel::factory()->create(['name' => 'Managers']);
-        DB::table('inbox_channels')->update(['settings' => 'not encrypted']);
+        $channel = ChannelConnection::factory()->create(['name' => 'Managers']);
+        DB::table('channel_connections')->update(['settings' => 'not encrypted']);
         formsUser();
 
         newFormPage()->assertSee('Managers')->set('data.name', 'Contact')->set('data.channels', [(string) $channel->id])->call('save')->assertHasNoErrors();
@@ -174,8 +174,8 @@ describe('its channels', function () {
         formsUser();
         newFormPage()->assertSee(__('hata::inbox.channels.empty.text'))->assertDontSeeHtml('form-channels-link');
 
-        formsUser(['forms.view', 'forms.create', 'form-channels.view']);
-        InboxChannel::factory()->create();
+        formsUser(['forms.view', 'forms.create', 'channels.view']);
+        ChannelConnection::factory()->create();
         newFormPage()->assertDontSee(__('hata::inbox.channels.empty.text'))->assertSeeHtml('form-channels-link');
     });
 });

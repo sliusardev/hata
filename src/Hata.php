@@ -11,6 +11,7 @@ use Hata\Contracts\HataUser;
 use Hata\Features\Features;
 use Hata\GlobalFields\GlobalFields;
 use Hata\Models\Concerns\IsHataUser;
+use Hata\Outbox\Outbox;
 use Hata\Pages\Pages;
 use Hata\Panels\CurrentPanel;
 use Hata\Panels\Panel;
@@ -327,6 +328,15 @@ final class Hata
     public static function channels(): Channels
     {
         return app(Channels::class);
+    }
+
+    /**
+     * The messages the site writes to its team and its customers when something happens:
+     * `Hata::outbox()->add(OrderForTeam::class)` in a provider's `boot()`, `Hata::outbox()->send(…)` where it happens.
+     */
+    public static function outbox(): Outbox
+    {
+        return app(Outbox::class);
     }
 
     /**

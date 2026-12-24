@@ -5,7 +5,7 @@ namespace Hata\Models;
 use Hata\Channels\BindsSecrets;
 use Hata\Channels\Channels;
 use Hata\Channels\FoundPeople;
-use Hata\Database\Factories\InboxChannelFactory;
+use Hata\Database\Factories\ChannelConnectionFactory;
 use Hata\Forms\Components\TextInput;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -19,7 +19,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
 
 /**
- * A connection the forms' messages go on through, set up once ("Managers' Telegram") and picked by any number of forms.
+ * A connection messages leave the site through, set up once ("Managers' Telegram") and picked wherever something is told.
  * `type` (`email`, `webhook`, …) names its `Channel` class. `settings` is encrypted: it may hold tokens.
  *
  * @property int $id
@@ -32,10 +32,10 @@ use Illuminate\Validation\ValidationException;
  */
 #[Fillable(['name', 'type', 'is_active', 'settings'])]
 #[Hidden(['settings'])]
-#[UseFactory(InboxChannelFactory::class)]
-class InboxChannel extends Model
+#[UseFactory(ChannelConnectionFactory::class)]
+class ChannelConnection extends Model
 {
-    /** @use HasFactory<InboxChannelFactory> */
+    /** @use HasFactory<ChannelConnectionFactory> */
     use HasFactory;
 
     /**
@@ -74,11 +74,21 @@ class InboxChannel extends Model
     }
 
     /**
-     * @return HasMany<InboxDelivery, $this>
+     * The declared messages it is ticked on.
+     *
+     * @return BelongsToMany<OutgoingSetting, $this>
+     */
+    public function outgoing(): BelongsToMany
+    {
+        return $this->belongsToMany(OutgoingSetting::class, 'channel_outgoing_message', 'channel_id', 'outgoing_message_id');
+    }
+
+    /**
+     * @return HasMany<ChannelDelivery, $this>
      */
     public function deliveries(): HasMany
     {
-        return $this->hasMany(InboxDelivery::class, 'channel_id');
+        return $this->hasMany(ChannelDelivery::class, 'channel_id');
     }
 
     /**

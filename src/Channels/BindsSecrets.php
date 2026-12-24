@@ -5,7 +5,7 @@ namespace Hata\Channels;
 /**
  * For a channel whose secrets were given for one address: when that changes, the stored ones are not kept, so nobody who
  * may edit the channel can have them sent elsewhere. One still in use must be typed again, the others are deleted
- * (`InboxChannel::mergeSettings()`). The secrets are the `password()` fields of `schema()`.
+ * (`ChannelConnection::mergeSettings()`). The secrets are the `password()` fields of `schema()`.
  */
 interface BindsSecrets
 {

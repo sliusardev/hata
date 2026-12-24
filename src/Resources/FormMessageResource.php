@@ -15,7 +15,6 @@ use Hata\Forms\Components\Tab;
 use Hata\Forms\Components\Tabs;
 use Hata\Forms\Components\Textarea;
 use Hata\Inbox\Contacts;
-use Hata\Inbox\Deliveries;
 use Hata\Inbox\MessageExporter;
 use Hata\Inbox\Messages;
 use Hata\Inbox\Widgets\FormsOffWidget;
@@ -303,7 +302,7 @@ class FormMessageResource extends Resource
                 ->visible($in(MessageStatus::Spam))
                 ->authorize($this->mayEdit())
                 ->action(function (InboxMessage $record, Component $livewire): string {
-                    app(Deliveries::class)->release($record);
+                    app(Messages::class)->release($record);
                     // the deliveries it now has, under it on its page
                     $livewire->dispatch('hata-relations-refresh');
 

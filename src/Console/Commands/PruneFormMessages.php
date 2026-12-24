@@ -34,8 +34,9 @@ class PruneFormMessages extends Command
 
         $removed = 0;
 
-        // by key and in chunks, so no statement locks the table for long; the database deletes the deliveries
+        // by key and in chunks, so no statement locks the table for long
         while (($keys = $messages->olderThan($months)->limit(self::CHUNK)->pluck('id')->all()) !== []) {
+            $messages->deleteDeliveries($keys);
             $removed += InboxMessage::query()->whereKey($keys)->toBase()->delete();
         }
 

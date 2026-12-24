@@ -1,10 +1,10 @@
 <?php
 
 use App\Models\User;
+use Hata\Channels\Deliverer;
 use Hata\Channels\DeliveryFailed;
 use Hata\Hata;
-use Hata\Inbox\Deliverer;
-use Hata\Models\InboxChannel;
+use Hata\Models\ChannelConnection;
 use Hata\Models\InboxForm;
 use Hata\Models\InboxMessage;
 use Hata\Testing\AssertsListQueries;
@@ -25,33 +25,33 @@ beforeEach(function () {
     config(['hata.channels.allow_private_webhooks' => true]);
 });
 
-function channelsPage(array $permissions = ['form-channels.view', 'form-channels.create', 'form-channels.edit', 'form-channels.delete']): Testable
+function channelsPage(array $permissions = ['channels.view', 'channels.create', 'channels.edit', 'channels.delete']): Testable
 {
     test()->actingAs(User::factory()->withPermissions(['admin.access', ...$permissions])->create());
 
-    return Livewire::test('hata::admin.resources.index', ['resource' => 'form-channels']);
+    return Livewire::test('hata::admin.resources.index', ['resource' => 'channels']);
 }
 
 /**
  * Settings nobody can read any more: `APP_KEY` was changed.
  */
-function unreadable(InboxChannel $channel): InboxChannel
+function unreadable(ChannelConnection $channel): ChannelConnection
 {
-    DB::table('inbox_channels')->where('id', $channel->id)->update(['settings' => 'not encrypted']);
+    DB::table('channel_connections')->where('id', $channel->id)->update(['settings' => 'not encrypted']);
 
     return $channel->refresh();
 }
 
-function webhook(array $settings = []): InboxChannel
+function webhook(array $settings = []): ChannelConnection
 {
-    return InboxChannel::factory()->create(['name' => 'Office', 'type' => 'webhook', 'settings' => ['url' => 'http://127.0.0.1/a', 'authorization' => 'bearer', 'token' => 'top-secret', 'secret' => 'sign-secret', 'extra' => 'kept', ...$settings]]);
+    return ChannelConnection::factory()->create(['name' => 'Office', 'type' => 'webhook', 'settings' => ['url' => 'http://127.0.0.1/a', 'authorization' => 'bearer', 'token' => 'top-secret', 'secret' => 'sign-secret', 'extra' => 'kept', ...$settings]]);
 }
 
 it('is for its own permissions, which the admin has and the editor has not', function () {
-    $this->actingAs(User::factory()->withRole('editor')->create())->get('/admin/form-channels')->assertForbidden();
-    $this->actingAs(User::factory()->withRole('admin')->create())->get('/admin/form-channels')->assertOk()->assertSee(__('hata::inbox.channels.empty.heading'));
-    $this->actingAs(User::factory()->withPermissions(['admin.access', 'forms.view', 'forms.edit'])->create())->get('/admin/form-channels')->assertForbidden();
-    expect(Route::has('admin.form-channels.create'))->toBeFalse()->and(Route::has('admin.form-channels.edit'))->toBeFalse();
+    $this->actingAs(User::factory()->withRole('editor')->create())->get('/admin/channels')->assertForbidden();
+    $this->actingAs(User::factory()->withRole('admin')->create())->get('/admin/channels')->assertOk()->assertSee(__('hata::inbox.channels.empty.heading'));
+    $this->actingAs(User::factory()->withPermissions(['admin.access', 'forms.view', 'forms.edit'])->create())->get('/admin/channels')->assertForbidden();
+    expect(Route::has('admin.channels.create'))->toBeFalse()->and(Route::has('admin.channels.edit'))->toBeFalse();
 });
 
 it('has an action for each registered type', function () {
@@ -61,7 +61,7 @@ it('has an action for each registered type', function () {
         $page->assertActionVisible($action, placement: 'header');
     }
 
-    channelsPage(['form-channels.view'])->assertDontSee(__('hata::inbox.channels.add'));
+    channelsPage(['channels.view'])->assertDontSee(__('hata::inbox.channels.add'));
 });
 
 it('adds one', function () {
@@ -69,14 +69,14 @@ it('adds one', function () {
     channelsPage()->callAction('addEmail', ['channel_name' => 'Office', 'recipients' => "a@example.com\nb@example.com"], placement: 'header')
         ->assertHasNoActionErrors()->assertSee('Office')->assertSee('a@example.com, b@example.com');
 
-    $channel = InboxChannel::query()->sole();
+    $channel = ChannelConnection::query()->sole();
     expect($channel->only(['name', 'type', 'is_active']))->toBe(['name' => 'Office', 'type' => 'email', 'is_active' => true])
         ->and($channel->readSettings())->toBe(['recipients' => ['a@example.com', 'b@example.com']]);
 });
 
 it('checks what Telegram and Slack need', function (string $action, array $data, string $field) {
     channelsPage()->callAction($action, ['channel_name' => 'x', ...$data], placement: 'header')->assertHasActionErrors([$field]);
-    expect(InboxChannel::query()->count())->toBe(0);
+    expect(ChannelConnection::query()->count())->toBe(0);
 })->with([
     ['addTelegram', ['token' => '12:ab/cd'], 'token'],
     ['addSlack', ['url' => 'http://hooks.slack.com/services/T1/B1/x'], 'url'],
@@ -97,7 +97,7 @@ it('never sends a stored secret to the browser and keeps it when the field stays
 });
 
 it('keeps a required secret left empty', function () {
-    $channel = InboxChannel::factory()->create(['type' => 'telegram', 'settings' => ['token' => '12:abcd', 'people' => [['id' => '5', 'name' => 'Olena', 'about' => null, 'chosen' => true]]]]);
+    $channel = ChannelConnection::factory()->create(['type' => 'telegram', 'settings' => ['token' => '12:abcd', 'people' => [['id' => '5', 'name' => 'Olena', 'about' => null, 'chosen' => true]]]]);
 
     channelsPage()->mountAction('edit', record: $channel)->setActionData(['channel_name' => 'Sales'])->callMountedAction()->assertHasNoActionErrors();
     expect($channel->refresh()->readSettings())->toMatchArray(['token' => '12:abcd'])->and($channel->chosenPeople())->toBe([5 => 'Olena']);
@@ -122,12 +122,12 @@ describe('who gets Telegram\'s messages', function () {
         $page = channelsPage()->callAction('addTelegram', ['channel_name' => 'Bot', 'token' => '12:abcd'], placement: 'header')->assertHasNoActionErrors();
         expect(json_encode($page->effects['xjs'] ?? []))->toContain('people');
 
-        $page = channelsPage(['form-channels.view', 'form-channels.create'])->callAction('addTelegram', ['channel_name' => 'Bot', 'token' => '12:abcd'], placement: 'header');
+        $page = channelsPage(['channels.view', 'channels.create'])->callAction('addTelegram', ['channel_name' => 'Bot', 'token' => '12:abcd'], placement: 'header');
         expect($page->effects['xjs'] ?? [])->toBe([]);
     });
 
     it('is ticked among those who wrote, found when the dialog opens and on demand', function () {
-        $channel = InboxChannel::factory()->create(['type' => 'telegram', 'settings' => ['token' => '12:abcd']]);
+        $channel = ChannelConnection::factory()->create(['type' => 'telegram', 'settings' => ['token' => '12:abcd']]);
         botHeard([[5, 'Olena']]);
         $page = channelsPage()->assertSee(__('hata::inbox.channels.people.nobody'))
             ->mountAction('people', record: $channel)->assertSee('Olena')->assertSee('https://t.me/shop_bot')->assertActionDataSet(['people' => []]);
@@ -146,7 +146,7 @@ describe('who gets Telegram\'s messages', function () {
     });
 
     it('says what is wrong: nobody wrote, or the token is no bot\'s', function () {
-        $channel = InboxChannel::factory()->create(['type' => 'telegram', 'settings' => ['token' => '12:abcd']]);
+        $channel = ChannelConnection::factory()->create(['type' => 'telegram', 'settings' => ['token' => '12:abcd']]);
         Http::fake(['*' => Http::response(['ok' => false], 401)]);
         channelsPage()->mountAction('people', record: $channel)->assertSee(__('hata::inbox.channels.people.no_bot'))->assertDontSee(__('hata::inbox.channels.people.how'));
 
@@ -155,7 +155,7 @@ describe('who gets Telegram\'s messages', function () {
     });
 
     it('stays as it was when Telegram does not answer', function () {
-        $channel = InboxChannel::factory()->create(['type' => 'telegram', 'settings' => ['token' => '12:abcd', 'people' => [['id' => '5', 'name' => 'Olena', 'about' => null, 'chosen' => true]]]]);
+        $channel = ChannelConnection::factory()->create(['type' => 'telegram', 'settings' => ['token' => '12:abcd', 'people' => [['id' => '5', 'name' => 'Olena', 'about' => null, 'chosen' => true]]]]);
         Http::fake(['*' => Http::response(['ok' => false], 401)]);
 
         channelsPage()->mountAction('people', record: $channel)->assertSee('Olena')->assertActionDataSet(['people' => ['5']])->assertNotified(toastOf('danger', __('hata::inbox.channels.people.failed')));
@@ -163,7 +163,7 @@ describe('who gets Telegram\'s messages', function () {
 
     it('is tested on each of them, a failure told with the name', function () {
         $person = fn (string $id, string $name): array => ['id' => $id, 'name' => $name, 'about' => null, 'chosen' => true];
-        $channel = InboxChannel::factory()->create(['type' => 'telegram', 'settings' => ['token' => '12:abcd', 'people' => [$person('5', 'Olena'), $person('6', 'Ivan')]]]);
+        $channel = ChannelConnection::factory()->create(['type' => 'telegram', 'settings' => ['token' => '12:abcd', 'people' => [$person('5', 'Olena'), $person('6', 'Ivan')]]]);
         Http::fake(fn ($request) => $request['chat_id'] === '5' ? Http::response(['ok' => false], 403) : Http::response(['ok' => true]));
 
         expect(fn () => app(Deliverer::class)->test($channel))->toThrow(DeliveryFailed::class, 'Olena: '.__('hata::inbox.errors.telegram_access'));
@@ -174,10 +174,10 @@ describe('who gets Telegram\'s messages', function () {
     });
 
     it('is not for who may not edit channels, nor for other types', function () {
-        $telegram = InboxChannel::factory()->create(['type' => 'telegram', 'settings' => ['token' => '12:abcd']]);
+        $telegram = ChannelConnection::factory()->create(['type' => 'telegram', 'settings' => ['token' => '12:abcd']]);
 
-        channelsPage()->assertActionHidden('people', record: InboxChannel::factory()->create());
-        channelsPage(['form-channels.view'])->mountAction('people', record: $telegram)->assertForbidden();
+        channelsPage()->assertActionHidden('people', record: ChannelConnection::factory()->create());
+        channelsPage(['channels.view'])->mountAction('people', record: $telegram)->assertForbidden();
     });
 });
 
@@ -209,17 +209,17 @@ it('stays usable when the settings cannot be read', function () {
     expect($channel->refresh()->readSettings())->toMatchArray(['url' => 'http://127.0.0.1/a', 'token' => 'again']);
 
     channelsPage()->callAction('delete', record: unreadable($channel));
-    expect(InboxChannel::query()->count())->toBe(0);
+    expect(ChannelConnection::query()->count())->toBe(0);
 });
 
 it('shows a type nobody registers any more, to be deleted only', function () {
-    $channel = InboxChannel::factory()->create(['type' => 'gone', 'settings' => ['a' => 'b']]);
+    $channel = ChannelConnection::factory()->create(['type' => 'gone', 'settings' => ['a' => 'b']]);
 
     channelsPage()->assertSee('gone')->assertActionHidden('edit', record: $channel)->assertActionHidden('sendTest', record: $channel)->assertActionVisible('delete', record: $channel);
 });
 
 it('sends a test and says how it went, without secrets', function () {
-    $channel = InboxChannel::factory()->create(['type' => 'recording', 'settings' => ['room' => 'one']]);
+    $channel = ChannelConnection::factory()->create(['type' => 'recording', 'settings' => ['room' => 'one']]);
 
     channelsPage()->callAction('sendTest', record: $channel)->assertNotified(__('hata::inbox.channels.test_sent'));
     expect(RecordingChannel::$sent)->toHaveCount(1);
@@ -234,19 +234,19 @@ it('sends a test and says how it went, without secrets', function () {
 
 it('says how many forms use it before it is deleted, and leaves them', function () {
     $form = InboxForm::factory()->create();
-    $channel = InboxChannel::factory()->usedBy($form)->create();
+    $channel = ChannelConnection::factory()->usedBy($form)->create();
 
-    channelsPage()->mountAction('delete', record: $channel)->assertSee(trans_choice('hata::inbox.channels.delete_used', 1))->callMountedAction();
+    channelsPage()->mountAction('delete', record: $channel)->assertSee(trans_choice('hata::inbox.channels.delete_forms', 1))->callMountedAction();
     expect($channel->fresh())->toBeNull()->and($form->fresh())->not->toBeNull()->and(DB::table('inbox_channel_form')->count())->toBe(0);
 });
 
 it('refuses each forged action without its permission', function () {
-    $channel = InboxChannel::factory()->create(['type' => 'recording', 'settings' => ['room' => 'one']]);
+    $channel = ChannelConnection::factory()->create(['type' => 'recording', 'settings' => ['room' => 'one']]);
 
-    channelsPage(['form-channels.view'])->mountAction('addEmail', placement: 'header')->assertForbidden();
+    channelsPage(['channels.view'])->mountAction('addEmail', placement: 'header')->assertForbidden();
 
     foreach (['edit', 'sendTest', 'delete'] as $action) {
-        channelsPage(['form-channels.view', 'form-channels.create', 'forms.edit'])->mountAction($action, record: $channel)->assertForbidden();
+        channelsPage(['channels.view', 'channels.create', 'forms.edit'])->mountAction($action, record: $channel)->assertForbidden();
     }
 
     expect(RecordingChannel::$sent)->toBe([])->and($channel->fresh())->not->toBeNull();
@@ -254,5 +254,5 @@ it('refuses each forged action without its permission', function () {
 
 it('lists them with a fixed number of queries', function () {
     channelsPage();
-    $this->assertListQueriesStable(fn (int $count) => InboxChannel::factory()->count($count)->usedBy(InboxForm::factory()->create())->create(), fn () => $this->get('/admin/form-channels')->assertOk());
+    $this->assertListQueriesStable(fn (int $count) => ChannelConnection::factory()->count($count)->usedBy(InboxForm::factory()->create())->create(), fn () => $this->get('/admin/channels')->assertOk());
 });

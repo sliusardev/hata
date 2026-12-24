@@ -1500,7 +1500,7 @@ go through `recordQuery()` (`getEloquentQuery()`, then the panel's scope, [panel
 - **Doing without a page.** `'create' => false` or `'edit' => false` leaves the page out, for a resource whose records are made
   and changed in actions of its list (Filament's simple resource): `hasPage()` is false, so the built-in Create and Edit and the
   rows' links go, a core or clustered resource gets no route, and the generic address answers 404. The list cannot be left
-  out. Hata's own is `FormChannelResource`.
+  out. Hata's own is `ChannelResource`.
 - **A host route can shadow them.** A site's own catch-all route with several segments under the admin path,
   registered before the resource routes, answers their addresses first.
 
@@ -1617,7 +1617,7 @@ without reading its model (no `Entry` is made at registration, so registering co
 without the form and column checks of a site's resource. It is left out of `Resources::pattern()`, of `forModel()`, of
 `searchable()`, of the panel routes and of the Data menu group: content's routes `admin.content.create|edit` serve it
 on the same Livewire pages (`hata::admin.resources.create|edit`, route default `resource` = the type's key), and its
-menu items are content's. The trash prune, the search reindex and `hata:admin` leave it to content's own. Hata's are `UserResource` (`docs/specs/users.md`), `RoleResource` (`docs/specs/roles.md`), and `FormMessageResource`, `FormResource` and `FormChannelResource` (`docs/specs/inbox.md`; without a config key for a subclass). Hata registers
+menu items are content's. The trash prune, the search reindex and `hata:admin` leave it to content's own. Hata's are `UserResource` (`docs/specs/users.md`), `RoleResource` (`docs/specs/roles.md`), and `FormMessageResource`, `FormResource` and `ChannelResource` (`docs/specs/inbox.md`; without a config key for a subclass). Hata registers
 its core resources before the config's (`ResourcesServiceProvider`: users, roles, form messages, forms, form channels); a site never lists one in
 `resources`, and changes it by naming a subclass in its own config key (`hata.users.resource`, `hata.roles.resource`,
 refused at boot unless it is Hata's class or a subclass of it).

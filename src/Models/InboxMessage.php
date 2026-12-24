@@ -3,6 +3,8 @@
 namespace Hata\Models;
 
 use Hata\Channels\ChannelMessage;
+use Hata\Channels\Deliverable;
+use Hata\Channels\HasDeliveries;
 use Hata\Database\Factories\InboxMessageFactory;
 use Hata\Enums\MessageStatus;
 use Hata\Hata;
@@ -15,7 +17,6 @@ use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
@@ -40,8 +41,10 @@ use Illuminate\Support\Str;
  */
 #[Fillable(['form_id', 'number', 'data', 'status', 'note', 'page_url', 'locale', 'user_agent', 'ip', 'read_at'])]
 #[UseFactory(InboxMessageFactory::class)]
-class InboxMessage extends Model
+class InboxMessage extends Model implements Deliverable
 {
+    use HasDeliveries;
+
     /** @use HasFactory<InboxMessageFactory> */
     use HasFactory;
 
@@ -93,14 +96,6 @@ class InboxMessage extends Model
     }
 
     /**
-     * @return HasMany<InboxDelivery, $this>
-     */
-    public function deliveries(): HasMany
-    {
-        return $this->hasMany(InboxDelivery::class, 'message_id');
-    }
-
-    /**
      * The fields that were filled in, each as one text, not escaped: a group of checkboxes or a nested name as "a, b".
      *
      * @return array<array-key, string> name => text
@@ -126,7 +121,7 @@ class InboxMessage extends Model
     }
 
     /**
-     * The message as the channels send it, in the site's language. `form` must be loaded or loadable.
+     * `form` must be loaded or loadable.
      */
     public function toChannelMessage(): ChannelMessage
     {

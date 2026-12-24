@@ -2,19 +2,19 @@
 
 namespace Hata\Database\Factories;
 
-use Hata\Models\InboxChannel;
+use Hata\Models\ChannelConnection;
 use Hata\Models\InboxForm;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
- * @extends Factory<InboxChannel>
+ * @extends Factory<ChannelConnection>
  */
-class InboxChannelFactory extends Factory
+class ChannelConnectionFactory extends Factory
 {
     /**
-     * @var class-string<InboxChannel>
+     * @var class-string<ChannelConnection>
      */
-    protected $model = InboxChannel::class;
+    protected $model = ChannelConnection::class;
 
     /**
      * @return array<string, mixed>

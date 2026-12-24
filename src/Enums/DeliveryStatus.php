@@ -3,7 +3,7 @@
 namespace Hata\Enums;
 
 /**
- * Where the delivery of a message through one channel stands (`InboxDelivery`).
+ * Where the delivery of a message through one channel stands (`ChannelDelivery`).
  */
 enum DeliveryStatus: string
 {

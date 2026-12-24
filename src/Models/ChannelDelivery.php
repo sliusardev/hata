@@ -3,22 +3,25 @@
 namespace Hata\Models;
 
 use Hata\Channels\DeliveryFailed;
-use Hata\Database\Factories\InboxDeliveryFactory;
+use Hata\Database\Factories\ChannelDeliveryFactory;
 use Hata\Enums\DeliveryStatus;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Support\Carbon;
 
 /**
- * One message on its way through one channel. The row is the truth about the delivery, not a queued job. `channel_name`,
+ * One message about a record (`subject`) on its way through one channel. The row is the truth about the delivery, not a queued job. `channel_name`,
  * `type` and `target` (for display, no secrets) stay when the channel is deleted. `error` is a translation key or plain text:
  * `errorText()` shows it.
  *
  * @property int $id
- * @property int $message_id
+ * @property string $subject_type
+ * @property int $subject_id
+ * @property string|null $outgoing the key of the message declared in code, null when the subject says itself what is sent (`Deliverable`)
  * @property int|null $channel_id
  * @property string|null $channel_name
  * @property string $type
@@ -33,11 +36,11 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['message_id', 'channel_id', 'channel_name', 'type', 'person', 'target', 'status', 'attempts', 'next_attempt_at', 'response_code', 'error', 'sent_at'])]
-#[UseFactory(InboxDeliveryFactory::class)]
-class InboxDelivery extends Model
+#[Fillable(['subject_type', 'subject_id', 'outgoing', 'channel_id', 'channel_name', 'type', 'person', 'target', 'status', 'attempts', 'next_attempt_at', 'response_code', 'error', 'sent_at'])]
+#[UseFactory(ChannelDeliveryFactory::class)]
+class ChannelDelivery extends Model
 {
-    /** @use HasFactory<InboxDeliveryFactory> */
+    /** @use HasFactory<ChannelDeliveryFactory> */
     use HasFactory;
 
     private const int TEXT_MAX = 500;
@@ -53,7 +56,7 @@ class InboxDelivery extends Model
     protected function casts(): array
     {
         return [
-            'message_id' => 'integer',
+            'subject_id' => 'integer',
             'channel_id' => 'integer',
             'status' => DeliveryStatus::class,
             'attempts' => 'integer',
@@ -64,19 +67,19 @@ class InboxDelivery extends Model
     }
 
     /**
-     * @return BelongsTo<InboxMessage, $this>
+     * @return MorphTo<Model, $this>
      */
-    public function message(): BelongsTo
+    public function subject(): MorphTo
     {
-        return $this->belongsTo(InboxMessage::class, 'message_id');
+        return $this->morphTo();
     }
 
     /**
-     * @return BelongsTo<InboxChannel, $this>
+     * @return BelongsTo<ChannelConnection, $this>
      */
     public function channel(): BelongsTo
     {
-        return $this->belongsTo(InboxChannel::class, 'channel_id');
+        return $this->belongsTo(ChannelConnection::class, 'channel_id');
     }
 
     /**

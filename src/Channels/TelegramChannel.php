@@ -45,7 +45,7 @@ final class TelegramChannel implements Channel, SendsToPeople
     }
 
     /**
-     * The names of who is chosen (`InboxChannel::people()`).
+     * The names of who is chosen (`ChannelConnection::people()`).
      */
     public function target(array $settings): string
     {

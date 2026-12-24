@@ -2,11 +2,14 @@
 
 namespace Hata\Inbox;
 
+use Hata\Channels\Deliveries;
 use Hata\Enums\MessageStatus;
+use Hata\Models\ChannelDelivery;
 use Hata\Models\InboxMessage;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -16,7 +19,7 @@ use Throwable;
 /**
  * What the admin does with the messages of the public forms, and the number of new ones, which the menu shows. Each
  * change is one `UPDATE` of the rows still in the status it starts from, so two people at once undo nothing of each
- * other's. "Not spam" is `Deliveries::release()`.
+ * other's.
  */
 final class Messages
 {
@@ -54,6 +57,50 @@ final class Messages
     public function markSpam(InboxMessage $message): int
     {
         return $this->move($message, [MessageStatus::New, MessageStatus::Read, MessageStatus::Archived], ['status' => MessageStatus::Spam]);
+    }
+
+    /**
+     * "Not spam": the message becomes new, and its deliveries are made and sent, unless it had them before. False when
+     * it was not spam (any more).
+     */
+    public function release(InboxMessage $message): bool
+    {
+        // not the constructor's: the menu makes this class on every admin page
+        $deliveries = app(Deliveries::class);
+
+        [$released, $made] = $deliveries->storeWith(fn (): iterable => $message->form->activeChannels(), fn (array $rows): array => DB::transaction(function () use ($message, $rows, $deliveries): array {
+            // the update locks the row, so of two at once only one goes on
+            $released = InboxMessage::query()->whereKey($message->id)->where('status', MessageStatus::Spam)
+                ->update(['status' => MessageStatus::New, 'read_at' => null]) === 1;
+            $made = $released && $rows !== [] && ! $message->deliveries()->exists();
+
+            if ($made) {
+                $deliveries->store($message, $rows);
+            }
+
+            return [$released, $made];
+        }, attempts: 3));
+
+        if ($released) {
+            $message->forceFill(['status' => MessageStatus::New, 'read_at' => null])->syncOriginalAttributes(['status', 'read_at']);
+            $this->forgetCount();
+        }
+
+        if ($made) {
+            $deliveries->dispatch($message, config('hata.forms.queue'));
+        }
+
+        return $released;
+    }
+
+    /**
+     * For what deletes messages past their model: their deliveries, first.
+     *
+     * @param  QueryBuilder|array<int, int>  $messages  their ids
+     */
+    public function deleteDeliveries(QueryBuilder|array $messages): void
+    {
+        ChannelDelivery::query()->where('subject_type', (new InboxMessage)->getMorphClass())->whereIn('subject_id', $messages)->delete();
     }
 
     /**

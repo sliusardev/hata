@@ -62,10 +62,10 @@ final class EmailChannel implements Channel
         }
 
         try {
-            // the site's language: the request may be in the visitor's
+            // the site's language: the request may be in the visitor's. A letter is drawn already.
             Mail::to($recipients)
                 ->locale($this->locales->interfaceDefault())
-                ->send(new ChannelMail($message));
+                ->send($message->letter === null ? new ChannelMail($message) : new LetterMail($message->letter));
         } catch (TransportExceptionInterface $exception) {
             // its text may quote the letter or the mail settings
             $code = $exception->getCode();

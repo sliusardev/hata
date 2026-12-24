@@ -1,6 +1,8 @@
 <?php
 
 use Hata\Channels\ChannelEntry;
+use Hata\Channels\Deliver;
+use Hata\Channels\Deliverer;
 use Hata\Channels\DeliveryFailed;
 use Hata\Channels\EmailChannel;
 use Hata\Channels\Receipt;
@@ -8,11 +10,9 @@ use Hata\Channels\WebhookChannel;
 use Hata\Enums\DeliveryStatus;
 use Hata\Enums\MessageStatus;
 use Hata\Hata;
-use Hata\Inbox\Deliverer;
-use Hata\Inbox\Deliveries;
-use Hata\Inbox\DeliverMessage;
-use Hata\Models\InboxChannel;
-use Hata\Models\InboxDelivery;
+use Hata\Inbox\Messages;
+use Hata\Models\ChannelConnection;
+use Hata\Models\ChannelDelivery;
 use Hata\Models\InboxForm;
 use Hata\Models\InboxMessage;
 use Illuminate\Console\Scheduling\Schedule;
@@ -38,7 +38,7 @@ beforeEach(function () {
 function recordingForm(array $channel = []): InboxForm
 {
     $form = InboxForm::factory()->create(['name' => 'Contact']);
-    InboxChannel::factory()->usedBy($form)->create(['type' => 'recording', 'settings' => ['room' => 'one'], ...$channel]);
+    ChannelConnection::factory()->usedBy($form)->create(['type' => 'recording', 'settings' => ['room' => 'one'], ...$channel]);
 
     return $form;
 }
@@ -46,12 +46,12 @@ function recordingForm(array $channel = []): InboxForm
 /**
  * A delivery that waits, of a message of its own.
  */
-function waitingDelivery(array $state = [], array $channel = []): InboxDelivery
+function waitingDelivery(array $state = [], array $channel = []): ChannelDelivery
 {
     $form = recordingForm($channel);
 
-    return InboxDelivery::factory()->create([
-        'message_id' => InboxMessage::factory()->for($form, 'form'),
+    return ChannelDelivery::factory()->create([
+        'subject_id' => InboxMessage::factory()->for($form, 'form'),
         'channel_id' => $form->channels()->sole()->id,
         'type' => 'recording',
         ...$state,
@@ -67,9 +67,9 @@ describe('receiving', function () {
     it('keeps the message when a channel is deleted while it is being stored', function () {
         Queue::fake();
         $form = recordingForm();
-        $email = InboxChannel::factory()->usedBy($form)->create(['settings' => ['recipients' => ['a@example.com']]]);
+        $email = ChannelConnection::factory()->usedBy($form)->create(['settings' => ['recipients' => ['a@example.com']]]);
         RecordingChannel::$onTarget = function (): string {
-            InboxChannel::query()->where('type', 'recording')->delete();
+            ChannelConnection::query()->where('type', 'recording')->delete();
 
             return 'gone';
         };
@@ -77,13 +77,13 @@ describe('receiving', function () {
         $this->postJson("/f/{$form->code}", ['name' => 'a'])->assertOk()->assertJson(['number' => 1]);
 
         expect(InboxMessage::query()->sole()->deliveries()->pluck('channel_id')->all())->toBe([$email->id]);
-        Queue::assertPushed(DeliverMessage::class, 1);
+        Queue::assertPushed(Deliver::class, 1);
     });
 
     it('costs five queries and one insert before the answer, whatever the number of channels', function () {
         Queue::fake();
         $form = recordingForm();
-        InboxChannel::factory()->count(4)->usedBy($form)->create();
+        ChannelConnection::factory()->count(4)->usedBy($form)->create();
         $queries = [];
         $answered = false;
         Event::listen(RequestHandled::class, function () use (&$answered): void {
@@ -97,7 +97,7 @@ describe('receiving', function () {
 
         $this->postJson("/f/{$form->code}", ['name' => 'a'])->assertOk();
 
-        expect($queries)->toHaveCount(6)->and(InboxDelivery::query()->count())->toBe(5);
+        expect($queries)->toHaveCount(6)->and(ChannelDelivery::query()->count())->toBe(5);
     });
 
     it('stores the message without deliveries when the channels keep changing', function () {
@@ -105,14 +105,14 @@ describe('receiving', function () {
         $form = recordingForm();
         RecordingChannel::$onTarget = function () use ($form): string {
             $form->channels()->delete();
-            InboxChannel::factory()->usedBy($form)->create(['type' => 'recording']);
+            ChannelConnection::factory()->usedBy($form)->create(['type' => 'recording']);
 
             return 'gone';
         };
 
         $this->postJson("/f/{$form->code}", ['name' => 'a'])->assertOk();
 
-        expect(InboxMessage::query()->count())->toBe(1)->and(InboxDelivery::query()->count())->toBe(0);
+        expect(InboxMessage::query()->count())->toBe(1)->and(ChannelDelivery::query()->count())->toBe(0);
         Queue::assertNothingPushed();
     });
 
@@ -126,9 +126,9 @@ describe('receiving', function () {
             return 'gone';
         };
 
-        expect(app(Deliveries::class)->release($message))->toBeTrue()
+        expect(app(Messages::class)->release($message))->toBeTrue()
             ->and($message->refresh()->status)->toBe(MessageStatus::New)
-            ->and(InboxDelivery::query()->count())->toBe(0);
+            ->and(ChannelDelivery::query()->count())->toBe(0);
     });
 
     it('makes one pending delivery for each active channel', function () {
@@ -136,13 +136,13 @@ describe('receiving', function () {
         $this->freezeSecond();
         config(['hata.forms.queue' => 'forms']);
         $form = recordingForm();
-        InboxChannel::factory()->usedBy($form)->create(['settings' => ['recipients' => ['a@example.com', 'b@example.com']]]);
-        InboxChannel::factory()->usedBy($form)->create(['is_active' => false]);
-        InboxChannel::factory()->create();
+        ChannelConnection::factory()->usedBy($form)->create(['settings' => ['recipients' => ['a@example.com', 'b@example.com']]]);
+        ChannelConnection::factory()->usedBy($form)->create(['is_active' => false]);
+        ChannelConnection::factory()->create();
 
         $this->postJson("/f/{$form->code}", ['name' => 'a'])->assertOk();
 
-        $deliveries = InboxDelivery::query()->orderBy('id')->get();
+        $deliveries = ChannelDelivery::query()->orderBy('id')->get();
 
         expect($deliveries->pluck('target')->all())->toBe(['room one', 'a@example.com, b@example.com'])
             ->and($deliveries->pluck('type')->all())->toBe(['recording', 'email'])
@@ -150,9 +150,9 @@ describe('receiving', function () {
             ->and($deliveries[0]->attempts)->toBe(0)
             ->and($deliveries[0]->next_attempt_at->equalTo(now()))->toBeTrue()
             ->and($deliveries[0]->created_at)->not->toBeNull()
-            ->and($deliveries[0]->message_id)->toBe(InboxMessage::query()->sole()->id);
-        Queue::assertPushedOn('forms', DeliverMessage::class, fn (DeliverMessage $job): bool => $job->deliveryId === $deliveries[0]->id);
-        Queue::assertPushed(DeliverMessage::class, 2);
+            ->and($deliveries[0]->subject_id)->toBe(InboxMessage::query()->sole()->id);
+        Queue::assertPushedOn('forms', Deliver::class, fn (Deliver $job): bool => $job->deliveryId === $deliveries[0]->id);
+        Queue::assertPushed(Deliver::class, 2);
     });
 
     it('makes none for a caught bot, and answers it the same', function () {
@@ -161,23 +161,23 @@ describe('receiving', function () {
 
         $this->postJson("/f/{$form->code}", ['name' => 'a', '_gotcha' => 'x'])->assertOk()->assertExactJson(['ok' => true, 'number' => 1]);
 
-        expect(InboxDelivery::query()->count())->toBe(0);
+        expect(ChannelDelivery::query()->count())->toBe(0);
         Queue::assertNothingPushed();
     });
 
     it('keeps the message when a channel cannot name its target', function (Closure $break) {
         Queue::fake();
         $form = recordingForm();
-        InboxChannel::factory()->usedBy($form)->create();
+        ChannelConnection::factory()->usedBy($form)->create();
         $break($form->channels()->orderBy('id')->first());
 
         $this->postJson("/f/{$form->code}", ['name' => 'a'])->assertOk();
 
         expect(InboxMessage::query()->count())->toBe(1)
-            ->and(InboxDelivery::query()->orderBy('id')->pluck('target')->all())->toBe([null, 'owner@example.com']);
+            ->and(ChannelDelivery::query()->orderBy('id')->pluck('target')->all())->toBe([null, 'owner@example.com']);
     })->with([
         'it throws' => [fn () => RecordingChannel::$onTarget = fn () => throw new RuntimeException('no')],
-        'its settings are unreadable' => [fn (InboxChannel $channel) => DB::table('inbox_channels')->where('id', $channel->id)->update(['settings' => 'x'])],
+        'its settings are unreadable' => [fn (ChannelConnection $channel) => DB::table('channel_connections')->where('id', $channel->id)->update(['settings' => 'x'])],
         'its plugin is gone' => [fn () => Hata::channels()->remove('recording')],
     ]);
 
@@ -187,20 +187,20 @@ describe('receiving', function () {
 
         $this->postJson('/f/'.recordingForm()->code, ['name' => 'a'])->assertOk();
 
-        expect(InboxDelivery::query()->sole()->target)->toBe('?'.str_repeat('ї', 499));
+        expect(ChannelDelivery::query()->sole()->target)->toBe('?'.str_repeat('ї', 499));
     });
 
     it('sends nothing before the answer when the queue is sync', function () {
         $before = null;
         Event::listen(function (RequestHandled $event) use (&$before): void {
-            $before = [count(RecordingChannel::$sent), InboxDelivery::query()->sole()->status];
+            $before = [count(RecordingChannel::$sent), ChannelDelivery::query()->sole()->status];
         });
 
         $this->postJson('/f/'.recordingForm()->code, ['name' => 'a'])->assertOk();
 
         expect($before)->toBe([0, DeliveryStatus::Pending])
             ->and(RecordingChannel::$sent)->toBe([['number' => 1, 'settings' => ['room' => 'one']]])
-            ->and(InboxDelivery::query()->sole()->status)->toBe(DeliveryStatus::Sent);
+            ->and(ChannelDelivery::query()->sole()->status)->toBe(DeliveryStatus::Sent);
     });
 
     it('answers a success when the queue is down, and the command sends later', function () {
@@ -209,9 +209,9 @@ describe('receiving', function () {
 
         $this->postJson("/f/{$form->code}", ['name' => 'a'])->assertOk()->assertExactJson(['ok' => true, 'number' => 1]);
 
-        expect(InboxDelivery::query()->sole())->status->toBe(DeliveryStatus::Pending)->attempts->toBe(0);
+        expect(ChannelDelivery::query()->sole())->status->toBe(DeliveryStatus::Pending)->attempts->toBe(0);
 
-        $this->artisan('hata:forms-deliver')->assertSuccessful();
+        $this->artisan('hata:deliver')->assertSuccessful();
 
         expect(RecordingChannel::$sent)->toHaveCount(1);
     });
@@ -219,7 +219,7 @@ describe('receiving', function () {
     it('costs five queries and one insert of the deliveries', function () {
         Queue::fake();
         $form = recordingForm();
-        InboxChannel::factory()->count(3)->usedBy($form)->create();
+        ChannelConnection::factory()->count(3)->usedBy($form)->create();
         $count = null;
         Event::listen(function (RequestHandled $event) use (&$count): void {
             $count = count(DB::getQueryLog());
@@ -228,7 +228,7 @@ describe('receiving', function () {
 
         $this->postJson("/f/{$form->code}", ['name' => 'a'])->assertOk();
 
-        expect($count)->toBeLessThanOrEqual(6)->and(InboxDelivery::query()->count())->toBe(4);
+        expect($count)->toBeLessThanOrEqual(6)->and(ChannelDelivery::query()->count())->toBe(4);
     });
 });
 
@@ -321,10 +321,10 @@ describe('delivering', function () {
             ->and($delivery->fresh()->errorText())->toBe(__("hata::inbox.errors.{$reason}"))
             ->and(RecordingChannel::$sent)->toBe([]);
     })->with([
-        'switched off' => [fn (InboxDelivery $delivery) => $delivery->channel->update(['is_active' => false]), 'channel_off'],
-        'deleted' => [fn (InboxDelivery $delivery) => $delivery->channel->delete(), 'channel_deleted'],
+        'switched off' => [fn (ChannelDelivery $delivery) => $delivery->channel->update(['is_active' => false]), 'channel_off'],
+        'deleted' => [fn (ChannelDelivery $delivery) => $delivery->channel->delete(), 'channel_deleted'],
         'its plugin is gone' => [fn () => Hata::channels()->remove('recording'), 'channel_unknown'],
-        'its settings are unreadable' => [fn (InboxDelivery $delivery) => DB::table('inbox_channels')->where('id', $delivery->channel_id)->update(['settings' => 'x']), 'settings_unreadable'],
+        'its settings are unreadable' => [fn (ChannelDelivery $delivery) => DB::table('channel_connections')->where('id', $delivery->channel_id)->update(['settings' => 'x']), 'settings_unreadable'],
     ]);
 });
 
@@ -349,7 +349,7 @@ describe('the command', function () {
 
     it('goes on after a bad delivery', function () {
         $bad = waitingDelivery(['next_attempt_at' => now()->subHour()]);
-        DB::table('inbox_channels')->where('id', $bad->channel_id)->update(['settings' => 'x']);
+        DB::table('channel_connections')->where('id', $bad->channel_id)->update(['settings' => 'x']);
         $good = waitingDelivery();
 
         expect(app(Deliverer::class)->due())->toBe(1)->and($good->fresh()->status)->toBe(DeliveryStatus::Sent);
@@ -381,9 +381,9 @@ describe('the command', function () {
     it('says how many it sent, and runs every minute, never twice at once', function () {
         waitingDelivery();
 
-        $this->artisan('hata:forms-deliver')->expectsOutputToContain('Sent 1 form message(s).')->assertSuccessful();
+        $this->artisan('hata:deliver')->expectsOutputToContain('Sent 1 message(s).')->assertSuccessful();
 
-        $event = collect(app(Schedule::class)->events())->sole(fn ($event): bool => str_contains((string) $event->command, 'hata:forms-deliver'));
+        $event = collect(app(Schedule::class)->events())->sole(fn ($event): bool => str_contains((string) $event->command, 'hata:deliver'));
         expect($event->expression)->toBe('* * * * *')->and($event->withoutOverlapping)->toBeTrue();
     });
 });
@@ -403,7 +403,7 @@ describe('the job', function () {
 
         expect(DB::table('jobs')->count())->toBe(0)
             ->and(DB::table('failed_jobs')->count())->toBe(0)
-            ->and(InboxDelivery::query()->sole())->status->toBe(DeliveryStatus::Pending)->attempts->toBe(1);
+            ->and(ChannelDelivery::query()->sole())->status->toBe(DeliveryStatus::Pending)->attempts->toBe(1);
     });
 
     it('sends nothing the command has sent already', function () {
@@ -421,15 +421,15 @@ describe('the job', function () {
         $delivery = waitingDelivery();
         app(Deliverer::class)->due();
 
-        (new DeliverMessage($delivery->id))->handle(app(Deliverer::class));
+        (new Deliver($delivery->id))->handle(app(Deliverer::class));
 
         expect($delivery->fresh()->attempts)->toBe(1);
     });
 
     it('ends quietly when its delivery is deleted', function () {
         $delivery = waitingDelivery();
-        dispatch(new DeliverMessage($delivery->id));
-        $delivery->message->delete();
+        dispatch(new Deliver($delivery->id));
+        $delivery->subject->delete();
 
         Artisan::call('queue:work', ['--once' => true]);
 
@@ -480,15 +480,15 @@ describe('not spam', function () {
         $form = recordingForm();
         $message = InboxMessage::factory()->for($form, 'form')->status(MessageStatus::Spam)->create(['read_at' => now()]);
 
-        expect(app(Deliveries::class)->release($message))->toBeTrue()
+        expect(app(Messages::class)->release($message))->toBeTrue()
             ->and($message->fresh())->status->toBe(MessageStatus::New)->read_at->toBeNull()
             ->and($message->status)->toBe(MessageStatus::New)
             ->and($message->deliveries()->count())->toBe(1)
-            ->and(app(Deliveries::class)->release($message))->toBeFalse();
+            ->and(app(Messages::class)->release($message))->toBeFalse();
 
         $message->update(['status' => MessageStatus::Spam]);
 
-        expect(app(Deliveries::class)->release($message))->toBeTrue()->and($message->deliveries()->count())->toBe(1);
+        expect(app(Messages::class)->release($message))->toBeTrue()->and($message->deliveries()->count())->toBe(1);
     });
 });
 
@@ -500,7 +500,7 @@ describe('a test', function () {
 
         expect(RecordingChannel::$sent)->toBe([['number' => 0, 'settings' => ['room' => 'one']]])
             ->and(InboxMessage::query()->count())->toBe(0)
-            ->and(InboxDelivery::query()->count())->toBe(0);
+            ->and(ChannelDelivery::query()->count())->toBe(0);
     });
 
     it('fails with a reason that is safe to show', function () {

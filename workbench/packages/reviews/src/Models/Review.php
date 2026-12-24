@@ -2,6 +2,7 @@
 
 namespace Acme\Reviews\Models;
 
+use Hata\Channels\HasDeliveries;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -10,9 +11,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $author
  * @property int $rating
  * @property bool $approved
+ * @property string|null $email
+ * @property string|null $locale
  */
 class Review extends Model
 {
+    use HasDeliveries;
+
     protected $table = 'acme_reviews';
 
     protected $guarded = ['id'];
