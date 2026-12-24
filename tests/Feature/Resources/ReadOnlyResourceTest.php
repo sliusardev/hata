@@ -19,6 +19,7 @@ use Tests\Fixtures\Resources\OfficeResource;
 
 beforeEach(function () {
     seedRolesAndPermissions();
+    OfficeResource::$notice = false;
 });
 
 function actingAsOfficeViewer(): User
@@ -198,4 +199,14 @@ it('holds a read-only resource to view even when its can() allows everything', f
         ->and($resource->allows('create', $user))->toBeFalse()
         ->and($resource->allows('edit', $user))->toBeFalse()
         ->and($resource->allows('delete', $user))->toBeFalse();
+});
+
+it('lets a resource change the line over a read-only form, or remove it', function () {
+    actingAsOfficeViewer();
+
+    OfficeResource::$notice = 'Offices come from the head office.';
+    officeForm(1)->assertSeeHtml('data-test="read-only-callout"')->assertSee('Offices come from the head office.');
+
+    OfficeResource::$notice = null;
+    officeForm(1)->assertDontSeeHtml('data-test="read-only-callout"');
 });

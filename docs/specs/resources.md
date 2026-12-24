@@ -101,6 +101,7 @@ on the model (below).
 | `saving(Model $record, array $data)`, `saved(Model $record)`, `deleting(Model $record)` | hooks, inside the save's or the delete's transaction |
 | `deletionDenial(Model $record, HataUser $user): ?string` | why Delete, although offered (`can('delete')`), cannot go through: a translated text, or null (default). The delete dialog (the list's row Delete and the edit page's) shows it with no confirm button, and `DeleteRecord` and `ForceDeleteRecord` refuse with it (`ProtectedActionException`; Empty trash and the prune do not ask it). Asked only for the record whose dialog is open and on the delete, so it may run a query: `RoleResource` counts the role's users |
 | `readOnly()` | the resource only shows its records (below); false by default |
+| `getReadOnlyNotice()` | the line over a form that opens for viewing only, or null for none; "You can view this record but not change it." by default |
 | `can(string $action, HataUser $user, ?Model $record = null)` | whether the user may `view`, `create`, `edit` or `delete`: the permission `<key>.<action>` by default; a site narrows it here |
 | `allows(...)` (final) | what Hata asks before it shows or takes an action: `can()`, and only `view` on a read-only resource, even for a super admin |
 | `getPages()` | Livewire components that replace Hata's `index`, `create` or `edit` page, or `false` to do without `create` or `edit` (below) |
