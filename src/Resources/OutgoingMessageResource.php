@@ -138,7 +138,7 @@ class OutgoingMessageResource extends Resource
         // every language there is: the form is declared once, before the site's own choice may be read, and shows the
         // chosen ones alone
         foreach (app(LanguageCatalog::class)->all() as $language) {
-            $languages[] = Section::make($language->native)->schema($this->words($language->code, ['subject', 'intro', 'outro'], Audience::Customer));
+            $languages[] = Section::make($language->native)->collapsible()->collapsed()->schema($this->words($language->code, ['subject', 'intro', 'outro'], Audience::Customer));
         }
 
         return [
@@ -202,6 +202,7 @@ class OutgoingMessageResource extends Resource
                 ->modalWidth('3xl')
                 ->modalHeading(fn (): string => (string) __('hata::outbox.actions.preview'))
                 ->modalSubmitAction(false)
+                ->modalCancelActionLabel('hata::common.actions.close')
                 ->modalContent(fn (OutgoingSetting $record, Component $livewire) => View::make('hata::partials.admin.outbox.preview', ['letters' => self::preview($record, $livewire)])),
             Action::make('sendTest')
                 ->label('hata::outbox.actions.send_test')
@@ -349,7 +350,7 @@ class OutgoingMessageResource extends Resource
         foreach (self::sets($message) as $locale) {
             $composed = app(Composer::class)->compose($message, $setting, $message->sample(), $locale);
             $letters[] = [
-                'language' => app(ContentLocales::class)->language($locale)->name,
+                'language' => app(ContentLocales::class)->language($locale)->native,
                 'subject' => $composed->title,
                 'html' => (string) $composed->letter?->html,
                 'short' => $message::audience() === Audience::Team ? $composed->text() : null,

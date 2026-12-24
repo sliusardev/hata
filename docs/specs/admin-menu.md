@@ -116,7 +116,8 @@ messages (one cache read).
 ## Messages and channels
 
 The group `messaging` ("Messages and channels", 160, collapsible; [channels](channels.md)): `channels` ("Channels", icon `paper-airplane`, 20, for
-`channels.view`).
+`channels.view`); before it `outgoing-messages` ("Templates", icon `envelope`, 10, for `outgoing-messages.view`, shown only while a
+message is declared, [outbox](outbox.md)).
 
 ## The redirects item
 

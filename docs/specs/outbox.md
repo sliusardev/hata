@@ -1,6 +1,6 @@
 # Outgoing messages
 
-> Since v0.44.0. Design: `docs/superpowers/specs/2026-12-24-message-templates-design.md`. The admin for them is not built yet.
+> Since v0.44.0. Design: `docs/superpowers/specs/2026-12-24-message-templates-design.md`.
 
 What the site writes to its team and its customers when something happens (`Hata\Outbox`). Code declares a message; the
 admin keeps its switch, words, layout and channels; the sending is [channels](channels.md)'.
@@ -39,17 +39,18 @@ channel ones.
 ## Stored
 
 `outgoing_messages` (`Hata\Models\OutgoingSetting`, morph name `outgoing_message`): `key`, `is_active`, `layout`, `texts`
-(`{locale: {subject, intro, outro, short}}`), and `channel_outgoing_message`. No row until the admin saves;
+(`{team|locale: {subject, intro, outro, short}}`), and `channel_outgoing_message`. No row until the admin saves;
 `OutgoingSetting::for($key)` gives the code's defaults till then.
 
 ## The words
 
 `subject`, `intro` and `outro` are the email's, `short` the text for every other channel, followed by the link to the
-record. `{name}` is replaced once (`Words::fill()`), never compiled; `Words::unknown()` names what the message does not
+record ("Open: …"). `{name}` is replaced once (`Words::fill()`), never compiled; `Words::unknown()` names what the message does not
 have. An empty field takes the default of the language. Line breaks are taken out of a subject. A layout escapes what it
 prints.
 
-A `Team` message is in the site's default interface language. A `Customer` one is in the record's content language, or
+A `Team` message is in the site's default interface language, its words kept under `team`, so they stay when that
+language changes. A `Customer` one is in the record's content language, or
 the default content language.
 
 ## Email layouts
@@ -69,6 +70,28 @@ words and the link.
 `Composer::compose($message, $setting, $record)` gives the `ChannelMessage`: the subject as its title, `short`, `letter`
 (a rendered `Letter`, which `EmailChannel` sends as it is), `event` and `payload`.
 
+## The admin
+
+`OutgoingMessageResource`, `/admin/outgoing-messages` ("Templates"), permissions `outgoing-messages.view` and `.edit`; no
+create or delete, for a super-admin too. Opening the list or a message adds the missing rows (`OutgoingSetting::sync()`);
+rows of messages no longer in code are not listed and stay. The menu item shows while a message is declared.
+
+- **The list:** name, for whom, where to (the active channels' names, "Nobody gets it", or "Email to the customer"), on.
+- **A message:** channels (a team's), layout, placeholders (a click inserts at the cursor), subject, opening, closing, the
+  messengers' text; a customer's has the words in a folded section per content language instead. A field shows the
+  default words, and one left as they are stores nothing. Saving refuses an unknown placeholder, a layout or a channel that
+  is not offered. The sections are declared for every language of the catalogue and show the site's (the form is built
+  before the site's languages may be read).
+- **Preview** (`view`): the letter as typed, in a frame that runs nothing (`sandbox=""`), computer or phone width, a
+  language at a time, and the messengers' text.
+- **Send a test** (`edit`): the invented record as typed, through the ticked active channels; a customer's to the address of
+  who presses it. Nothing is stored.
+- **Default words** (`edit`, in "⋮"): puts the code's words into the fields; Save keeps them.
+
+`php artisan hata:mail-layout <message> <name> [--from=<layout>]` writes a site's layout (and its `-text`) as a copy of a
+package's, and never over a file.
+
 ## Tests
 
-`tests/Feature/Outbox/`, with the two messages of `workbench/packages/reviews`.
+
+`tests/Feature/Outbox/`, `tests/Feature/Admin/OutgoingMessageResourceTest.php`, `tests/Feature/Console/MakeMailLayoutTest.php`, with the two messages of `workbench/packages/reviews`.

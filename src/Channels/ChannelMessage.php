@@ -47,6 +47,8 @@ final readonly class ChannelMessage
         $link = $this->url === null ? null : __('hata::inbox.mail.open', locale: $locale).': '.$this->url;
 
         if ($this->short !== null) {
+            // a record of any kind, not a message
+            $link = $this->url === null ? null : __('hata::outbox.open', locale: $locale).': '.$this->url;
             $short = $max === null ? $this->short : self::cut($this->short, $max - self::length((string) $link) - 2);
 
             return implode("\n\n", array_filter([$short, (string) $link], fn (string $part): bool => $part !== ''));

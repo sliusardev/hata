@@ -199,3 +199,6 @@ Class layout beside the names above, index choice, the look of the ready parts, 
 - **2026-12-24, Task 2:** a site's layouts folder is `hata.outbox.layouts_path` (null: `resources/views/hata/mail`), and the queue
   `hata.outbox.queue`. A `Team` message's words are kept under the site's language. A record need only use `HasDeliveries`. A package
   layout without a `-text` view gets the words and the link as its plain version.
+- **2026-12-24, Task 3:** a customer's words are folded sections per language, not tabs (tabs cannot be hidden for a team's
+  message); a team's words are kept under `team`; the menu item shows only while a message is declared; the messengers'
+  link says "Open". Preview, test and "Default words" are header actions, so that who may only view can preview.
