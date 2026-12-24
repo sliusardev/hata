@@ -9,6 +9,7 @@ return [
         'media' => 'Media library',
         'forms' => 'Forms',
         'form-messages' => 'Form messages',
+        'outgoing-messages' => 'Templates',
         'channels' => 'Channels',
         'redirects' => 'Redirects',
         'settings' => 'Site settings',
@@ -59,6 +60,10 @@ return [
             'edit' => 'Mark, archive and annotate messages, send them again',
             'delete' => 'Delete messages',
             'export' => 'Export messages to a file',
+        ],
+        'outgoing-messages' => [
+            'view' => 'View templates',
+            'edit' => 'Edit and test templates',
         ],
         'channels' => [
             'view' => 'View channels and their addresses',

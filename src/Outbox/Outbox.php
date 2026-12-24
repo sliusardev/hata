@@ -2,8 +2,11 @@
 
 namespace Hata\Outbox;
 
+use Hata\Channels\Deliverer;
 use Hata\Channels\Deliveries;
+use Hata\Channels\DeliveryFailed;
 use Hata\Inbox\Contacts;
+use Hata\Models\ChannelConnection;
 use Hata\Models\ChannelDelivery;
 use Hata\Models\OutgoingSetting;
 use Hata\Support\Admin\Registry\Entry;
@@ -70,6 +73,40 @@ final class Outbox extends Registry
                 Log::warning('A message could not be sent.', ['message' => $class, 'record' => $record->getKey(), 'exception' => $exception::class, 'at' => $exception->getFile().':'.$exception->getLine()]);
             }
         });
+    }
+
+    /**
+     * The message about its invented record, as the setting has it (saved or not): a team's through these channels, a
+     * customer's to the address. Nothing is stored.
+     *
+     * @param  iterable<ChannelConnection>  $channels
+     * @return list<string> why each failed, safe to show
+     */
+    public function test(OutgoingMessage $message, OutgoingSetting $setting, iterable $channels, string $address): array
+    {
+        try {
+            $composed = app(Composer::class)->compose($message, $setting, $message->sample());
+        } catch (Throwable $exception) {
+            Log::warning('A test message could not be written.', ['message' => $message::key(), 'exception' => $exception::class, 'at' => $exception->getFile().':'.$exception->getLine()]);
+
+            return [DeliveryFailed::translate('hata::inbox.errors.unexpected', null)];
+        }
+
+        if ($message::audience() === Audience::Customer) {
+            $channels = [new ChannelConnection(['name' => $address, 'type' => 'email', 'settings' => ['recipients' => [$address]]])];
+        }
+
+        $failures = [];
+
+        foreach ($channels as $channel) {
+            try {
+                app(Deliverer::class)->test($channel, $composed);
+            } catch (DeliveryFailed $failure) {
+                $failures[] = $channel->name.': '.$failure->text();
+            }
+        }
+
+        return $failures;
     }
 
     private function store(string $key, Model $record): void

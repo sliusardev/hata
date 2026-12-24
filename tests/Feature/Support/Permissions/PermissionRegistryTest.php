@@ -15,6 +15,7 @@ test('it loads the permissions from the configuration, the content types, the re
         'forms' => ['forms.view', 'forms.create', 'forms.edit', 'forms.delete'],
         'form-messages' => ['form-messages.view', 'form-messages.edit', 'form-messages.delete', 'form-messages.export'],
         'channels' => ['channels.view', 'channels.create', 'channels.edit', 'channels.delete'],
+        'outgoing-messages' => ['outgoing-messages.view', 'outgoing-messages.edit'],
         'redirects' => ['redirects.view', 'redirects.create', 'redirects.edit', 'redirects.delete'],
         'settings' => ['settings.edit'],
         'features' => ['features.view', 'features.edit'],

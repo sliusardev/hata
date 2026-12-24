@@ -4,6 +4,7 @@ namespace Hata\Models;
 
 use Hata\Hata;
 use Hata\Outbox\Audience;
+use Hata\Outbox\OutgoingEntry;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -32,6 +33,34 @@ class OutgoingSetting extends Model
     protected function casts(): array
     {
         return ['is_active' => 'boolean', 'texts' => 'array'];
+    }
+
+    /**
+     * Adds the rows of the registered messages that have none, for the admin to open them. One read; a write only when
+     * something is missing.
+     */
+    public static function sync(): void
+    {
+        $keys = array_map(fn (OutgoingEntry $entry): string => $entry->key, Hata::outbox()->all());
+
+        if ($keys === []) {
+            return;
+        }
+
+        $missing = array_diff($keys, self::query()->whereIn('key', $keys)->pluck('key')->all());
+
+        if ($missing === []) {
+            return;
+        }
+
+        $now = now();
+
+        self::query()->insertOrIgnore(array_values(array_map(fn (string $key): array => [
+            'key' => $key,
+            'is_active' => Hata::outbox()->message($key)?->audience() === Audience::Team,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ], $missing)));
     }
 
     /**

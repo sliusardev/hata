@@ -26,6 +26,7 @@ return [
         'forms' => ['view', 'create', 'edit', 'delete'],
         'form-messages' => ['view', 'edit', 'delete', 'export'],
         'channels' => ['view', 'create', 'edit', 'delete'],
+        'outgoing-messages' => ['view', 'edit'],
         'redirects' => ['view', 'create', 'edit', 'delete'],
         'settings' => ['edit'],
         'features' => ['view', 'edit'],

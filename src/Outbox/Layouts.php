@@ -82,7 +82,10 @@ final class Layouts
         return $this->isName($name) && is_file($file) ? $file : null;
     }
 
-    private function isName(string $name): bool
+    /**
+     * Whether a layout may be called so.
+     */
+    public function isName(string $name): bool
     {
         return preg_match(self::NAME, $name) === 1 && ! str_ends_with($name, '-text');
     }

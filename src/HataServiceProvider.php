@@ -28,6 +28,7 @@ use Hata\Console\Commands\MakeChannel;
 use Hata\Console\Commands\MakeCluster;
 use Hata\Console\Commands\MakeContentType;
 use Hata\Console\Commands\MakeHomeType;
+use Hata\Console\Commands\MakeMailLayout;
 use Hata\Console\Commands\MakePage;
 use Hata\Console\Commands\MakePanel;
 use Hata\Console\Commands\MakeRelationManager;
@@ -526,6 +527,7 @@ class HataServiceProvider extends ServiceProvider
             MakeWidget::class,
             MakeCluster::class,
             MakeChannel::class,
+            MakeMailLayout::class,
             MakePage::class,
             MakePanel::class,
             MakeRelationManager::class,
@@ -605,6 +607,8 @@ class HataServiceProvider extends ServiceProvider
             ->add(new AdminMenuItem('dashboard', 'hata::navigation.dashboard', 'home', 'admin.dashboard', $admin(), 'platform'))
             ->add(new AdminMenuItem('forms', 'hata::navigation.forms', 'clipboard-document-list', 'admin.forms.index', $admin('forms.view'), 'forms', 10, 'admin.forms.*'))
             ->add(new AdminMenuItem('form-messages', 'hata::navigation.form_messages', 'inbox', 'admin.form-messages.index', $admin('form-messages.view'), 'forms', 20, 'admin.form-messages.*', badge: fn (): ?int => $this->app->make(Messages::class)->newCount()))
+            // nothing to show while the site and its packages declare no message
+            ->add(new AdminMenuItem('outgoing-messages', 'hata::navigation.outgoing_messages', 'envelope', 'admin.outgoing-messages.index', fn (HataUser $user): bool => $admin('outgoing-messages.view')($user) && Hata::outbox()->all() !== [], 'messaging', 10, 'admin.outgoing-messages.*'))
             ->add(new AdminMenuItem('channels', 'hata::navigation.channels', 'paper-airplane', 'admin.channels.index', $admin('channels.view'), 'messaging', 20, 'admin.channels.*'))
             ->add(new AdminMenuItem('users', 'hata::navigation.users', 'users', 'admin.users.index', $admin('users.view'), 'administration', 10, 'admin.users.*'))
             ->add(new AdminMenuItem('roles', 'hata::navigation.roles', 'shield-check', 'admin.roles.index', $admin('roles.view'), 'administration', 20, 'admin.roles.*'))

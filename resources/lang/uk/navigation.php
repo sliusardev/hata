@@ -17,6 +17,7 @@ return [
     'site_settings' => 'Налаштування сайту',
     'content' => 'Контент',
     'blocks' => 'Блоки',
+    'outgoing_messages' => 'Шаблони',
     'channels' => 'Канали',
     'messaging' => 'Сповіщення і канали',
     'form_messages' => 'Повідомлення',

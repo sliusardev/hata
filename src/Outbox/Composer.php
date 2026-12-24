@@ -21,15 +21,24 @@ final class Composer
 {
     use Localizable;
 
+    /**
+     * Where a team message's words are kept in `texts`, beside a customer's languages.
+     */
+    public const string TEAM = 'team';
+
     public function __construct(private readonly Outbox $outbox, private readonly Layouts $layouts, private readonly ContentLocales $locales) {}
 
-    public function compose(OutgoingMessage $message, OutgoingSetting $setting, Model $record): ChannelMessage
+    /**
+     * @param  string|null  $locale  in place of the record's, for a preview
+     */
+    public function compose(OutgoingMessage $message, OutgoingSetting $setting, Model $record, ?string $locale = null): ChannelMessage
     {
-        $locale = $this->localeFor($message, $record);
+        $locale ??= $this->localeFor($message, $record);
 
         return $this->withLocale($locale, function () use ($message, $setting, $record, $locale): ChannelMessage {
             $defaults = $message->defaults($locale);
-            $stored = $setting->texts[$locale] ?? [];
+            // a team reads one set of words, whatever the site's language becomes
+            $stored = $setting->texts[$message::audience() === Audience::Team ? self::TEAM : $locale] ?? [];
             $values = $message->values($record);
             $words = [];
 
