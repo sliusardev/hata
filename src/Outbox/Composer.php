@@ -46,7 +46,8 @@ final class Composer
                 $words[$field] = Words::fill(trim((string) ($stored[$field] ?? '')) !== '' ? (string) $stored[$field] : $default, $values);
             }
 
-            $subject = trim((string) preg_replace('/\s*\R\s*/u', ' ', $words['subject']));
+            $notice = (string) $message->notice($record);
+            $subject = trim((string) preg_replace('/\s*\R\s*/u', ' ', "{$notice} {$words['subject']}"));
             $url = $message->url($record);
             $address = (string) $message->replyTo($record);
             $replyTo = Contacts::isEmail($address) ? $address : null;
@@ -59,7 +60,7 @@ final class Composer
                 replyTo: $replyTo,
                 event: $message->event(),
                 payload: $message->payload($record),
-                short: $words['short'],
+                short: trim("{$notice} {$words['short']}"),
                 letter: new Letter($subject, $html, $text, $replyTo, $fellBack),
             );
         });

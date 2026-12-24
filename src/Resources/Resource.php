@@ -1052,6 +1052,15 @@ abstract class Resource
     }
 
     /**
+     * Who may press "Send again" on a record's deliveries (`DeliveriesRelationManager`): this permission, together with
+     * seeing the record, on a read-only resource too. Null, the default: whoever may edit the record.
+     */
+    public function sendAgainPermission(): ?string
+    {
+        return null;
+    }
+
+    /**
      * The resource that owns the record's rules (its permissions, title, edit page and hooks): the resource itself; a
      * group's (`ResourceGroup`) is the record's member. The engine asks it wherever it holds a resource and a record
      * before acting (the list's row entries, the resource actions). A method call, no query.

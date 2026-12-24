@@ -13,6 +13,7 @@ use Hata\Models\InboxMessage;
 use Hata\Notifications\Notification;
 use Hata\Tables\Columns\TextColumn;
 use Hata\Tables\Columns\ViewColumn;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * Where a message of a public form, or what was written about any record with `HasDeliveries`, went, under it: each channel's name, type and target with the result, and "Send again".
@@ -67,7 +68,7 @@ class DeliveriesRelationManager extends RelationManager
                 ->button()
                 ->visible(fn (?ChannelDelivery $record): bool => $record !== null
                     && ($record->status === DeliveryStatus::Failed || ($record->status === DeliveryStatus::Pending && ($record->error !== null || $record->next_attempt_at?->lessThanOrEqualTo(now())))))
-                ->authorize(fn (HataUser $user): bool => $this->mayOnParent('edit', $user))
+                ->authorize(fn (HataUser $user): bool => $this->maySendAgain($user))
                 ->action(function (ChannelDelivery $record): void {
                     app(Deliverer::class)->again($record);
                     $record->refresh();
@@ -77,5 +78,15 @@ class DeliveriesRelationManager extends RelationManager
                         : Notification::make()->title((string) __('hata::inbox.deliveries.not_sent'))->body($record->errorText())->danger()->send();
                 }),
         ];
+    }
+
+    private function maySendAgain(HataUser $user): bool
+    {
+        $resource = $this->owner();
+        $permission = $resource->sendAgainPermission();
+
+        return $permission === null
+            ? $this->mayOnParent('edit', $user)
+            : Gate::forUser($user)->allows($permission) && $resource->allows('view', $user, $this->ownerRecord());
     }
 }
