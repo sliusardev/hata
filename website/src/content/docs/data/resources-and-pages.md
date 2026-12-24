@@ -496,4 +496,9 @@ give them their addresses. The full rules are "Public pages" in [Resources](/hat
 - A resource can be read-only (`readOnly()` returns true), for data you only show. Data that is not in your database
   at all (a JSON file, an API) is shown through a model on an in-memory SQLite table: see "Data that is not in the
   database" in the reference.
+- A form that opens for viewing only says "You can view this record but not change it." above it. Where a read-only
+  resource changes its records by actions of its own, `getReadOnlyNotice()` returns another line, or null for none.
+- An action that is shown only while a record is in some state can go stale: the record moves on after the page was
+  drawn. Name `->staleNotificationTitle('The order has already changed')` on it, and the press shows a warning and reads
+  the record again instead of answering 403. An action the user may not take is still refused.
 - There is no date-time field yet: the generator leaves such columns out and says so.
