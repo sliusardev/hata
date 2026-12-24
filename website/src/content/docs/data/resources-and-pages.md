@@ -191,6 +191,10 @@ public function recordActions(): array
 }
 ```
 
+A dialog can be left open while someone else changes the record. To compare at the submit with what it was opened over,
+keep it at the mount with `$action->mergeArguments(['from' => ...])` inside `mountUsing()`, and read `$arguments['from']`
+in `action()`. `mountUsing()` takes the place of `fillForm()`, so fill the form there too.
+
 A many-to-many manager edits the pivot's columns beside the record with `pivotForm()` (each column in the relation's
 `withPivot()`), and a manager without a related resource declares its own `form()` and `table()`. Their labels come
 from `hata_resources.<resource>.relations.<relationship>.fields.<name>`, else the related resource's lines, else the

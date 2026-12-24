@@ -214,6 +214,7 @@ trait InteractsWithActions
             $action->callHooks('beforeFormFilled');
             $action->mount($action->getForm($this, $this->mountedActionRoot($index)));
             $action->callHooks('afterFormFilled');
+            $this->mountedActions[$index]['arguments'] = $action->getArguments();
         } catch (Halt $halt) {
             // as Filament's: `halt()` while filling leaves the modal open with what was filled, `cancel()` closes it
             if ($halt->closesModal) {
