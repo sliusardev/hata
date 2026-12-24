@@ -9,6 +9,7 @@ use Hata\Models\OutgoingSetting;
 use Hata\Support\Localization\ContentLocales;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\Traits\Localizable;
 use Throwable;
 
@@ -104,7 +105,7 @@ final class Composer
     private function both(string $view, ?string $textView, array $data): array
     {
         // a site's file is a path already, a package's view is found by its name
-        $render = fn (string $view): string => view()->file(is_file($view) ? $view : app('view.finder')->find($view), $data)->render();
+        $render = fn (string $view): string => view()->file(is_file($view) ? $view : View::getFinder()->find($view), $data)->render();
         $words = implode("\n\n", array_filter([$data['intro'], $data['url'], $data['outro']], filled(...)));
 
         return [$render($view), $textView === null ? $words : $render($textView)];
