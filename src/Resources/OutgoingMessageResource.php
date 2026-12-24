@@ -334,7 +334,7 @@ class OutgoingMessageResource extends Resource
     /**
      * The letter and the short text of the invented record, in each of the message's languages.
      *
-     * @return list<array{language: string, subject: string, html: string, short: string|null}>
+     * @return list<array{language: string, subject: string, html: string, short: string|null, fellBack: bool}>
      */
     private static function preview(OutgoingSetting $record, Component $livewire): array
     {
@@ -354,6 +354,7 @@ class OutgoingMessageResource extends Resource
                 'subject' => $composed->title,
                 'html' => (string) $composed->letter?->html,
                 'short' => $message::audience() === Audience::Team ? $composed->text() : null,
+                'fellBack' => $composed->letter?->fellBack === true,
             ];
         }
 

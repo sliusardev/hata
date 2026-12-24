@@ -51,7 +51,7 @@ final class Composer
             $address = (string) $message->replyTo($record);
             $replyTo = Contacts::isEmail($address) ? $address : null;
             $data = [...$message->viewData($record), 'subject' => $subject, 'intro' => $words['intro'], 'outro' => $words['outro'], 'url' => $url];
-            [$html, $text] = $this->render($message, $setting->layout ?? $this->outbox->find($message::key())?->defaultLayout, $data);
+            [$html, $text, $fellBack] = $this->render($message, $setting->layout ?? $this->outbox->find($message::key())?->defaultLayout, $data);
 
             return new ChannelMessage(
                 title: $subject,
@@ -60,7 +60,7 @@ final class Composer
                 event: $message->event(),
                 payload: $message->payload($record),
                 short: $words['short'],
-                letter: new Letter($subject, $html, $text, $replyTo),
+                letter: new Letter($subject, $html, $text, $replyTo, $fellBack),
             );
         });
     }
@@ -83,7 +83,7 @@ final class Composer
      * The chosen layout, or the package's first when it is gone or throws.
      *
      * @param  array<string, mixed>  $data
-     * @return array{string, string} HTML and plain text
+     * @return array{string, string, bool} HTML, plain text, and whether another layout stands in
      */
     private function render(OutgoingMessage $message, ?string $name, array $data): array
     {
@@ -91,7 +91,7 @@ final class Composer
             $view = $this->layouts->view($message, $name);
 
             if ($view !== null) {
-                return $this->both($view, $this->layouts->textView($message, $name), $data);
+                return [...$this->both($view, $this->layouts->textView($message, $name), $data), false];
             }
 
             $failure = [];
@@ -104,7 +104,7 @@ final class Composer
         $layouts = $message->layouts();
         $first = $layouts[array_key_first($layouts)];
 
-        return $this->both($first, view()->exists("{$first}-text") ? "{$first}-text" : null, $data);
+        return [...$this->both($first, view()->exists("{$first}-text") ? "{$first}-text" : null, $data), true];
     }
 
     /**
@@ -113,8 +113,11 @@ final class Composer
      */
     private function both(string $view, ?string $textView, array $data): array
     {
+        // a view that throws empties its factory's state, a half-drawn page's too: the letter gets a factory of its own
+        $factory = clone app('view');
+        $factory->share('__env', $factory);
         // a site's file is a path already, a package's view is found by its name
-        $render = fn (string $view): string => view()->file(is_file($view) ? $view : View::getFinder()->find($view), $data)->render();
+        $render = fn (string $view): string => $factory->file(is_file($view) ? $view : View::getFinder()->find($view), $data)->render();
         $words = implode("\n\n", array_filter([$data['intro'], $data['url'], $data['outro']], filled(...)));
 
         return [$render($view), $textView === null ? $words : $render($textView)];

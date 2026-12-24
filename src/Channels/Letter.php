@@ -12,5 +12,7 @@ final readonly class Letter
         public string $html,
         public string $text,
         public ?string $replyTo = null,
+        /** The chosen layout could not be used and the package's first drew it. */
+        public bool $fellBack = false,
     ) {}
 }

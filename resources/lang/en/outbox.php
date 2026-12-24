@@ -20,6 +20,6 @@ return [
     ],
     'errors' => ['placeholders' => 'This message has no :names.'],
     'actions' => ['preview' => 'Preview', 'send_test' => 'Send a test', 'default_words' => 'Default words'],
-    'preview' => ['computer' => 'Computer width', 'phone' => 'Phone width', 'short' => 'Messenger text'],
+    'preview' => ['computer' => 'Computer width', 'phone' => 'Phone width', 'short' => 'Messenger text', 'fell_back' => 'The chosen layout cannot be used, so the standard one is shown and sent. The log says why.'],
     'test' => ['sent' => 'The test is sent', 'failed' => 'The test failed', 'no_channel' => 'Tick an active channel first'],
 ];

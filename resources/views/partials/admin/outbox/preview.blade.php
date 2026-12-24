@@ -1,6 +1,6 @@
 {{--
     The letter and the short text of a message as typed. The letter is a site's Blade, drawn in a frame that runs
-    nothing. Receives $letters: per language, `language`, `subject`, `html`, `short` (null for a customer's message).
+    nothing. Receives $letters: per language, `language`, `subject`, `html`, `short` (null for a customer's message), `fellBack`.
 --}}
 <div class="space-y-4" x-data="{ language: 0, phone: false }" data-test="outbox-preview">
     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -18,6 +18,9 @@
     </div>
     @foreach ($letters as $index => $letter)
         <div class="space-y-3" x-show="language === {{ $index }}" @if ($index > 0) x-cloak @endif>
+            @if ($letter['fellBack'])
+                <flux:callout variant="warning" icon="exclamation-triangle" :heading="__('hata::outbox.preview.fell_back')" />
+            @endif
             <flux:heading>{{ $letter['subject'] }}</flux:heading>
             <iframe sandbox="" srcdoc="{{ $letter['html'] }}" title="{{ $letter['subject'] }}" class="mx-auto h-[32rem] w-full rounded-lg border border-zinc-200 bg-white dark:border-zinc-700" x-bind:style="phone && 'max-width: 375px'"></iframe>
             @if ($letter['short'] !== null)

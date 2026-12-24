@@ -177,3 +177,12 @@ it('has no menu item while the site declares no message', function () {
 
     test()->get('/admin')->assertDontSee(__('hata::navigation.outgoing_messages'));
 });
+
+it('says in the preview that a broken layout gave way to the package\'s', function () {
+    siteLayout('reviews.new-team', 'compact', '{{ $nothing->here }}');
+    templatesUser();
+
+    templatePage()->set('data.layout', 'compact')->mountAction('preview', placement: 'header')
+        ->assertSee(__('hata::outbox.preview.fell_back'));
+    templatePage()->mountAction('preview', placement: 'header')->assertDontSee(__('hata::outbox.preview.fell_back'));
+});

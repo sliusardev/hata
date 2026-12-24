@@ -64,7 +64,8 @@ A layout receives `$subject`, `$intro`, `$outro`, `$url` and the message's `view
 `<x-hata::mail.frame :heading>` (with a `footer` slot), `.button :url`, `.panel`, `.rows :rows`.
 
 Which one: the admin's, else the entry's `defaultLayout`, else the package's first. One that is gone or throws gives way
-to the package's first, with a warning naming the message and the layout. Without a `-text` view the plain version is the
+to the package's first, with a warning naming the message and the layout; the preview says so too. Layouts are drawn by a
+copy of the view factory, so one that throws does not empty the page around it. Without a `-text` view the plain version is the
 words and the link.
 
 `Composer::compose($message, $setting, $record)` gives the `ChannelMessage`: the subject as its title, `short`, `letter`
