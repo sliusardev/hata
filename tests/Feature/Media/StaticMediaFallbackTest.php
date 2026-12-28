@@ -2,6 +2,7 @@
 
 use Hata\Enums\MediaKind;
 use Hata\Models\Media;
+use Hata\Support\Settings\SiteSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -119,6 +120,8 @@ it('returns 404 when the row points at a file that is gone', function () {
 });
 
 it('finds the row with one query by the key in the file name', function () {
+    // a site reads them as it boots
+    app(SiteSettings::class)->stored();
     $media = publicMedia();
 
     DB::enableQueryLog();

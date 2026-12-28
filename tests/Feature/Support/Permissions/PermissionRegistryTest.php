@@ -19,6 +19,7 @@ test('it loads the permissions from the configuration, the content types, the re
         'redirects' => ['redirects.view', 'redirects.create', 'redirects.edit', 'redirects.delete'],
         'settings' => ['settings.edit'],
         'features' => ['features.view', 'features.edit'],
+        'security' => ['security.view', 'security.manage'],
         'maintenance' => ['maintenance.run'],
         'themes' => ['themes.manage'],
         'pages' => ['pages.view', 'pages.create', 'pages.edit', 'pages.delete'],

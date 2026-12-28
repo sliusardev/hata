@@ -1,5 +1,7 @@
 <?php
 
+use Hata\Support\Settings\SiteSettings;
+
 it('serves robots.txt with the sitemap address', function () {
     $this->get('/robots.txt')
         ->assertOk()
@@ -26,6 +28,8 @@ it('sets no cookie and starts no session', function () {
 });
 
 it('runs no query', function () {
+    // a site reads them as it boots
+    app(SiteSettings::class)->stored();
     $queries = 0;
     DB::listen(function () use (&$queries) {
         $queries++;
