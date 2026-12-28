@@ -31,7 +31,7 @@
         @continue
     @endif
     {{-- the fields between containers share a card (none of its own inside a contained tab); a hidden() field is not drawn, and a card left with none is not drawn either --}}
-    @php($shownFields = array_values(array_filter($group['fields'], fn ($groupField) => ! $form->isFieldHidden($groupField, $record, $context))))
+    @php($shownFields = array_values(array_filter($group['fields'], fn ($groupField) => ! $groupField instanceof Hata\Forms\Components\Hidden && ! $form->isFieldHidden($groupField, $record, $context))))
     @continue($shownFields === [])
     <div
         @class([$card.' p-5' => ! $bare])

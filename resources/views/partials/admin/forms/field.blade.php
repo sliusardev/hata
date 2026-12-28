@@ -15,14 +15,14 @@
     `['placement' => 'field', 'form' => <state path>, 'path' => <name>]`): a hint action beside the label, a suffix
     action passed to the view as $suffixActions (with $fieldActionContext), drawn inside its input.
 --}}
-@if (($shown ?? false) || ! $form->isFieldHidden($field, $record, $context))
+@if (! $field instanceof Hata\Forms\Components\Hidden && (($shown ?? false) || ! $form->isFieldHidden($field, $record, $context)))
     {{-- a `required()` closure answered for this form, so the views read `isRequired` as it applies here --}}
     @php($field = $field->resolvedFor($record, $context))
     {{-- the field's own actions (`suffixAction()`, `hintAction()`), run by the component's runner with the field's context --}}
     @php($fieldActionContext = ['placement' => 'field', 'form' => $form->getStatePath(), 'path' => $field->name])
     @php($fieldActions = $field->hasOwnActions() && method_exists($this, 'visibleActionsIn') ? $this->visibleActionsIn('field', $fieldActionContext) : [])
     @php($suffixActions = array_values(array_filter($fieldActions, fn ($fieldAction): bool => in_array($fieldAction->getName(), $field->suffixActionNames(), true))))
-    @php($hintActions = array_values(array_filter($fieldActions, fn ($fieldAction): bool => ! in_array($fieldAction->getName(), $field->suffixActionNames(), true))))
+    @php($hintActions = array_values(array_filter($fieldActions, fn ($fieldAction): bool => in_array($fieldAction->getName(), $field->hintActionNames(), true))))
     {{-- a list draws its hint actions in its own header, before its count --}}
     @php($listHints = $field instanceof Hata\Forms\Components\RowsField || $field instanceof Hata\Forms\Components\Relationships\HasManyRepeater)
     @if ($field->isTranslatable)

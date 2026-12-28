@@ -363,7 +363,8 @@ carrying what was set on the repeater before it. The rows are saved with the par
 removed ones deleted.
 
 - Sub-fields are the scalar kinds: `TextInput`, `Textarea`, `DatePicker`, `Toggle`, `Select` (not a relationship
-  one), `ColorPicker` (`HasManyRepeater::SUB_FIELDS`).
+  one), `ColorPicker` (`HasManyRepeater::SUB_FIELDS`), and a site's or a module's own kind of field, whose view has a
+  line of the row to itself (v0.51.0).
 - `orderColumn('position')`: the child's column that keeps the rows' order (`sort` when none is named); a drag
   rewrites it.
 - `reorderable(bool $condition = true)` (Filament's name, on by default): the rows drag by their handle (the shared
@@ -2404,6 +2405,7 @@ selects columns itself; Hata uses it as a subquery and joins it (a menu's links)
 | `getPublicListQuery()` | the public query, the roots of a tree | what the bare base lists |
 | `getPublicChildrenQuery($record)` | the record's tree children | the children on a record's page; **not called** (no query) for a resource that is no tree |
 | `getPublicRecordsQuery($record)` | the records of the first resource `under()` this one filed directly under it | the records on a record's page; null shows none |
+| `filterPublicRecords($query, $record)` | the query as it is | narrows and orders those records on the record's own page, by what the address asks for (filters, a sort); its order goes before the records' own, the count and the pager follow. `resource_records(under:)` is not narrowed. A term's page too (v0.51.0). Such a page is for `publicMeta()` to mark `noindex` |
 | `publicPerPage()` | 24 | the page size of a list of the resource's records (at its base, and under a parent's page: the records' resource decides) |
 | `template($record)` / `listTemplate()` | null | a view of the theme chosen in code (below) |
 | `publicListLabel()` | `pluralModelLabel()` | what visitors read as the list's name: its heading and title, the first step of every record's trail (and its structured data), a menu link to a type's list without a label. For a list the admin calls "Categories" and the site "Our products" |

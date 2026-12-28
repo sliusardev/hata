@@ -301,6 +301,16 @@ abstract class Field
     }
 
     /**
+     * The names of the actions drawn beside its label; a list field's row actions are not among them.
+     *
+     * @return list<string>
+     */
+    public function hintActionNames(): array
+    {
+        return array_map(fn (Action $action): string => $action->getName(), $this->hintActions);
+    }
+
+    /**
      * The field's override map of its actions (`ActionList::compile()`): its suffix and hint actions, unkeyed; a list
      * field adds its row actions' changes (`RowsField`).
      *

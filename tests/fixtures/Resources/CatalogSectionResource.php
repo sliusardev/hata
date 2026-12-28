@@ -8,6 +8,7 @@ use Hata\Forms\Components\TextInput;
 use Hata\Resources\PublicAddress;
 use Hata\Resources\Resource;
 use Hata\Tables\Columns\TextColumn;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -24,6 +25,18 @@ class CatalogSectionResource extends Resource
      * @var (Closure(Model): void)|null
      */
     public static ?Closure $savingUsing = null;
+
+    /**
+     * What a test narrows the records of a section's page with, or null.
+     *
+     * @var (Closure(Builder<Model>): Builder<Model>)|null
+     */
+    public static ?Closure $filteringUsing = null;
+
+    public function filterPublicRecords(Builder $query, Model $record): Builder
+    {
+        return static::$filteringUsing === null ? $query : (static::$filteringUsing)($query);
+    }
 
     public function beforeCreate(Model $record, array $data): void
     {

@@ -33,16 +33,34 @@ final class ContainsTerm
      */
     public static function where(Builder $query, string $column, string $term, bool $lower = false): void
     {
-        $query->whereRaw(new readonly class($column, $lower) implements Expression
+        $query->whereRaw(self::condition($column, $lower), [self::pattern($term)]);
+    }
+
+    /**
+     * Puts the rows whose column contains the text before the others: a column already lowercase, or any with `$lower`.
+     *
+     * @template TModel of Model
+     *
+     * @param  Builder<TModel>  $query
+     */
+    public static function orderFirst(Builder $query, string $column, string $text, bool $lower = false): void
+    {
+        $query->orderBy(self::condition($column, $lower, 'case when %s then 0 else 1 end'));
+        $query->getQuery()->addBinding(self::pattern($text), 'order');
+    }
+
+    private static function condition(string $column, bool $lower, string $as = '%s'): Expression
+    {
+        return new readonly class($column, $lower, $as) implements Expression
         {
-            public function __construct(private string $column, private bool $lower) {}
+            public function __construct(private string $column, private bool $lower, private string $as) {}
 
             public function getValue(Grammar $grammar): string
             {
                 $column = $grammar->wrap($this->column);
 
-                return ($this->lower ? "lower({$column})" : $column)." like ? escape '!'";
+                return sprintf($this->as, ($this->lower ? "lower({$column})" : $column)." like ? escape '!'");
             }
-        }, [self::pattern($term)]);
+        };
     }
 }

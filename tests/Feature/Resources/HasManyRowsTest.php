@@ -3,6 +3,7 @@
 use App\Models\User;
 use Hata\Actions\Resources\SaveRecord;
 use Hata\Exceptions\ResourceRegistrationException;
+use Hata\Forms\Components\Field;
 use Hata\Forms\Components\MediaFile;
 use Hata\Forms\Components\Relationships\HasManyRepeater;
 use Hata\Forms\Components\Repeater;
@@ -433,6 +434,32 @@ it('draws the rows read-only and refuses row changes for a user who may only vie
     specsEditForm($machine)->rowAction('add', 'specs')->assertNotFound();
     specsEditForm($machine)->rowAction('delete', 'specs', 0)->assertNotFound();
     specsEditForm($machine)->rowAction('reorder', 'specs', 0, ['position' => 0])->assertNotFound();
+});
+
+it('holds a site\'s own kind of field, on a line of its own', function () {
+    $own = new class('sizes') extends Field
+    {
+        public function rulesAt(string $attribute): array
+        {
+            return [$attribute => ['array'], "{$attribute}.*" => ['integer']];
+        }
+
+        public function toStorage(mixed $formValue): mixed
+        {
+            return array_map(intval(...), (array) $formValue);
+        }
+
+        public function view(): string
+        {
+            return 'site.fields.sizes';
+        }
+    };
+    $rows = Repeater::make('specs')->relationship()->schema([TextInput::make('name'), $own]);
+
+    expect($rows->problemWithSubFields())->toBeNull()
+        ->and($rows->rulesAt('children.specs'))->toHaveKey('children.specs.*.sizes.*')
+        ->and($rows->takesOwnLine($own))->toBeTrue()
+        ->and($rows->takesOwnLine($rows->subFields[0]))->toBeFalse();
 });
 
 it('refuses a sub-field kind a row may not hold, a twice-declared name and the names Hata sets, without a query', function (array $fields, string $message) {

@@ -157,6 +157,7 @@
             @elseif (! $folded)
                 <div id="{{ $bodyId }}" @class(['space-y-5', 'p-4' => ! $nestedRows, 'p-3' => $nestedRows])>
                     @foreach ($field->fieldsOf($item) ?? [] as $subField)
+                        @continue($subField instanceof Hata\Forms\Components\Hidden)
                         <div wire:key="{{ $model }}-{{ $rowKey }}-{{ $index }}-{{ $subField->name }}" data-test="field-{{ $rowsPath }}-{{ $index }}-{{ $subField->name }}">
                             @include($subField->viewName(), [
                                 'field' => $subField,
