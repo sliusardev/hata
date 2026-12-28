@@ -1259,7 +1259,7 @@ are `hata::forms.*`.
   code). The shared page header (`<x-hata::admin.page-header>`, also a Hata page's and a list's, [hata-pages](hata-pages.md))
   draws each item as a button, as an item of one "⋮" menu (the rows' look, decision 35), or by the width:
   `Action::inMenu()` always in "⋮", `inMenu(false)` always a button, not called a button from `sm` up and an item of
-  "⋮" on a phone, except a `primary` action, which stays a button. Save never folds. A header `ActionGroup` in its
+  "⋮" on a phone, except a `primary` action, which stays a button. Save never folds. The buttons stand on the right at every page width: from `sm` up a long title wraps in its own column beside them, on a phone they go under it. A header `ActionGroup` in its
   default "⋮" look is no second menu: its actions join the one "⋮", set apart by a line (`mergesIntoHeaderMenu()`); a
   `button()` group stays a group. The "⋮" shows on every width when anything is always in it, else only on a phone when
   something folds; with a single item in the header nothing folds. The menu's order: the page's own items (the
