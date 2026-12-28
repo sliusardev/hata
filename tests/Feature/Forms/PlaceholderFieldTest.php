@@ -306,6 +306,7 @@ it('heads a Placeholder on a resource\'s form by the site\'s hata_resources line
 
     expect($form->headingFor(Placeholder::make('figures')->content('Hint')->label('About power')))->toBe('About power')
         ->and($form->headingFor(Placeholder::make('figures')->content('Hint')))->toBe('Machine figures')
+        ->and($form->headingFor(Placeholder::make('figures')->content('Hint')->label(false)))->toBeNull()
         ->and($form->headingFor(Placeholder::make('notice')->content('Hint')))->toBeNull();
 });
 

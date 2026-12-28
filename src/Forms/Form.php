@@ -452,8 +452,15 @@ class Form implements Htmlable
         return __('hata::forms.in_language', ['label' => $this->labelFor($field), 'language' => $language->native]);
     }
 
+    /**
+     * The heading above a Placeholder; none with `label(false)`, whatever the owner's translations name the field.
+     */
     public function headingFor(Placeholder $field): ?string
     {
+        if ($field->isLabelHidden) {
+            return null;
+        }
+
         return $this->heading !== null ? ($this->heading)($field) : $field->heading();
     }
 

@@ -50,7 +50,8 @@
         @endif
     </x-hata::admin.empty-state>
 @else
-    <div @class(['rounded-xl border border-zinc-200 bg-white px-4 shadow-xs dark:border-zinc-700 dark:bg-zinc-900/40' => $framed, 'border-t border-zinc-200 px-5 dark:border-white/10' => ! $framed])>
+    {{-- a click anywhere on a row opens its record, as its first column's link does (Ctrl/Cmd: in a new tab); not one on a control, on the checkbox's or the actions' cell, or that ends a selection of text --}}
+    <div x-data x-on:click="const row = $event.target.closest('[data-row-url]'); if (row && ! $event.defaultPrevented && ! $event.target.closest('a, button, input, label, select, textarea, summary, ui-switch, [role=button], [popover], [data-row-control]') && ! String(getSelection())) { $event.metaKey || $event.ctrlKey ? window.open(row.dataset.rowUrl, '_blank') : Livewire.navigate(row.dataset.rowUrl) }" @class(['rounded-xl border border-zinc-200 bg-white px-4 shadow-xs dark:border-zinc-700 dark:bg-zinc-900/40' => $framed, 'border-t border-zinc-200 px-5 dark:border-white/10' => ! $framed])>
         <flux:table :paginate="$records->hasPages() || $framed ? $records : null" pagination:class="pb-3">
             <flux:table.columns>
                 @if ($selectable)
@@ -68,17 +69,18 @@
 
             <flux:table.rows>
                 @foreach ($records as $record)
-                    <flux:table.row :key="$record->getKey()" :class="isset($recordClasses) ? \Illuminate\Support\Arr::toCssClasses(\Illuminate\Support\Arr::wrap($recordClasses($record))) : null" data-test="list-row-{{ $record->getKey() }}">
+                    @php($recordUrl = $rowUrl !== null ? $rowUrl($record) : null)
+                    <flux:table.row :key="$record->getKey()" :class="\Illuminate\Support\Arr::toCssClasses([...(isset($recordClasses) ? \Illuminate\Support\Arr::wrap($recordClasses($record)) : []), 'cursor-pointer hover:bg-zinc-50 dark:hover:bg-white/5' => $recordUrl !== null])" :data-row-url="$recordUrl" data-test="list-row-{{ $record->getKey() }}">
                         @if ($selectable)
-                            <flux:table.cell class="w-8">
+                            <flux:table.cell class="w-8" data-row-control>
                                 <input type="checkbox" class="{{ $checkbox }}" value="{{ $record->getKey() }}" x-model="$wire.selected" data-row-check aria-label="{{ __('hata::common.bulk.select', ['title' => isset($rowLabel) ? $rowLabel($record) : '#'.$record->getKey()]) }}" data-test="select-record-{{ $record->getKey() }}" />
                             </flux:table.cell>
                         @endif
                         @foreach ($columns as $column)
-                            @include('hata::partials.admin.lists.column-cell', ['column' => $column, 'record' => $record, 'context' => $context, 'cellFirst' => $loop->first, 'cellUrl' => $loop->first && $rowUrl !== null ? $rowUrl($record) : null, 'cellPlaceholder' => '—', 'cellBelow' => $loop->first ? ($rowBelow ?? null) : null, 'cellDepth' => $loop->first ? (($depths ?? null)[$record->getKey()] ?? null) : null, 'cellFlow' => $cellFlow, 'cellGiven' => $loop->first && isset($firstValues[$loop->parent->index]), 'cellGivenValue' => $loop->first ? ($firstValues[$loop->parent->index][0] ?? null) : null])
+                            @include('hata::partials.admin.lists.column-cell', ['column' => $column, 'record' => $record, 'context' => $context, 'cellFirst' => $loop->first, 'cellUrl' => $loop->first ? $recordUrl : null, 'cellPlaceholder' => '—', 'cellBelow' => $loop->first ? ($rowBelow ?? null) : null, 'cellDepth' => $loop->first ? (($depths ?? null)[$record->getKey()] ?? null) : null, 'cellFlow' => $cellFlow, 'cellGiven' => $loop->first && isset($firstValues[$loop->parent->index]), 'cellGivenValue' => $loop->first ? ($firstValues[$loop->parent->index][0] ?? null) : null])
                         @endforeach
                         @if ($hasRecordActions)
-                            <flux:table.cell align="end">
+                            <flux:table.cell align="end" class="cursor-default" data-row-control>
                                 <div class="flex items-center justify-end gap-1">
                                     @include('hata::partials.admin.lists.record-actions', ['record' => $record, 'actions' => $this->listRecordActions($record)])
                                 </div>
