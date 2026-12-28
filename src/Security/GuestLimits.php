@@ -2,6 +2,7 @@
 
 namespace Hata\Security;
 
+use Hata\Contracts\HataUser;
 use Hata\Inbox\MaskedIp;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Http\Request;
@@ -20,6 +21,11 @@ final class GuestLimits
     private const int HOUR = 3600;
 
     private const int SIGN_IN_SECONDS = 600;
+
+    /**
+     * Letters with a new link that an account may ask for in an hour, a corrected address counted too.
+     */
+    private const int CONFIRMATIONS = 3;
 
     /**
      * Sign-up forms a visitor may send in an hour, the ones with a mistake in them too.
@@ -58,6 +64,18 @@ final class GuestLimits
     {
         return $this->take($request, [
             self::counter('reset:'.self::visitor($request), self::limit('resets_per_visitor'), self::HOUR, SecurityEventType::ResetLimit),
+            self::counter('reset', self::limit('resets_per_hour'), self::HOUR, SecurityEventType::ResetCeiling),
+        ]);
+    }
+
+    /**
+     * The key of the message when one more letter that confirms the email is refused. For the whole site it shares the
+     * ceiling of the reset letters. The letter of the sign-up itself is held by the sign-up's limits.
+     */
+    public function confirmation(Request $request, HataUser $user): ?string
+    {
+        return $this->take($request, [
+            self::counter('confirm:'.$user->id, self::CONFIRMATIONS, self::HOUR, SecurityEventType::ConfirmLimit),
             self::counter('reset', self::limit('resets_per_hour'), self::HOUR, SecurityEventType::ResetCeiling),
         ]);
     }

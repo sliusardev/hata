@@ -3,6 +3,8 @@
 namespace Hata\Http\Middleware;
 
 use Closure;
+use Hata\Contracts\HataUser;
+use Hata\Http\RefusedForm;
 use Hata\Inbox\Submission;
 use Hata\Security\GuestLimits;
 use Hata\Security\SecurityEventType;
@@ -10,19 +12,17 @@ use Hata\Security\SecurityLog;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\View;
-use Illuminate\Support\MessageBag;
-use Illuminate\Support\ViewErrorBag;
 use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Contracts\LoginViewResponse;
 use Laravel\Fortify\Contracts\RegisterResponse;
 use Laravel\Fortify\Contracts\RegisterViewResponse;
 use Laravel\Fortify\Contracts\RequestPasswordResetLinkViewResponse;
+use Laravel\Fortify\Contracts\VerifyEmailViewResponse;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Holds back floods on the forms a guest may send (`GuestLimits`), and answers a bot caught in the sign-up form's trap
- * as if it had signed up. On all of Fortify's routes, since Fortify takes one list for them.
+ * as if it had signed up. Asking for one more confirmation letter, signed in and not yet confirmed, is held back too. On all of Fortify's routes, since Fortify takes one list for them.
  */
 class GuardGuestForms
 {
@@ -34,6 +34,10 @@ class GuardGuestForms
     public function handle(Request $request, Closure $next): Response
     {
         $form = $request->route()?->getName();
+
+        if ($form === 'verification.send') {
+            return $this->confirmation($request, $next);
+        }
 
         // who is signed in is sent away by `guest`, after this
         if (! in_array($form, ['register.store', 'password.email', 'login.store'], true) || Auth::guard(config('fortify.guard'))->check()) {
@@ -60,7 +64,7 @@ class GuardGuestForms
         }
 
         if (($refusal = $this->limits->signUp($request)) !== null) {
-            return $this->refuse($request, RegisterViewResponse::class, $refusal);
+            return RefusedForm::answer($request, RegisterViewResponse::class, $refusal);
         }
 
         $response = $next($request);
@@ -79,7 +83,18 @@ class GuardGuestForms
     {
         $refusal = $this->limits->reset($request);
 
-        return $refusal === null ? $next($request) : $this->refuse($request, RequestPasswordResetLinkViewResponse::class, $refusal);
+        return $refusal === null ? $next($request) : RefusedForm::answer($request, RequestPasswordResetLinkViewResponse::class, $refusal);
+    }
+
+    /**
+     * @param  Closure(Request): (Response)  $next
+     */
+    private function confirmation(Request $request, Closure $next): Response
+    {
+        $user = $request->user();
+        $refusal = $user instanceof HataUser && ! $user->hasVerifiedEmail() ? $this->limits->confirmation($request, $user) : null;
+
+        return $refusal === null ? $next($request) : RefusedForm::answer($request, VerifyEmailViewResponse::class, $refusal);
     }
 
     /**
@@ -88,7 +103,7 @@ class GuardGuestForms
     private function signIn(Request $request, Closure $next): Response
     {
         if (($refusal = $this->limits->signIn($request)) !== null) {
-            return $this->refuse($request, LoginViewResponse::class, $refusal);
+            return RefusedForm::answer($request, LoginViewResponse::class, $refusal);
         }
 
         $response = $next($request);
@@ -107,24 +122,5 @@ class GuardGuestForms
     private static function failedValidation(Response $response): bool
     {
         return ($response->exception ?? null) instanceof ValidationException;
-    }
-
-    /**
-     * The same page with the message under the email and what was typed, as 429: a redirect back could not carry the status.
-     *
-     * @param  class-string  $page
-     */
-    private function refuse(Request $request, string $page, string $message): Response
-    {
-        $errors = ['email' => [(string) __($message)]];
-
-        if ($request->expectsJson()) {
-            throw ValidationException::withMessages($errors)->status(429);
-        }
-
-        $request->session()->now('_old_input', $request->except(['_token', 'password', 'password_confirmation']));
-        View::share('errors', (new ViewErrorBag)->put('default', new MessageBag($errors)));
-
-        return Router::toResponse($request, app($page))->setStatusCode(429);
     }
 }

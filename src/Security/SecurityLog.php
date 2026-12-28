@@ -49,9 +49,9 @@ final class SecurityLog
     }
 
     /**
-     * An IPv6 visitor is its /64: one who changes address with every request would add a row with each.
+     * A visitor's address as the security tables hold it, empty for none. An IPv6 visitor is its /64: one who changes address with every request would add a row with each.
      */
-    private static function address(?string $ip): string
+    public static function address(?string $ip): string
     {
         $visitor = MaskedIp::visitor($ip);
 

@@ -123,3 +123,11 @@ None that stop the work; the numbers above are first guesses, all changeable in 
   refuses is not counted, so a limit raised in the admin works at once. Beside the 5 sign-ups a visitor may send the form 30 times
   an hour, mistakes included (more when the limit itself is higher; no such limit when it is 0).
 - 2026-12-28, events: a user's id is kept without a foreign key, since the users' table is the site's choice.
+- 2026-12-28, confirming: two questions instead of one, `hasVerifiedEmail()` (may enter) and `hasConfirmedEmail()` (the address is known
+  to be theirs). The customers' area shows orders on the second. Old and admin-made users cannot confirm an email yet; that area will
+  need to offer it.
+- 2026-12-28, confirming: `sign_ups` also has `confirmed_at`, so an account that was confirmed and then changed its address is never taken for
+  one that never confirmed. The notice page corrects a mistyped address, with the password. Two-factor and passkeys wait too.
+- 2026-12-28, confirming: a kind of event `confirm_limit`. The clean-up also keeps an account named by any foreign key of the site's tables,
+  and deletes nothing while the switch is off.
+- 2026-12-28, confirming: Laravel's reset letter and the frame of its letters were in English for everybody; they are translated now.

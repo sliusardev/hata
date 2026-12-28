@@ -308,7 +308,7 @@ clusters: Site settings, Maintenance, the account's, and Blocks (All blocks, a r
   - its pages are at `<path>/<slug>` (`PageEntry::path()`), named `<cluster key>.<slug>` (`PageEntry::route()`;
     `PageEntry::underAdmin()` is false), and its redirect (`ClusterController`, as above) is at `<path>`, named
     `<cluster key>` (`Cluster::routeName()`, `admin.clusters.<key>` for a cluster under the admin);
-  - their middleware is `web`, `auth` (plus `verified` and `can:admin.access` when `requiresAdminAccess()` is true),
+  - their middleware is `web`, `auth`, `verified` (plus `can:admin.access` when `requiresAdminAccess()` is true),
     plus each page's `routeMiddleware()`; with `requiresAdminAccess()` false, `Page::allows()` (and so the guard)
     skips `admin.access` and still checks the page's permission, so a signed-in user without admin access opens it;
   - it has no admin menu entry (the site links it where it likes); the tab bar, the header's cluster title and the

@@ -298,6 +298,7 @@ it('takes its numbers from the site\'s settings', function () {
         'resets_per_visitor' => 5,
         'resets_per_hour' => 60,
         'sign_in_failures' => 30,
+        'unconfirmed_days' => 7,
     ]);
 
     app(SiteSettings::class)->put([
@@ -306,13 +307,14 @@ it('takes its numbers from the site\'s settings', function () {
         'security_resets_per_visitor' => 3,
         'security_resets_per_hour' => 4,
         'security_sign_in_failures' => 5,
+        'security_unconfirmed_days' => 6,
     ]);
 
-    expect(array_values(config('hata.security')))->toBe([1, 2, 3, 4, 5]);
+    expect(array_values(config('hata.security')))->toBe([1, 2, 3, 4, 5, 6]);
 });
 
 it('names a refusal in both languages', function (string $kind) {
     foreach (['en', 'uk'] as $locale) {
         expect(__("hata::security.refused.{$kind}", locale: $locale))->not->toStartWith('hata::');
     }
-})->with(['sign_up_limit', 'sign_up_ceiling', 'reset_limit', 'reset_ceiling', 'sign_in_limit']);
+})->with(['sign_up_limit', 'sign_up_ceiling', 'reset_limit', 'reset_ceiling', 'confirm_limit', 'sign_in_limit']);

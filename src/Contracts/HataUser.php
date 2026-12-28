@@ -3,6 +3,7 @@
 namespace Hata\Contracts;
 
 use Hata\Models\Role;
+use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Contracts\Translation\HasLocalePreference;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -46,8 +47,22 @@ use Spatie\Permission\Models\Permission;
  * @method \Illuminate\Support\Collection<int, Permission> getAllPermissions()
  * @method \Illuminate\Support\Collection<int, string> getRoleNames()
  */
-interface HataUser extends HasLocalePreference, PasskeyUser
+interface HataUser extends HasLocalePreference, MustVerifyEmail, PasskeyUser
 {
+    /**
+     * Whether the user may enter: the email is confirmed, or nobody asks this user to confirm it. Says nothing about whose
+     * the address is; `hasConfirmedEmail()` does.
+     *
+     * @return bool
+     */
+    public function hasVerifiedEmail();
+
+    /**
+     * Whether the present email is known to be the user's own: they followed the link sent to it, or an admin vouched for
+     * it. What belongs to an address (the orders made with it) is shown only on this.
+     */
+    public function hasConfirmedEmail(): bool;
+
     /**
      * Whether the user has the super-admin role.
      */

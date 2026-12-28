@@ -3,11 +3,13 @@
 namespace Hata\Livewire\Admin\Settings;
 
 use Hata\Actions\Settings\UpdateSiteSettings;
+use Hata\Console\Commands\PruneUnconfirmedUsers;
 use Hata\Contracts\HataUser;
 use Hata\Enums\SystemRole;
 use Hata\Exceptions\ProtectedActionException;
 use Hata\Forms\Components\Placeholder;
 use Hata\Forms\Components\Select;
+use Hata\Forms\Components\TextInput;
 use Hata\Forms\Components\Toggle;
 use Hata\Models\Role;
 use Hata\Pages\SettingsPage;
@@ -16,8 +18,9 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 
 /**
- * The Access tab of Site settings (`/admin/settings/access`, `admin.pages.access-settings`): public registration and
- * the role of new users. The role is any role but super-admin; the roles the actor cannot assign (rule 5) are
+ * The Access tab of Site settings (`/admin/settings/access`, `admin.pages.access-settings`): public registration,
+ * whether new users confirm their email and when an account that did not is deleted, and the role of new users. A
+ * warning shows while sign-up is open to unconfirmed addresses. The role is any role but super-admin; the roles the actor cannot assign (rule 5) are
  * disabled, and `UpdateSiteSettings` refuses them again. A warning shows, without a request, while the chosen role
  * opens the admin panel.
  *
@@ -69,6 +72,16 @@ final class AccessSettingsPage extends SettingsPage
 
         return [
             Toggle::make('registration_enabled')->label('hata::site_settings.access.registration')->helperText('hata::site_settings.access.registration_description'),
+            Toggle::make('registration_confirms_email')->label('hata::site_settings.access.confirms_email')->helperText('hata::site_settings.access.confirms_email_description'),
+            Placeholder::make('unconfirmed_sign_up')
+                ->blade('hata::partials.admin.settings.open-sign-up-warning')
+                ->visibleJs("\$get('registration_enabled') && ! \$get('registration_confirms_email')"),
+            TextInput::make('security_unconfirmed_days')
+                ->label('hata::site_settings.access.unconfirmed_days')
+                ->helperText('hata::site_settings.access.unconfirmed_days_description')
+                ->integer()
+                ->rules(['exclude_unless:data.registration_confirms_email,true', 'required_if:data.registration_confirms_email,true', 'between:0,'.PruneUnconfirmedUsers::MAX_DAYS])
+                ->visibleJs("\$get('registration_confirms_email')"),
             Select::make('default_role')
                 ->label('hata::site_settings.access.default_role')
                 ->helperText('hata::site_settings.access.default_role_description')

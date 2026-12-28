@@ -42,6 +42,7 @@ use Hata\Console\Commands\PruneFormMessages;
 use Hata\Console\Commands\PruneMediaDeletions;
 use Hata\Console\Commands\PruneNotificationsCommand;
 use Hata\Console\Commands\PruneSecurityEvents;
+use Hata\Console\Commands\PruneUnconfirmedUsers;
 use Hata\Console\Commands\ReindexContentSearch;
 use Hata\Console\Commands\ReindexResourceSearch;
 use Hata\Console\Commands\ResourcesPathsCommand;
@@ -58,6 +59,7 @@ use Hata\Http\Middleware\AuthorizeResourcePage;
 use Hata\Http\Middleware\EnsureFeatureIsActive;
 use Hata\Http\Middleware\EnsureRegistrationIsEnabled;
 use Hata\Http\Middleware\GuardGuestForms;
+use Hata\Http\Middleware\HoldUnconfirmedUsers;
 use Hata\Http\Middleware\LookUpContent;
 use Hata\Http\Middleware\RedirectOldAddresses;
 use Hata\Http\Middleware\RedirectToLanguagePrefix;
@@ -165,6 +167,7 @@ use Hata\Widgets\DashboardWidget;
 use Hata\Widgets\PageWidgetsFallback;
 use Hata\Widgets\RecentChangesWidget;
 use Hata\Widgets\WidgetVisibility;
+use Illuminate\Auth\Middleware\EnsureEmailIsVerified;
 use Illuminate\Auth\Middleware\RequirePassword;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
@@ -406,6 +409,7 @@ class HataServiceProvider extends ServiceProvider
         $settings->define('default_locale', 'app.locale');
         $settings->define('timezone', 'hata.panel.timezone');
         $settings->define('registration_enabled', 'hata.panel.registration_enabled', 'bool');
+        $settings->define('registration_confirms_email', 'hata.panel.registration_confirms_email', 'bool');
         $settings->define('default_role', 'hata.panel.default_role');
 
         // Mail
@@ -428,6 +432,7 @@ class HataServiceProvider extends ServiceProvider
         $settings->define('security_resets_per_visitor', 'hata.security.resets_per_visitor', 'int');
         $settings->define('security_resets_per_hour', 'hata.security.resets_per_hour', 'int');
         $settings->define('security_sign_in_failures', 'hata.security.sign_in_failures', 'int');
+        $settings->define('security_unconfirmed_days', 'hata.security.unconfirmed_days', 'int');
 
         // Analytics
         $settings->define('analytics_google', 'hata.analytics.google');
@@ -549,6 +554,7 @@ class HataServiceProvider extends ServiceProvider
             PruneFormMessages::class,
             PruneMediaDeletions::class,
             PruneSecurityEvents::class,
+            PruneUnconfirmedUsers::class,
             ResourcesPathsCommand::class,
             ResourcesPruneTrashCommand::class,
             SyncPermissions::class,
@@ -561,6 +567,7 @@ class HataServiceProvider extends ServiceProvider
             $schedule->command('hata:exports-prune')->daily();
             $schedule->command('hata:forms-prune')->daily();
             $schedule->command('hata:security-prune')->daily();
+            $schedule->command('hata:users-prune-unconfirmed')->daily();
             // the lock of a killed run ends after five minutes; the default is a day
             $schedule->command('hata:deliver')->everyMinute()->withoutOverlapping(5);
         });
@@ -576,6 +583,8 @@ class HataServiceProvider extends ServiceProvider
         Livewire::addPersistentMiddleware(EnsureFeatureIsActive::class);
         // A page behind `password.confirm` (the account's Security) asks for the confirmation on its update requests too.
         Livewire::addPersistentMiddleware(RequirePassword::class);
+        // An account or panel page left open stops answering once the address was changed to one not confirmed yet.
+        Livewire::addPersistentMiddleware(EnsureEmailIsVerified::class);
         // The browser calls only the actions of Hata's engine components (pages, resource screens, widgets), never their declaration or records (`BrowserCalls`).
         before('call', fn (mixed $component, mixed $method) => BrowserCalls::guard($component, $method));
         // A Hata page's own `save()` of its form runs only through the form's Save (`Page::guardFormSave()`).
@@ -753,8 +762,9 @@ class HataServiceProvider extends ServiceProvider
             'fortify.views' => true,
             'fortify.lowercase_usernames' => true,
             // EnsureRegistrationIsEnabled answers 404 on the registration routes while registration is turned off
-            // in the site settings (panel.registration_enabled). GuardGuestForms holds back floods (hata.security).
-            'fortify.middleware' => ['web', EnsureRegistrationIsEnabled::class, GuardGuestForms::class],
+            // in the site settings (panel.registration_enabled). GuardGuestForms holds back floods (hata.security),
+            // and HoldUnconfirmedUsers keeps two-factor and passkeys from who has yet to confirm the email.
+            'fortify.middleware' => ['web', EnsureRegistrationIsEnabled::class, GuardGuestForms::class, HoldUnconfirmedUsers::class],
             'fortify.limiters' => [
                 'login' => 'login',
                 'two-factor' => 'two-factor',
@@ -764,6 +774,8 @@ class HataServiceProvider extends ServiceProvider
                 // Always registered; EnsureRegistrationIsEnabled hides it while it's turned off.
                 Features::registration(),
                 Features::resetPasswords(),
+                // Always registered; `IsHataUser::hasVerifiedEmail()` decides who is asked.
+                Features::emailVerification(),
                 Features::twoFactorAuthentication([
                     'confirm' => true,
                     'confirmPassword' => true,

@@ -8,9 +8,11 @@ use Hata\Contracts\HataUser;
 use Hata\Exceptions\FormCardFailed;
 use Hata\Hata;
 use Hata\Models\Role;
+use Hata\Models\SignUp;
 use Hata\Support\Admin\Forms\FormCards;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Admin\Forms\FormExtensions;
+use Hata\Support\Localization\ContentLocales;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -50,7 +52,9 @@ class CreateNewUser implements CreatesNewUsers
                     'email' => $input['email'],
                     'password' => $input['password'],
                 ]);
+                $this->keepLanguage($user);
                 $user->save();
+                SignUp::record($user, request()->ip());
 
                 $this->assignDefaultRole($user);
 
@@ -66,6 +70,18 @@ class CreateNewUser implements CreatesNewUsers
 
             // Keyed as the card's view reads them, so they come back under its fields with the old input.
             throw ValidationException::withMessages($failure->errors());
+        }
+    }
+
+    /**
+     * The language the form was read in, when it is not the site's own: the letters to the user are in it from the first.
+     */
+    private function keepLanguage(HataUser $user): void
+    {
+        $locale = app()->getLocale();
+
+        if ($locale !== app(ContentLocales::class)->interfaceDefault() && array_key_exists($locale, (array) config('hata.panel.interface_locales'))) {
+            $user->locale = $locale;
         }
     }
 

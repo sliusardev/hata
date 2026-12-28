@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Hata\Models\SignUp;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Testing\TestResponse;
 use Laravel\Fortify\Features;
@@ -109,3 +110,16 @@ it('asks for the password confirmation on the updates of the Security page too',
     'two-factor off' => ['twoFactorEnabled', 'disable'],
     'new recovery codes' => ['recoveryCodes', 'regenerateRecoveryCodes'],
 ]);
+
+it('stops the updates of a page left open once the address waits to be confirmed', function () {
+    $user = User::factory()->create(['password' => Hash::make('password')]);
+    SignUp::query()->create(['user_id' => $user->id, 'must_confirm' => true]);
+    signInThroughTheForm($user);
+    $snapshot = accountSnapshot($this->get(route('account.profile'))->getContent(), 'savedEmail');
+
+    $user->forceFill(['email_verified_at' => null])->save();
+    app('auth')->forgetGuards();
+
+    expect(accountUpdate($snapshot, 'save', ['data.name' => 'Stranger'])->isSuccessful())->toBeFalse()
+        ->and($user->fresh()->name)->not->toBe('Stranger');
+});

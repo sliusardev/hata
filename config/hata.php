@@ -77,6 +77,19 @@ return [
 
         /*
         |--------------------------------------------------------------------------
+        | Confirmed Email Of Registered Users
+        |--------------------------------------------------------------------------
+        |
+        | When on, whoever signs up gets a letter and enters only after following
+        | its link, so the site must be able to send mail. Asked of accounts made
+        | while it is on; nobody else, before or after, is ever locked out.
+        |
+        */
+
+        'registration_confirms_email' => false,
+
+        /*
+        |--------------------------------------------------------------------------
         | Default Role Of Registered Users
         |--------------------------------------------------------------------------
         |
@@ -572,7 +585,9 @@ return [
     | reset letters asked for in an hour, by one visitor and by the whole
     | site, and one visitor's failed sign-ins in ten minutes. 0 is no limit.
     | Behind a proxy or a CDN set Laravel's trusted proxies, or all visitors
-    | count as one. A site setting overrides each.
+    | count as one. "unconfirmed_days" is when an account that signed up itself
+    | and never confirmed its email is deleted (0 keeps it). A site setting
+    | overrides each.
     |
     */
 
@@ -582,6 +597,7 @@ return [
         'resets_per_visitor' => 5,
         'resets_per_hour' => 60,
         'sign_in_failures' => 30,
+        'unconfirmed_days' => 7,
     ],
 
     /*

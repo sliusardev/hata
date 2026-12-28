@@ -336,7 +336,7 @@ it('serves the pages of a cluster with its own path outside the admin, under its
             ->and(route('area', absolute: false))->toBe('/my-area')
             ->and(Route::has('admin.pages.own-path-area-profile'))->toBeFalse()
             ->and(Route::has('admin.clusters.area'))->toBeFalse()
-            ->and(Route::getRoutes()->getByName('area.profile')?->gatherMiddleware())->toBe(['web', 'auth'])
+            ->and(Route::getRoutes()->getByName('area.profile')?->gatherMiddleware())->toBe(['web', 'auth', 'verified'])
             ->and(collect(app(AdminMenu::class)->all())->contains(fn (AdminMenuItem $item): bool => $item->key === 'area'))->toBeFalse();
     });
 });
@@ -364,7 +364,7 @@ it('sends a guest to the login, and lets a signed-in user without admin access i
 
 it('applies a page\'s route middleware', function () {
     withClusterModules($this, [OwnPathAreaProvider::class], function () {
-        expect(Route::getRoutes()->getByName('area.confirm')?->gatherMiddleware())->toBe(['web', 'auth', 'password.confirm']);
+        expect(Route::getRoutes()->getByName('area.confirm')?->gatherMiddleware())->toBe(['web', 'auth', 'verified', 'password.confirm']);
 
         test()->actingAs(User::factory()->create());
 

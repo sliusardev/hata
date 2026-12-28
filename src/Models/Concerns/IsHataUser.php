@@ -4,6 +4,7 @@ namespace Hata\Models\Concerns;
 
 use Hata\Contracts\HataUser;
 use Hata\Enums\SystemRole;
+use Hata\Models\SignUp;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Support\Str;
 use Laravel\Fortify\PasskeyAuthenticatable;
@@ -23,6 +24,12 @@ use Spatie\Permission\Traits\HasRoles;
 trait IsHataUser
 {
     use HasRoles, HasSearchIndex, PasskeyAuthenticatable, TwoFactorAuthenticatable;
+
+    /**
+     * Whether the user signed up themselves with an email to confirm, once asked for: one query a request, and only for
+     * a user without a confirmed one.
+     */
+    private ?bool $asksToConfirmEmail = null;
 
     /**
      * Hata's attributes on top of the host's: a cast the host declares itself for the same column wins. Runs after
@@ -52,6 +59,41 @@ trait IsHataUser
     public function preferredLocale(): ?string
     {
         return $this->locale;
+    }
+
+    /**
+     * Whether the user may enter: only one who signed up themselves while sign-up asked for it (`SignUp`) has to confirm
+     * the email first. Laravel's `verified` middleware asks this.
+     */
+    public function hasVerifiedEmail(): bool
+    {
+        return $this->hasConfirmedEmail() || ! ($this->asksToConfirmEmail ??= SignUp::asksToConfirm($this));
+    }
+
+    /**
+     * Whether the present email is known to be the user's own.
+     */
+    public function hasConfirmedEmail(): bool
+    {
+        return $this->email_verified_at !== null;
+    }
+
+    /**
+     * Confirms the address this user was read with, and only it: when it was changed meanwhile, the link was not sent to
+     * the new one.
+     */
+    public function markEmailAsVerified(): bool
+    {
+        $now = $this->freshTimestamp();
+
+        if ($this->newQueryWithoutScopes()->whereKey($this->getKey())->where('email', $this->getRawOriginal('email'))->update(['email_verified_at' => $now]) === 0) {
+            return false;
+        }
+
+        $this->forceFill(['email_verified_at' => $now])->syncOriginalAttribute('email_verified_at');
+        SignUp::confirmed($this);
+
+        return true;
     }
 
     /**

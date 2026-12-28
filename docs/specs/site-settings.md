@@ -14,7 +14,7 @@ The cluster is `Hata\Pages\SettingsCluster` (key `settings`, title "Site setting
 | Global fields | `GlobalFieldsSettingsPage` | `global-fields` | 15 | the fields the site declares for the whole site; no tab without any ([global-fields](global-fields.md)) |
 | Languages | `LanguagesSettingsPage` | `languages` | 20 | the site's content languages (applied at once), the default interface language |
 | Content types | `ContentTypesSettingsPage` | `content-types` | 30 | switches for the registered content types (applied at once, no Save) |
-| Access | `AccessSettingsPage` | `access` | 40 | public registration, role of new users |
+| Access | `AccessSettingsPage` | `access` | 40 | public registration, whether new users confirm their email and when the others are deleted ([security](security.md)), role of new users |
 | Email | `MailSettingsPage` | `mail` | 50 | sending method, SMTP, sender, test email |
 | Forms | `FormsSettingsPage` | `forms` | 55 | deleting old messages of the public forms |
 | Analytics | `AnalyticsSettingsPage` | `analytics` | 57 | the numbers of the counters, and asking visitors first ([analytics](analytics.md)) |
@@ -58,6 +58,8 @@ page's own `getHeaderWidgets()`.
 | `content_prefix_default` (bool) | `hata.content.prefix_default`: the default language's addresses carry its prefix too (see [languages](languages.md), Addresses) | Languages |
 | `content_disabled_types` | `hata.content.disabled_types` | Content types |
 | `registration_enabled` | `hata.panel.registration_enabled` | Access |
+| `registration_confirms_email` (bool) | `hata.panel.registration_confirms_email` | Access |
+| `security_unconfirmed_days` (int, 0 to 365) | `hata.security.unconfirmed_days` | Access |
 | `default_role` | `hata.panel.default_role` | Access |
 | `mail_mailer` | `mail.default` (only `smtp` is stored) | Email |
 | `mail_host`, `mail_port`, `mail_scheme`, `mail_username`, `mail_password` | `mail.mailers.smtp.*` | Email |
