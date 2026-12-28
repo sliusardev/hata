@@ -63,6 +63,7 @@ page's own `getHeaderWidgets()`.
 | `mail_host`, `mail_port`, `mail_scheme`, `mail_username`, `mail_password` | `mail.mailers.smtp.*` | Email |
 | `mail_from_address`, `mail_from_name` | `mail.from.*` | Email |
 | `forms_prune`, `forms_retention_months` | `hata.forms.prune`, `hata.forms.retention_months` | Forms |
+| `security_sign_ups_per_visitor`, `security_sign_ups_per_hour`, `security_resets_per_visitor`, `security_resets_per_hour`, `security_sign_in_failures` | `hata.security.*` without the prefix ([security](security.md)) | none |
 | `logo_light`, `logo_dark` | `hata.panel.logo.light`, `hata.panel.logo.dark` (media ids, cast to int) | Appearance |
 | `auth_layout`, `auth_image`, `auth_heading`, `auth_text` | `hata.panel.auth.*` (the image a media id, the texts a map per language) | Appearance |
 | `color_scheme`, `color_accent`, `color_gray`, `color_tint_sidebar` | `hata.panel.colors.*` | Appearance |

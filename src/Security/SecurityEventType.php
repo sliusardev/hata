@@ -1,0 +1,29 @@
+<?php
+
+namespace Hata\Security;
+
+/**
+ * What the site's security writes down (`SecurityEvent`).
+ */
+enum SecurityEventType: string
+{
+    case SignUpLimit = 'sign_up_limit';
+    case SignUpCeiling = 'sign_up_ceiling';
+    case ResetLimit = 'reset_limit';
+    case ResetCeiling = 'reset_ceiling';
+    case SignInLimit = 'sign_in_limit';
+    case Bot = 'bot';
+    case MailPaused = 'mail_paused';
+    case MailResumed = 'mail_resumed';
+    case AddressBlocked = 'address_blocked';
+    case AddressUnblocked = 'address_unblocked';
+    case AccountsDeleted = 'accounts_deleted';
+
+    /**
+     * The name in the current language.
+     */
+    public function label(): string
+    {
+        return (string) __('hata::security.events.'.$this->value);
+    }
+}

@@ -565,6 +565,27 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Security
+    |--------------------------------------------------------------------------
+    |
+    | How often guests may use the sign-in pages: accounts made and password
+    | reset letters asked for in an hour, by one visitor and by the whole
+    | site, and one visitor's failed sign-ins in ten minutes. 0 is no limit.
+    | Behind a proxy or a CDN set Laravel's trusted proxies, or all visitors
+    | count as one. A site setting overrides each.
+    |
+    */
+
+    'security' => [
+        'sign_ups_per_visitor' => 5,
+        'sign_ups_per_hour' => 30,
+        'resets_per_visitor' => 5,
+        'resets_per_hour' => 60,
+        'sign_in_failures' => 30,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Analytics
     |--------------------------------------------------------------------------
     |

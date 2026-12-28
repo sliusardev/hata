@@ -41,6 +41,7 @@ use Hata\Console\Commands\PruneExportsCommand;
 use Hata\Console\Commands\PruneFormMessages;
 use Hata\Console\Commands\PruneMediaDeletions;
 use Hata\Console\Commands\PruneNotificationsCommand;
+use Hata\Console\Commands\PruneSecurityEvents;
 use Hata\Console\Commands\ReindexContentSearch;
 use Hata\Console\Commands\ReindexResourceSearch;
 use Hata\Console\Commands\ResourcesPathsCommand;
@@ -56,6 +57,7 @@ use Hata\GlobalFields\GlobalFieldValues;
 use Hata\Http\Middleware\AuthorizeResourcePage;
 use Hata\Http\Middleware\EnsureFeatureIsActive;
 use Hata\Http\Middleware\EnsureRegistrationIsEnabled;
+use Hata\Http\Middleware\GuardGuestForms;
 use Hata\Http\Middleware\LookUpContent;
 use Hata\Http\Middleware\RedirectOldAddresses;
 use Hata\Http\Middleware\RedirectToLanguagePrefix;
@@ -420,6 +422,13 @@ class HataServiceProvider extends ServiceProvider
         $settings->define('forms_prune', 'hata.forms.prune', 'bool');
         $settings->define('forms_retention_months', 'hata.forms.retention_months', 'int');
 
+        // Security
+        $settings->define('security_sign_ups_per_visitor', 'hata.security.sign_ups_per_visitor', 'int');
+        $settings->define('security_sign_ups_per_hour', 'hata.security.sign_ups_per_hour', 'int');
+        $settings->define('security_resets_per_visitor', 'hata.security.resets_per_visitor', 'int');
+        $settings->define('security_resets_per_hour', 'hata.security.resets_per_hour', 'int');
+        $settings->define('security_sign_in_failures', 'hata.security.sign_in_failures', 'int');
+
         // Analytics
         $settings->define('analytics_google', 'hata.analytics.google');
         $settings->define('analytics_gtm', 'hata.analytics.gtm');
@@ -539,6 +548,7 @@ class HataServiceProvider extends ServiceProvider
             PruneNotificationsCommand::class,
             PruneFormMessages::class,
             PruneMediaDeletions::class,
+            PruneSecurityEvents::class,
             ResourcesPathsCommand::class,
             ResourcesPruneTrashCommand::class,
             SyncPermissions::class,
@@ -550,6 +560,7 @@ class HataServiceProvider extends ServiceProvider
             $schedule->command('hata:notifications-prune')->daily();
             $schedule->command('hata:exports-prune')->daily();
             $schedule->command('hata:forms-prune')->daily();
+            $schedule->command('hata:security-prune')->daily();
             // the lock of a killed run ends after five minutes; the default is a day
             $schedule->command('hata:deliver')->everyMinute()->withoutOverlapping(5);
         });
@@ -742,8 +753,8 @@ class HataServiceProvider extends ServiceProvider
             'fortify.views' => true,
             'fortify.lowercase_usernames' => true,
             // EnsureRegistrationIsEnabled answers 404 on the registration routes while registration is turned off
-            // in the site settings (panel.registration_enabled).
-            'fortify.middleware' => ['web', EnsureRegistrationIsEnabled::class],
+            // in the site settings (panel.registration_enabled). GuardGuestForms holds back floods (hata.security).
+            'fortify.middleware' => ['web', EnsureRegistrationIsEnabled::class, GuardGuestForms::class],
             'fortify.limiters' => [
                 'login' => 'login',
                 'two-factor' => 'two-factor',

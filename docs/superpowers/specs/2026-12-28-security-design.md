@@ -117,3 +117,9 @@ None that stop the work; the numbers above are first guesses, all changeable in 
 
 - 2026-12-28, planning: who must confirm is kept in a table of sign-ups (`must_confirm`), not worked out from the date the switch
   was turned on. Nobody who exists or is made by an admin can be locked out, and the table also holds the address a clean-up needs.
+- 2026-12-28, limits: an IPv6 visitor is written down as its /64 network, not the full address, so one that changes address with
+  every request adds no rows; the network can be blocked as it is. An event of the whole site has no address.
+- 2026-12-28, limits: a caught bot is counted before the limits, so bots do not use up the site's ceiling of sign-ups. What a limit
+  refuses is not counted, so a limit raised in the admin works at once. Beside the 5 sign-ups a visitor may send the form 30 times
+  an hour, mistakes included (more when the limit itself is higher; no such limit when it is 0).
+- 2026-12-28, events: a user's id is kept without a foreign key, since the users' table is the site's choice.

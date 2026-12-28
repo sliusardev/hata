@@ -13,6 +13,7 @@
 
         <form method="POST" action="{{ route('register.store') }}" class="flex flex-col gap-6">
             @csrf
+            <input type="text" name="_gotcha" tabindex="-1" autocomplete="off" aria-hidden="true" hidden>
             @include('hata::partials.admin.forms.cards', ['cards' => $formCards, 'area' => 'top', 'frame' => '', 'values' => $formValues, 'livewire' => false, 'readOnly' => false, 'bare' => true, 'record' => null, 'context' => $registerContext])
 
             <!-- Name -->

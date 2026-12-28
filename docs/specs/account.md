@@ -51,6 +51,9 @@ meet in `layouts/auth`, where `Hata\Support\Auth\AuthPage` chooses the frame (de
 - **Split**: the picture in one half, the heading and text over it in white on a dark gradient as tall as the text (the rest of the picture stays clear but for a light shade under the logo); without a picture a dark shade of the site's
   accent colour, without a heading the site's name. Under `lg` only the form, with the logo.
 - The texts take the page's language, else the default content language's, and are escaped.
+- **Limits**: sign-ups, requests for a reset letter and failed sign-ins are counted per visitor, the first two for the whole site
+  too; over a limit the same page answers 429 with the reason under the email. The sign-up form has a trap for bots
+  ([security](security.md)). Beside it stands the older limit of 5 sign-ins a minute per email and address.
 - Every page is `noindex` and carries no trackers and no blocks. The form is always Hata's.
 - **Cost:** nothing chosen: one look for the theme's file, no query, and a theme without the view is not booted. A picture: one query, on
   these pages only.
