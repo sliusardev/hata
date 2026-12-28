@@ -256,7 +256,9 @@ it('draws a list\'s hint action in its header, before the count', function () {
     Hata::pages()->add(RowActionsByPathPage::class);
 
     expect(Livewire::test(RowActionsByPathPage::class)->html())
-        ->toMatch('/data-test="rows-hint-actions".*data-test="field-action-help".*0 of 50/s');
+        ->toMatch('/data-test="rows-hint-actions".*data-test="field-action-help".*0 of 50/s')
+        // the rows' own actions are drawn in the rows, never beside the label
+        ->not->toMatch('/data-test="field-action-(?!help)/');
 });
 
 it('asks before a remove changed to requiresConfirmation(), and removes once confirmed', function () {

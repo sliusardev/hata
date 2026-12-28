@@ -22,7 +22,7 @@
     @php($fieldActionContext = ['placement' => 'field', 'form' => $form->getStatePath(), 'path' => $field->name])
     @php($fieldActions = $field->hasOwnActions() && method_exists($this, 'visibleActionsIn') ? $this->visibleActionsIn('field', $fieldActionContext) : [])
     @php($suffixActions = array_values(array_filter($fieldActions, fn ($fieldAction): bool => in_array($fieldAction->getName(), $field->suffixActionNames(), true))))
-    @php($hintActions = array_values(array_filter($fieldActions, fn ($fieldAction): bool => ! in_array($fieldAction->getName(), $field->suffixActionNames(), true))))
+    @php($hintActions = array_values(array_filter($fieldActions, fn ($fieldAction): bool => in_array($fieldAction->getName(), $field->hintActionNames(), true))))
     {{-- a list draws its hint actions in its own header, before its count --}}
     @php($listHints = $field instanceof Hata\Forms\Components\RowsField || $field instanceof Hata\Forms\Components\Relationships\HasManyRepeater)
     @if ($field->isTranslatable)
