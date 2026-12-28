@@ -43,9 +43,9 @@ Limits stop one address, not thousands of them. **Cloudflare Turnstile** checks 
 
 1. In the [Cloudflare dashboard](https://dash.cloudflare.com/) open **Turnstile**, add a widget and enter the site's domain. The site itself need not be behind Cloudflare.
 2. Copy the site key and the secret key into **Site security → State → Check for robots** and save.
-3. Look at the card again: it shows the check as a visitor sees it. An error there means a wrong site key or a domain missing in the widget's list. Correct it at once, since nobody can sign up or reset a password meanwhile.
+3. Look at the card again: it shows the check as a visitor sees it and says **The keys work**. An error means a wrong site key, a domain missing in the widget's list, or keys of two different widgets. Correct it at once, since nobody can sign up or reset a password meanwhile.
 
-Sign-up and "Forgot password" now ask for it; signing in does not. When Cloudflare does not answer the site's server, people are let through and the limits stay. To switch the check off, clear the site key.
+Sign-up and "Forgot password" now ask for it; signing in does not. When Cloudflare does not answer the site's server, people are let through and the limits stay. To switch the check off, clear the site key; keys in `.env` (`TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`) are removed there.
 
 [Contact forms](/hata/data/public-forms/) switch it on one by one. In a form of your own:
 

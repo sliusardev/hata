@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Renderless;
 
 /**
  * The State tab of the Security cluster: whether people may sign up and whether the mail goes, the letters that could not
@@ -98,7 +99,11 @@ final class SecurityStatePage extends SettingsPage
                 TextInput::make(self::SITE_KEY)->label('hata::security.bot_check.site_key')->maxLength(100),
                 TextInput::make(self::SECRET)
                     ->label('hata::security.bot_check.secret')
-                    ->helperText(app(SiteSettings::class)->has(self::SECRET) ? 'hata::security.bot_check.secret_keep' : 'hata::security.bot_check.secret_hint')
+                    ->helperText(match (true) {
+                        app(SiteSettings::class)->has(self::SECRET) => 'hata::security.bot_check.secret_keep',
+                        filled(config('hata.security.turnstile.secret')) => 'hata::security.bot_check.secret_env',
+                        default => 'hata::security.bot_check.secret_hint',
+                    })
                     ->password()
                     ->revealable()
                     ->maxLength(100),
@@ -178,6 +183,21 @@ final class SecurityStatePage extends SettingsPage
                 ->successRedirectUrl($here)
                 ->action(fn (): string => trans_choice('hata::security.failed.deleted', app(MailPause::class)->deleteFailed())),
         ];
+    }
+
+    /**
+     * Tries the answer of the page's own widget with the saved keys: `works`, `refused` or `unknown` (Cloudflare is silent).
+     */
+    #[Renderless]
+    public function tryBotCheck(string $answer): string
+    {
+        Gate::authorize('security.manage');
+
+        return match (app(Turnstile::class)->accepts($answer)) {
+            true => 'works',
+            false => 'refused',
+            null => 'unknown',
+        };
     }
 
     protected function mutateFormDataBeforeFill(array $data): array

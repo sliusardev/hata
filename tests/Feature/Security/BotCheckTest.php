@@ -225,6 +225,19 @@ describe('the keys', function () {
         'a wrong secret' => ['site-key', 'other', 'security_turnstile_secret'],
     ]);
 
+    it('are tried with the answer of the page\'s own widget', function () {
+        turnOnBotCheck();
+        $page = Livewire::test(SecurityStatePage::class)->assertSee(__('hata::security.bot_check.secret_env'));
+
+        expect($page->call('tryBotCheck', 'good')->effects['returns'][0])->toBe('works')
+            ->and($page->call('tryBotCheck', 'of another widget')->effects['returns'][0])->toBe('refused');
+        config(['hata.security.turnstile.secret' => 'other']);
+        expect($page->call('tryBotCheck', 'good')->effects['returns'][0])->toBe('unknown');
+
+        $this->actingAs(User::factory()->withPermissions(['admin.access', 'security.view'])->create());
+        Livewire::test(SecurityStatePage::class)->call('tryBotCheck', 'good')->assertForbidden();
+    });
+
     it('go together when the site key is cleared', function () {
         app(SiteSettings::class)->put(['security_turnstile_site_key' => 'site-key', 'security_turnstile_secret' => 'secret-key']);
 

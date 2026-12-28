@@ -154,3 +154,4 @@ None that stop the work; the numbers above are first guesses, all changeable in 
 - 2026-12-28, Turnstile: signing in is not checked, so wrong keys cannot lock an admin out. The secret is tried at Cloudflare when it is saved, and the State page shows the widget, where a wrong site key shows.
 - 2026-12-28, Turnstile: a secret Cloudflare no longer takes lets people through too, as silence does: the fault is the site's, and the limits stay.
 - 2026-12-28, Turnstile: the switch of a public form is off at first, as its HTML is the site's own and needs the widget (`@hataBotCheck`). Its refusals are no events: the forms store no full address.
+- 2026-12-28, final review of Turnstile: the State page tries its own widget's answer, as the keys of two widgets pass every check at saving and then refuse everybody. A page brought by Back gets a new answer.

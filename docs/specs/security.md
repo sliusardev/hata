@@ -76,8 +76,10 @@ A package's form (a checkout) prints `app(BotCheck::class)->widget('checkout')` 
 - **Refused:** the same page with the message and what was typed, as 422 (JSON: `errors.email`), and the event `bot_check` with the address.
 - **Let through, with a warning in the log:** Cloudflare gives no answer within 5 seconds or an error of its own, or does not take the secret any more. An empty answer is asked about too: while Cloudflare is down its widget
   gives nobody an answer. Cloudflare down for the browser alone refuses the person.
-- **Saving the keys.** The secret is tried at Cloudflare and refused when it is unknown. A new site key needs its secret again; clearing the site key deletes the secret and switches the check off.
-  A wrong site key cannot be found from the server: the State page shows the widget as a visitor sees it, with its error.
+- **Saving the keys.** The secret is tried at Cloudflare and refused when it is unknown. A new site key needs its secret again; clearing the site key deletes the secret and switches the check off,
+  unless keys are in `.env`: those take over, and are removed there. What the server cannot know at saving, the State page shows after it: the widget as a visitor sees it, with the error of a wrong site key, and
+  its answer tried at once with the secret (`tryBotCheck()`, for `security.manage`), since the keys of two different widgets are both real and refuse everybody.
+- **Back** may bring a page with an answer that was used: the widget is reset (`pageshow`), in the copied HTML too.
 - The visitor's address is not sent to Cloudflare by the server.
 - A site's own copy of `auth/register.blade.php` or `auth/forgot-password.blade.php` needs the widget, or it is refused with the keys on.
 

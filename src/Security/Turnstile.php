@@ -58,6 +58,8 @@ final class Turnstile implements BotCheck
         return $this->isActive() ? implode("\n", [
             '<div class="cf-turnstile" data-sitekey="'.e((string) config('hata.security.turnstile.site_key')).'" data-action="'.e($action).'" data-response-field-name="'.self::FIELD.'"></div>',
             '<script src="'.self::SCRIPT.'" async defer></script>',
+            // Back brings the page with an answer that was used already
+            '<script>addEventListener("pageshow", (event) => event.persisted && window.turnstile?.reset())</script>',
         ]) : '';
     }
 
@@ -67,21 +69,26 @@ final class Turnstile implements BotCheck
             return true;
         }
 
-        $token = $request->input(self::FIELD);
+        return $this->accepts($request->input(self::FIELD)) ?? true;
+    }
+
+    /**
+     * Whether Cloudflare takes a widget's answer with the keys in effect; null, with a warning in the log, when the fault is
+     * not the visitor's.
+     */
+    public function accepts(mixed $token): ?bool
+    {
         // asked without an answer too: while Cloudflare is down its widget gives nobody one
         $errors = $this->ask((string) config('hata.security.turnstile.secret'), is_string($token) && preg_match('/^[\x21-\x7E]{1,2048}$/D', $token) === 1 ? $token : '');
-
-        if ($errors === []) {
-            return true;
-        }
-
         $fault = $errors === null ? ['no-answer'] : array_values(array_intersect(self::FAULTS, $errors));
 
         if ($fault !== []) {
-            Log::warning('Cloudflare Turnstile could not check a visitor, who was let through.', ['errors' => $fault]);
+            Log::warning('Cloudflare Turnstile could not check an answer.', ['errors' => $fault]);
+
+            return null;
         }
 
-        return $fault !== [];
+        return $errors === [];
     }
 
     /**
