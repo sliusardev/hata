@@ -17,6 +17,7 @@ file and the designs are **living**: see "How the documents are kept".
 | 10 | What a shop's theme needs: a list's public name, menu items and links to a resource's list, a content record's fields ready to print | v0.43.0 | released | spec [themes](specs/themes.md), [blocks](specs/blocks.md) |
 | 11 | Message templates: what the site writes to its team and its customers, with ready email layouts a site may add to; channels for everyone, not forms alone | v0.44.0 | done | [message templates](superpowers/specs/2026-12-24-message-templates-design.md) |
 | 12 | What the shop's messages needed: a notice before a message's subject, "Send again" on a read-only record | v0.45.0 | done | [outbox](specs/outbox.md) |
+| 13 | Security: limits of sign-up, confirmed emails, a pause for the mail, blocked addresses; then Turnstile | v0.47.0, v0.48.0 | designed | [security](superpowers/specs/2026-12-28-security-design.md) |
 
 After items 1 and 2 the shop (a separate package, `hata-shop`) may begin; items 3 to 5 are needed before the first real site
 opens, item 6 when there are orders to export. Item 7 (owner, 2026-12-23) comes before the shop. Item 8 is what the shop's variants need (Part 0 of its design).

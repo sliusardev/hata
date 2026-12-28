@@ -1,0 +1,117 @@
+# Security: open sign-up without floods, and a pause for the site's mail
+
+Date: 2026-12-28. Target: v0.47.0 (all of it inside Hata), v0.48.0 (Turnstile). Status: **designed, waits for the owner's
+approval**. "Call" marks the author's decision, open to correction. Roadmap item 13.
+
+## Intent
+
+On another site of the owner's a few addresses signed up thousands of accounts. Each got a "confirm your email" letter, so the
+site itself bombed strangers' mailboxes, and its sender was on the way to a blacklist. There, a button that pauses the mail helped.
+
+Hata's sites will have open sign-up: a shop's customers get an area of their own with their orders. Today sign-up has no
+limit at all, "Forgot password" is held back per mailbox but not per visitor, and nothing can stop the mail.
+
+**Goals**
+- A flood stops by itself, at night too, before it does harm.
+- One button holds all outgoing mail; held letters wait, and are then sent or deleted.
+- The owner learns of an attack at once, and can end it and clean up from one page.
+- An email is known to belong to the person who typed it: the customers' area will show orders by it.
+
+**Non-goals:** protection from DDoS (the web server's or Cloudflare's work: a blocked visitor still reaches PHP); a firewall;
+the customers' area itself (its own design, next).
+
+**Anti-goals:** locking out the owner; punishing real people who share an address (mobile operators put thousands behind
+one); a letter lost without a trace.
+
+## Approaches
+
+1. **Limits, the pause and blocks in Hata, then Cloudflare Turnstile as an option: chosen by the owner.** Works on any hosting
+   at once; Turnstile adds what limits cannot do against thousands of addresses.
+2. All at once with Turnstile. Later, and the first part is useful alone.
+3. Cloudflare in front only. Nearly no code, but no pause, no clean-up, and set up by hand for every site.
+
+## 1. Limits
+
+A visitor is an IP address, of IPv6 its /64 network, as in the public forms (`MaskedIp::visitor()`).
+
+| What | A visitor | The whole site |
+|---|---|---|
+| Sign-up | 5 an hour | 30 an hour |
+| "Forgot password" | 5 an hour | 60 an hour |
+| "Send the confirmation again" | 3 an hour per account | counted in the site's 60 |
+| Sign-in, beside today's 5 a minute per email and address | 30 failures in 10 minutes | none |
+
+- The numbers are fields of the Security page. Over a limit: a plain message and 429. Counted before any letter or row.
+- When the site's ceiling of sign-ups is reached, nobody can sign up until the hour passes. Call: a pause in sign-ups is
+  cheaper than a flood; signing in and ordering go on.
+- The sign-up form gets the hidden field `_gotcha`. A caught bot sees the usual answer; no account, no letter.
+- With a cache that is down nothing is counted, and the log says so, as the forms do.
+
+## 2. Confirming the email
+
+A switch "New users confirm their email" on the Access page, off at the start (decision 2 stands for sites without mail).
+
+- On: who signs up gets a letter with a link and cannot enter any panel before following it (the `verified` middleware is
+  there already). It applies to accounts made after it was switched on, so nobody who works today is locked out.
+- With sign-up open and the switch off the page warns.
+- An account that never confirmed is deleted after 7 days (a field; 0 keeps them), by a daily command. Only accounts that
+  signed up themselves, hold no permission and own no records are deleted.
+
+## 3. The pause of the mail
+
+- A button "Pause the mail" on the Security page, with who pressed it and when; a red bar on every admin screen while it is on.
+  `hata:mail-pause` and `hata:mail-resume` do the same from a terminal.
+- **Every letter is held**, whatever sends it (Hata, a package, the site's own code): at Laravel's `MessageSending`. It is
+  stored encrypted in `held_mails`: to whom, subject, kind, the letter, the mailer, when.
+- The email channel's deliveries simply stay `pending` with "The mail is paused": they have a queue of their own.
+- Telegram, Slack and webhooks go on.
+- **Two letters still go:** a password reset for a user who may enter the admin (else the owner could be locked out) and the
+  test letter of the Email settings.
+- **Resuming** shows how many wait, by kind, and asks: send all, or delete some kinds first ("confirmations: 4 120, orders: 6").
+  They are sent by the scheduler, 60 a minute (a field), so the mail server is not flooded in turn. Reset and confirmation
+  links that have expired are not sent.
+- Held letters older than 14 days are deleted, with a notice in the bell the day before.
+
+## 4. Blocked addresses
+
+- A list: an address or a network (`203.0.113.7`, `203.0.113.0/24`, IPv6 up to /48), a reason, until when (an hour, a day, a month,
+  for good), who added it. A blocked visitor gets a bare 403 everywhere, the shop's requests included.
+- Refused: a network that holds one's own address or the server's, and one wider than /16 (IPv6 /32).
+  `hata:unblock <address>` helps from a terminal.
+- The list is one cached value read with the site's settings: no query per page.
+- Call: **no automatic blocking.** Mobile operators share addresses, so a robot would block real buyers; limits already stop the
+  flood. The notice of an attack offers "Block" in one press.
+- Behind a proxy that Laravel does not trust every visitor has one address, and limits or a block would hit everybody. The
+  page detects it (forwarding headers from an untrusted address) and says what to set.
+
+## 5. The Security page
+
+"Administration" → "Security", permissions `security.view` and `security.manage` (super-admin has them; Call: not given to
+`admin` by itself).
+
+- **State:** sign-up open or closed, with a switch; the mail on or paused; sign-ups in the last hour and day.
+- **Events:** a limit reached, a caught bot, the mail paused or resumed, an address blocked; with address and count, grouped by
+  hour, so an attack adds rows by the hour and not by the request. Kept 30 days. Full addresses are stored here (they
+  are needed to block) and nowhere else.
+- **Clean-up:** accounts that signed up in a chosen time, or from an address, and never confirmed: shown as a list, deleted
+  together after a question. For that a sign-up's address is kept 30 days.
+- **Notice:** when a site's ceiling is reached, once an hour: the bell of everyone with `security.manage`, and the channels chosen on the
+  page (Telegram). Never by email when it is the mail that is attacked. It links to the page, where the buttons are.
+
+## 6. Turnstile (v0.48.0)
+
+Two keys on the Security page switch it on for sign-up, "Forgot password" and, by a switch each, public forms. The shop's
+checkout may ask for the same check through one method. The token is checked on the server. If Cloudflare does not answer,
+the person is let through and the limits stay. A contract (`BotCheck`) leaves room for another service.
+
+## Then
+
+The customers' area: a panel of its own in `hata-shop`, showing a signed-in buyer the orders made with their **confirmed**
+email. It needs parts 1 and 2 of this design, and gets its own.
+
+## Open questions
+
+None that stop the work; the numbers above are first guesses, all changeable in the admin.
+
+## Changes
+
