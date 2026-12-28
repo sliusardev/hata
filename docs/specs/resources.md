@@ -363,7 +363,8 @@ carrying what was set on the repeater before it. The rows are saved with the par
 removed ones deleted.
 
 - Sub-fields are the scalar kinds: `TextInput`, `Textarea`, `DatePicker`, `Toggle`, `Select` (not a relationship
-  one), `ColorPicker` (`HasManyRepeater::SUB_FIELDS`).
+  one), `ColorPicker` (`HasManyRepeater::SUB_FIELDS`), and a site's or a module's own kind of field, whose view has a
+  line of the row to itself (v0.51.0).
 - `orderColumn('position')`: the child's column that keeps the rows' order (`sort` when none is named); a drag
   rewrites it.
 - `reorderable(bool $condition = true)` (Filament's name, on by default): the rows drag by their handle (the shared

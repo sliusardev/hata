@@ -32,7 +32,8 @@
     // the sub-fields sit side by side as many to a line as the row's own width gives about 11rem each, stacked on a
     // phone (a container query, so a narrow main column counts, not the screen); a count that would leave one field
     // alone on a line is passed over; the classes are literal for Tailwind's scan
-    $columns = match (min(count($field->subFields), 7)) {
+    $columns = match (min(count(array_filter($field->subFields, fn ($subField) => ! $field->takesOwnLine($subField))), 7)) {
+        0,
         1 => '',
         2 => '@[22rem]:grid-cols-2',
         3 => '@[33rem]:grid-cols-3',
@@ -83,7 +84,7 @@
                     <div class="@container min-w-0 flex-1 space-y-2">
                         <div class="grid gap-3 {{ $columns }}">
                             @foreach ($field->subFields as $subField)
-                                <div class="min-w-0" wire:key="{{ $model }}-{{ $rowKey }}-{{ $index }}-{{ $subField->name }}" data-test="field-{{ $relation }}-{{ $index }}-{{ $subField->name }}">
+                                <div @class(['min-w-0', 'col-span-full' => $field->takesOwnLine($subField)]) wire:key="{{ $model }}-{{ $rowKey }}-{{ $index }}-{{ $subField->name }}" data-test="field-{{ $relation }}-{{ $index }}-{{ $subField->name }}">
                                     @include($subField->viewName(), [
                                         'field' => $subField,
                                         'model' => $model.'.'.$index.'.'.$subField->name,

@@ -208,7 +208,7 @@ class HasManyRepeater extends Field
 
         foreach ($this->subFields as $field) {
             $problem = match (true) {
-                ! array_any(self::SUB_FIELDS, fn (string $kind): bool => $field instanceof $kind) => 'is a '.class_basename($field).', which a row may not hold (TextInput, Textarea, DatePicker, Toggle, Select, ColorPicker)',
+                ! $this->takesOwnLine($field) && ! array_any(self::SUB_FIELDS, fn (string $kind): bool => $field instanceof $kind) => 'is a '.class_basename($field).', which a row may not hold (TextInput, Textarea, DatePicker, Toggle, Select, ColorPicker)',
                 $field->name === 'id' => 'is named id, which Hata keeps',
                 $field->name === $this->orderColumn => 'is named like the order column, which Hata sets',
                 in_array($field->name, $names, true) => 'is declared twice',
@@ -223,6 +223,15 @@ class HasManyRepeater extends Field
         }
 
         return null;
+    }
+
+    /**
+     * Whether the sub-field is of a site's or a module's own kind, drawn by its own view: what it takes is not known here, so
+     * it has a line of the row to itself. Its value is one column's, a list too where the child casts it.
+     */
+    public function takesOwnLine(Field $field): bool
+    {
+        return ! str_starts_with($field->viewName(), 'hata::');
     }
 
     /**
