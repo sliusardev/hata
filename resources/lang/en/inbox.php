@@ -230,6 +230,7 @@ return [
         'empty' => [
             'heading' => 'Not sent on',
             'text' => 'The form had no channels when this message came.',
+            'record' => 'Nothing was sent about this record.',
             'spam' => 'The message is in spam, so it was not sent on. "Not spam" sends it.',
         ],
         'attempts' => ':count attempt|:count attempts',

@@ -52,11 +52,14 @@ class DeliveriesRelationManager extends RelationManager
 
     public function emptyStateDescription(): string
     {
-        $message = $this->ownerRecord();
+        $record = $this->ownerRecord();
 
-        return $message instanceof InboxMessage && $message->status === MessageStatus::Spam
-            ? 'hata::inbox.deliveries.empty.spam'
-            : 'hata::inbox.deliveries.empty.text';
+        // only a public form's message has a form to speak of
+        return match (true) {
+            ! $record instanceof InboxMessage => 'hata::inbox.deliveries.empty.record',
+            $record->status === MessageStatus::Spam => 'hata::inbox.deliveries.empty.spam',
+            default => 'hata::inbox.deliveries.empty.text',
+        };
     }
 
     public function recordActions(): array

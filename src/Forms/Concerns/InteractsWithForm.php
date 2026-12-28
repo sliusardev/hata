@@ -177,6 +177,7 @@ trait InteractsWithForm
      */
     public function renderingInteractsWithForm(): void
     {
+        $this->openRowsWithErrors($this->form);
         $this->formSaved();
 
         if ($this->formReadOnly()) {
@@ -603,12 +604,7 @@ trait InteractsWithForm
      */
     protected function fieldBuiltIns(Field $field, ?RowsPath $list, bool $readOnly): array
     {
-        return $list === null ? [] : $this->rowsFieldActions($list, $readOnly);
-    }
-
-    protected function rowsForm(): Form
-    {
-        return $this->form;
+        return $list === null ? [] : $this->rowsFieldActions($this->form, $list, $readOnly);
     }
 
     /**

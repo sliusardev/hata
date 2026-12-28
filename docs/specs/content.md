@@ -375,7 +375,7 @@ state.
 and no picker. The folded rows are the page's `foldedRows` (row key => true), never stored; `Form::fill()` folds every
 row of a `collapsed()` repeater (`Form::foldedRowsOf()`; a new translation's copy is folded the same way, after its
 copied state is in); a new or duplicated row opens; a save that fails opens the rows holding its errors
-(`HasRows::renderingHasRows()`, only after a validation in the same request set the error bag, so a row folded again
+(`HasRows::openRowsWithErrors()`, only after a validation in the same request set the error bag, so a row folded again
 after a failed save opens again when the next save fails with the same errors), and a row holding an
 error shows a mark in its header, folded or not. A save that stays on the page fills the form again from the record
 with the row keys it was saved with, by position, nested rows included (`Form::withRowKeysOf()`), and keeps the

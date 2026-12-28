@@ -842,15 +842,15 @@ abstract class Field
     /**
      * What an action's form refuses (`FormPlace::Action`): it lives in the action's modal at `mountedActionsData.<n>`,
      * beside the page's own form, and its data goes to the action's closure; so nothing that needs a record page (a
-     * side column, links to content records) and no rows, whose buttons change the page's own form. The rest is
-     * refused as on a page's form.
+     * side column, links to content records). Of the lists only a `Repeater` that stores its own value: a relationship
+     * one is saved by a resource's form page, and a `Builder` is not supported. The rest is refused as on a page's form.
      */
     protected function problemInAction(): ?string
     {
         return match (true) {
             $this->holdsLinks() => "links to content records (Link, MenuItems), which an action's form cannot hold. Remove the field.",
             $this->isAside => "uses aside(): an action's modal has no side column. Remove aside().",
-            $this->holdsRows() => 'holds rows ('.class_basename($this)."): their buttons change the page's own form, not an action's. Use other fields.",
+            $this->holdsRows() && ! $this instanceof Repeater => 'holds rows ('.class_basename($this)."), which an action's form cannot hold. Use a Repeater or other fields.",
             default => null,
         };
     }
