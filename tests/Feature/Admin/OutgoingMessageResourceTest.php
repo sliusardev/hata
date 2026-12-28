@@ -230,6 +230,13 @@ it('shows where a record\'s messages went, under it, with "Send again"', functio
         ->assertSee('olena@example.com')->assertSee(__('hata::inbox.deliveries.customer'));
 });
 
+it('says of a record that was sent nowhere nothing about a form', function () {
+    Hata::resources()->register(new SealedReviewResource);
+
+    Livewire::test(DeliveriesRelationManager::class, ['ownerResource' => 'reviews', 'ownerKey' => review()->id])
+        ->assertSee(__('hata::inbox.deliveries.empty.record'))->assertDontSee(__('hata::inbox.deliveries.empty.text'));
+});
+
 it('offers "Send again" on a read-only record by the permission it names', function () {
     Mail::fake();
     Hata::resources()->register(new SealedReviewResource);
