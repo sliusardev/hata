@@ -12,7 +12,7 @@
 --}}
 @php
     $inModal ??= false;
-    $shownFields = array_values(array_filter($container->fields, fn ($sectionField) => ! $form->isFieldHidden($sectionField, $record, $context)));
+    $shownFields = array_values(array_filter($container->fields, fn ($sectionField) => ! $sectionField instanceof Hata\Forms\Components\Hidden && ! $form->isFieldHidden($sectionField, $record, $context)));
 @endphp
 @if ($shownFields !== [] || $container->fields === [])
     @php

@@ -15,7 +15,7 @@
     `['placement' => 'field', 'form' => <state path>, 'path' => <name>]`): a hint action beside the label, a suffix
     action passed to the view as $suffixActions (with $fieldActionContext), drawn inside its input.
 --}}
-@if (($shown ?? false) || ! $form->isFieldHidden($field, $record, $context))
+@if (! $field instanceof Hata\Forms\Components\Hidden && (($shown ?? false) || ! $form->isFieldHidden($field, $record, $context)))
     {{-- a `required()` closure answered for this form, so the views read `isRequired` as it applies here --}}
     @php($field = $field->resolvedFor($record, $context))
     {{-- the field's own actions (`suffixAction()`, `hintAction()`), run by the component's runner with the field's context --}}

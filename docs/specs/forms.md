@@ -18,7 +18,7 @@ introduction is the guide page "Forms and fields" on the documentation site.
 |---|---|---|---|
 | A resource's form | `Resource::form()`: fields, `Section`s and `Tabs` | every field but `Link`, `MenuItems`, a `Repeater` with a `Link` in its rows and a `Builder` with a `Link` in a block (or its rows); plus `Select::relationship()`, `Repeater::relationship()` and `CheckboxList::relationship()`, which only a resource accepts | the model's own attributes: the field's name is the attribute (written with `forceFill` by `SaveRecord`); a relationship `Repeater`'s rows are rows of the related table; a relationship `CheckboxList`'s keys are rows of the pivot table; a `shared()` field (on a `Translatable` model) is a column of every row of the record's group |
 | A content type's form (and a block type's) | `ContentType::fields()`: fields, `Section`s and `Tabs` (the type's whole form is `ContentType::form()`, a resource form; with any container or `aside()` field the type places its own part, [content](content.md), "Layout of a type's fields") | every field but the relationship ones; no `translatable()` field | the record's JSON column `entries.fields` (the field named `fields.<name>` in the form), or `entries.shared` (`shared.<name>`, the same on every record of the group) for a `shared()` field; no migration needed |
-| A theme's settings | the manifest's `settings` (a list, or tabs of lists) | `TextInput`, `Textarea`, `RichEditor`, `DatePicker`, `Toggle`, `Select`, `Radio`, `Slider`, `MediaFile`, `Gallery`, `ColorPicker` and a site's own field kind; not `Repeater`, `Builder`, `MenuItems`, `Link`, `Placeholder` or a relationship field | one row of the `settings` table per theme (`theme.<key>`), a JSON object of the fields' stored values; a `translatable()` field holds `locale => value` |
+| A theme's settings | the manifest's `settings` (a list, or tabs of lists) | `TextInput`, `Textarea`, `RichEditor`, `DatePicker`, `Toggle`, `Select`, `Radio`, `Slider`, `Hidden`, `MediaFile`, `Gallery`, `ColorPicker` and a site's own field kind; not `Repeater`, `Builder`, `MenuItems`, `Link`, `Placeholder` or a relationship field | one row of the `settings` table per theme (`theme.<key>`), a JSON object of the fields' stored values; a `translatable()` field holds `locale => value` |
 | A Hata page's form | `Page::form()`: fields, `Section`s and `Tabs` | the fields a resource accepts, without the relationship ones, `unique()` and `searchable()` (refused, see "Where each method applies"); plus `translatable()` | wherever the page's `save()` puts the values `$this->form->getState()` returns (a model with `forceFill`, a settings row, …); a `translatable()` field's value is the map `locale => value` |
 | A relation manager's dialog (v0.28.0) | `RelationManager::form()` ([resources](resources.md), "Relation managers", "Modes"): the dialog's own form (`FormPlace::RelationManager`, `Field::problemInRelationManager()`), and `pivotForm()`, a second form with state path `pivot` beside it; without `form()` the dialog draws the related resource's form (the resource's place) | the fields a Hata page's form accepts but a relationship `Repeater` (saved by a resource's form page), `MenuItems`, `Link` and `aside()` (the dialog has no side column) | the related record's attributes (written with `forceFill` through the relation, with the tie to the parent); the pivot's fields are the pivot row's columns |
 | A relation manager's pivot form (v0.28.0) | `RelationManager::pivotForm()` ([resources](resources.md), "Relation managers"): state path `pivot`, beside the dialog's form, checked on the manager's first request | the fields of the dialog's own form but rows (`Repeater`, `Builder`), media, `translatable()`, state hooks and `Select::getSearchResultsUsing()` (it runs no field code), and a field whose column the relationship's `withPivot()` does not read (`FormPlace::RelationPivot`, `Field::problemInPivot()`) | the pivot row's columns |
@@ -688,6 +688,22 @@ the pair.
 
 ```php
 ColorPicker::make('accent');
+```
+
+### Hidden
+
+A value the form holds and gives back without drawing it (Filament's name, v0.51.0): what a repeater's row is about, set
+by the page and told by the row's `itemLabel()`. The browser can still change it, as any value of a form, so
+`rules()` say what it may be.
+
+- **Stores** the text, number or boolean as it is, null when empty. **Validates** that it is no list.
+- **Everywhere**, but not in the rows of a relationship `Repeater`.
+
+```php
+Repeater::make('filters')->itemLabel(fn (?array $state) => $labels[$state['filter'] ?? ''] ?? '')->schema([
+    Hidden::make('filter')->rules([Rule::in(array_keys($labels))]),
+    Toggle::make('on'),
+]);
 ```
 
 ### Slider
@@ -1491,6 +1507,7 @@ details are not fixed yet.
 | `MarkdownEditor` | `RichEditor` (with its HTML mode) |
 | `Builder`, `Builder\Block` | the same names (`collapsible()` on by default; `reorderable()` drags and moves with buttons; no `blockPreviews()`, `blockPickerColumns()`, `addBetweenAction()` or per-block `columns()`) |
 | `Repeater::minItems()`, `maxItems()`, `collapsible()`, `collapsed()`, `cloneable()`, `itemLabel()` | the same names (`collapsible()` on by default); `reorderable()` (a drag and up and down together), no `reorderableWithDragAndDrop()`, `addActionLabel()` or `grid()` |
+| `Hidden` | the same name |
 | `Slider` | the same name (`range()`, `step()`; no `tooltips()` or `pips()`) |
 | `CodeEditor` | not in Hata |
 | `Tabs` | the same name (resources and Hata pages; not in a content type) |
@@ -1584,7 +1601,7 @@ Declaring fields is code only: no query, no file read. What a form costs when it
 
 ## Tests
 
-`tests/Feature/Forms` (`RadioTest`, `SliderTest`, `VisibleJsTest`, `FormLayoutTest` for `Section::description()`, `columns()` and `columnSpan()`, `SectionInModalTest` for `Section::icon()`, `inModal()`, `inMenu()`, the `modal` layout, the refusals, the flyout reopening on an error and modal form cards, `SelectServerSearchTest` for `getSearchResultsUsing()`, `SelectDisabledOptionsTest`, `FormTest`, `RepeaterFieldTest`, `RowsFieldWalksTest`, `RowActionsByPathTest`, `RichTextInRowsTest`, `BuilderFieldTest`, `BuilderRowActionsTest`, `BuilderMediaTest`, `MenuItemsFieldTest`, `PlaceholderFieldTest`, `RichEditorButtonsTest`,
+`tests/Feature/Forms` (`HiddenTest`, `RadioTest`, `SliderTest`, `VisibleJsTest`, `FormLayoutTest` for `Section::description()`, `columns()` and `columnSpan()`, `SectionInModalTest` for `Section::icon()`, `inModal()`, `inMenu()`, the `modal` layout, the refusals, the flyout reopening on an error and modal form cards, `SelectServerSearchTest` for `getSearchResultsUsing()`, `SelectDisabledOptionsTest`, `FormTest`, `RepeaterFieldTest`, `RowsFieldWalksTest`, `RowActionsByPathTest`, `RichTextInRowsTest`, `BuilderFieldTest`, `BuilderRowActionsTest`, `BuilderMediaTest`, `MenuItemsFieldTest`, `PlaceholderFieldTest`, `RichEditorButtonsTest`,
 `GalleryFieldTest`, `FieldMethodsTest` for `default()`, `placeholder()` and `disabled()`, `CheckboxListTest` (fixed
 options on a page, the relationship field on the fixture `Machine::tags()`: save, sync, the disabled-option guard, the
 query count, `saveRelationshipsUsing()` and its refusal, forged requests against disabled options on a page form and
