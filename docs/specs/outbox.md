@@ -71,7 +71,8 @@ letter's language. The admin's words cannot lose it, since it is not among them.
 The package's (`layouts()`: name => view, the first is the fallback) and the site's files
 `resources/views/hata/mail/<message, dots as hyphens>/<name>.blade.php` (`hata.outbox.layouts_path`), one of which
 replaces the package's of the same name. Names are lowercase letters and digits joined by hyphens; `<name>-text` is the
-plain version, not an option. A name is shown from the site's line `hata_mail.<message>.<name>`, else made of the file's.
+plain version, not an option. A name is shown from the site's line `hata_mail.<message>.<name>`, else as the message
+calls it (`layoutLabels()`: name => words), else made of the file's.
 
 A layout receives `$subject`, `$intro`, `$outro`, `$url` and the message's `viewData()`. Ready parts with inline styles:
 `<x-hata::mail.frame :heading>` (with a `footer` slot), `.button :url`, `.panel`, `.rows :rows`.

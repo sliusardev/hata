@@ -64,6 +64,17 @@ abstract class OutgoingMessage
     abstract public function layouts(): array;
 
     /**
+     * What the package's layouts are called in the admin, by name; one left out is called by its name. The site's line
+     * `hata_mail.<message>.<name>` goes first.
+     *
+     * @return array<string, string>
+     */
+    public function layoutLabels(): array
+    {
+        return [];
+    }
+
+    /**
      * What a layout receives beside `$subject`, `$intro`, `$outro` and `$url`.
      *
      * @return array<string, mixed>

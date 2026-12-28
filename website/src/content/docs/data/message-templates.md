@@ -170,6 +170,9 @@ This copies a ready layout to `resources/views/hata/mail/shop-order-team/compact
 package's layout replaces it; a new name is one more choice in the admin. The files belong to the site, not to the theme,
 so changing the theme does not touch your letters. A file `compact-text.blade.php` beside it is the plain-text version.
 
+In the admin a layout is called by its file's name. Name it in your language with a line of `lang/<locale>/hata_mail.php`
+(`hata_mail.<message>.<name>`), or, in a message of your own, with `layoutLabels()`: `['full' => __('mail.layouts.full')]`.
+
 A layout that is deleted or fails never costs the message: the package's first layout goes out instead, with a warning in
 the log and in the preview.
 
