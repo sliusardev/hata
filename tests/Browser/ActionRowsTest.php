@@ -42,7 +42,7 @@ it('adds, drags and removes rows in an action\'s dialog, and saves them as drawn
 
     expect($page->script($names))->toBe(['three', 'two']);
 
-    $page->click('Save')->assertNoJavaScriptErrors();
+    $page->click('Submit')->assertNoJavaScriptErrors();
     $this->waitUntil($page, '! document.querySelector("[data-test=repeater-lines]")');
 
     expect($saved->getArrayCopy())->toBe([['lines' => [['name' => 'three'], ['name' => 'two']]]]);
