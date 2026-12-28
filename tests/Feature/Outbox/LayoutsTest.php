@@ -1,5 +1,6 @@
 <?php
 
+use Acme\Reviews\Outgoing\NewTeamReview;
 use Hata\Hata;
 use Hata\Outbox\Layouts;
 use Illuminate\Support\Facades\Log;
@@ -20,6 +21,20 @@ it('offers the site\'s layouts beside the package\'s, the same name replacing', 
     outgoingSetting(attributes: ['layout' => 'two-lines']);
 
     expect(composed('reviews.new-team')->letter)->html->toContain('<p>two</p>')->text->toContain('two, plain');
+});
+
+it('calls a layout as the message does, and as the site does first', function () {
+    siteLayout('reviews.new-team', 'two-lines', '<p>two</p>');
+    $message = new class extends NewTeamReview
+    {
+        public function layoutLabels(): array
+        {
+            return ['full' => 'Whole', 'two-lines' => 'Pair'];
+        }
+    };
+    app('translator')->addLines(['hata_mail.reviews.new-team.full' => 'Ours'], app()->getLocale());
+
+    expect(app(Layouts::class)->options($message))->toBe(['full' => 'Ours', 'two-lines' => 'Pair']);
 });
 
 it('falls back to the package\'s first layout when one is missing or throws', function (string $layout) {

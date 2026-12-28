@@ -30,11 +30,12 @@ final class Layouts
             }
         }
 
+        $labels = $message->layoutLabels();
         $options = [];
 
         foreach (array_unique($names) as $name) {
             $line = 'hata_mail.'.$message::key().'.'.$name;
-            $options[$name] = Lang::has($line) ? (string) __($line) : Str::headline($name);
+            $options[$name] = Lang::has($line) ? (string) __($line) : ($labels[$name] ?? Str::headline($name));
         }
 
         return $options;
