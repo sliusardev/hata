@@ -19,7 +19,7 @@ final readonly class ChannelMessage
      * @param  string|null  $replyTo  the email address of who wrote, a valid one
      * @param  string  $event  what happened, for programs: `message.created`
      * @param  array<string, mixed>  $payload  the same for programs, as JSON beside `event`
-     * @param  string|null  $short  the whole text for a messenger, in place of the title and the fields
+     * @param  string|null  $short  the whole text for a messenger, in place of the title and the fields; may hold `MessengerMarks`
      * @param  Letter|null  $letter  the whole email, in place of the one `EmailChannel` makes of the fields
      */
     public function __construct(
@@ -48,8 +48,9 @@ final readonly class ChannelMessage
 
         if ($this->short !== null) {
             // a record of any kind, not a message
-            $link = $this->url === null ? null : __('hata::outbox.open', locale: $locale).': '.$this->url;
-            $short = $max === null ? $this->short : self::cut($this->short, $max - self::length((string) $link) - 2);
+            $link = $this->url === null ? null : $this->linkLabel().': '.$this->url;
+            $short = MessengerMarks::strip($this->short);
+            $short = $max === null ? $short : self::cut($short, $max - self::length((string) $link) - 2);
 
             return implode("\n\n", array_filter([$short, (string) $link], fn (string $part): bool => $part !== ''));
         }
@@ -77,6 +78,25 @@ final readonly class ChannelMessage
         }
 
         return implode("\n\n", array_filter([$this->title, $body, $foot], fn (string $part): bool => $part !== ''));
+    }
+
+    /**
+     * The short text as HTML with `<b>` and `<code>`, everything else escaped, without the link; null for a message
+     * without a short text.
+     *
+     * @param  int|null  $max  the longest text without its tags, in UTF-16 units
+     */
+    public function html(?int $max = null): ?string
+    {
+        return $this->short === null ? null : MessengerMarks::html($max === null ? $this->short : self::cut($this->short, $max));
+    }
+
+    /**
+     * What the link of a message with a short text is called.
+     */
+    public function linkLabel(): string
+    {
+        return (string) __('hata::outbox.open', locale: app(ContentLocales::class)->interfaceDefault());
     }
 
     /**

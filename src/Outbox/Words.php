@@ -2,6 +2,8 @@
 
 namespace Hata\Outbox;
 
+use Hata\Channels\MessengerMarks;
+
 /**
  * The words of a message: plain text with `{name}` placeholders, replaced and never compiled.
  */
@@ -21,6 +23,28 @@ final class Words
         }
 
         return $pairs === [] ? $text : strtr($text, $pairs);
+    }
+
+    /**
+     * A text for a messenger: `*bold*` and `` `copied by a tap` `` in the words (never in a value) become `MessengerMarks`, and a line whose
+     * placeholders are all empty is left out.
+     *
+     * @param  array<string, string>  $values  name => value
+     */
+    public static function fillShort(string $text, array $values): string
+    {
+        $values = array_map(MessengerMarks::strip(...), array_map(fn (string $value): string => mb_scrub($value, 'UTF-8'), $values));
+        $lines = [];
+
+        foreach (preg_split('/\R/u', MessengerMarks::strip($text)) ?: [] as $line) {
+            $used = array_filter(array_keys($values), fn (string $name): bool => str_contains($line, '{'.$name.'}'));
+
+            if ($used === [] || array_any($used, fn (string $name): bool => trim($values[$name]) !== '')) {
+                $lines[] = self::fill(MessengerMarks::read($line), $values);
+            }
+        }
+
+        return trim((string) preg_replace('/\n{3,}/', "\n\n", implode("\n", $lines)));
     }
 
     /**

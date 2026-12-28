@@ -45,6 +45,8 @@ channel ones.
 
 ## The words
 
+In `short` `*bold*` and `` `copied by a tap` `` are marks (`Channels\MessengerMarks`), read in the words and never in a
+value: Telegram shows them, the others get plain text. A line of it whose placeholders are all empty is left out.
 `subject`, `intro` and `outro` are the email's, `short` the text for every other channel, followed by the link to the
 record ("Open: …"). `{name}` is replaced once (`Words::fill()`), never compiled; `Words::unknown()` names what the message does not
 have, a mistyped `{Name}` or `{ total }` too. An empty field takes the default of the language. Line breaks are taken out of a subject. A layout escapes what it

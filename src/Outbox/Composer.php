@@ -43,7 +43,8 @@ final class Composer
             $words = [];
 
             foreach ($defaults as $field => $default) {
-                $words[$field] = Words::fill(trim((string) ($stored[$field] ?? '')) !== '' ? (string) $stored[$field] : $default, $values);
+                $text = trim((string) ($stored[$field] ?? '')) !== '' ? (string) $stored[$field] : $default;
+                $words[$field] = $field === 'short' ? Words::fillShort($text, $values) : Words::fill($text, $values);
             }
 
             $notice = (string) $message->notice($record);

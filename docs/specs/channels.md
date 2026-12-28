@@ -96,7 +96,10 @@ which only the chat is read, never the words: a person, or a group or a channel 
 left out. Telegram keeps updates for a day and gives them to one taker: a bot that another service uses answers 409, which is
 said.
 
-`sendMessage` of the Bot API, as plain text without a parse mode, link previews off, cut to 4096 UTF-16 units. The token
+`sendMessage` of the Bot API, link previews off, cut to 4096 UTF-16 units. A form's message goes as plain text without a
+parse mode. One with a `short` text goes as HTML (`ChannelMessage::html()`: only `<b>` and `<code>`, the rest escaped) with
+the link as a button; when Telegram answers 400, the same goes once more as plain text, so a button to a local address or
+a mark costs no message. The token
 is part of the address, so no error, log or exception text holds the address. Said and final: the token is wrong (401,
 404), the recipient is not found, the bot may not write there (403), the group has a new ID. They are told by the
 words of Telegram's answer, which its documentation does not list: other words give only the code, and are retried.
