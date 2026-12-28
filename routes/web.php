@@ -1,5 +1,6 @@
 <?php
 
+use Hata\Hata;
 use Hata\Http\Controllers\ContentController;
 use Hata\Http\Controllers\CorrectEmailController;
 use Hata\Http\Controllers\ExportController;
@@ -54,14 +55,15 @@ Route::post('email/verify/address', CorrectEmailController::class)->middleware([
 
 /*
 | Fortify's "home" path. Sends the user to the first panel, in config order, they may enter (the admin for an admin),
-| and everyone else to their account's profile page, so nobody lands on a 403 page.
+| and everyone else where the site says (`Hata::homeUsing()`), else to their account's profile page, so nobody lands on
+| a 403 page.
 */
 Route::get('dashboard', function (Request $request, Panels $panels) {
     $panel = $panels->firstFor($request->user());
 
     return $panel !== null
         ? redirect()->to($panel->route('dashboard'))
-        : redirect()->route('account.profile');
+        : redirect()->to(Hata::homeOf($request->user(), $request));
 })->middleware('auth')->name('dashboard');
 
 /*

@@ -2,6 +2,7 @@
 
 namespace Hata;
 
+use Closure;
 use Hata\Actions\ActionPlace;
 use Hata\Actions\Registry\ActionRegistries;
 use Hata\Actions\Registry\ActionScope;
@@ -35,6 +36,7 @@ use Hata\Support\PublicSite\PublicSources;
 use Hata\Support\PublicSite\PublicViewData;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Http\Request;
 use Illuminate\Support\HtmlString;
 use LogicException;
 
@@ -96,6 +98,27 @@ final class Hata
         }
 
         return self::$validUserModels[$model] = $model;
+    }
+
+    /**
+     * Where a signed-in user who may enter no panel lands (`/dashboard`, Fortify's `home`), for a provider's `boot()`: a shop's
+     * buyer goes to their orders. Null, or an answer of null, is the account's Profile page.
+     *
+     * @param  (Closure(HataUser, Request): ?string)|null  $url
+     */
+    public static function homeUsing(?Closure $url): void
+    {
+        app()->instance('hata.home', $url);
+    }
+
+    /**
+     * The address `homeUsing()` gives for the user, else the Profile page.
+     */
+    public static function homeOf(HataUser $user, Request $request): string
+    {
+        $url = app()->bound('hata.home') ? app('hata.home') : null;
+
+        return ($url === null ? null : $url($user, $request)) ?? route('account.profile');
     }
 
     /**

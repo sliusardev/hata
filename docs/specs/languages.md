@@ -207,6 +207,12 @@ Public pages today:
 2. a guest: the session's `site_locale` (the language of the site the visitor last saw), if it is an interface
    language and still an active content language, else `ContentLocales::interfaceDefault()`.
 
+**The sign-in pages speak the site's languages too** (decision 143): `Hata\Support\Auth\SignInLanguages`. On Fortify's routes of
+sign-in, sign-up, passwords, two-factor and the notice page, and on what they send, an active content language counts as well when it has
+`hata::auth` lines: Hata's own (`en`, `uk`, `ru`), or the site's in `lang/vendor/hata/<code>/auth.php` (with the lines of `common`, `settings`
+and `security` that `resources/lang/ru` has, and Laravel's own groups in `lang/<code>/`). Who signs up in such a language has it as
+`users.locale`, so the letters are in it; every other admin page ignores it, and an admin who saves the user keeps it. The admin's list of languages does not grow.
+
 On public pages `SetContentLocale` runs after it, so the site is in the language of its address for guests
 and signed-in users alike.
 

@@ -17,6 +17,7 @@ use Hata\Hata;
 use Hata\Models\Role;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Localization\ContentLocales;
+use Hata\Support\Localization\LanguageCatalog;
 use Hata\Support\Permissions\AccessRules;
 use Hata\Tables\Columns\TextColumn;
 use Hata\Tables\Columns\ViewColumn;
@@ -139,6 +140,8 @@ class UserResource extends Resource
                 Select::make('locale')
                     ->label('hata::users.form.locale')
                     ->options((array) config('hata.panel.interface_locales'))
+                    // a language the admin has not, kept: the user signed up in it on the site (`SignInLanguages`)
+                    ->getOptionLabelUsing(fn (mixed $value, ?Model $record): ?string => $value === $record?->getAttribute('locale') ? app(LanguageCatalog::class)->find((string) $value)?->native : null)
                     ->placeholder('hata::users.form.locale_default')
                     ->default(fn (): string => app(ContentLocales::class)->interfaceDefault()),
                 // set on create (now); on edit only its state is shown, never written
@@ -190,7 +193,7 @@ class UserResource extends Resource
             ViewColumn::make('roles')->view('hata::partials.admin.users.roles-cell')->label('hata::users.index.columns.roles'),
             TextColumn::make('locale')
                 ->label('hata::users.index.columns.locale')
-                ->formatStateUsing(fn (?string $state): ?string => config('hata.panel.interface_locales.'.($state ?? app(ContentLocales::class)->interfaceDefault())))
+                ->formatStateUsing(fn (?string $state): ?string => app(LanguageCatalog::class)->find($state ?? app(ContentLocales::class)->interfaceDefault())?->native)
                 ->visibleFrom('lg'),
             TextColumn::make('created_at')->label('hata::users.index.columns.created_at')->date()->sortable()->visibleFrom('lg'),
         ];

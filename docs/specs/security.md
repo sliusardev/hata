@@ -98,8 +98,9 @@ decision 2). While sign-up is open and it is off, the page warns.
 | `hasConfirmedEmail()` | is the present email known to be the user's own: they followed its link, or an admin vouched for it ("Email verified" when creating a user, `hata:admin-create`, an address an admin changed on a confirmed user) | **whatever is shown by an address, such as the orders made with it** |
 
 An old account, or one an admin made without vouching, enters (`hasVerifiedEmail()` is true) while its email is **not** confirmed. Never show what
-belongs to an address on `hasVerifiedEmail()`. Such a user has no way to confirm the email themselves yet: the notice page and the link are for who
-has to. An admin with the right to edit the user can: **Confirm the email** in the list of users and on the user's page (`confirmEmail` of `UserResource`),
+belongs to an address on `hasVerifiedEmail()`. Such a user may confirm the email all the same: `POST /email/verification-notification` (`verification.send`)
+sends the letter to anyone signed in whose email is not confirmed, within the same limits, and its link works for them (`ConfirmEmailController`, in the
+place of Fortify's). Hata's own pages offer no button for it; a site's page may. An admin with the right to edit the user can also: **Confirm the email** in the list of users and on the user's page (`confirmEmail` of `UserResource`),
 also for whom the letter never reaches.
 
 - **Who has to confirm** is kept in `sign_ups` (`Hata\Models\SignUp`), written by `CreateNewUser` in its transaction: `user_id` (unique,

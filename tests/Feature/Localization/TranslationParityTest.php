@@ -200,12 +200,22 @@ function frameworkEnglish(): array
     return [...$lines, ...flattenedTranslations('en', 'resources/lang-framework')];
 }
 
+/**
+ * The languages of `lang-framework`: the admin's, and those that have the sign-in pages alone.
+ *
+ * @return list<string>
+ */
+function frameworkLocales(): array
+{
+    return array_values(array_diff(array_map(basename(...), File::directories(Hata::path('resources/lang-framework'))), ['en']));
+}
+
 test('every language of lang-framework has the framework groups and the keys of Laravel\'s English', function () {
     $english = array_keys(frameworkEnglish());
     $groups = array_map(fn (SplFileInfo $file): string => $file->getFilename(), File::files(frameworkEnglishPath()));
     sort($groups);
 
-    foreach (translatedLocales() as $locale) {
+    foreach (frameworkLocales() as $locale) {
         $translated = array_values(array_diff(array_keys(flattenedTranslations($locale, 'resources/lang-framework')), ['validation.custom']));
 
         expect(translationFiles($locale, 'resources/lang-framework'))->toBe($groups, "Files differ in {$locale}")
@@ -217,7 +227,7 @@ test('every language of lang-framework has the framework groups and the keys of 
 test('lang-framework has no empty value and keeps the placeholders of the English', function () {
     $english = frameworkEnglish();
 
-    foreach (array_keys(config('hata.panel.interface_locales')) as $locale) {
+    foreach (['en', ...frameworkLocales()] as $locale) {
         $lines = flattenedTranslations($locale, 'resources/lang-framework');
 
         $empty = collect($lines)->filter(fn (mixed $value): bool => $value !== [] && (! is_string($value) || trim($value) === ''))->keys()->all();
@@ -228,4 +238,15 @@ test('lang-framework has no empty value and keeps the placeholders of the Englis
 
         expect($empty)->toBe([], "Empty values in {$locale}")->and($mismatched)->toBe([], "Placeholder mismatch in {$locale}");
     }
+});
+
+test('a language with the sign-in pages alone has all of them, and nothing English has not', function () {
+    $english = flattenedTranslations('en');
+    $russian = flattenedTranslations('ru');
+    $auth = fn (array $lines): array => array_keys(array_filter($lines, fn (string $key): bool => str_starts_with($key, 'auth.'), ARRAY_FILTER_USE_KEY));
+
+    expect(frameworkLocales())->toContain('ru')
+        ->and($auth($russian))->toBe($auth($english))
+        ->and(array_keys(array_diff_key($russian, $english)))->toBe([])
+        ->and(array_keys(array_filter($russian, fn (string $line, string $key): bool => trim($line) === '' || placeholdersIn($line) !== placeholdersIn($english[$key]), ARRAY_FILTER_USE_BOTH)))->toBe([]);
 });

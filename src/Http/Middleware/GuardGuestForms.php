@@ -113,7 +113,7 @@ class GuardGuestForms
     {
         $user = $request->user();
 
-        if (! $user instanceof HataUser || $user->hasVerifiedEmail()) {
+        if (! $user instanceof HataUser || $user->hasConfirmedEmail()) {
             return $next($request);
         }
 

@@ -5,6 +5,7 @@ namespace Hata\Providers;
 use Hata\Actions\Fortify\CreateNewUser;
 use Hata\Actions\Fortify\ResetUserPassword;
 use Hata\Contracts\HataUser;
+use Hata\Http\Controllers\ConfirmEmailController;
 use Hata\Http\RefusedForm;
 use Hata\Security\ConfirmationLetter;
 use Illuminate\Auth\Events\Registered;
@@ -17,6 +18,7 @@ use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Laravel\Fortify\Contracts\VerifyEmailViewResponse;
 use Laravel\Fortify\Fortify;
+use Laravel\Fortify\Http\Controllers\VerifyEmailController;
 
 class FortifyServiceProvider extends ServiceProvider
 {
@@ -40,11 +42,13 @@ class FortifyServiceProvider extends ServiceProvider
     }
 
     /**
-     * One letter for a sign-up, whether the site has Laravel's listener (its skeleton does) or not.
+     * One letter for a sign-up, whether the site has Laravel's listener (its skeleton does) or not; and its link confirms
+     * the email of a user who was never asked to, too.
      */
     private function configureConfirmation(): void
     {
         Event::listen(Registered::class, ConfirmationLetter::class);
+        $this->app->bind(VerifyEmailController::class, ConfirmEmailController::class);
 
         $this->app->bind(SendEmailVerificationNotification::class, fn () => new class extends SendEmailVerificationNotification
         {
