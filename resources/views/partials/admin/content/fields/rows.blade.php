@@ -33,7 +33,9 @@
     $label = $fieldLabel ?? $field->labelText();
     $last = count($items) - 1;
     // the list's row actions as the runner gives them (the field's built-ins, changed by its `addAction()` …)
-    $rowsContext = ['placement' => 'field', 'form' => Hata\Forms\Form::STATE_PATH, 'path' => $rowsPath];
+    // the form the list is in: the page's `data`, or a mounted action's `mountedActionsData.<n>`
+    $formRoot = preg_match('/\AmountedActionsData\.\d+(?=\.)/', $model, $actionForm) === 1 ? $actionForm[0] : Hata\Forms\Form::STATE_PATH;
+    $rowsContext = ['placement' => 'field', 'form' => $formRoot, 'path' => $rowsPath];
     $rowActions = collect($this->visibleActionsIn('field', $rowsContext))->keyBy(fn ($rowAction) => $rowAction->getName());
     $rowCall = fn (string $name, array $arguments = []): string => 'mountAction('.Illuminate\Support\Js::from($name).', '.Illuminate\Support\Js::from((object) $arguments).', '.Illuminate\Support\Js::from($rowsContext).')';
     $folds = $field->isCollapsible && $rowActions->has('collapse');

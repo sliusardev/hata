@@ -1056,9 +1056,9 @@ class Form implements Htmlable
             $component->formStored = $kept;
         }
 
-        // the folded and kept items are the page form's (`HasRows`): a second form (an action's) leaves them
-        if ($this->statePath === self::STATE_PATH && property_exists($component, 'foldedRows')) {
-            $component->foldedRows = $this->foldedRowsOf($filled);
+        // the page form starts its folded items anew (`HasRows`); a second form (an action's) adds its own, by item key
+        if (property_exists($component, 'foldedRows')) {
+            $component->foldedRows = [...($this->statePath === self::STATE_PATH ? [] : $component->foldedRows), ...$this->foldedRowsOf($filled)];
         }
 
         if ($this->statePath === self::STATE_PATH && property_exists($component, 'keptRows')) {

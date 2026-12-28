@@ -16,7 +16,9 @@ use Hata\Forms\Components\RowsField;
 use Hata\Forms\Components\Select;
 use Hata\Forms\Form;
 use Hata\Forms\Get;
+use Hata\Forms\RowsPath;
 use Hata\Forms\Set;
+use Hata\Livewire\Admin\Concerns\HasRows;
 use Hata\Notifications\Notification;
 use Hata\Support\Admin\Lists\ListContext;
 use Illuminate\Database\Eloquent\Collection;
@@ -52,6 +54,8 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  */
 trait InteractsWithActions
 {
+    use HasRows;
+
     /**
      * The mounted actions, the top last: their name, context, arguments and open step. Never the browser's to change.
      *
@@ -360,6 +364,37 @@ trait InteractsWithActions
     }
 
     /**
+     * The field or list `$path` names in an action's form at its current state; null for anything else, or a hidden
+     * one. A list's built-ins are its row actions (`HasRows`).
+     */
+    private function actionFieldTarget(Form $form, string $path, ?Model $record): ?FieldTarget
+    {
+        $field = $form->field($path);
+        $state = data_get($this, $form->getStatePath());
+        $list = $field === null || $field instanceof RowsField ? RowsPath::resolve($form, is_array($state) ? $state : [], $path) : null;
+        $root = $list !== null ? $list->root : $field;
+
+        if ($root === null || ! $root->holdsValue() || $form->isFieldHidden($root, $record)) {
+            return null;
+        }
+
+        $readOnly = $form->isFieldDisabled($root, $record);
+
+        return new FieldTarget($form, $list !== null ? $list->field : $root, $record, $readOnly, $list !== null ? $this->rowsFieldActions($form, $list, $readOnly) : []);
+    }
+
+    /**
+     * The form of the top mounted action, as far as this request has built it (`HasRows` opens the rows with errors).
+     */
+    private function topMountedActionForm(): ?Form
+    {
+        $index = array_key_last($this->mountedActions);
+        $action = $index === null ? null : ($this->resolvedMountedActions[$index] ?? null);
+
+        return $action?->getForm($this, $this->mountedActionRoot($index));
+    }
+
+    /**
      * Before Livewire updates a path of a mounted action's form (`mountedActionsData.<n>.…`, trait hook): keeps the
      * state of each field with `afterStateUpdated()` the path is in or covers, its `$old`, as the page form does.
      */
@@ -607,6 +642,12 @@ trait InteractsWithActions
     public function renderingInteractsWithActions(): void
     {
         $this->actionModalsDrawn = false;
+
+        $form = $this->topMountedActionForm();
+
+        if ($form !== null) {
+            $this->openRowsWithErrors($form);
+        }
     }
 
     /**
@@ -936,11 +977,9 @@ trait InteractsWithActions
                 $index = (int) substr((string) $root, strlen('mountedActionsData.'));
                 $action = $this->resolvedMountedActions[$index] ?? $this->findMountedParent($index);
                 $form = $action?->getForm($this, (string) $root);
-                $field = $form?->field($path);
-                $record = $action?->getRecord();
 
-                if ($form !== null && $field !== null && $field->holdsValue() && ! $form->isFieldHidden($field, $record)) {
-                    $target = new FieldTarget($form, $field, $record, $form->isFieldDisabled($field, $record));
+                if ($form !== null) {
+                    $target = $this->actionFieldTarget($form, $path, $action->getRecord());
                 }
             }
         }

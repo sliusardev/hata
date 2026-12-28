@@ -12,10 +12,10 @@ use Illuminate\Support\MessageBag;
 use Livewire\Attributes\Locked;
 
 /**
- * The row actions of the lists of a Livewire form page (a `Repeater`'s rows, a `Builder`'s blocks, a block's
+ * The row actions of the lists of a Livewire form, the page's own or a mounted action's (a `Repeater`'s rows, a `Builder`'s blocks, a block's
  * repeater): add an item, remove, move (a drag, up or down), duplicate, fold or unfold one, each an action of the
  * list's field run by the component's runner (`rowsFieldActions()`). The browser names a list by its path from the state of
- * the form `rowsForm()` gives (`RowsPath`: `offices`, `fields.slides`, `content.2.items`) and an item by its key, never
+ * the form (`RowsPath`: `offices`, `fields.slides`, `content.2.items`) and an item by its key, never
  * a property path; a path that is no list of the form at its current state, or a hidden one, is a 404, and so is an
  * item the list does not hold; a read-only list only folds. The actions change only the form's state and the folded
  * items; nothing is stored before the form is saved.
@@ -58,13 +58,8 @@ trait HasRows
     private array $rowMessagesAtHydrate = [];
 
     /**
-     * The form whose lists the actions change.
-     */
-    abstract protected function rowsForm(): Form;
-
-    /**
      * The row actions of a list (`RowsField::ROW_ACTIONS`), the field's built-ins in the runner's `field` placement
-     * (`['placement' => 'field', 'form' => 'data', 'path' => <the list's path>]`): `add` (`['type' => <block kind>]` for a
+     * (`['placement' => 'field', 'form' => 'data'|'mountedActionsData.<n>', 'path' => <the list's path>]`): `add` (`['type' => <block kind>]` for a
      * builder), `delete`, `clone` and `collapse` (`['item' => <the item's key>]`) and `reorder` (`['item' => …,
      * 'position' => <its index after>]`: a drag's drop, up and down). A read-only list has only `collapse`; an item the
      * list does not hold is a 404, and a change past the list's limits changes nothing. Each changes only the form's
@@ -72,13 +67,13 @@ trait HasRows
      *
      * @return array<string, Action>
      */
-    protected function rowsFieldActions(RowsPath $list, bool $readOnly): array
+    protected function rowsFieldActions(Form $form, RowsPath $list, bool $readOnly): array
     {
         $field = $list->field;
         $texts = $field instanceof Builder ? 'builder' : 'rows';
         $collapse = Action::make('collapse')->label('hata::content.form.rows.collapse')->icon('chevron-down')
             ->visible($field->isCollapsible)
-            ->action(fn (array $arguments) => $this->toggleRowItem($list, $this->rowIndexOf($list, $arguments)));
+            ->action(fn (array $arguments) => $this->toggleRowItem($form, $list, $this->rowIndexOf($form, $list, $arguments)));
 
         if ($readOnly) {
             return ['collapse' => $collapse];
@@ -86,15 +81,15 @@ trait HasRows
 
         return [
             'add' => Action::make('add')->label($field instanceof Builder ? $field->addLabel() : 'hata::content.form.rows.add')->icon('plus')
-                ->action(fn (array $arguments) => $this->addRowItem($list, is_string($arguments['type'] ?? null) ? $arguments['type'] : null)),
+                ->action(fn (array $arguments) => $this->addRowItem($form, $list, is_string($arguments['type'] ?? null) ? $arguments['type'] : null)),
             'delete' => Action::make('delete')->label("hata::content.form.{$texts}.remove")->icon('trash')->color('danger')->requiresConfirmation(false)
-                ->action(fn (array $arguments) => $this->removeRowItem($list, $this->rowIndexOf($list, $arguments))),
+                ->action(fn (array $arguments) => $this->removeRowItem($form, $list, $this->rowIndexOf($form, $list, $arguments))),
             'clone' => Action::make('clone')->label('hata::content.form.rows.duplicate')->icon('document-duplicate')
                 ->visible($field->isCloneable)
-                ->action(fn (array $arguments) => $this->cloneRowItem($list, $this->rowIndexOf($list, $arguments))),
+                ->action(fn (array $arguments) => $this->cloneRowItem($form, $list, $this->rowIndexOf($form, $list, $arguments))),
             'reorder' => Action::make('reorder')->label('hata::content.form.rows.reorder')->icon('arrows-up-down')
                 ->visible($field->isReorderable)
-                ->action(fn (array $arguments) => $this->moveRowItem($list, $this->rowIndexOf($list, $arguments), is_int($arguments['position'] ?? null) ? $arguments['position'] : -1)),
+                ->action(fn (array $arguments) => $this->moveRowItem($form, $list, $this->rowIndexOf($form, $list, $arguments), is_int($arguments['position'] ?? null) ? $arguments['position'] : -1)),
             'collapse' => $collapse,
         ];
     }
@@ -105,10 +100,10 @@ trait HasRows
      *
      * @param  array<string, mixed>  $arguments
      */
-    private function rowIndexOf(RowsPath $list, array $arguments): int
+    private function rowIndexOf(Form $form, RowsPath $list, array $arguments): int
     {
         $item = $arguments['item'] ?? null;
-        $index = is_string($item) && $item !== '' ? array_find_key($this->rowItems($list), fn (array $row): bool => ($row[RowsField::ROW_KEY] ?? null) === $item) : null;
+        $index = is_string($item) && $item !== '' ? array_find_key($this->rowItems($form, $list), fn (array $row): bool => ($row[RowsField::ROW_KEY] ?? null) === $item) : null;
 
         abort_if(! is_int($index), 404);
 
@@ -118,21 +113,21 @@ trait HasRows
     /**
      * Adds an item at the end, open: a row, or for a builder a block of the kind `$type`; nothing past the limits.
      */
-    private function addRowItem(RowsPath $list, ?string $type): void
+    private function addRowItem(Form $form, RowsPath $list, ?string $type): void
     {
-        $items = $this->rowItems($list);
+        $items = $this->rowItems($form, $list);
         $item = $list->field->emptyItem($type);
 
         if ($item === null || ! $list->field->canAddItem($items, $item)) {
             return;
         }
 
-        $this->putRows($list, [...$items, $item]);
+        $this->putRows($form, $list, [...$items, $item]);
     }
 
-    private function removeRowItem(RowsPath $list, int $index): void
+    private function removeRowItem(Form $form, RowsPath $list, int $index): void
     {
-        $items = $this->rowItems($list);
+        $items = $this->rowItems($form, $list);
 
         foreach ([$this->rowKey($items[$index]), ...$list->field->nestedKeys([$items[$index]])] as $key) {
             unset($this->foldedRows[$key]);
@@ -140,15 +135,15 @@ trait HasRows
 
         unset($items[$index]);
 
-        $this->putRows($list, $items);
+        $this->putRows($form, $list, $items);
     }
 
     /**
      * Moves the item to the place `$to`, the items between shifting by one; nothing for a place outside the list.
      */
-    private function moveRowItem(RowsPath $list, int $from, int $to): void
+    private function moveRowItem(Form $form, RowsPath $list, int $from, int $to): void
     {
-        $items = $this->rowItems($list);
+        $items = $this->rowItems($form, $list);
 
         if ($from === $to || ! array_key_exists($to, $items)) {
             return;
@@ -157,15 +152,15 @@ trait HasRows
         $moved = array_splice($items, $from, 1);
         array_splice($items, $to, 0, $moved);
 
-        $this->putRows($list, $items);
+        $this->putRows($form, $list, $items);
     }
 
     /**
      * Puts a copy of the item right after it, open, with new keys and its nested rows folded; nothing past the limits.
      */
-    private function cloneRowItem(RowsPath $list, int $index): void
+    private function cloneRowItem(Form $form, RowsPath $list, int $index): void
     {
-        $items = $this->rowItems($list);
+        $items = $this->rowItems($form, $list);
         $copy = $list->field->cloneItem($items[$index]);
 
         if (! $list->field->canAddItem($items, $copy)) {
@@ -178,16 +173,16 @@ trait HasRows
 
         array_splice($items, $index + 1, 0, [$copy]);
 
-        $this->putRows($list, $items);
+        $this->putRows($form, $list, $items);
     }
 
     /**
      * Folds the item to its header, or opens it. Folding is what the editor sees, not an edit, so a read-only form or a
      * disabled list folds too.
      */
-    private function toggleRowItem(RowsPath $list, int $index): void
+    private function toggleRowItem(Form $form, RowsPath $list, int $index): void
     {
-        $key = $this->rowKey($this->rowItems($list)[$index]);
+        $key = $this->rowKey($this->rowItems($form, $list)[$index]);
 
         if ($key === '') {
             return;
@@ -210,14 +205,14 @@ trait HasRows
     }
 
     /**
-     * Before the form renders, after a validation in this request put its errors on the page: opens every item that
+     * Before `$form` renders, after a validation in this request put its errors on the page: opens every item that
      * holds an error, at every level, even one the editor folded again after an earlier failure with the same errors.
      * A validation puts a new error bag (Livewire's own on a `ValidationException`; a save's `resetErrorBag()` before
-     * it adds the errors it caught) or adds to the bag; either differs from the bag the request started with. Livewire
-     * blocks only the exact `rendering` from the browser, so this is reachable by a forged call: it changes nothing
-     * unless this request's own validation set the errors, and then only which items are open.
+     * it adds the errors it caught) or adds to the bag; either differs from the bag the request started with. It is
+     * called from `rendering<Trait>` hooks, which the browser can reach: a forged call changes nothing unless this
+     * request's own validation set the errors, and then only which items are open.
      */
-    public function renderingHasRows(): void
+    private function openRowsWithErrors(Form $form): void
     {
         $bag = $this->getErrorBag();
 
@@ -225,11 +220,11 @@ trait HasRows
             return;
         }
 
-        $root = $this->rowsForm()->getStatePath();
+        $root = $form->getStatePath();
         $prefix = $root.'.';
         $state = data_get($this, $root);
 
-        foreach ($this->rowsForm()->valueFields() as $field) {
+        foreach ($form->valueFields() as $field) {
             if (! $field instanceof RowsField) {
                 continue;
             }
@@ -247,9 +242,9 @@ trait HasRows
     /**
      * @return list<array<array-key, mixed>>
      */
-    private function rowItems(RowsPath $list): array
+    private function rowItems(Form $form, RowsPath $list): array
     {
-        return $list->field->items(data_get($this, $this->rowsForm()->getStatePath().'.'.$list->statePath));
+        return $list->field->items(data_get($this, $form->getStatePath().'.'.$list->statePath));
     }
 
     /**
@@ -267,8 +262,8 @@ trait HasRows
      *
      * @param  array<int, array<array-key, mixed>>  $items
      */
-    private function putRows(RowsPath $list, array $items): void
+    private function putRows(Form $form, RowsPath $list, array $items): void
     {
-        data_set($this, $this->rowsForm()->getStatePath().'.'.$list->statePath, array_values($items));
+        data_set($this, $form->getStatePath().'.'.$list->statePath, array_values($items));
     }
 }
