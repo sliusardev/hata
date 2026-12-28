@@ -1429,10 +1429,11 @@ Every command Hata ships is `hata:<thing>` (decision 91; no aliases).
 | `hata:channel {name}` | writes a channel, a way for messages to leave the site, into `app/Hata/Channels` and lists it in `channels.classes`; refuses a type that exists ([inbox](inbox.md)) |
 | `hata:exports-prune` | deletes the files of queued exports older than `exports.keep_days` days ([exports](exports.md)) |
 | `hata:forms-prune` | deletes the messages of the public forms older than `forms.retention_months`, with their deliveries, 1,000 at a time; nothing while `forms.prune` is off ([inbox](inbox.md); scheduled daily) |
-| `hata:security-prune` | deletes the security events older than 30 days and the held letters older than 14, and empties the address of older sign-ups ([security](security.md); scheduled daily) |
+| `hata:security-prune` | deletes the security events older than 30 days, the held letters older than 14 and the blocks that have ended, and empties the address of older sign-ups ([security](security.md); scheduled daily) |
 | `hata:users-prune-unconfirmed` | deletes the accounts that signed up themselves and never confirmed an email in `security.unconfirmed_days` days; nothing while the confirmation is off ([security](security.md); scheduled daily) |
 | `hata:mail-pause`, `hata:mail-resume {--drop=*}` | hold every letter of the site, and let them go, but for the kinds named, which are deleted ([security](security.md)) |
-| `hata:mail-release` | sends the letters a pause held, `security.mails_per_minute` at a time ([security](security.md); scheduled every minute) |
+| `hata:unblock {address}` | removes every block that covers the address or the network ([security](security.md)) |
+| `hata:mail-release` | sends the letters a pause held, `security.mails_per_minute` at a time ([security](security.md); scheduled every minute, on one server) |
 | `hata:deliver` | sends what the channels have due: failed ones whose next attempt has come, and what no queue job took ([channels](channels.md); scheduled every minute) |
 
 ## Languages

@@ -29,6 +29,7 @@ export default defineConfig({
                         { label: 'Features to switch on and off', slug: 'data/features' },
                         { label: 'Exports to Excel', slug: 'data/exports' },
                         { label: 'Redirects', slug: 'data/redirects' },
+                        { label: 'Security', slug: 'data/security' },
                         { label: 'Analytics and consent', slug: 'data/analytics' },
                         { label: 'Global fields', slug: 'data/global-fields' },
                         { label: 'Structured data', slug: 'data/structured-data' },

@@ -68,6 +68,13 @@ abstract class Filter
      */
     protected ?string $relation = null;
 
+    /**
+     * `SelectFilter::query()`.
+     *
+     * @var (Closure(Builder<*>, string): mixed)|null
+     */
+    protected ?Closure $queryCallback = null;
+
     protected string $titleAttribute = 'name';
 
     /**
@@ -140,7 +147,7 @@ abstract class Filter
             // a relation manager without a related resource has no site lines of its own: the name made readable
             label: $this->label ?? ($owner instanceof RelationManager ? Str::headline($this->name) : $owner->translationKey("fields.{$this->name}")),
             options: $this->optionsReader($owner),
-            apply: $this->applier($owner),
+            apply: $this->queryCallback ?? $this->applier($owner),
             order: $order,
             applyToCollection: $this->collectionApplier(),
             persistsOnClear: $this->persistsOnClear,
@@ -149,12 +156,12 @@ abstract class Filter
     }
 
     /**
-     * Whether the filter reads a relation's records (`SelectFilter::relationship()`): it needs a query, so a table of
+     * Whether the filter reads a relation's records (`SelectFilter::relationship()`) or has a `query()` of its own: it needs a query, so a table of
      * array records refuses it.
      */
     public function isRelation(): bool
     {
-        return $this->kind === 'relation';
+        return $this->kind === 'relation' || $this->queryCallback !== null;
     }
 
     /**

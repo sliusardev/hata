@@ -21,7 +21,7 @@
         :heading="$this->title()"
         :description="$records !== null && $records->total() > 0 ? trans_choice('hata::resources.list.count', $records->total()) : null"
     >
-        @if ($hasForm)
+        @if ($hasForm && ! $this->formReadOnly())
             <x-slot:actions>
                 <flux:button type="submit" form="page-form" variant="primary" wire:loading.attr="disabled" wire:target="save" data-test="save-page">{{ __('hata::forms.save') }}</flux:button>
             </x-slot:actions>

@@ -3,6 +3,7 @@
     (`$clusterNavigation`, `$clusterTabs`).
 --}}
 <flux:main>
+    @include('hata::partials.admin.security.mail-paused-bar')
     @if (count($clusterTabs) < 2)
         {{ $slot }}
     @elseif ($clusterNavigation->position() === \Hata\Pages\SubNavigationPosition::Start)

@@ -96,6 +96,7 @@ it('shows hata\'s sections to a super admin in today\'s order', function () {
             sidebarItem('Site settings', '/admin/settings', 'adjustments-horizontal'),
             sidebarItem('Features', '/admin/features', 'power'),
             sidebarItem('Themes', '/admin/themes', 'swatch'),
+            sidebarItem('Site security', '/admin/site-security', 'shield-check'),
             sidebarItem('Maintenance', '/admin/maintenance', 'wrench-screwdriver'),
         ],
         'Account' => [sidebarItem('My profile', '/settings/profile', 'user-circle')],
@@ -312,7 +313,7 @@ it('shows each kind of user only the items they may open', function (callable $u
 })->with([
     'super admin' => [
         fn () => User::factory()->withRole('super-admin')->create(),
-        ['Dashboard', 'Pages', 'Media', 'Forms', 'Messages', 'Channels', 'Users', 'Roles', 'Redirects', 'Site settings', 'Features', 'Themes', 'Maintenance', 'My profile', 'Makers', 'Machines', 'Offices', 'Reports', 'Company', 'Own view form'],
+        ['Dashboard', 'Pages', 'Media', 'Forms', 'Messages', 'Channels', 'Users', 'Roles', 'Redirects', 'Site settings', 'Features', 'Themes', 'Site security', 'Maintenance', 'My profile', 'Makers', 'Machines', 'Offices', 'Reports', 'Company', 'Own view form'],
     ],
     'admin (maintenance is reserved)' => [
         fn () => User::factory()->withRole('admin')->create(),

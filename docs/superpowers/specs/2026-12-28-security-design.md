@@ -138,3 +138,9 @@ None that stop the work; the numbers above are first guesses, all changeable in 
 - 2026-12-28, the pause: `held_mails` has the encrypted `subject` instead of a `label` (the label is made from the kind), and `attempts`, `claimed_at`, `failed_at`, `error`,
   `response_code`. The waiting deliveries of the email channel are counted among the kinds and can be deleted with them (they become `failed`).
 - 2026-12-28, the pause: "Send a test" of the email channel or of a message is not held and not sent: it says that the mail is paused.
+- 2026-12-28, blocks: the middleware is the last of the global ones, not the first: before Laravel's `TrustProxies` the visitor behind a proxy has the proxy's address. It still
+  runs before the session and any route.
+- 2026-12-28, blocks: an IPv6 network may be as wide as /32, which the refusals of part 4 name; "up to /48" in its first line was narrower.
+- 2026-12-28, the page: it is called "Site security" (`/admin/site-security`), as "Security" is the account's own page. The clean-up runs in steps of a few seconds. The notice in the bell
+  leads to the events, and "Block" is one press on an event's row: a ceiling of the site has no address of its own to block.
+- 2026-12-28, the page: failed letters are listed by kind, with "Try again" and "Delete"; an admin who may edit a user can confirm their email by hand.

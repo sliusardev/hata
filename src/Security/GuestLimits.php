@@ -32,7 +32,7 @@ final class GuestLimits
      */
     private const int SIGN_UP_TRIES = 30;
 
-    public function __construct(private readonly RateLimiter $limiter, private readonly SecurityLog $log) {}
+    public function __construct(private readonly RateLimiter $limiter, private readonly SecurityLog $log, private readonly AttackNotice $notice) {}
 
     /**
      * The key of the message when the sign-up is refused.
@@ -161,6 +161,10 @@ final class GuestLimits
 
         $ofSite = in_array($refusal, [SecurityEventType::SignUpCeiling, SecurityEventType::ResetCeiling], true);
         $this->log->count($refusal, $ofSite ? null : $request->ip());
+
+        if ($ofSite) {
+            $this->notice->send($refusal);
+        }
 
         return 'hata::security.refused.'.$refusal->value;
     }

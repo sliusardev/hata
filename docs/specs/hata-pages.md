@@ -180,7 +180,7 @@ own, such as `['password.confirm']`; `[]` by default, read once when the routes 
   relation filter's are), read only when the page's own table is drawn.
 - A page that declares `records()` (its class overrides it) is refused, the page and the part named, when its
   `$model` is set and is not a `Hata\Tables\Record` subclass, or it has a relation filter
-  (`SelectFilter::relationship()`), a `counts()` column or a related column (`maker.name`): each needs a query.
+  (`SelectFilter::relationship()`, `SelectFilter::query()`), a `counts()` column or a related column (`maker.name`): each needs a query.
 - A page with `table()` columns that sets no `$model` and declares no `records()` is refused ("declares table() but
   neither $model nor records()").
 

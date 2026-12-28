@@ -29,6 +29,8 @@ The pages are `Hata\Pages\Page`s of the Account cluster (`Hata\Pages\AccountClus
 
 ## Security
 
+The user's own password and keys. The site's limits, blocks and the pause of the mail are another page, "Site security" ([security](security.md)).
+
 - Password change, 2FA (TOTP plus recovery codes) and passkeys come from the starter kit (Fortify). Strings are translated, and vendor literals are mapped through `Hata\Support\Translation\VendorTranslations`.
 - **A changed password signs the user's other sessions out** at their next request, whoever changed it (this page, a reset, an admin): Laravel's `AuthenticateSession` on the `web` group, which Livewire's updates are in too. The session that changed it stays. No query of its own: `SetLocale` reads the user anyway.
 - **The password confirmation is asked on the page's updates too**, not only when it opens: `RequirePassword` is one of Livewire's persistent middleware, for any page behind `password.confirm`. Once it has expired (`auth.password_timeout`), an action on an open page leads to the confirmation.

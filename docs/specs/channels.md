@@ -167,6 +167,8 @@ stores nothing; it throws `DeliveryFailed`, whose `text()` is safe to show.
 
 ### What a delivery is about
 
+Beside a form's message and a site's own records it may be a `SecurityEvent` (`security_event`): the notice of an attack ([security](security.md)); its rows are deleted with the event.
+
 Any model may be told of: it implements `Deliverable` (`deliveries()`, `toChannelMessage()`) and uses the trait `HasDeliveries`.
 
 ```php

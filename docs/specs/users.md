@@ -63,6 +63,9 @@ class SiteUserResource extends \Hata\Resources\UserResource
 - Create redirects to the new user's edit page with the resource's toast; edit stays on the page. Delete on the edit page asks for confirmation and returns to the list.
 - **Form cards** (target `resources.users`): drawn, validated and saved with the form inside the same transaction, after the roles.
 
+**Confirm the email** (`confirmEmail`, on a row and in the "⋮" of the edit page) is there while the email is not confirmed, for who may edit this user, by the rules below. It asks first, then calls
+`markEmailAsVerified()`: for a user whom the letter never reaches ([security](security.md)).
+
 ## Protection rules (`AccessRules`)
 
 The numbers are the decisions' rules (decisions 21–31). They bind super admins too, except where a rule names them.

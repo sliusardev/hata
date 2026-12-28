@@ -145,6 +145,23 @@ final class MailPause
     }
 
     /**
+     * Sends the failed letters once more, from the first attempt. How many.
+     */
+    public function retryFailed(): int
+    {
+        return HeldMail::query()->whereNotNull('failed_at')
+            ->update(['failed_at' => null, 'claimed_at' => null, 'release_at' => null, 'attempts' => 0, 'error' => null, 'response_code' => null]);
+    }
+
+    /**
+     * How many were deleted.
+     */
+    public function deleteFailed(): int
+    {
+        return HeldMail::query()->whereNotNull('failed_at')->toBase()->delete();
+    }
+
+    /**
      * The name of a kind in the current language; the class's short name for one Hata does not know.
      */
     public static function label(string $kind): string

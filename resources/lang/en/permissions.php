@@ -14,6 +14,7 @@ return [
         'redirects' => 'Redirects',
         'settings' => 'Site settings',
         'features' => 'Features',
+        'security' => 'Site security',
         'maintenance' => 'Maintenance',
         'themes' => 'Themes',
         'home' => 'Home page',
@@ -83,6 +84,10 @@ return [
         'features' => [
             'view' => 'See which parts of the site are on',
             'edit' => 'Switch parts of the site on and off',
+        ],
+        'security' => [
+            'view' => 'See the security events, sign-ups and blocked addresses',
+            'manage' => 'Block addresses, pause the mail and delete unconfirmed accounts',
         ],
         'maintenance' => [
             'run' => 'Run migrations, seeders and cache commands',

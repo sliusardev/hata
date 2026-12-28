@@ -927,6 +927,7 @@ The first column links to the record's edit page, for a user that page opens for
 |---|---|
 | `SelectFilter::make('status')->options(['new' => 'New', 'done' => 'Done'])` | the attribute equal to one of the values (labels: translation keys or plain strings) |
 | `TernaryFilter::make('featured')` | a boolean attribute, yes or no |
+| `SelectFilter::make('created_at')->options([…])->query(fn (Builder $query, string $value) => …)` | whatever the closure asks for the chosen value; not on a table of array records |
 | `SelectFilter::make('category')->relationship('category', 'name', $modifyQueryUsing = null)` | a `belongsTo` relation's records by their title attribute, at most **200** options; a `belongsToMany` relation (`roles`) narrows to the records related to the chosen one (`whereHas`). `$modifyQueryUsing(Builder $query)` orders or narrows the options; `getOptionLabelFromRecordUsing(fn (Model $record) => ...)` labels them |
 | `DateFilter::make('created_at')` | today, the last 7 days, the last 30 days or this year, in the admin's timezone (Hata's own: Filament has no preset range filter) |
 

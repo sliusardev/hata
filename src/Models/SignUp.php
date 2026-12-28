@@ -4,9 +4,12 @@ namespace Hata\Models;
 
 use Closure;
 use Hata\Contracts\HataUser;
+use Hata\Hata;
 use Hata\Security\SecurityLog;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -35,6 +38,26 @@ class SignUp extends Model
     protected function casts(): array
     {
         return ['user_id' => 'integer', 'must_confirm' => 'boolean', 'confirmed_at' => 'datetime'];
+    }
+
+    /**
+     * @return BelongsTo<Authenticatable&HataUser, $this>
+     */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(Hata::userModel());
+    }
+
+    /**
+     * `confirmed`, `unconfirmed` or `not_asked`.
+     */
+    public function state(): string
+    {
+        return match (true) {
+            $this->confirmed_at !== null => 'confirmed',
+            $this->must_confirm => 'unconfirmed',
+            default => 'not_asked',
+        };
     }
 
     /**
