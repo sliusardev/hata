@@ -12,6 +12,7 @@ use Hata\Models\SignUp;
 use Hata\Support\Admin\Forms\FormCards;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Admin\Forms\FormExtensions;
+use Hata\Support\Auth\SignInLanguages;
 use Hata\Support\Localization\ContentLocales;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -80,7 +81,7 @@ class CreateNewUser implements CreatesNewUsers
     {
         $locale = app()->getLocale();
 
-        if ($locale !== app(ContentLocales::class)->interfaceDefault() && array_key_exists($locale, (array) config('hata.panel.interface_locales'))) {
+        if ($locale !== app(ContentLocales::class)->interfaceDefault() && app(SignInLanguages::class)->has($locale)) {
             $user->locale = $locale;
         }
     }

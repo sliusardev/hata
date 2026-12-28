@@ -3,11 +3,11 @@
 namespace Hata\Livewire\Account;
 
 use Closure;
+use Hata\Actions\Users\ChangeOwnEmail;
 use Hata\Contracts\HataUser;
 use Hata\Forms\Components\Contracts\Container;
 use Hata\Forms\Components\Field;
 use Hata\Hata;
-use Hata\Models\SignUp;
 use Hata\Resources\Resource;
 use Illuminate\Database\Eloquent\Model;
 
@@ -72,11 +72,8 @@ final class ProfileResource extends Resource
     public function beforeSave(Model $record, array $data): void
     {
         if (array_key_exists('email', $data) && trim((string) $data['email']) !== (string) $record->getAttribute('email')) {
-            if ($record instanceof HataUser && $record->hasConfirmedEmail()) {
-                SignUp::confirmed($record);
-            }
-
-            $record->setAttribute('email_verified_at', null);
+            /** @var Model&HataUser $record */
+            ChangeOwnEmail::forget($record);
         }
     }
 }

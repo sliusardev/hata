@@ -356,3 +356,26 @@ it('works on a site whose users are in another table', function () {
         $migration->up();
     }
 });
+
+describe('a user who was never asked', function () {
+    it('gets the letter by asking for it, and its link confirms the email', function () {
+        $user = User::factory()->unverified()->create();
+        expect($user->hasVerifiedEmail())->toBeTrue();
+
+        $this->actingAs($user)->post(route('verification.send'))->assertSessionHas('status');
+        Notification::assertSentToTimes($user, VerifyEmail::class, 1);
+
+        $this->get(confirmationLink($user))->assertRedirect();
+        expect($user->fresh()->hasConfirmedEmail())->toBeTrue();
+    });
+
+    it('is not held', function () {
+        $this->actingAs(User::factory()->unverified()->create())->get(route('account.profile'))->assertOk();
+    });
+
+    it('gets nothing once the email is confirmed', function () {
+        $this->actingAs(User::factory()->create())->post(route('verification.send'))->assertRedirect();
+
+        Notification::assertNothingSent();
+    });
+});

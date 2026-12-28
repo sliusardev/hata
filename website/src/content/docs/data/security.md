@@ -65,6 +65,28 @@ Ask `passes()` once a request, before anything is saved or sent. Without keys it
 **Site settings → Access → New users confirm their email.** Whoever signs up gets a letter with a link and enters after following it. Accounts that never do are deleted after 7 days; a pause of the mail starts the days anew.
 People who had an account before are not asked. When the letter never comes, open the user's "⋮" in **Users** and choose **Confirm the email**.
 
+They may also confirm it themselves: put a button on a page of the site for whoever is signed in.
+
+```blade
+@if (! auth()->user()->hasConfirmedEmail())
+    <form method="POST" action="{{ route('verification.send') }}">
+        @csrf
+        <button>Send the letter</button>
+    </form>
+@endif
+```
+
+## Customers who sign in
+
+A customer has no business in the admin. Say in a provider's `boot()` where they land after signing in:
+
+```php
+Hata::homeUsing(fn (HataUser $user, Request $request): string => '/my-orders');
+```
+
+The sign-in pages and their letters are in the language of the site the customer came from, when it has their lines: Hata has English,
+Ukrainian and Russian. For another, copy `auth.php` to `lang/vendor/hata/<code>/auth.php` and translate it. The admin does not get that language.
+
 In code, show what belongs to an address (orders, for example) only to a user whose email is known to be theirs:
 
 ```php

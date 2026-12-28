@@ -257,7 +257,8 @@ the panel's own pages). No panel: the site's brand, no menu. Nothing is remember
 ## Sign-in and landing
 
 One sign-in (Fortify) for every panel. `/dashboard` (Fortify's `home`) sends a user to the first panel, in config
-order, they may enter, else to the account profile. A guest opening a panel address is sent to the sign-in and
+order, they may enter, else to the address `Hata::homeUsing(fn (HataUser $user, Request $request): ?string => …)` gives (a provider's
+`boot()`; a shop's buyer goes to their orders), else to the account profile. A guest opening a panel address is sent to the sign-in and
 back.
 
 ## Per-request cost

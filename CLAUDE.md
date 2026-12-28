@@ -178,6 +178,7 @@ name to this index, in the same commit.
 140. A `Repeater` works in an action's dialog; its row actions belong to the action runner
 141. Security: limits stop a flood, the mail is paused by one button and waits, nobody is blocked automatically
 142. A public form's message may be about a record: a signed field in the page, a tab the resource switches on
+143. The sign-in pages speak the site's languages, and a user without a panel goes where the site says
 
 ## Conventions
 
