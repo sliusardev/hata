@@ -38,6 +38,13 @@ itself (`/f/aB3dE6gH`) is different in every database.
 After sending, the visitor sees the form's "Page after sending", or Hata's thank-you page. A theme draws its own in
 `forms/thanks.blade.php`.
 
+### Check for robots
+
+With the keys of Cloudflare Turnstile in [Site security](/hata/data/security/), a form may ask for its check. Add `@hataBotCheck('contact')` before the button **first** (it prints nothing until the check is on), then switch
+"Check for robots" on in the form's Edit tab. The other way round every message is refused. A form on another site takes the HTML from the example on the Edit tab, and its domain goes into the widget's list in Cloudflare.
+
+An answer is good for one sending. After a refusal a form sent by a script calls `turnstile.reset()` before the next try.
+
 ### From JavaScript
 
 Send JSON, or accept it, and the answer is JSON as well:

@@ -25,7 +25,7 @@ final class SecurityStatsWidget extends StatsOverviewWidget
     protected function getStats(): array
     {
         $refusals = SecurityEvent::query()
-            ->whereIn('type', [SecurityEventType::SignUpLimit, SecurityEventType::SignUpCeiling, SecurityEventType::ResetLimit, SecurityEventType::ResetCeiling, SecurityEventType::ConfirmLimit, SecurityEventType::SignInLimit, SecurityEventType::Bot])
+            ->whereIn('type', [SecurityEventType::SignUpLimit, SecurityEventType::SignUpCeiling, SecurityEventType::ResetLimit, SecurityEventType::ResetCeiling, SecurityEventType::ConfirmLimit, SecurityEventType::SignInLimit, SecurityEventType::Bot, SecurityEventType::BotCheck])
             ->where('last_at', '>', now()->subDay())
             ->sum('count');
 

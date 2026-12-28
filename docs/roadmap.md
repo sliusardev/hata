@@ -18,7 +18,7 @@ file and the designs are **living**: see "How the documents are kept".
 | 11 | Message templates: what the site writes to its team and its customers, with ready email layouts a site may add to; channels for everyone, not forms alone | v0.44.0 | done | [message templates](superpowers/specs/2026-12-24-message-templates-design.md) |
 | 12 | What the shop's messages needed: a notice before a message's subject, "Send again" on a read-only record | v0.45.0 | done | [outbox](specs/outbox.md) |
 | 13 | Security: limits of sign-up, confirmed emails, a pause for the mail, blocked addresses | v0.47.0 | done | [security](superpowers/specs/2026-12-28-security-design.md), spec [security](specs/security.md) |
-| 14 | Security: Turnstile on the sign-in pages and public forms | v0.48.0 | next | [security](superpowers/specs/2026-12-28-security-design.md) |
+| 14 | Security: Turnstile on the sign-in pages and public forms | v0.48.0 | in progress | [security](superpowers/specs/2026-12-28-security-design.md), spec [security](specs/security.md) |
 
 After items 1 and 2 the shop (a separate package, `hata-shop`) may begin; items 3 to 5 are needed before the first real site
 opens, item 6 when there are orders to export. Item 7 (owner, 2026-12-23) comes before the shop. Item 8 is what the shop's variants need (Part 0 of its design).

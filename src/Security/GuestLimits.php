@@ -70,6 +70,14 @@ final class GuestLimits
     }
 
     /**
+     * No letter came of it: the site's ceiling is not used up. The visitor's own request stays counted.
+     */
+    public function giveBackReset(): void
+    {
+        $this->giveBack([self::counter('reset', self::limit('resets_per_hour'), self::HOUR, SecurityEventType::ResetCeiling)]);
+    }
+
+    /**
      * The key of the message when one more letter that confirms the email is refused. For the whole site it shares the
      * ceiling of the reset letters. The letter of the sign-up itself is held by the sign-up's limits.
      */

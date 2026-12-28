@@ -27,12 +27,13 @@ use Illuminate\Support\Carbon;
  * @property bool $own_site_only takes messages from this site's pages alone
  * @property list<string>|null $allowed_domains the other sites that may send when it is off; empty: anywhere
  * @property int $rate_limit messages from one visitor in ten minutes
+ * @property bool $bot_check asks for the check for robots (`BotCheck`), when the site has it set up
  * @property bool $notifies
  * @property int $last_number
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['name', 'key', 'is_active', 'redirect_url', 'own_site_only', 'allowed_domains', 'rate_limit', 'notifies'])]
+#[Fillable(['name', 'key', 'is_active', 'redirect_url', 'own_site_only', 'allowed_domains', 'rate_limit', 'bot_check', 'notifies'])]
 #[UseFactory(InboxFormFactory::class)]
 class InboxForm extends Model
 {
@@ -56,6 +57,7 @@ class InboxForm extends Model
         'is_active' => true,
         'own_site_only' => true,
         'rate_limit' => 5,
+        'bot_check' => false,
         'notifies' => true,
         'last_number' => 0,
     ];
@@ -80,6 +82,7 @@ class InboxForm extends Model
             'own_site_only' => 'boolean',
             'allowed_domains' => 'array',
             'rate_limit' => 'integer',
+            'bot_check' => 'boolean',
             'notifies' => 'boolean',
             'last_number' => 'integer',
         ];

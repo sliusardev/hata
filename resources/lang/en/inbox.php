@@ -17,6 +17,7 @@ return [
         'rate_limited' => 'Too many messages in a short time. Go back and try again in a few minutes.',
         'invalid' => 'The message could not be read.',
         'empty' => 'Nothing was filled in. Go back, fill in the form and send it again.',
+        'bot_check' => 'We could not make sure that you are not a robot. Go back, wait for the check and send the message again.',
     ],
 
     'channels' => [
@@ -279,6 +280,7 @@ return [
             'own_site_only' => 'Only from this site',
             'allowed_domains' => 'Other sites that may send',
             'rate_limit' => 'Messages from one visitor in 10 minutes',
+            'bot_check' => 'Check for robots',
             'is_active' => 'Takes messages',
             'notifies' => 'Notify about new messages',
         ],
@@ -289,6 +291,8 @@ return [
             'own_site_only' => 'Off: other sites may send too, all of them or those you list.',
             'allowed_domains' => 'One a line. Empty: any site may send.',
             'rate_limit' => 'More than that is refused.',
+            'bot_check' => 'Cloudflare Turnstile. The form\'s HTML needs its widget, or every message is refused: see the example below after saving, or @hataBotCheck in a theme.',
+            'bot_check_off' => 'Works once the keys of Cloudflare Turnstile are entered in Site security. Until then messages are taken without it.',
             'is_active' => 'Off: the address answers that the form is closed.',
             'notifies' => 'Under the bell of everyone who may view messages.',
         ],

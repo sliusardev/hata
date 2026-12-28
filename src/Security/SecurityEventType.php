@@ -16,6 +16,7 @@ enum SecurityEventType: string
     case ConfirmLimit = 'confirm_limit';
     case SignInLimit = 'sign_in_limit';
     case Bot = 'bot';
+    case BotCheck = 'bot_check';
     case MailPaused = 'mail_paused';
     case MailResumed = 'mail_resumed';
     case AddressBlocked = 'address_blocked';

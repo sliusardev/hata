@@ -3,6 +3,7 @@
 namespace Hata\Http\Middleware;
 
 use Closure;
+use Hata\Contracts\BotCheck;
 use Hata\Contracts\HataUser;
 use Hata\Http\RefusedForm;
 use Hata\Inbox\Submission;
@@ -24,11 +25,11 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Holds back floods on the forms a guest may send (`GuestLimits`), and answers a bot caught in the sign-up form's trap
- * as if it had signed up. Asking for one more confirmation letter, signed in and not yet confirmed, is held back too. On all of Fortify's routes, since Fortify takes one list for them.
+ * as if it had signed up. Whoever does not pass the check for robots (`BotCheck`) is refused. Asking for one more confirmation letter, signed in and not yet confirmed, is held back too. On all of Fortify's routes, since Fortify takes one list for them.
  */
 class GuardGuestForms
 {
-    public function __construct(private readonly GuestLimits $limits, private readonly SecurityLog $log) {}
+    public function __construct(private readonly GuestLimits $limits, private readonly SecurityLog $log, private readonly BotCheck $botCheck) {}
 
     /**
      * @param  Closure(Request): (Response)  $next
@@ -69,6 +70,13 @@ class GuardGuestForms
             return RefusedForm::answer($request, RegisterViewResponse::class, $refusal);
         }
 
+        // after the limits, which hold back the questions to the service too
+        if (! $this->botCheck->passes($request)) {
+            $this->limits->giveBackSignUp($request);
+
+            return $this->refuseBot($request, RegisterViewResponse::class);
+        }
+
         $response = $next($request);
 
         if (self::failedValidation($response)) {
@@ -85,6 +93,12 @@ class GuardGuestForms
     {
         if (($refusal = $this->limits->reset($request)) !== null) {
             return RefusedForm::answer($request, RequestPasswordResetLinkViewResponse::class, $refusal);
+        }
+
+        if (! $this->botCheck->passes($request)) {
+            $this->limits->giveBackReset();
+
+            return $this->refuseBot($request, RequestPasswordResetLinkViewResponse::class);
         }
 
         $this->log->count(SecurityEventType::ResetRequest, $request->ip());
@@ -132,6 +146,16 @@ class GuardGuestForms
         }
 
         return $response;
+    }
+
+    /**
+     * @param  class-string  $page
+     */
+    private function refuseBot(Request $request, string $page): Response
+    {
+        $this->log->count(SecurityEventType::BotCheck, $request->ip());
+
+        return RefusedForm::answer($request, $page, 'hata::security.refused.bot_check', 422);
     }
 
     /**

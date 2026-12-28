@@ -1,6 +1,6 @@
 # Security: open sign-up without floods, and a pause for the site's mail
 
-Date: 2026-12-28. Target: v0.47.0 (all of it inside Hata), v0.48.0 (Turnstile). Status: **in progress**, approved by the owner
+Date: 2026-12-28. Target: v0.47.0 (all of it inside Hata), v0.48.0 (Turnstile). Status: released in v0.47.0, Turnstile **in progress**; approved by the owner
 2026-12-28. "Call" marks the author's decision, open to correction. Roadmap item 13.
 
 ## Intent
@@ -151,3 +151,6 @@ None that stop the work; the numbers above are first guesses, all changeable in 
 - 2026-12-28, final review: correcting an address is limited to 6 attempts a minute. What does not count is given back by the store's own `decrement()`.
 - 2026-12-28, decided by the owner: the site's ceiling of resets holds for admins too, with no exception. An answer that differs would reveal whose email is an admin's; an admin still signs in with the password or a
   passkey, and the limit can be raised on the page. (During a pause an admin's reset letter still goes: that shows in no answer.)
+- 2026-12-28, Turnstile: signing in is not checked, so wrong keys cannot lock an admin out. The secret is tried at Cloudflare when it is saved, and the State page shows the widget, where a wrong site key shows.
+- 2026-12-28, Turnstile: a secret Cloudflare no longer takes lets people through too, as silence does: the fault is the site's, and the limits stay.
+- 2026-12-28, Turnstile: the switch of a public form is off at first, as its HTML is the site's own and needs the widget (`@hataBotCheck`). Its refusals are no events: the forms store no full address.
