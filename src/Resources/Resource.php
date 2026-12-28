@@ -1280,6 +1280,19 @@ abstract class Resource
     }
 
     /**
+     * Narrows and orders the records of `getPublicRecordsQuery()` on the record's own page, by what the visitor asks for in
+     * the address (a filter, a sort): an order given here goes before the records' own. `resource_records(under:)`, which
+     * asks for the same records elsewhere, is not narrowed.
+     *
+     * @param  Builder<Model>  $query
+     * @return Builder<Model>
+     */
+    public function filterPublicRecords(Builder $query, Model $record): Builder
+    {
+        return $query;
+    }
+
+    /**
      * The page size of the public lists (the bare base's and a record's records).
      */
     public function publicPerPage(): int

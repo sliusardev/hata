@@ -122,7 +122,7 @@ class ResourcePage
             : PublicResourceRecords::ordered($resource, PublicResourceRecords::withAddress($resource->getPublicChildrenQuery($record)))->get();
         $recordsQuery = $resource->getPublicRecordsQuery($record);
         $recordsResource = $recordsQuery === null ? null : $this->paths->publicResourceOf($recordsQuery->getModel());
-        $records = $recordsQuery === null ? null : $this->page($recordsResource ?? $resource, $recordsQuery);
+        $records = $recordsQuery === null ? null : $this->page($recordsResource ?? $resource, $resource->filterPublicRecords($recordsQuery, $record));
 
         $form = ResourceForm::for($resource);
         $files = $this->images->load(
@@ -186,7 +186,7 @@ class ResourcePage
     {
         $taxonomy = $type->isTaxonomy();
         $recordsQuery = $type->getPublicRecordsQuery($entry);
-        $records = $recordsQuery === null ? null : $this->simplePage($type, $recordsQuery);
+        $records = $recordsQuery === null ? null : $this->simplePage($type, $type->filterPublicRecords($recordsQuery, $entry));
 
         // resolved here, not held: PageMeta is scoped to the request and this object may outlive it
         $meta = app(PageMeta::class)

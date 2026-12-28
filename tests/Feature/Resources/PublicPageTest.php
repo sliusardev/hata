@@ -12,6 +12,7 @@ use Hata\Resources\Resources;
 use Hata\Support\Content\DisplayFields;
 use Hata\Support\Seo\PageMeta;
 use Hata\Support\Settings\SiteSettings;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -190,6 +191,23 @@ it('prints only the named fields', function () {
 
     expect(array_column($response->viewData('fields'), 'name'))->toBe(['summary']);
 });
+
+it('narrows the records of the record\'s own page alone, and their pager', function () {
+    CatalogSectionResource::$filteringUsing = fn (Builder $query): Builder => $query->where('slug', 'like', request()->query('like').'%')->orderByDesc('slug');
+    pageCatalog(pageItems(['publicPerPage' => fn (): int => 2]));
+    $pumps = pageSection('pumps');
+    foreach (['a-1', 'a-2', 'a-3', 'b-1'] as $slug) {
+        pageItem($slug, $pumps);
+    }
+
+    $response = $this->get('/catalog/pumps?like=a-')->assertOk();
+
+    // its order goes before the resource's own
+    expect($response->viewData('records')->pluck('slug')->all())->toBe(['a-3', 'a-2'])
+        ->and($response->viewData('records')->total())->toBe(3)
+        ->and($response->viewData('records')->nextPageUrl())->toContain('like=a-')
+        ->and(resource_records('catalog-items', under: $pumps)->count())->toBe(4);
+})->after(fn () => CatalogSectionResource::$filteringUsing = null);
 
 it('gives breadcrumbs root first and lists children and the items under a section', function () {
     pageCatalog(pageItems(['publicPerPage' => fn (): int => 2]));
