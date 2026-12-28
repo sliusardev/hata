@@ -98,6 +98,8 @@ final class MailPause
 
             $dropped = $dropKinds === [] ? 0 : $this->drop($dropKinds);
             $this->settings->putStoredOnly([self::SETTING => null]);
+            // nobody could confirm meanwhile: the days until an unconfirmed account is deleted start anew
+            UnconfirmedAccounts::query()->update(['updated_at' => now()]);
 
             return $dropped;
         });

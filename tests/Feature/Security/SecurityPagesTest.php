@@ -169,6 +169,17 @@ describe('the state', function () {
         Livewire::test(SecurityStatePage::class)->set('data.security_sign_ups_per_hour', 13)->call('save')->assertHasNoErrors();
     });
 
+    it('stores nothing but its own fields for who may not edit the settings', function () {
+        expect($this->manager->can('settings.edit'))->toBeFalse();
+        $this->get(route('admin.pages.access-settings'))->assertForbidden();
+
+        Livewire::test(SecurityStatePage::class)
+            ->set('data.site_name', 'Taken over')->set('data.default_role', 'admin')->set('data.registration_confirms_email', true)
+            ->set('data.security_sign_ups_per_hour', 12)->call('save')->assertHasNoErrors();
+
+        expect(array_keys(app(SiteSettings::class)->stored()))->toBe(['security_sign_ups_per_hour']);
+    });
+
     it('refuses a limit that is no number of its range', function (string $field, mixed $value) {
         Livewire::test(SecurityStatePage::class)->set("data.{$field}", $value)->call('save')->assertHasErrors("data.{$field}");
     })->with([['security_sign_ups_per_hour', -1], ['security_sign_ups_per_hour', ''], ['security_mails_per_minute', 0]]);
@@ -243,6 +254,25 @@ describe('events', function () {
             ->set('filters.type', 'bot')->assertSee('203.0.113.7')->assertDontSee('7341');
     });
 
+    it('show the busiest addresses of the last day first', function () {
+        $log = app(SecurityLog::class);
+        $log->count(SecurityEventType::ResetRequest, '192.0.2.99');
+        $this->travel(25)->hours();
+        $log->count(SecurityEventType::ResetRequest, '198.51.100.1');
+        foreach (range(1, 4) as $i) {
+            $log->count(SecurityEventType::ResetRequest, '2001:db8:1:1::'.$i);
+        }
+        foreach (range(1, 2) as $i) {
+            $log->count(SecurityEventType::ResetRequest, '203.0.113.7');
+        }
+        $log->count(SecurityEventType::ResetCeiling, null);
+
+        $page = Livewire::withQueryParams(['tab' => 'busiest'])->test(SecurityEventsPage::class)
+            ->assertSeeInOrder(['2001:db8:1:1::/64', '203.0.113.7', '198.51.100.1'])->assertDontSee('192.0.2.99');
+        expect($page->instance()->getTableRecords()->total())->toBe(3);
+        $page->assertActionVisible('block', record: SecurityEvent::query()->where('ip', '2001:db8:1:1::/64')->sole());
+    });
+
     it('have an empty state', function () {
         Livewire::test(SecurityEventsPage::class)->assertSee(__('hata::security.events_page.empty.heading'));
     });
@@ -281,6 +311,15 @@ describe('sign-ups', function () {
 
         expect(User::query()->where('email', 'fresh@example.com')->exists())->toBeFalse()
             ->and(User::query()->whereIn('email', ['other@example.com', 'before@example.com'])->count())->toBe(2);
+    });
+
+    it('are said to have had no way to confirm while the mail is paused', function () {
+        neverConfirmed('olena@example.com');
+        $warning = __('hata::security.sign_ups.clean_up.paused');
+        Livewire::test(SignUpsPage::class)->mountAction('cleanUp', placement: 'toolbar')->assertDontSee($warning);
+        app(MailPause::class)->on($this->manager);
+
+        Livewire::test(SignUpsPage::class)->mountAction('cleanUp', placement: 'toolbar')->assertSee($warning);
     });
 
     it('leave whoever signs up after the question', function () {

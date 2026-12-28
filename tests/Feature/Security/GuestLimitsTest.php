@@ -2,13 +2,17 @@
 
 use App\Models\User;
 use Hata\Models\SecurityEvent;
+use Hata\Security\GuestLimits;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Cache\ArrayStore;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
@@ -205,7 +209,7 @@ describe('forgotten password', function () {
 
         $page = fn (TestResponse $response, string $email): string => (string) preg_replace('/(_token" value|csrf-token" content|data-csrf)="[^"]*"/', '', str_replace(e($email), '', (string) $response->getContent()));
         expect($page($unknown, 'nobody@example.com'))->toBe($page($known, $users[5]->email))
-            ->and(securityEvents())->toBe(['reset_limit 203.0.113.7' => 2]);
+            ->and(securityEvents())->toBe(['reset_request 203.0.113.7' => 5, 'reset_limit 203.0.113.7' => 2]);
         Notification::assertSentTimes(ResetPassword::class, 5);
 
         askReset($users[5]->email, '203.0.113.8')->assertRedirect();
@@ -221,6 +225,29 @@ describe('forgotten password', function () {
         Notification::assertNothingSent();
     });
 
+    it('leaves the address of who asked, and never the mailbox', function () {
+        askReset('nobody@example.com');
+        askReset('olena@example.com');
+        askReset('olena@example.com', '2001:db8:1:1::5');
+        askReset('olena@example.com', '2001:db8:1:1::6');
+
+        expect(securityEvents())->toBe(['reset_request 203.0.113.7' => 2, 'reset_request 2001:db8:1:1::/64' => 2])
+            ->and(json_encode(SecurityEvent::query()->get()))->not->toContain('example.com');
+    });
+
+    it('refuses an admin at the ceiling as it does anybody, so the answer tells nobody whose email it is', function () {
+        seedRolesAndPermissions();
+        config(['hata.security.resets_per_hour' => 1]);
+        $admin = User::factory()->withRole('super-admin')->create();
+        askReset('olena@example.com')->assertRedirect();
+
+        foreach ([$admin->email, User::factory()->create()->email, 'nobody@example.com'] as $i => $email) {
+            askReset($email, "203.0.113.2{$i}")->assertStatus(429)->assertSee(__('hata::security.refused.reset_ceiling'));
+        }
+
+        Notification::assertSentTimes(ResetPassword::class, 0);
+    });
+
     it('has a ceiling for the whole site', function () {
         expect(config('hata.security.resets_per_hour'))->toBe(60);
         config(['hata.security.resets_per_hour' => 2]);
@@ -229,7 +256,8 @@ describe('forgotten password', function () {
             askReset(User::factory()->create()->email, "203.0.113.{$i}")->assertStatus($i < 3 ? 302 : 429);
         }
 
-        expect(securityEvents())->toBe(['reset_ceiling' => 1]);
+        // the two that were let through are the trail to the third
+        expect(securityEvents())->toBe(['reset_request 203.0.113.1' => 1, 'reset_request 203.0.113.2' => 1, 'reset_ceiling' => 1]);
         Notification::assertSentTimes(ResetPassword::class, 2);
     });
 });
@@ -320,3 +348,43 @@ it('names a refusal in both languages', function (string $kind) {
         expect(__("hata::security.refused.{$kind}", locale: $locale))->not->toStartWith('hata::');
     }
 })->with(['sign_up_limit', 'sign_up_ceiling', 'reset_limit', 'reset_ceiling', 'confirm_limit', 'sign_in_limit']);
+
+it('gives back on a store that adds nothing below zero', function () {
+    // Memcached's increment takes no negative number
+    Cache::extend('strict', fn () => Cache::repository(new class extends ArrayStore
+    {
+        public function increment($key, $value = 1)
+        {
+            return $value < 0 ? throw new LogicException('not below zero') : parent::increment($key, $value);
+        }
+
+        public function decrement($key, $value = 1)
+        {
+            return parent::increment($key, -$value);
+        }
+    }));
+    config(['cache.stores.strict' => ['driver' => 'strict'], 'cache.limiter' => 'strict', 'hata.security.sign_in_failures' => 1]);
+    app()->forgetInstance(RateLimiter::class);
+    app()->forgetInstance(GuestLimits::class);
+
+    $request = Request::create('/', server: ['REMOTE_ADDR' => '203.0.113.7']);
+
+    foreach (range(1, 3) as $i) {
+        expect(app(GuestLimits::class)->signIn($request))->toBeNull();
+        app(GuestLimits::class)->giveBackSignIn($request);
+    }
+
+    expect(app(GuestLimits::class)->signIn($request))->toBeNull()->and(app(GuestLimits::class)->signIn($request))->not->toBeNull();
+});
+
+it('gives back nothing when the hour has ended meanwhile', function () {
+    config(['hata.security.sign_in_failures' => 1]);
+    $request = Request::create('/', server: ['REMOTE_ADDR' => '203.0.113.7']);
+    $limits = app(GuestLimits::class);
+
+    expect($limits->signIn($request))->toBeNull();
+    $this->travel(11)->minutes();
+    $limits->giveBackSignIn($request);
+
+    expect($limits->signIn($request))->toBeNull()->and($limits->signIn($request))->not->toBeNull();
+});

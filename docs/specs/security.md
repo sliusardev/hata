@@ -30,6 +30,13 @@ sent forms get the same number; with 0 they are not limited either.
 - What is refused is not counted: a limit raised in the admin works at once. The visitor's own limit is looked at first, so one
   visitor does not use up the site's ceiling.
 - A request for a reset counts whether the mailbox is known or not, and is refused with the same words.
+- **The site's ceiling of resets holds for admins too**, with no exception (the owner's decision, 2026-12-28): an answer that differs would reveal whose email is an admin's.
+  An admin still signs in with the password or a passkey, and the limit can be raised on the State page.
+- **The trail of the resets.** Each request that was let through is counted as `reset_request` with the visitor's address (never the email asked for), since a flood from many networks reaches the ceiling
+  with nobody over a limit of their own. Letters of confirmation asked for again share the ceiling and leave no such row: their accounts are among the Sign-ups, with their addresses.
+- **A corrected address** has one more limit, 6 attempts a minute for an account (`throttle:hata-correct-email`, as many as Fortify allows for the letter asked for again): the page says whether an address is
+  taken, and would tell it without end. Over it: the message on the page, 429.
+- **Giving back** uses the store's own `decrement()`, atomic wherever the store's is, and not the limiter's, which adds −1 and which Memcached is thought to refuse. Not tried on a real Memcached.
 - **Over a limit** the same page is drawn with the message under the email and what was typed (never the password), as 429. A
   request that wants JSON gets 429 with `errors.email` (`Hata\Http\RefusedForm`).
 - **The cache is down:** nothing is counted, the person goes on, the log has a warning without the store's address. (Laravel's own
@@ -37,7 +44,7 @@ sent forms get the same number; with 0 they are not limited either.
 - **At a ceiling of the site** `AttackNotice` tells the people (below).
 - **Behind a proxy or a CDN** set Laravel's trusted proxies (`$middleware->trustProxies(at: …)` in `bootstrap/app.php`), or all visitors are one. The State
   page warns when a request brings `X-Forwarded-For`, `Forwarded`, `X-Real-IP` or `CF-Connecting-IP` from an address that is not trusted.
-- **Cost:** a few cache operations when one of the three forms is sent; nothing on any other page.
+- **Cost:** a few cache operations when one of the three forms is sent, and one written row for a reset; nothing on any other page.
 
 ## The trap
 
@@ -69,13 +76,17 @@ also for whom the letter never reaches.
   let in who was asked. One query a request, only for a user without a confirmed email. With no table yet, everybody enters.
 - A site that replaces `CreateNewUser` with its own action calls `SignUp::record($user, $ip)` in it, or nobody is asked, the Sign-ups page does not list them and the clean-up never sees them.
 - **Until then** the account's pages, every panel and Fortify's two-factor and passkey routes (`HoldUnconfirmedUsers`) lead to the notice
-  page; a script gets 403. A passkey left by a stranger would open the account after the address's owner took it over with a new password.
+  page; a script gets 403. Two-factor set up before the address is known to be the user's would lock its owner out, and a passkey would let its maker back in.
   `EnsureEmailIsVerified` is one of Livewire's persistent middleware, so a page left open stops as well.
 - **The notice page** (`verification.notice`, view `auth/verify-email`): send the email again, correct the address, sign out. Correcting
   (`POST /email/verify/address`, `verification.address`, `CorrectEmailController`) asks for the password and sends to the new address; a letter it could not send is
   said there, and so is one asked for again (`GuardGuestForms` sends it itself; JSON gets 503).
 - **The link** confirms only the address it was sent to: `markEmailAsVerified()` writes on the condition that the address is still the same,
   and the correction locks the row, so a link followed at the same moment never confirms the new address.
+- **Taking an account over.** Whoever owns the address may set a new password through "Forgot password", though a stranger made the account: with an address of their own, confirmed, with a passkey added, and then
+  changed to the victim's. So `ResetUserPassword` deletes the passkeys and the two-factor of an account whose email is not confirmed (`hasConfirmedEmail()`), in the transaction of the password. **Not for staff**
+  (`UnconfirmedAccounts::isStaff()`: a role other than the one of new users, or a permission of its own): an admin made by a command may have no confirmed email, and must not lose two-factor to whoever reads the mailbox. The
+  stranger's open sessions and "remember me" end with the password (decision 134), and a changed address waits nowhere: it is stored at once, and a link sent to an earlier one confirms nothing.
 - **The letter** is Laravel's `VerifyEmail` in the user's language and in the frame of the reset letter; the words of both and of
   the frame are `hata::auth.mail`, through `VendorTranslations`. `ConfirmationLetter` sends it after a sign-up, once, with or without
   Laravel's listener; when the mail server fails the account stays and the log has a warning.
@@ -84,15 +95,15 @@ also for whom the letter never reaches.
 ### Accounts that never confirm
 
 `hata:users-prune-unconfirmed`, daily, deletes them after `hata.security.unconfirmed_days` (7; 0 keeps them), counted from the
-sign-up or the last corrected address, through the users' own delete (`DeleteOwnAccount`), and writes one event. `Hata\Security\UnconfirmedAccounts`
+sign-up, the last corrected address or the end of the last pause of the mail, through the users' own delete (`DeleteOwnAccount`), and writes one event. `Hata\Security\UnconfirmedAccounts`
 (`query()`, `delete(SignUp): bool`) looks again under a lock and keeps an account that:
 
 - confirmed any address, ever;
 - has a role other than the one of new users, or a permission of its own;
-- is named by an entry, a media file, or a row of any table whose foreign key points at the users: the site's orders too. A table that keeps a
+- is named by an entry, a media file, or a row of any table whose foreign key, of one column or several, points at the users: the site's orders too. A table that keeps a
   user's id **without a foreign key** is not seen: a package whose rows must keep their user declares one.
 
-An account that cannot be deleted stays, with a warning in the log, and the rest go on. While the switch is off nothing is deleted by the command. By hand the same is done from the Sign-ups page.
+An account that cannot be deleted stays, with a warning in the log, and the rest go on. While the switch is off, or the mail is paused (nobody can confirm then), nothing is deleted by the command. By hand the same is done from the Sign-ups page.
 
 ## The pause of the mail
 
@@ -125,8 +136,10 @@ locked out. The limits of "Forgot password" count the second as ever.
 next one set, so the minute's command does not meet them ([channels](channels.md)). `waiting()` counts them as `ChannelMail` (the forms) and `LetterMail` (the outbox), and
 deleting such a kind makes them `failed`, where "Send again" works. The other channels go on.
 
+**Accounts not confirmed** are not deleted by the command during a pause, and `off()` moves `sign_ups.updated_at` of every one of them to now, in its transaction, so their days count anew. (The Sign-ups page shows `created_at`.)
+
 **Releasing.** `hata:mail-release` every minute: `security.mails_per_minute` letters (60, at least 1), the oldest first, and before each it looks whether the mail
-is paused again. The command is scheduled `onOneServer()`, so several servers share the pace when they share the cache store; with a cache of its own each sends that many. Without cron nothing goes. The deliveries go at the pace of `hata:deliver`, beside these.
+is paused again. The command is scheduled `onOneServer()`, so several servers share the pace when they share the cache store; with a cache of its own each sends that many. Without cron nothing goes. The deliveries go at the pace of `hata:deliver`, beside these. When the table cannot be read (a site not migrated yet) the command warns, there and in the log, and does not fail.
 
 - **Mark, send, delete.** A letter is claimed by one conditional update, so two processes send it once. A process killed between the mark and the delete leaves
   a letter that may or may not have gone: after 10 minutes it is `failed` ("may have gone") and **not** sent again. The other order would send it twice.
@@ -151,7 +164,7 @@ language), `ip`, `hour`, `count`, `user_id`, `data` (JSON), `last_at`. Unique: `
 
 `Hata\Security\SecurityLog`:
 
-- `count(SecurityEventType $type, ?string $ip)`: what visitors repeat (a limit reached, a caught bot): one row an hour for a kind
+- `count(SecurityEventType $type, ?string $ip)`: what visitors repeat (a limit reached, a caught bot, and `reset_request`, which is no refusal and is not in the number of refusals): one row an hour for a kind
   and an address, with its `count`. An IPv6 visitor is written as its network (`2001:db8:1:1::/64`), a site's ceiling with
   an empty `ip`.
 - `add(SecurityEventType $type, ?HataUser $by, array $data = [])`: what somebody did, or a command (null): a row of its own, `hour`
@@ -175,6 +188,7 @@ Table `blocked_addresses`, model `BlockedAddress`: `network` (unique, written in
 
 **What a request reads** is a copy in the stored-only setting `security_blocklist` (network => when it ends, 0 for good), so it costs no query. The table is the
 truth: each change writes the copy anew in its transaction, under a lock on the copy's row, so two admins at once lose nothing. A block ends by the clock, with no command.
+Under Octane the settings are kept for the life of the process, so a new block, as any setting, works in the other workers only once they are restarted (`octane:reload`).
 
 **`RefuseBlockedAddresses`** is a global middleware, the last of them: after Laravel's `TrustProxies`, which tells the visitor from the proxy, and before a session, a route
 or a view. The answer is `403` with the text `Forbidden`, everywhere. What cannot be read (no table, a broken value, no cache) refuses nobody. Files the web server gives by itself
@@ -187,7 +201,7 @@ are not refused, nor is this a protection from DDoS: the request still reaches P
 ## The notice of an attack
 
 When a ceiling of the whole site refuses somebody, `Hata\Security\AttackNotice` tells of it, at most once an hour for each ceiling: the bell of everyone with `security.manage`, with buttons to
-the events and to the pause, and the channels chosen on the State page (the stored-only setting `security_notice_channels`, ids as text). The event is the deliverable ([channels](channels.md)), `security.sign_up_ceiling` or
+the addresses (for resets the tab "Busiest addresses" of the events, for sign-ups the Sign-ups page) and to the pause, and the channels chosen on the State page (the stored-only setting `security_notice_channels`, ids as text). The event is the deliverable ([channels](channels.md)), `security.sign_up_ceiling` or
 `security.reset_ceiling` in a webhook, and its link leads to the State page. The channels are sent to after the answer and tried again as any delivery is; what fails is a warning in the log, never the visitor's trouble.
 An email channel cannot deliver while the mail is paused, and the choice says so. With a cache that is down there is no ceiling and no notice.
 
@@ -199,7 +213,7 @@ asks for it on the server. Both are reserved: no role has them until a super adm
 | Tab | Page, key | Address | |
 |---|---|---|---|
 | State | `SecurityStatePage`, `security-state` | `state` | numbers of the last hour and day; pause and resume; the switch of public registration; failed letters; the limits; the channels of the notice; the warning of an untrusted proxy |
-| Events | `SecurityEventsPage`, `security-events` | `events` | filters by kind and time; **Block** on a row with an address |
+| Events | `SecurityEventsPage`, `security-events` | `events` | the tab **Busiest addresses of the last day** (`?tab=busiest`): the rows with an address, the largest count first, an IPv6 network as one; filters by kind and time; **Block** on a row with an address |
 | Blocked addresses | `BlockedAddressesPage`, `blocked-addresses` | `blocked` | the blocks that have not ended; **Block**, **Unblock** |
 | Sign-ups | `SignUpsPage`, `sign-ups` | `sign-ups` | who signed up themselves; filters by state and time, "Only from this address"; **Block**; **Delete unconfirmed** |
 
@@ -207,12 +221,12 @@ asks for it on the server. Both are reserved: no role has them until a super adm
   settings → Access: whoever has `security.manage` may turn it without `settings.edit`.
 - **Resume** shows what waits by kind. Nothing is ticked: all is sent. A ticked kind is deleted, and under each stands how many letters that is.
 - **Block** opens a dialog filled with the row's address as it is stored (an IPv6 visitor's /64), a term (an hour, a day, a month, for good; a day at first) and a reason. It is not offered for an address that is blocked.
-- **Delete unconfirmed** takes the accounts that never confirmed, from the time and the address the list shows, and only through `UnconfirmedAccounts::delete()`, so staff and whoever something hangs on stay. The question says how many; the end says how many
+- **Delete unconfirmed** takes the accounts that never confirmed, from the time and the address the list shows, and only through `UnconfirmedAccounts::delete()`, so staff and whoever something hangs on stay. The question says how many; while the mail is paused it adds that these people could not confirm; the end says how many
   were deleted and how many kept. It goes in steps of 8 seconds, each a request the page asks for by itself, so thousands time nothing out; closing the page stops it, and it may be started again. What it covers is fixed when it is confirmed: who signs up later stays. Each step that deleted anything is an event.
 
 **Cost:** State: a query for the channels, two or three for the letters, one for who paused, four for the numbers (after the page, lazily). The lists: one query with the users, and the count.
 
 ## Tests
 
-`tests/Feature/Security/{GuestLimitsTest,SecurityLogTest,ConfirmedEmailsTest,PruneUnconfirmedUsersTest,MailPauseTest,BlocklistTest,AttackNoticeTest,SecurityPagesTest}.php`,
+`tests/Feature/Security/{GuestLimitsTest,SecurityLogTest,ConfirmedEmailsTest,PruneUnconfirmedUsersTest,MailPauseTest,BlocklistTest,AttackNoticeTest,SecurityPagesTest,TakenOverAccountTest}.php`,
 `tests/Feature/Auth/EmailVerificationTest.php`; in a browser `tests/Browser/{AuthPageTest,SecurityPageTest}.php`.

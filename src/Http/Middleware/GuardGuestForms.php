@@ -83,9 +83,13 @@ class GuardGuestForms
      */
     private function reset(Request $request, Closure $next): Response
     {
-        $refusal = $this->limits->reset($request);
+        if (($refusal = $this->limits->reset($request)) !== null) {
+            return RefusedForm::answer($request, RequestPasswordResetLinkViewResponse::class, $refusal);
+        }
 
-        return $refusal === null ? $next($request) : RefusedForm::answer($request, RequestPasswordResetLinkViewResponse::class, $refusal);
+        $this->log->count(SecurityEventType::ResetRequest, $request->ip());
+
+        return $next($request);
     }
 
     /**

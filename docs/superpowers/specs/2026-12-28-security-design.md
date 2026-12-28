@@ -144,3 +144,10 @@ None that stop the work; the numbers above are first guesses, all changeable in 
 - 2026-12-28, the page: it is called "Site security" (`/admin/site-security`), as "Security" is the account's own page. The clean-up runs in steps of a few seconds. The notice in the bell
   leads to the events, and "Block" is one press on an event's row: a ceiling of the site has no address of its own to block.
 - 2026-12-28, the page: failed letters are listed by kind, with "Try again" and "Delete"; an admin who may edit a user can confirm their email by hand.
+- 2026-12-28, final review: a new password through "Forgot password" removes the passkeys and the two-factor of an account whose email is not confirmed, staff excepted: a stranger could
+  confirm an own address, add a passkey, change the address to the victim's and keep a key to the account.
+- 2026-12-28, final review: unconfirmed accounts are not deleted while the mail is paused, and their days count anew after it. A foreign key of several columns keeps its account too.
+- 2026-12-28, final review: resets that were let through are events too (`reset_request`), and the events have a tab of the busiest addresses, where the notice leads; for sign-ups it leads to the Sign-ups page.
+- 2026-12-28, final review: correcting an address is limited to 6 attempts a minute. What does not count is given back by the store's own `decrement()`.
+- 2026-12-28, decided by the owner: the site's ceiling of resets holds for admins too, with no exception. An answer that differs would reveal whose email is an admin's; an admin still signs in with the password or a
+  passkey, and the limit can be raised on the page. (During a pause an admin's reset letter still goes: that shows in no answer.)

@@ -7,6 +7,7 @@ use Hata\Exceptions\ProtectedActionException;
 use Hata\Models\SignUp;
 use Hata\Notifications\Notification;
 use Hata\Pages\Page;
+use Hata\Security\MailPause;
 use Hata\Security\SecurityEventType;
 use Hata\Security\SecurityLog;
 use Hata\Security\UnconfirmedAccounts;
@@ -167,7 +168,7 @@ final class SignUpsPage extends Page
                 ->visible(fn (): bool => $this->cleaning === null && $this->toCleanUp($this->span(), $this->address)->exists())
                 ->requiresConfirmation()
                 ->modalHeading('hata::security.sign_ups.clean_up.heading')
-                ->modalDescription(fn (): string => trans_choice('hata::security.sign_ups.clean_up.question', $this->toCleanUp($this->span(), $this->address)->count()).' '.__('hata::security.sign_ups.clean_up.spares'))
+                ->modalDescription(fn (): string => trans_choice('hata::security.sign_ups.clean_up.question', $this->toCleanUp($this->span(), $this->address)->count()).' '.__('hata::security.sign_ups.clean_up.spares').(app(MailPause::class)->isOn() ? ' '.__('hata::security.sign_ups.clean_up.paused') : ''))
                 ->modalSubmitActionLabel('hata::security.sign_ups.clean_up.action')
                 ->action(function (): void {
                     $since = $this->span();

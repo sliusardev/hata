@@ -5,6 +5,7 @@ namespace Hata\Security;
 use Hata\Actions\Action;
 use Hata\Channels\Deliveries;
 use Hata\Hata;
+use Hata\Livewire\Admin\Security\SecurityEventsPage;
 use Hata\Models\ChannelConnection;
 use Hata\Models\SecurityEvent;
 use Hata\Notifications\Notification;
@@ -58,7 +59,10 @@ final class AttackNotice
                 ->icon('shield-exclamation')
                 ->danger()
                 ->actions([
-                    Action::make('events')->label((string) __('hata::security.notice.events', locale: $locale))->url(self::url('security-events'))->markAsRead(),
+                    // where the addresses are: sign-ups are a list of their own
+                    $type === SecurityEventType::SignUpCeiling
+                        ? Action::make('signUps')->label((string) __('hata::security.notice.sign_ups', locale: $locale))->url(self::url('sign-ups'))->markAsRead()
+                        : Action::make('events')->label((string) __('hata::security.notice.events', locale: $locale))->url(self::url('security-events', ['tab' => SecurityEventsPage::BUSIEST]))->markAsRead(),
                     Action::make('pause')->label((string) __('hata::security.notice.pause', locale: $locale))->url(self::url('security-state'))->markAsRead(),
                 ])
                 ->sendToDatabase($user);
@@ -81,9 +85,12 @@ final class AttackNotice
         $this->deliveries->dispatch($event);
     }
 
-    private static function url(string $page): string
+    /**
+     * @param  array<string, string>  $query
+     */
+    private static function url(string $page, array $query = []): string
     {
-        return Hata::panel('admin')->route('pages.'.$page, absolute: false);
+        return Hata::panel('admin')->route('pages.'.$page, $query, absolute: false);
     }
 
     /**

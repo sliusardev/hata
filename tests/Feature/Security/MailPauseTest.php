@@ -26,6 +26,7 @@ use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\QueryException;
 use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Mail\Mailable;
@@ -604,4 +605,41 @@ it('tells a person that the letter asked for again could not be sent', function 
 
     $this->post(route('verification.send'))->assertRedirect(route('verification.notice'))->assertSessionHasErrors(['email' => __('hata::auth.verify_email.not_sent')]);
     $this->postJson(route('verification.send'))->assertStatus(503)->assertJsonValidationErrors('email');
+});
+
+it('goes on without its table, on a site that is not migrated yet', function () {
+    Log::spy();
+    $before = HeldMail::query()->toBase()->from;
+    DB::connection()->beforeExecuting(function (string $query) use ($before): void {
+        if (str_contains($query, $before)) {
+            throw new QueryException('test', $query, [], new PDOException('the secret of the store'));
+        }
+    });
+
+    $this->artisan('hata:mail-release')->assertSuccessful();
+
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $text, array $context): bool => ! str_contains($text.json_encode($context), 'secret'));
+});
+
+it('holds and sends a letter of a failover mailer through the whole of it', function () {
+    Mail::extend('broken', fn (): AbstractTransport => new class extends AbstractTransport
+    {
+        protected function doSend(SentMessage $message): void
+        {
+            throw new TransportException('down');
+        }
+
+        public function __toString(): string
+        {
+            return 'broken';
+        }
+    });
+    config(['mail.mailers.broken' => ['transport' => 'broken'], 'mail.mailers.both' => ['transport' => 'failover', 'mailers' => ['broken', 'spy'], 'retry_after' => 60]]);
+    $pause = pauseMail();
+
+    mailRaw('One', 'both');
+    expect(SpyTransport::$subjects)->toBe([])->and(HeldMail::query()->sole()->mailer)->toBe('both');
+
+    $pause->off(null);
+    expect(releaseMail())->toBe(1)->and(SpyTransport::$subjects)->toBe(['One'])->and(HeldMail::query()->count())->toBe(0);
 });

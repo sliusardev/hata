@@ -2,6 +2,7 @@
 
 namespace Hata\Console\Commands;
 
+use Hata\Security\MailPause;
 use Hata\Security\SecurityEventType;
 use Hata\Security\SecurityLog;
 use Hata\Security\UnconfirmedAccounts;
@@ -17,7 +18,7 @@ class PruneUnconfirmedUsers extends Command
 {
     public const int MAX_DAYS = 365;
 
-    public function handle(UnconfirmedAccounts $accounts, SecurityLog $log): int
+    public function handle(UnconfirmedAccounts $accounts, SecurityLog $log, MailPause $pause): int
     {
         $days = filter_var(config('hata.security.unconfirmed_days'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => self::MAX_DAYS]]);
 
@@ -30,6 +31,13 @@ class PruneUnconfirmedUsers extends Command
         // switched off, maybe since the mail does not work: then it is not the people's fault
         if ($days === 0 || config('hata.panel.registration_confirms_email') !== true) {
             $this->components->info('Unconfirmed accounts are kept.');
+
+            return self::SUCCESS;
+        }
+
+        // nobody can confirm: the letters wait
+        if ($pause->isOnNow()) {
+            $this->components->info('The mail is paused: unconfirmed accounts are kept.');
 
             return self::SUCCESS;
         }

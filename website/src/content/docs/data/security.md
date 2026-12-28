@@ -14,7 +14,10 @@ role has them at the start.
 1. A notice comes to the bell, and to the channels you chose. Open **Site security**.
 2. **Pause the mail.** No letter leaves the site from this moment. They are kept, not lost.
 3. If people do not need to sign up right now, turn **Public registration** off and save. Whoever has an account still signs in.
-4. Open **Events** and find the address with the most refusals. **Block** it, for a day at first.
+4. Find who does it, and **Block** the address, for a day at first:
+   - too many sign-ups: **Sign-ups** lists the address of each one;
+   - too many password resets: **Events → Busiest addresses of the last day**, the most active first. A flood often comes from many addresses with a few requests each. When they look alike, block the network they share
+     (`203.0.113.0/24` for `203.0.113.7` and `203.0.113.90`). When they do not, blocking helps little: raise "Password resets… on the whole site an hour" on **State**, so that real people get their letters again.
 5. Open **Sign-ups**, choose the last hour or day, and press **Delete unconfirmed**. Staff, and whoever has an order, stay.
 6. Come back to **State** and press **Resume the mail**. Tick "Confirm the email" if its letters are for the robot's accounts: they are deleted, the rest are sent.
 7. Turn registration on again.
@@ -31,9 +34,12 @@ Choose the channels of the notice beforehand, and one of them a messenger: an em
 
 The numbers are fields of **State**; 0 is no limit. A site that expects many sign-ups, after an advertisement for example, raises the second column first.
 
+The limit of password resets for the whole site holds for admins too: a different answer would tell a stranger whose email is an admin's. An admin who meets it signs in with the password or a passkey and raises the
+limit on **State**. Whoever remembers neither asks a colleague who manages security to raise it, or waits until the hour ends.
+
 ## Confirmed emails
 
-**Site settings → Access → New users confirm their email.** Whoever signs up gets a letter with a link and enters after following it. Accounts that never do are deleted after 7 days.
+**Site settings → Access → New users confirm their email.** Whoever signs up gets a letter with a link and enters after following it. Accounts that never do are deleted after 7 days; a pause of the mail starts the days anew.
 People who had an account before are not asked. When the letter never comes, open the user's "⋮" in **Users** and choose **Confirm the email**.
 
 In code, show what belongs to an address (orders, for example) only to a user whose email is known to be theirs:

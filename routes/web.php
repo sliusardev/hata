@@ -50,7 +50,7 @@ Route::middleware(['auth', 'verified', 'signed'])->group(function () {
 /*
 | Fortify's notice page also corrects a mistyped address, before it was confirmed.
 */
-Route::post('email/verify/address', CorrectEmailController::class)->middleware('auth')->name('verification.address');
+Route::post('email/verify/address', CorrectEmailController::class)->middleware(['auth', 'throttle:hata-correct-email'])->name('verification.address');
 
 /*
 | Fortify's "home" path. Sends the user to the first panel, in config order, they may enter (the admin for an admin),

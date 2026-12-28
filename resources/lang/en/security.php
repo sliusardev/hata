@@ -9,6 +9,7 @@ return [
     'events' => [
         'sign_up_limit' => 'Too many sign-ups from one visitor',
         'sign_up_ceiling' => 'Too many sign-ups on the site',
+        'reset_request' => 'A password reset was asked for',
         'reset_limit' => 'Too many password resets from one visitor',
         'reset_ceiling' => 'Too many password resets and confirmation emails on the site',
         'confirm_limit' => 'Too many confirmation emails asked for by one account',
@@ -31,6 +32,7 @@ return [
         'reset_limit' => 'Too many password reset requests from your address. Please try again in an hour.',
         'reset_ceiling' => 'We cannot send emails right now. Please try again in an hour.',
         'confirm_limit' => 'Too many emails asked for. Please try again in an hour.',
+        'correct_limit' => 'Too many attempts. Please try again in a minute.',
         'sign_in_limit' => 'Too many failed attempts to log in from your address. Please try again in 10 minutes.',
     ],
 
@@ -129,8 +131,9 @@ return [
         'description' => 'When a limit of the whole site is reached, everyone who may manage security gets a notice in the bell, at most once an hour.',
         'channels' => 'Send it to these channels too',
         'no_channels' => 'No channels are connected yet.',
-        'body' => 'The site refuses more until the hour ends. See where the requests come from, block the address, or pause the mail.',
-        'events' => 'See the events',
+        'body' => 'The site refuses more until the hour ends. See where the requests come from, block an address or its network, or pause the mail.',
+        'events' => 'See the addresses',
+        'sign_ups' => 'See the sign-ups',
         'pause' => 'Pause the mail',
         'site' => 'Site',
         'what' => 'What to do',
@@ -150,6 +153,10 @@ return [
 
     'events_page' => [
         'title' => 'Events',
+        'tabs' => [
+            'all' => 'All',
+            'busiest' => 'Busiest addresses of the last day',
+        ],
         'what' => 'What happened',
         'address' => 'Address',
         'who' => 'Who',
@@ -226,6 +233,7 @@ return [
             'heading' => 'Delete the accounts that never confirmed?',
             'question' => '{0} There is no unconfirmed account for the time and the address of the list.|{1} :count account of the time and the address of the list never confirmed its email. It will be deleted for good.|[2,*] :count accounts of the time and the address of the list never confirmed their email. They will be deleted for good.',
             'spares' => 'Staff and whoever has an order or any other record stay.',
+            'paused' => 'The mail is paused, so these people could not confirm: their letters wait.',
             'running' => 'Deleting the accounts. Keep this page open.',
             'progress' => ':done of :total',
             'deleted' => '{0} No account was deleted|{1} :count account deleted|[2,*] :count accounts deleted',

@@ -9,6 +9,7 @@ use Hata\Tables\Columns\TextColumn;
 use Hata\Tables\Columns\ViewColumn;
 use Hata\Tables\Filters\DateFilter;
 use Hata\Tables\Filters\SelectFilter;
+use Hata\Tables\Tab;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
@@ -18,6 +19,11 @@ use Illuminate\Database\Eloquent\Model;
  */
 final class SecurityEventsPage extends Page
 {
+    /**
+     * The tab of the visitors' addresses of the last day, the most repeated first.
+     */
+    public const string BUSIEST = 'busiest';
+
     public static string $model = SecurityEvent::class;
 
     public function title(): string
@@ -57,7 +63,16 @@ final class SecurityEventsPage extends Page
 
     public function defaultSort(): array
     {
-        return ['last_at', 'desc'];
+        return [$this->openTabKey() === self::BUSIEST ? 'count' : 'last_at', 'desc'];
+    }
+
+    public function getTabs(): array
+    {
+        return [
+            'all' => Tab::make('hata::security.events_page.tabs.all'),
+            self::BUSIEST => Tab::make('hata::security.events_page.tabs.busiest')
+                ->modifyQueryUsing(fn (Builder $query) => $query->where('ip', '!=', '')->where('last_at', '>', now()->subDay())),
+        ];
     }
 
     public function table(): array

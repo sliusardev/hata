@@ -9,6 +9,8 @@ enum SecurityEventType: string
 {
     case SignUpLimit = 'sign_up_limit';
     case SignUpCeiling = 'sign_up_ceiling';
+    /** No refusal: the trail to whoever used up the site's ceiling. */
+    case ResetRequest = 'reset_request';
     case ResetLimit = 'reset_limit';
     case ResetCeiling = 'reset_ceiling';
     case ConfirmLimit = 'confirm_limit';

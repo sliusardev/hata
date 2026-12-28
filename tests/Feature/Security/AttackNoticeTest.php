@@ -7,6 +7,8 @@ use Hata\Hata;
 use Hata\Models\ChannelConnection;
 use Hata\Models\ChannelDelivery;
 use Hata\Models\SecurityEvent;
+use Hata\Security\AttackNotice;
+use Hata\Security\SecurityEventType;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Testing\TestResponse;
@@ -49,7 +51,7 @@ it('tells the bell of who manages security, once an hour', function () {
     expect($this->chief->notifications()->count())->toBe(1)->and($manager->notifications()->count())->toBe(1)->and($viewer->notifications()->count())->toBe(0);
 
     $notice = json_encode($manager->notifications()->first()->data, JSON_UNESCAPED_SLASHES);
-    expect($notice)->toContain('/site-security/events')->toContain('/site-security/state');
+    expect($notice)->toContain('/site-security/events?tab=busiest')->toContain('/site-security/state');
 
     $this->travel(45)->minutes();
     floodResets();
@@ -109,4 +111,10 @@ it('is not sent by a visitor\'s own limit', function () {
     floodResets()->assertStatus(429);
 
     expect($this->chief->notifications()->count())->toBe(0);
+});
+
+it('leads from too many sign-ups to the sign-ups', function () {
+    app(AttackNotice::class)->send(SecurityEventType::SignUpCeiling);
+
+    expect(json_encode($this->chief->notifications()->sole()->data, JSON_UNESCAPED_SLASHES))->toContain('/site-security/sign-ups')->not->toContain('/site-security/events');
 });

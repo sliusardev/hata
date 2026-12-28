@@ -6,6 +6,7 @@ use Hata\Contracts\HataUser;
 use Hata\Inbox\MaskedIp;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -170,14 +171,17 @@ final class GuestLimits
     }
 
     /**
+     * By the store's own `decrement()`: the limiter's adds a number below zero, which not every store takes. Nothing when the
+     * time has ended meanwhile, or the next one would begin with a gift.
+     *
      * @param  list<Counter>  $counters
      */
     private function giveBack(array $counters): void
     {
         $this->counting(function () use ($counters): null {
             foreach ($counters as $counter) {
-                if ($counter['max'] > 0) {
-                    $this->limiter->decrement($counter['key'], $counter['seconds']);
+                if ($counter['max'] > 0 && $this->limiter->attempts($counter['key']) > 0) {
+                    Cache::store(config('cache.limiter'))->decrement($this->limiter->cleanRateLimiterKey($counter['key']));
                 }
             }
 

@@ -206,6 +206,25 @@ describe('a mistyped address', function () {
         Notification::assertSentToTimes($user, VerifyEmail::class, 1);
     });
 
+    it('does not tell without end which addresses have an account', function () {
+        User::factory()->create(['email' => 'taken@example.com']);
+        unconfirmed();
+
+        foreach (range(1, 6) as $i) {
+            correctEmail('taken@example.com')->assertSessionHasErrors('email');
+        }
+
+        foreach (['taken@example.com', 'free@example.com'] as $email) {
+            correctEmail($email)->assertStatus(429)->assertSee(__('hata::security.refused.correct_limit'))->assertDontSee(__('validation.unique', ['attribute' => __('hata::common.fields.email_address')]));
+        }
+
+        $this->postJson(route('verification.address'), ['email' => 'free@example.com', 'current_password' => 'password'])->assertStatus(429)->assertJsonValidationErrors('email');
+        expect(User::query()->where('email', 'free@example.com')->exists())->toBeFalse();
+
+        $this->travel(61)->seconds();
+        correctEmail('free@example.com')->assertRedirect(route('verification.notice'));
+    });
+
     it('is not for who is in already', function () {
         $this->actingAs($user = User::factory()->unverified()->create());
 

@@ -5,6 +5,7 @@ use Hata\Models\Entry;
 use Hata\Models\Media;
 use Hata\Models\SecurityEvent;
 use Hata\Models\SignUp;
+use Hata\Security\MailPause;
 use Hata\Security\SecurityEventType;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Schema\Blueprint;
@@ -131,3 +132,47 @@ it('forgets the address of a sign-up after thirty days, and only it', function (
     expect(SignUp::query()->orderBy('id')->pluck('ip')->all())->toBe([null, '203.0.113.7'])
         ->and(SignUp::query()->orderBy('id')->first()->updated_at->isBefore(now()->subDays(30)))->toBeTrue();
 });
+
+it('deletes nobody while the mail is paused, and counts the days anew after it', function () {
+    $waiting = signedUp(8);
+    $done = signedUp(8, ['confirmed_at' => now()->subDays(8)]);
+    $signedUpAt = SignUp::query()->where('user_id', $waiting->id)->sole()->created_at;
+    app(MailPause::class)->on(null);
+
+    pruneUnconfirmed();
+    expect(User::query()->count())->toBe(2);
+
+    app(MailPause::class)->off(null);
+    pruneUnconfirmed();
+    expect(User::query()->count())->toBe(2)
+        // the Sign-ups page shows and filters by this one
+        ->and(SignUp::query()->where('user_id', $waiting->id)->sole()->created_at->equalTo($signedUpAt))->toBeTrue()
+        ->and(SignUp::query()->where('user_id', $done->id)->sole()->updated_at->isBefore(now()->subDays(7)))->toBeTrue();
+
+    $this->travel(8)->days();
+    pruneUnconfirmed();
+    expect(User::query()->pluck('id')->all())->toBe([$done->id]);
+});
+
+it('keeps who is named by one column of a wider foreign key, or by the email', function (array $columns) {
+    Schema::table('users', fn (Blueprint $table) => $table->unique(['email', 'id'], 'fixture_users_unique'));
+    Schema::create('fixture_orders', function (Blueprint $table) use ($columns) {
+        $table->id();
+        $table->string('buyer_email');
+        $table->unsignedBigInteger('buyer_id');
+        $table->foreign(array_map(fn (string $column): string => 'buyer_'.$column, $columns))->references($columns)->on('users')->cascadeOnDelete();
+    });
+
+    try {
+        $buyer = signedUp();
+        signedUp();
+        DB::table('fixture_orders')->insert(['buyer_id' => $buyer->id, 'buyer_email' => $buyer->email]);
+
+        pruneUnconfirmed();
+
+        expect(User::query()->pluck('id')->all())->toBe([$buyer->id])->and(DB::table('fixture_orders')->count())->toBe(1);
+    } finally {
+        Schema::drop('fixture_orders');
+        Schema::table('users', fn (Blueprint $table) => $table->dropUnique('fixture_users_unique'));
+    }
+})->with([[['email', 'id']], [['email']]]);
