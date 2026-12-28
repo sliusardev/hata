@@ -1,6 +1,6 @@
 # Security: open sign-up without floods, and a pause for the site's mail
 
-Date: 2026-12-28. Target: v0.47.0 (all of it inside Hata), v0.48.0 (Turnstile). Status: released in v0.47.0, Turnstile **in progress**; approved by the owner
+Date: 2026-12-28. Target: v0.47.0 (all of it inside Hata), v0.48.0 (Turnstile). Status: released in v0.47.0, Turnstile in v0.48.0; approved by the owner
 2026-12-28. "Call" marks the author's decision, open to correction. Roadmap item 13.
 
 ## Intent
