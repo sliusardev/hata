@@ -262,6 +262,25 @@ TextInput::make('slug')
 Give it `requiresConfirmation()` or a `schema()` and it opens its own modal first, as any action. A theme's settings,
 a dashboard's filters and a repeater's rows take no field actions.
 
+## Lists in an action's dialog
+
+An action's `schema()` takes a `Repeater`, so a dialog can edit several rows and save them at once:
+
+```php
+use Hata\Actions\Action;
+use Hata\Forms\Components\Repeater;
+use Hata\Forms\Components\TextInput;
+
+Action::make('phones')
+    ->schema([
+        Repeater::make('phones')->schema([TextInput::make('number')->required()])->minItems(1),
+    ])
+    ->fillForm(fn (Client $record): array => ['phones' => $record->phones ?? []])
+    ->action(fn (Client $record, array $data) => $record->update(['phones' => $data['phones']]));
+```
+
+A relationship `Repeater` and a `Builder` are not accepted in a dialog; edit those on the record's own form.
+
 ## A form on a Hata page
 
 Not every screen is a model's list and form. A company profile is one row of settings: a Hata page with a form fits it

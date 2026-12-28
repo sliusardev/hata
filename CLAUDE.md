@@ -175,6 +175,7 @@ name to this index, in the same commit.
 137. Rows may belong to a group of translations (`sharedByTranslations()`), and then the group is kept
 138. A list is put in order in a mode of its own (`reorderable()`), and a package's public look (`publicView()`) ends the theme's chain
 139. Messages are declared in code (`Hata::outbox()`), their words are the admin's, layouts are files; channels belong to no module
+140. A `Repeater` works in an action's dialog; its row actions belong to the action runner
 
 ## Conventions
 
