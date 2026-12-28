@@ -10,13 +10,16 @@ use Hata\Enums\MessageStatus;
 use Hata\Hata;
 use Hata\Inbox\Contacts;
 use Hata\Inbox\Messages;
+use Hata\Inbox\Relations\SubjectOfMessage;
 use Hata\Models\Concerns\HasSearchIndex;
 use Hata\Support\Localization\ContentLocales;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
@@ -28,6 +31,8 @@ use Illuminate\Support\Str;
  * @property int $id
  * @property int $form_id
  * @property int $number
+ * @property string|null $subject_type
+ * @property int|null $subject_id the record it is about (`MessageSubject`); it stays when the record is deleted
  * @property array<array-key, string|array<array-key, mixed>> $data
  * @property MessageStatus $status
  * @property string|null $note
@@ -38,8 +43,9 @@ use Illuminate\Support\Str;
  * @property string|null $ip
  * @property Carbon|null $created_at
  * @property Carbon|null $read_at
+ * @property-read Model|null $subject
  */
-#[Fillable(['form_id', 'number', 'data', 'status', 'note', 'page_url', 'locale', 'user_agent', 'ip', 'read_at'])]
+#[Fillable(['form_id', 'number', 'subject_type', 'subject_id', 'data', 'status', 'note', 'page_url', 'locale', 'user_agent', 'ip', 'read_at'])]
 #[UseFactory(InboxMessageFactory::class)]
 class InboxMessage extends Model implements Deliverable
 {
@@ -81,6 +87,7 @@ class InboxMessage extends Model implements Deliverable
         return [
             'form_id' => 'integer',
             'number' => 'integer',
+            'subject_id' => 'integer',
             'data' => 'json:unicode',
             'status' => MessageStatus::class,
             'read_at' => 'datetime',
@@ -93,6 +100,33 @@ class InboxMessage extends Model implements Deliverable
     public function form(): BelongsTo
     {
         return $this->belongsTo(InboxForm::class, 'form_id');
+    }
+
+    /**
+     * The record it is about; null for none, one in the trash and one that is gone.
+     *
+     * @return MorphTo<Model, $this>
+     */
+    public function subject(): MorphTo
+    {
+        return $this->morphTo();
+    }
+
+    /**
+     * @template TRelatedModel of Model
+     * @template TDeclaringModel of Model
+     *
+     * @param  Builder<TRelatedModel>  $query
+     * @param  TDeclaringModel  $parent
+     * @param  string  $foreignKey
+     * @param  string|null  $ownerKey
+     * @param  string  $type
+     * @param  string  $relation
+     * @return SubjectOfMessage<TRelatedModel, TDeclaringModel>
+     */
+    protected function newMorphTo(Builder $query, Model $parent, $foreignKey, $ownerKey, $type, $relation): SubjectOfMessage
+    {
+        return new SubjectOfMessage($query, $parent, $foreignKey, $ownerKey, $type, $relation);
     }
 
     /**
@@ -111,13 +145,23 @@ class InboxMessage extends Model implements Deliverable
     }
 
     /**
-     * Who wrote, as a list shows it: the first field that was filled in, on one line, not escaped. Null when none was.
+     * Who wrote, as a list shows it, on one line, not escaped. Null when nothing was filled in.
      */
     public function senderName(): ?string
     {
-        $first = Arr::first($this->filledFields());
+        $field = $this->senderField();
 
-        return $first === null ? null : Str::limit(Str::squish($first), self::SENDER_MAX);
+        return $field === null ? null : Str::limit(Str::squish($this->filledFields()[$field]), self::SENDER_MAX);
+    }
+
+    /**
+     * The field that says who wrote: `name`, wherever it stands in the form, else the first that was filled in.
+     */
+    public function senderField(): int|string|null
+    {
+        $fields = $this->filledFields();
+
+        return isset($fields['name']) ? 'name' : array_key_first($fields);
     }
 
     /**

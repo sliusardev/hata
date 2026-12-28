@@ -1024,6 +1024,7 @@ positions (`@hataBlocks('key')`). It does not validate, parse, query or build ar
 | the site's name in the page's language | `site_name()` |
 | a field of the whole site (contacts, opening hours, a file), declared by the site | `global_field('phones')`, with a fallback `global_field('phones', '…')` ([global-fields](global-fields.md)) |
 | the address of a public form, by its key, for your own form's `action` | `hata_form_url('contact')`, empty while the site's forms are off ([inbox](inbox.md)) |
+| what record a form is about, so its messages are shown on the record in the admin | `@hataFormRecord($record)` inside the `<form>` ([inbox](inbox.md), "A message about a record") |
 | "Cookie settings", so a visitor may change their answer | `@hataConsent('classes')` in the footer; the banner is `hata::site.consent` or the theme's `consent.blade.php` (gets `$text`, `$privacyUrl`), its colours `--hata-consent-*` ([analytics](analytics.md)) |
 | a part of the site its owner may switch off | `@hataFeature('cart') … @else … @endhataFeature`, `hata_feature('cart')` ([features](features.md)) |
 

@@ -470,6 +470,7 @@ an own `form()` and `table()` ([package](package.md), "Commands").
 | Member | Meaning |
 |---|---|
 | `protected static string $relationship` | the relation method on the parent model: `hasMany`, `morphMany`, `belongsToMany`, `morphToMany` or `hasManyThrough` (`RelationKind`) |
+| `static prepareModel(Model $model): void` | called before the relation is first read: a manager that brings its relation with it gives it to the model here (`resolveRelationUsing()`), as `RecordMessagesRelationManager` does ([inbox](inbox.md)) |
 | `protected static ?string $relatedResource` | the related resource's class; null finds it by the related model (`Resources::forModel()`). A content type or a resource group (which share `Entry`) is named here |
 | `protected static ?string $title`, `$icon` | the tab's label (a translation key or text; else the site's `hata_resources.<owner key>.relations.<relationship>.label`, else the related resource's `pluralModelLabel()`, else the relationship made readable) and Flux icon (else the related resource's `navigationIcon()`) |
 | `protected static ?string $recordTitleAttribute` | the attribute that names a related record (else the related resource's title) |

@@ -1,5 +1,5 @@
 {{--
-    Where a message came from (a Placeholder in the side column of FormMessageResource): its state, form, number, time,
+    Where a message came from (a Placeholder in the side column of FormMessageResource): its state, record, form, number, time,
     page, browser and shortened IP address. The page and the browser are what the visitor's browser said: printed escaped.
     Receives $record.
 --}}
@@ -20,6 +20,12 @@
 <div class="space-y-4">
     <flux:badge size="sm" :color="$record->status->color()" data-test="message-status">{{ $record->status->label() }}</flux:badge>
     <dl class="space-y-3" data-test="message-details">
+        @if ($record->subject_id !== null)
+            <div>
+                <dt class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('hata::inbox.messages.details.subject') }}</dt>
+                <dd class="text-sm">@include('hata::partials.admin.inbox.subject-cell')</dd>
+            </div>
+        @endif
         @foreach ($rows as $row => $text)
             <div>
                 <dt class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('hata::inbox.messages.details.'.$row) }}</dt>

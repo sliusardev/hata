@@ -167,12 +167,14 @@ return [
         'label' => 'Message',
         'record' => 'Message #:number',
         'no_sender' => 'Nothing filled in',
+        'subject_gone' => 'The record is deleted',
         'nothing_filled' => 'Nothing was filled in.',
         'note_hint' => 'Only for those who work in the admin.',
         'empty' => [
             'heading' => 'No messages yet',
             'text' => 'What visitors send through your forms appears here.',
             'form_text' => 'What visitors send through this form appears here. Its address and an example of HTML are in the Edit tab.',
+            'record_text' => 'What visitors send through the forms on this record\'s page appears here.',
         ],
         'tabs' => [
             'new' => 'New',
@@ -184,6 +186,9 @@ return [
             'sender' => 'From',
             'contact' => 'Contact',
             'form' => 'Form',
+            'fields' => 'Message',
+            'status' => 'Status',
+            'subject' => 'Record',
             'number' => 'Number',
             'created_at' => 'Received',
         ],
@@ -194,6 +199,7 @@ return [
         ],
         'details' => [
             'form' => 'Form',
+            'subject' => 'Record',
             'number' => 'Number',
             'created_at' => 'Received',
             'read_at' => 'Read',

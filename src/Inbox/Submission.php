@@ -40,6 +40,11 @@ final class Submission
     public readonly bool $trapped;
 
     /**
+     * What the form says it is about (`MessageSubject`), as it came: not checked here.
+     */
+    public readonly ?string $record;
+
+    /**
      * @param  array<array-key, mixed>  $body
      */
     private function __construct(array $body)
@@ -65,6 +70,7 @@ final class Submission
 
         $this->data = $data;
         $this->trapped = $trapped;
+        $this->record = is_string($record = $body[MessageSubject::FIELD] ?? null) ? $record : null;
     }
 
     /**
