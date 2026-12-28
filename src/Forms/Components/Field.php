@@ -850,7 +850,7 @@ abstract class Field
         return match (true) {
             $this->holdsLinks() => "links to content records (Link, MenuItems), which an action's form cannot hold. Remove the field.",
             $this->isAside => "uses aside(): an action's modal has no side column. Remove aside().",
-            $this->holdsRows() && static::class !== Repeater::class => 'holds rows ('.class_basename($this)."), which an action's form cannot hold. Use a Repeater or other fields.",
+            $this->holdsRows() && ! $this instanceof Repeater => 'holds rows ('.class_basename($this)."), which an action's form cannot hold. Use a Repeater or other fields.",
             default => null,
         };
     }

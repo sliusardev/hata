@@ -307,6 +307,8 @@ trait InteractsWithActions
             return;
         }
 
+        // kept for the render, which opens the rows a failed step names (`topMountedActionForm()`)
+        $this->resolvedMountedActions[$index] = $action->arguments($mounted['arguments']);
         $steps = count($action->getSteps());
         $step = max(0, min($step, $steps - 1));
 
@@ -830,7 +832,14 @@ trait InteractsWithActions
             $action = clone ($parent?->findExtraModalFooterAction($name) ?? throw ActionNotFoundException::named($name, 'modalFooter'));
         } elseif ($context['placement'] === 'field') {
             // the field the context names, at the form's current state: anything else is not one of its actions
-            $field = $this->fieldTarget($context) ?? throw ActionNotFoundException::named($name, 'field');
+            $field = $this->fieldTarget($context);
+
+            // the dialog holding the field went stale or lost its record, and was closed saying so
+            if ($field === null && $context['form'] !== Form::STATE_PATH && ! isset($this->mountedActions[(int) substr((string) $context['form'], strlen('mountedActionsData.'))])) {
+                return null;
+            }
+
+            $field ??= throw ActionNotFoundException::named($name, 'field');
             $action = $this->prepareFieldAction(clone ($this->actionsIn('field', $context)->find($name) ?? throw ActionNotFoundException::named($name, 'field')), $context, $field);
         } else {
             // a copy of its own: the list's instance is re-pointed at every row as the table draws, and the modal is

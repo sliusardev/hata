@@ -147,3 +147,39 @@ it('opens a dialog with a collapsed() list folded', function () {
 
     expect($page->get('foldedRows'))->toHaveKey(dialogRowKey($page, 0));
 });
+
+it('opens the folded row that stops Next', function () {
+    Hata::headerActions('resources.notes')->add(
+        Action::make('wizard')->steps([
+            Step::make('one')->schema([Repeater::make('lines')->schema([TextInput::make('name')->required()])->collapsed()]),
+            Step::make('two')->schema([TextInput::make('note')]),
+        ])->fillForm(['lines' => [['name' => '']]]),
+    );
+    $page = Livewire::test('hata::admin.resources.index', ['resource' => 'notes'])->mountAction('wizard', placement: 'header');
+    $key = dialogRowKey($page, 0);
+    expect($page->get('foldedRows'))->toHaveKey($key);
+
+    $page->call('mountedActionStep', 1)->assertHasErrors(['mountedActionsData.0.lines.0.name']);
+
+    expect($page->get('foldedRows'))->not->toHaveKey($key);
+});
+
+it('says a dialog went stale, rather than failing, when a row button is pressed in it', function () {
+    Hata::headerActions('resources.notes')->add(
+        Action::make('stale')
+            ->visible(fn (): bool => Note::query()->where('title', 'Moved')->doesntExist())
+            ->staleNotificationTitle('Changed meanwhile')
+            ->schema([Repeater::make('lines')->schema([TextInput::make('name')])]),
+    );
+    $page = Livewire::test('hata::admin.resources.index', ['resource' => 'notes'])->mountAction('stale', placement: 'header');
+    Note::query()->create(['title' => 'Moved']);
+
+    dialogRowAction($page, 'add')->assertOk()->assertNotified('Changed meanwhile')->assertActionNotMounted();
+});
+
+it('takes a subclass of Repeater, and refuses a relationship one', function () {
+    $own = new class('rows') extends Repeater {};
+
+    expect($own->schema([TextInput::make('t')])->problemIn(FormPlace::Action))->toBeNull()
+        ->and(Repeater::make('specs')->relationship()->schema([TextInput::make('t')])->problemIn(FormPlace::Action))->not->toBeNull();
+});
