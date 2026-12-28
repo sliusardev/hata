@@ -270,6 +270,8 @@ describe('events', function () {
         $page = Livewire::withQueryParams(['tab' => 'busiest'])->test(SecurityEventsPage::class)
             ->assertSeeInOrder(['2001:db8:1:1::/64', '203.0.113.7', '198.51.100.1'])->assertDontSee('192.0.2.99');
         expect($page->instance()->getTableRecords()->total())->toBe(3);
+        // on a phone the count has no column of its own
+        $page->assertSeeInOrder(['2001:db8:1:1::/64 × 4', '203.0.113.7 × 2'])->assertDontSee('× 1');
         $page->assertActionVisible('block', record: SecurityEvent::query()->where('ip', '2001:db8:1:1::/64')->sole());
     });
 

@@ -213,7 +213,7 @@ asks for it on the server. Both are reserved: no role has them until a super adm
 | Tab | Page, key | Address | |
 |---|---|---|---|
 | State | `SecurityStatePage`, `security-state` | `state` | numbers of the last hour and day; pause and resume; the switch of public registration; failed letters; the limits; the channels of the notice; the warning of an untrusted proxy |
-| Events | `SecurityEventsPage`, `security-events` | `events` | the tab **Busiest addresses of the last day** (`?tab=busiest`): the rows with an address, the largest count first, an IPv6 network as one; filters by kind and time; **Block** on a row with an address |
+| Events | `SecurityEventsPage`, `security-events` | `events` | the tab **Busiest addresses of the last day** (`?tab=busiest`): the rows with an address, the largest count first, an IPv6 network as one; on a phone the address and its count (`203.0.113.7 × 12`) stand under the kind; filters by kind and time; **Block** on a row with an address |
 | Blocked addresses | `BlockedAddressesPage`, `blocked-addresses` | `blocked` | the blocks that have not ended; **Block**, **Unblock** |
 | Sign-ups | `SignUpsPage`, `sign-ups` | `sign-ups` | who signed up themselves; filters by state and time, "Only from this address"; **Block**; **Delete unconfirmed** |
 

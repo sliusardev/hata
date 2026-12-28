@@ -202,7 +202,7 @@ return [
     'sign_ups' => [
         'title' => 'Реєстрації',
         'email' => 'Email',
-        'state' => 'Email підтверджено',
+        'state' => 'Підтвердження',
         'states' => [
             'confirmed' => 'Підтверджено',
             'unconfirmed' => 'Не підтверджено',

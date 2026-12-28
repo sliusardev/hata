@@ -210,7 +210,7 @@ return [
     'sign_ups' => [
         'title' => 'Sign-ups',
         'email' => 'Email',
-        'state' => 'Email confirmed',
+        'state' => 'Confirmation',
         'states' => [
             'confirmed' => 'Confirmed',
             'unconfirmed' => 'Not confirmed',
