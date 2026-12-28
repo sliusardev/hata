@@ -101,7 +101,7 @@ with `composer update`. Your own code stays in your app: your models, content ty
 On a fresh Laravel 13 app with its database configured in `.env`:
 
 ```bash
-composer require sliusardev/hata:^0.12
+composer require sliusardev/hata
 php artisan hata:install
 ```
 
@@ -180,8 +180,8 @@ Hata brings Livewire 4, Flux (the free edition), Laravel Fortify and spatie/lara
 
 ## Status
 
-Hata follows semantic versioning. While it is `0.x`, a breaking change raises the minor version, so `^0.12` takes
-the fixes and never a breaking release. Each release's changes are in the
+Hata follows semantic versioning. While it is `0.x`, a breaking change raises the minor version, so the `^0.x`
+constraint Composer writes takes that minor's fixes and never a breaking release. Each release's changes are in the
 [package reference](docs/specs/package.md).
 
 ## License

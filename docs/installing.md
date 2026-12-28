@@ -34,15 +34,16 @@ Hata is open source (MIT) in the public GitHub repository `sliusardev/hata`. On 
 (`laravel new site`, no starter kit), with the database configured in `.env`:
 
 ```bash
-composer require sliusardev/hata:^0.12
+composer require sliusardev/hata
 php artisan hata:install
 ```
 
 Hata is listed on [Packagist](https://packagist.org/packages/sliusardev/hata), so no `repositories` entry, token or
 SSH key is needed.
 
-Hata follows semantic versioning; while it is `0.x`, a breaking change raises the minor version, so `^0.12` takes the
-fixes of `0.12.*` and never a breaking release.
+Hata follows semantic versioning; while it is `0.x`, a breaking change raises the minor version. Composer writes the
+newest release into `composer.json` as `^0.x`, which takes that minor's fixes and never a breaking release. To move to
+the next minor, run `composer require sliusardev/hata` again and read what changed under "Updating".
 
 To create the first super admin without prompts, set `HATA_NAME`, `HATA_EMAIL` and `HATA_PASSWORD` in `.env`
 (remove the password after the install), or pass `--name`, `--email` and `--password`. `--no-migrate` skips the
@@ -76,7 +77,7 @@ It ends with a report: every step is `done`, `already done`, `skipped`, `failed`
 follow (because you changed it) is left untouched, and the report prints the lines to add yourself. The command
 exits with 1 when a step failed, and with 0 otherwise.
 
-### 3. Web server
+### 2. Web server
 
 Uploaded images are static files under `/storage/media/` (after `php artisan storage:link`, which the installer runs;
 on hosting without symlinks, use Admin → Site settings → Media → "Create the storage link", and until then images go
@@ -144,6 +145,28 @@ set `HATA_*` in `.env`, run `php artisan migrate --force && php artisan db:seed 
 remove `HATA_PASSWORD`. Later migrations can run from Admin → Maintenance. With `QUEUE_CONNECTION=sync`, long media
 tasks run in the open admin page, or with `php artisan hata:media-optimize` / `hata:media-move-disk`. With a real queue, run a
 worker (public forms' messages are passed on through it too; without one cron does it) and use one shared cache store (database, redis or file, not `array`): media jobs use cache locks.
+
+## Testing your site
+
+Hata's home page and settings live in the database, so a test that opens a public page migrates it first. Laravel's
+stock `tests/Feature/ExampleTest.php` does not, and fails after the install with `no such table: entries`: add
+`use RefreshDatabase;` to it (or delete it).
+
+Stored site settings are applied when the application boots, which in a test is before the database is migrated and
+seeded. A test that relies on what the seeder stores applies them again:
+
+```php
+use Hata\Support\Settings\SiteSettings;
+
+protected bool $seed = true;
+
+protected function setUp(): void
+{
+    parent::setUp();
+
+    app(SiteSettings::class)->apply();
+}
+```
 
 ## Updating
 
@@ -570,16 +593,16 @@ Hata's). The full list: [docs/specs/package.md](specs/package.md#what-a-site-acc
 ## Developing Hata
 
 This repository is the package; `/Users/vitalii/Herd/hata-demo` is the app to look at it in a browser, served by Herd
-at https://hata.test. The demo installs Hata exactly like a client site, `sliusardev/hata: ^0.12` from Packagist, so a
-change reaches it only after a release: push `main`, tag it (`git tag -a v0.7.2 -m "…" && git push origin v0.7.2`;
-while `0.x`, a fix raises the last number, a breaking change the middle one), then `composer update sliusardev/hata`
-in the demo. To look at unreleased work there, add a path repository for a while and drop it again before committing
-the demo:
+at https://hata.test. The demo requires this checkout through a Composer path repository (symlink), so a change shows
+there at once:
 
 ```json
 "repositories": [{"name": "hata", "type": "path", "url": "../hata", "options": {"symlink": true}}],
 "require": {"sliusardev/hata": "*@dev"}
 ```
+
+A site gets a change with a release: push `main`, then tag it (`git tag -a vX.Y.Z -m "…" && git push origin vX.Y.Z`;
+while `0.x`, a fix raises the last number, a breaking change the middle one).
 
 `php artisan migrate:fresh --seed` in the demo rebuilds it with the `HATA_*` super admin from its `.env`.
 
@@ -612,16 +635,16 @@ vendor/bin/pest --testsuite=Browser
 ```
 
 After a build, run `php artisan vendor:publish --tag=hata-assets --force` in the demo. To run the suite against MySQL,
-create an empty database and override the connection (never at the same time as the SQLite run; `pest --parallel`
-does not work in this setup):
+create an empty database and override the connection (it may run at the same time as the SQLite run; don't use
+`pest --parallel`):
 
 ```bash
 DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_DATABASE=hata_testing DB_USERNAME=root DB_PASSWORD= vendor/bin/pest
 ```
 
-GitHub Actions runs Pint and PHPStan, checks that `npm run build` leaves `dist/` unchanged (PHP 8.5), runs the browser
-suite (PHP 8.5, SQLite, Chromium), and runs the suite on PHP 8.4 and 8.5 against SQLite, MySQL 8 and PostgreSQL 18, on
-pushes to `main` and on pull requests.
+GitHub Actions runs Pint and PHPStan, checks that `npm run build` leaves `dist/` unchanged, and runs the suite on
+PHP 8.5 against SQLite, on pushes to `main` and on pull requests. The MySQL, PostgreSQL and browser suites run locally
+before a release.
 
 ## License
 
