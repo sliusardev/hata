@@ -177,6 +177,7 @@ name to this index, in the same commit.
 139. Messages are declared in code (`Hata::outbox()`), their words are the admin's, layouts are files; channels belong to no module
 140. A `Repeater` works in an action's dialog; its row actions belong to the action runner
 141. Security: limits stop a flood, the mail is paused by one button and waits, nobody is blocked automatically
+142. A public form's message may be about a record: a signed field in the page, a tab the resource switches on
 
 ## Conventions
 

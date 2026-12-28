@@ -73,7 +73,8 @@
 @endphp
 
 <div {{ $attributes->class(['flex flex-wrap justify-between gap-4', 'items-end' => $backUrl !== null, 'items-start' => $backUrl === null]) }} data-test="page-header">
-    <div class="min-w-0">
+    {{-- from `sm` up a long title wraps in its own column, so the actions stay on the right beside it --}}
+    <div class="min-w-0 sm:flex-1 sm:basis-64">
         @if ($backUrl !== null)
             <a href="{{ $backUrl }}" wire:navigate class="inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-white" data-test="back-to-list">
                 <flux:icon.arrow-left variant="micro" class="rtl:-scale-x-100" />
@@ -93,7 +94,7 @@
     </div>
 
     @if ($widthToggle || $headerActions !== [] || $sectionDialogs !== [] || (isset($actions) && $actions->isNotEmpty()))
-        <div class="group/header-actions flex flex-wrap items-center gap-2" @if ($folds) data-collapsed @else data-expanded @endif data-test="page-header-actions">
+        <div class="group/header-actions flex flex-wrap items-center gap-2 ms-auto justify-end" @if ($folds) data-collapsed @else data-expanded @endif data-test="page-header-actions">
             @if ($widthToggle)
                 <x-hata::admin.content-width-toggle class="max-sm:hidden" />
             @endif

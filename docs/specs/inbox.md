@@ -23,7 +23,8 @@ morph map as `inbox_form`, `inbox_message`.
   `user_agent` (cut to 512), `ip` (masked), `created_at`, `read_at`; no `updated_at`. `data` is JSON in a **text**
   column, because MySQL's JSON type puts the keys in an order of its own and the order of the fields is shown.
   `search_text`, every value in lowercase, follows `data` when the model is saved (`HasSearchIndex` on that column).
-  Indexes `(form_id, status,
+  `subject_type`, `subject_id` (nullable, no foreign key): the record it is about, see "A message about a record".
+  Indexes `(subject_type, subject_id)`, `(form_id, status,
   created_at)` and `(status, created_at)`, the second for lists and counts over every form.
 - **`inbox_channel_form`**: `form_id`, `channel_id` (the primary key; both cascade): which forms use which channels
   (`InboxForm::channels()`, `ChannelConnection::forms()`). A message goes through the active ones
@@ -129,8 +130,8 @@ A message's page shows its fields, and beside them, in the tab JSON, the same as
 
 - **Tabs**, each with its count: New (the first), All (new and read), Archive, Spam. The newest first, 25 a page; a filter
   by form (`?filter[form]=<id>`); the search reads the text of every field, whatever the letter case.
-- **A row:** who wrote (`InboxMessage::senderName()`, the first field that was filled in), the contact (the first valid
-  address, else phone), the form, the number, the time. A new one is bold with a dot. On a phone the contact stands under
+- **A row:** who wrote (`InboxMessage::senderName()`, the field `name`, else the first field that was filled in), the contact (the first valid
+  address, else phone), the form, the record it is about (from `xl`), the number, the time. A new one is bold with a dot. On a phone the contact stands under
   the name.
 - **Actions:** Archive and "Take out of the archive" (it becomes read), Spam and "Not spam" (`Deliveries::release()`), Delete;
   of many: Mark as read, Archive, Delete. The changes are `Hata\Inbox\Messages`: one `UPDATE` of the rows still in the status it
@@ -145,6 +146,28 @@ A message's page shows its fields, and beside them, in the tab JSON, the same as
   `http(s)` page (`Contacts::href()`); an address is encoded in `mailto:`, since a valid one may hold `?` and `&`.
 
 While the feature `forms` is off, the lists and a form's page stay open under a notice that says so.
+
+### A message about a record
+
+A form on a record's page may say which record it stands on, so its messages are read on that record in the admin.
+
+- **In the theme:** `@hataFormRecord($record)` inside the `<form>` prints a hidden field `_record` with
+  `type|key|signature` (`MessageSubject`): the morph type, the key and an HMAC with the application's key. It has no end, since a page may be cached;
+  after `APP_KEY` changes, cached pages send messages without a record. Nothing is printed for null, a record not stored, or a key that is not a whole number.
+- **On receiving** the signature is checked before the database is asked, then the record is found with its model's own scopes. A
+  field that is wrong, or a record that is gone or in the trash, never costs the message: it is stored about nothing. The field is not one of the
+  message's own (`Submission` drops names with `_`), and a caught bot's is not read. The signature says that this site printed the field for that record, not who sent it: a visitor
+  may send it again from elsewhere.
+- **On the record:** a resource or a content type lists `Hata\Resources\RelationManagers\RecordMessagesRelationManager` in
+  `getRelations()`. The tab shows who wrote, the first four fields, the form, the language, the status and the time, with the messages' own tabs and
+  actions; its badge counts the new and the read. The model needs nothing: the manager gives it the relation `formMessages`
+  (`prepareModel()`, `MessagesAbout`), unless it has a method of that name. For who may view messages and view or edit the record.
+- **Translations:** the messages about every translation of the record are shown on each of them, as they are linked now (a
+  subquery by the group, nothing is stored of it); those in the trash count too.
+- **On the message** and in the list of all messages the record is named by its resource's `getRecordTitle()`, a link for
+  who may open it. When it is deleted the message stays and says "The record is deleted"; so does one of a model the site no longer has.
+
+Nothing is published and nothing is counted from the answers: a review is a message until the site makes something of it.
 
 ### Forms
 
@@ -208,6 +231,8 @@ once per request (`FormAddresses`, scoped), whatever the number of forms on the 
 </form>
 ```
 
+On a record's page `@hataFormRecord($record)` inside the form ties the message to it ("A message about a record").
+
 ## Config
 
 `hata.forms`: `path` (`f`), `max_per_minute` (120), `queue` (the queue of the deliveries' jobs, null: the default one),
@@ -221,14 +246,18 @@ channels, the number counted up and read, the message) and one insert of the del
 the cache is in the database; a caught bot four. One cache delete for the badge. After the response: one query and the push of a job for each delivery,
 when there are any, and for the bell one query and an insert for each user who may view messages. An attempt: four or five queries. `hata:deliver` with nothing due: one, by index.
 
+A form that names its record costs one query more on receiving; the page that prints the field none. A record's tab costs its badge's count
+on the edit page, and its list, only where the resource lists the manager.
+
 In the admin, outside the section: one cache read, for a user who may view messages. The lists cost a fixed number of
-queries: messages the page, its count, the tabs' counts (one query), the forms' names and the filter's; forms the page with its
+queries: messages the page, its count, the tabs' counts (one query), the forms' names and the filter's, and one for each kind of record they are about; forms the page with its
 two counts, and its count; channels the page with its count of forms, and its count. A form's Edit adds four small queries for
 the channels to pick.
 
 ## Tests
 
 `tests/Feature/Inbox/ReceiveTest.php` (storing, each refusal, domains and CORS, a caught bot, the redirect),
+`MessageSubjectTest.php` (the signed record, what a wrong one does, the record's tab, translations, the names in the lists),
 `ThanksPageTest.php` (languages, the theme's view), `FormAddressTest.php` (the helper, codes, hosts, the path),
 `DeliveryTest.php` (the rows, after the response, retries, one send of two, the command, the job on a real queue, "Send
 again", "Not spam", a test, the registry), `EmailChannelTest.php`, `WebhookChannelTest.php`, `MessengerChannelsTest.php` (Telegram, Slack, the text, the waits),

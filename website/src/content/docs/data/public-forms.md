@@ -45,6 +45,31 @@ With the keys of Cloudflare Turnstile in [Site security](/hata/data/security/), 
 
 An answer is good for one sending. After a refusal a form sent by a script calls `turnstile.reset()` before the next try.
 
+### Tie messages to a record
+
+On the page of a product or an article, a form can say what it is about. Add one line inside the form:
+
+```html
+<form action="{{ hata_form_url('reviews') }}" method="post">
+    @hataFormRecord($record)
+    …
+</form>
+```
+
+and list the messages on the record, in its resource or content type:
+
+```php
+use Hata\Resources\RelationManagers\RecordMessagesRelationManager;
+
+public function getRelations(): array
+{
+    return [RecordMessagesRelationManager::class];
+}
+```
+
+The record's page in the admin gets a Messages tab, with what was sent from every translation of it, and each message links back to its record.
+The field is signed, so a visitor cannot put another record in its place. A message whose record is deleted stays. Nothing is published by itself.
+
 ### From JavaScript
 
 Send JSON, or accept it, and the answer is JSON as well:

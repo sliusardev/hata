@@ -36,7 +36,8 @@ use Livewire\Component;
  * `form-messages.view|edit|delete|export`. A message is written by its visitor alone, so there is no create; its page shows the
  * fields, takes a note and lists its deliveries. Whoever opens a new one with `edit` marks it read, for everyone.
  *
- * The list costs a fixed number of queries: the page, its count, the tabs' counts, the forms' names and the filter's.
+ * The list costs a fixed number of queries: the page, its count, the tabs' counts, the forms' names and the filter's,
+ * and one for each kind of record the page's messages are about.
  */
 class FormMessageResource extends Resource
 {
@@ -91,7 +92,7 @@ class FormMessageResource extends Resource
 
     public function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with('form');
+        return parent::getEloquentQuery()->with(['form', 'subject']);
     }
 
     /**
@@ -99,7 +100,7 @@ class FormMessageResource extends Resource
      */
     public function getTableSelect(): array
     {
-        return ['form_id', 'number', 'data', 'status', 'created_at'];
+        return ['form_id', 'number', 'subject_type', 'subject_id', 'data', 'status', 'created_at'];
     }
 
     public function defaultSort(): array
@@ -135,6 +136,7 @@ class FormMessageResource extends Resource
             ViewColumn::make('sender')->view('hata::partials.admin.inbox.sender-cell')->label('hata::inbox.messages.columns.sender'),
             ViewColumn::make('contact')->view('hata::partials.admin.inbox.contact-cell')->label('hata::inbox.messages.columns.contact')->visibleFrom('md'),
             TextColumn::make('form.name')->label('hata::inbox.messages.columns.form')->visibleFrom('lg'),
+            ViewColumn::make('subject')->view('hata::partials.admin.inbox.subject-cell')->label('hata::inbox.messages.columns.subject')->visibleFrom('xl'),
             TextColumn::make('number')->label('hata::inbox.messages.columns.number')->formatStateUsing(fn (mixed $state): string => '#'.$state)->visibleFrom('lg'),
             ViewColumn::make('created_at')->view('hata::partials.admin.inbox.time-cell')->label('hata::inbox.messages.columns.created_at')->sortable(),
         ];

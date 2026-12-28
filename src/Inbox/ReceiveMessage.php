@@ -10,6 +10,7 @@ use Hata\Hata;
 use Hata\Models\InboxForm;
 use Hata\Models\InboxMessage;
 use Illuminate\Cache\RateLimiter;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -59,16 +60,18 @@ final class ReceiveMessage
         }
 
         if ($submission->trapped) {
-            return $this->store($form, $request, $submission, []);
+            return $this->store($form, $request, $submission, [], null);
         }
 
         if ($form->bot_check && ! $this->botCheck->passes($request)) {
             throw new SubmissionRefused(422, 'bot_check');
         }
 
+        $subject = $this->subject($submission);
+
         // the channels are read before the transaction: a channel's own code must not cost the message
         [$message, $delivers] = $this->deliveries->storeWith($form->activeChannels(...), fn (array $rows): array => [
-            $this->store($form, $request, $submission, $rows),
+            $this->store($form, $request, $submission, $rows, $subject),
             $rows !== [],
         ]);
 
@@ -131,14 +134,22 @@ final class ReceiveMessage
     }
 
     /**
+     * The record the form names. Reading it must not cost the message.
+     */
+    private function subject(Submission $submission): ?Model
+    {
+        return $submission->record === null ? null : rescue(fn (): ?Model => MessageSubject::read($submission->record));
+    }
+
+    /**
      * One transaction: the number is counted up on the form's row, which stays locked to the end, so two submissions at
      * once never get one number on any database.
      *
      * @param  list<Row>  $deliveries
      */
-    private function store(InboxForm $form, Request $request, Submission $submission, array $deliveries): InboxMessage
+    private function store(InboxForm $form, Request $request, Submission $submission, array $deliveries, ?Model $subject): InboxMessage
     {
-        return DB::transaction(function () use ($form, $request, $submission, $deliveries): InboxMessage {
+        return DB::transaction(function () use ($form, $request, $submission, $deliveries, $subject): InboxMessage {
             // the base query: a message is not a change of the form, so `updated_at` stays
             $row = InboxForm::query()->whereKey($form->id)->toBase();
 
@@ -150,6 +161,8 @@ final class ReceiveMessage
             $message = InboxMessage::query()->create([
                 'form_id' => $form->id,
                 'number' => (int) $row->value('last_number'),
+                'subject_type' => $subject?->getMorphClass(),
+                'subject_id' => $subject?->getKey(),
                 'data' => $submission->data,
                 'status' => $submission->trapped ? MessageStatus::Spam : MessageStatus::New,
                 'page_url' => $this->pageUrl($request),

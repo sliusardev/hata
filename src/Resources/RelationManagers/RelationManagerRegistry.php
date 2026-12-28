@@ -175,8 +175,10 @@ final class RelationManagerRegistry
 
             $seen[$name] = true;
 
+            $manager::prepareModel($model);
+
             try {
-                $relation = method_exists($model, $name) ? $model->{$name}() : null;
+                $relation = method_exists($model, $name) || $model->relationResolver($model::class, $name) !== null ? $model->{$name}() : null;
             } catch (Throwable $exception) {
                 throw new ResourceRegistrationException("{$where} cannot read the relation [{$name}] of the model [".$model::class.']: '.$exception->getMessage(), previous: $exception);
             }

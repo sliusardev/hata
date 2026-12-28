@@ -248,6 +248,12 @@ abstract class RelationManager extends Component implements HasActions
     }
 
     /**
+     * Called before the relation is first read, with the parent's model: a manager that brings its relation with it
+     * gives it to the model here (`resolveRelationUsing()`); nothing by default.
+     */
+    public static function prepareModel(Model $model): void {}
+
+    /**
      * The related resource's class named in `$relatedResource`, or null to find it by the related model.
      *
      * @return class-string<resource>|null

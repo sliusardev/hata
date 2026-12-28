@@ -75,6 +75,7 @@ use Hata\Http\Middleware\SetLocale;
 use Hata\Http\Middleware\UseThemeForLivewire;
 use Hata\Inbox\FormAddresses;
 use Hata\Inbox\Messages;
+use Hata\Inbox\MessageSubject;
 use Hata\Livewire\Account\AppearancePage;
 use Hata\Livewire\Account\LanguagePage;
 use Hata\Livewire\Account\ProfilePage;
@@ -1057,6 +1058,7 @@ class HataServiceProvider extends ServiceProvider
         Blade::directive('hataAuthHead', fn (): string => "<?php echo view('hata::partials.auth-head', ['title' => \$title ?? null, 'layers' => true])->render(); ?>");
         Blade::directive('hataAuthScripts', fn (): string => "<?php echo view('hata::partials.auth-scripts')->render(); ?>");
         Blade::directive('hataBotCheck', fn (string $key): string => '<?php echo app(\\'.FormAddresses::class."::class)->botCheck({$key})->toHtml(); ?>");
+        Blade::directive('hataFormRecord', fn (string $record): string => '<?php echo \\'.MessageSubject::class."::field({$record})->toHtml(); ?>");
         Blade::directive('hataFonts', fn (): string => '<?php echo \\'.HataAssets::class.'::fonts(); ?>');
     }
 
