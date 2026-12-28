@@ -1,7 +1,7 @@
 # Security: open sign-up without floods, and a pause for the site's mail
 
-Date: 2026-12-28. Target: v0.47.0 (all of it inside Hata), v0.48.0 (Turnstile). Status: **designed, waits for the owner's
-approval**. "Call" marks the author's decision, open to correction. Roadmap item 13.
+Date: 2026-12-28. Target: v0.47.0 (all of it inside Hata), v0.48.0 (Turnstile). Status: **in progress**, approved by the owner
+2026-12-28. "Call" marks the author's decision, open to correction. Roadmap item 13.
 
 ## Intent
 
@@ -115,3 +115,5 @@ None that stop the work; the numbers above are first guesses, all changeable in 
 
 ## Changes
 
+- 2026-12-28, planning: who must confirm is kept in a table of sign-ups (`must_confirm`), not worked out from the date the switch
+  was turned on. Nobody who exists or is made by an admin can be locked out, and the table also holds the address a clean-up needs.
