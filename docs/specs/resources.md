@@ -920,7 +920,10 @@ TextColumn::make('total')->formatStateUsing(fn ($state): string => number_format
 TextColumn::make('priority')->labels(['1' => 'hata_resources.orders.priorities.high', '2' => 'hata_resources.orders.priorities.low']),
 ```
 
-The first column links to the record's edit page, for a user that page opens for (`view`).
+The first column links to the record's edit page, for a user that page opens for (`view`), and a click anywhere else on
+the row opens it too (Ctrl/Cmd: in a new tab), in every list and table drawn by `partials/admin/lists/records` whose
+rows have an address. A click on a link, a button or another control, in the checkbox's or the actions' cell, or one
+that ends a selection of text does only its own work. The link stays the way in for the keyboard and screen readers.
 
 **Filters.** Each is compiled to a `TableFilter` (a native select) under the same target:
 

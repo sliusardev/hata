@@ -301,7 +301,7 @@ and runs on the shared table code (`HandlesRecordTable`, `HasListExtensions`, `I
 | `defaultSort(): ?array` | `[key, 'desc']` by default; null with `records()` (the array's order) |
 | `recordActions(): array` | actions on one record (`Hata\Actions\Action`), as on a page's table |
 | `perPage(): int\|false` | 5; `false` shows every record of the query in one query, with no count and no pagination bar |
-| `getRecordUrl(Model $record): ?string` | the first column's link; called per row, so no query |
+| `getRecordUrl(Model $record): ?string` | the first column's link, which a click on the row follows too; called per row, so no query |
 | `emptyStateHeading()`, `emptyStateDescription()`, `emptyStateIcon()` | the empty state; null for Hata's "Nothing to show" and an inbox |
 | `static target(): string` (final) | `widgets.<key>` |
 | `protected int\|string\|array $columnSpan = 'full'` | the whole row by default |
