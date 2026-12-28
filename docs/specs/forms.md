@@ -1503,7 +1503,6 @@ details are not fixed yet.
 | `TagsInput` | planned (a content type files records under terms through a taxonomy) |
 | `KeyValue` | a `Repeater` with two `TextInput`s; planned |
 | `DateTimePicker`, `TimePicker` | planned; no date-time field today ([resources](resources.md), "Known limits") |
-| `Hidden` | planned |
 | `MarkdownEditor` | `RichEditor` (with its HTML mode) |
 | `Builder`, `Builder\Block` | the same names (`collapsible()` on by default; `reorderable()` drags and moves with buttons; no `blockPreviews()`, `blockPickerColumns()`, `addBetweenAction()` or per-block `columns()`) |
 | `Repeater::minItems()`, `maxItems()`, `collapsible()`, `collapsed()`, `cloneable()`, `itemLabel()` | the same names (`collapsible()` on by default); `reorderable()` (a drag and up and down together), no `reorderableWithDragAndDrop()`, `addActionLabel()` or `grid()` |

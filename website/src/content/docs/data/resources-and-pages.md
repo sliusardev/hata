@@ -416,6 +416,9 @@ public function getFormActions(): array
 }
 ```
 
+To ask only when there is something to ask about, give `requiresConfirmation()` a closure; the question's own words
+(`modalHeading()`, `modalDescription()`) open nothing by themselves.
+
 A form field in an action's modal works as in a page's form, a `Select` that searches on the server
 (`getSearchResultsUsing()`) and a `CheckboxList` with "Select all" (`bulkToggleable()`) included; `disableOptionWhen()`
 stays a page form's only.
@@ -489,6 +492,19 @@ also live at the site's root, beside the pages: `PublicAddress::root()` gives `/
 `base(['uk' => '', 'en' => 'blog'])` puts it at the root in Ukrainian only. The root is one address space: a path
 there belongs to one record, a page or yours, and the form refuses a slug another one already holds. A resource at the
 root must be translatable and has no list there.
+
+A record's page lists the records filed under it. `filterPublicRecords()` narrows and orders that list by what the
+address asks for; the count and the pages follow:
+
+```php
+public function filterPublicRecords(Builder $query, Model $record): Builder
+{
+    return $query->when(request()->boolean('new'), fn (Builder $query) => $query->where('is_new', true));
+}
+```
+
+Read the address as text a stranger typed: a value it should not hold is left out, never an error. Tell search engines
+not to keep such pages in the resource's `publicMeta()`.
 
 After adding `publicAddress()` to a resource that already has records, run `php artisan hata:resources-paths` once to
 give them their addresses. The full rules are "Public pages" in [Resources](/hata/reference/resources/).

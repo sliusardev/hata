@@ -446,6 +446,11 @@ Repeater::make('slides')
     ->deleteAction(fn (Action $action) => $action->requiresConfirmation());
 ```
 
+### A value nobody sees
+
+`Hidden::make('code')` holds a value in a form or in a repeater's row without drawing it. It still comes from the
+browser, so give it `rules()` as any field.
+
 ### From the fields to the page
 
 Nothing ties a block to its look except two names: the block's name is its view's file name, and a field's name is a
