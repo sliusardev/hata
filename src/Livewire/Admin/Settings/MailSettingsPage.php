@@ -10,6 +10,7 @@ use Hata\Forms\Components\Select;
 use Hata\Forms\Components\TextInput;
 use Hata\Notifications\Notification;
 use Hata\Pages\SettingsPage;
+use Hata\Security\MailPause;
 use Hata\Support\Settings\SiteSettings;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Mail\Message;
@@ -152,10 +153,11 @@ final class MailSettingsPage extends SettingsPage
         $site = (string) config('app.name');
 
         try {
-            Mail::raw(
+            // it goes though the mail is paused: whether the mail works is what one asks before resuming it
+            app(MailPause::class)->letThrough(fn () => Mail::raw(
                 (string) __('hata::site_settings.mail.test_body', ['site' => $site]),
                 fn (Message $message): Message => $message->to($email)->subject((string) __('hata::site_settings.mail.test_subject', ['site' => $site])),
-            );
+            ));
         } catch (TransportExceptionInterface $exception) {
             Notification::make()->title(__('hata::site_settings.mail.test_failed', ['error' => $exception->getMessage()]))->danger()->send();
 

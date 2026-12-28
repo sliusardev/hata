@@ -151,6 +151,8 @@ The row is the truth, not the queue's job. `Deliverer` sends, whoever asks:
   `pending`, due, and still at the attempt that was read. Whoever changes no row does not send. While an attempt runs the
   row is `pending` with no `error`; a process killed in it leaves it so, and the command takes it after the two minutes.
   A channel that sends for longer than that may be sent twice.
+- **While the mail is paused** ([security](security.md)) an `email` delivery is not claimed: it stays `pending` with the error "The mail is paused", no attempt
+  counted and no `next_attempt_at`, until `hata:mail-release` makes it due again after the pause. "Send again" and "Send a test" say the same.
 - **A failure** sets the next attempt after 1 minute, 5, 30, 120 and 720, or later when the other side asked for it (429,
   `Retry-After` or Telegram's `retry_after`; a day at most); the sixth is `failed`. One killed during the
   sixth is ended by the command as `failed` ("interrupted"), never sent a seventh time.

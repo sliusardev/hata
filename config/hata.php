@@ -586,8 +586,9 @@ return [
     | site, and one visitor's failed sign-ins in ten minutes. 0 is no limit.
     | Behind a proxy or a CDN set Laravel's trusted proxies, or all visitors
     | count as one. "unconfirmed_days" is when an account that signed up itself
-    | and never confirmed its email is deleted (0 keeps it). A site setting
-    | overrides each.
+    | and never confirmed its email is deleted (0 keeps it). "mails_per_minute" is
+    | how fast letters held by a pause of the mail go out after it. A site
+    | setting overrides each.
     |
     */
 
@@ -598,6 +599,7 @@ return [
         'resets_per_hour' => 60,
         'sign_in_failures' => 30,
         'unconfirmed_days' => 7,
+        'mails_per_minute' => 60,
     ],
 
     /*

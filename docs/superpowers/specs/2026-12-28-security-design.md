@@ -131,3 +131,10 @@ None that stop the work; the numbers above are first guesses, all changeable in 
 - 2026-12-28, confirming: a kind of event `confirm_limit`. The clean-up also keeps an account named by any foreign key of the site's tables,
   and deletes nothing while the switch is off.
 - 2026-12-28, confirming: Laravel's reset letter and the frame of its letters were in English for everybody; they are translated now.
+- 2026-12-28, the pause: the listener runs first and asks the others itself, not last: a listener that returns anything ends Laravel's
+  event, and a last one would never have heard of the letter.
+- 2026-12-28, the pause: a letter is marked, then sent, then deleted. One whose process died midway is kept as failed ("may have gone")
+  rather than sent twice. A letter that fails six times, over 15 hours, is kept as failed too.
+- 2026-12-28, the pause: `held_mails` has the encrypted `subject` instead of a `label` (the label is made from the kind), and `attempts`, `claimed_at`, `failed_at`, `error`,
+  `response_code`. The waiting deliveries of the email channel are counted among the kinds and can be deleted with them (they become `failed`).
+- 2026-12-28, the pause: "Send a test" of the email channel or of a message is not held and not sent: it says that the mail is paused.

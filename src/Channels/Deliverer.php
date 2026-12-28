@@ -12,6 +12,7 @@ use Hata\Models\OutgoingSetting;
 use Hata\Outbox\Audience;
 use Hata\Outbox\Composer;
 use Hata\Outbox\Outbox;
+use Hata\Security\MailPause;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -46,7 +47,7 @@ final class Deliverer
      */
     private const int RUN_SECONDS = 50;
 
-    public function __construct(private readonly Channels $channels) {}
+    public function __construct(private readonly Channels $channels, private readonly MailPause $pause) {}
 
     /**
      * One attempt, when the delivery is due and nobody else has it. Whether it was sent; a failure is on the row, never
@@ -57,6 +58,12 @@ final class Deliverer
         if ($delivery->attempts > count(self::RETRY_MINUTES)) {
             // killed during its last attempt
             $this->change($delivery, ['status' => DeliveryStatus::Failed, 'next_attempt_at' => null, 'error' => 'hata::inbox.errors.interrupted'], onlyDue: true);
+
+            return false;
+        }
+
+        if ($this->mailIsPaused($delivery->type)) {
+            $this->change($delivery, ['next_attempt_at' => null, 'error' => ChannelDelivery::MAIL_PAUSED, 'response_code' => null], onlyDue: true);
 
             return false;
         }
@@ -170,12 +177,24 @@ final class Deliverer
     public function test(ChannelConnection $channel, ?ChannelMessage $message = null): Receipt
     {
         try {
+            if ($this->mailIsPaused($channel->type)) {
+                throw new DeliveryFailed(ChannelDelivery::MAIL_PAUSED, final: true);
+            }
+
             $message ??= self::madeUp();
 
             return $this->testPeople($channel, $message) ?? $this->sendThrough($channel, $message);
         } catch (Throwable $exception) {
             throw $this->failureOf($exception, ['channel' => $channel->type]);
         }
+    }
+
+    /**
+     * Another channel that sends mail has its letters held as any other (`HoldLetter`).
+     */
+    private function mailIsPaused(string $type): bool
+    {
+        return $type === EmailChannel::type() && $this->pause->isOnNow();
     }
 
     /**

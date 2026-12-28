@@ -6,6 +6,7 @@ use Closure;
 use Hata\Contracts\HataUser;
 use Hata\Http\RefusedForm;
 use Hata\Inbox\Submission;
+use Hata\Security\ConfirmationLetter;
 use Hata\Security\GuestLimits;
 use Hata\Security\SecurityEventType;
 use Hata\Security\SecurityLog;
@@ -13,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
+use Laravel\Fortify\Contracts\EmailVerificationNotificationSentResponse;
 use Laravel\Fortify\Contracts\LoginViewResponse;
 use Laravel\Fortify\Contracts\RegisterResponse;
 use Laravel\Fortify\Contracts\RegisterViewResponse;
@@ -92,9 +94,21 @@ class GuardGuestForms
     private function confirmation(Request $request, Closure $next): Response
     {
         $user = $request->user();
-        $refusal = $user instanceof HataUser && ! $user->hasVerifiedEmail() ? $this->limits->confirmation($request, $user) : null;
 
-        return $refusal === null ? $next($request) : RefusedForm::answer($request, VerifyEmailViewResponse::class, $refusal);
+        if (! $user instanceof HataUser || $user->hasVerifiedEmail()) {
+            return $next($request);
+        }
+
+        if (($refusal = $this->limits->confirmation($request, $user)) !== null) {
+            return RefusedForm::answer($request, VerifyEmailViewResponse::class, $refusal);
+        }
+
+        // not Fortify's own action: with a dead mail server it is an error page
+        if (! app(ConfirmationLetter::class)->send($user)) {
+            throw ValidationException::withMessages(['email' => __('hata::auth.verify_email.not_sent')])->status(503);
+        }
+
+        return Router::toResponse($request, app(EmailVerificationNotificationSentResponse::class));
     }
 
     /**

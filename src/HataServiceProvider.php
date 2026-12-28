@@ -37,6 +37,7 @@ use Hata\Console\Commands\MakeTheme;
 use Hata\Console\Commands\MakeWidget;
 use Hata\Console\Commands\MoveMediaDisk;
 use Hata\Console\Commands\OptimizeMedia;
+use Hata\Console\Commands\PauseMail;
 use Hata\Console\Commands\PruneExportsCommand;
 use Hata\Console\Commands\PruneFormMessages;
 use Hata\Console\Commands\PruneMediaDeletions;
@@ -45,8 +46,10 @@ use Hata\Console\Commands\PruneSecurityEvents;
 use Hata\Console\Commands\PruneUnconfirmedUsers;
 use Hata\Console\Commands\ReindexContentSearch;
 use Hata\Console\Commands\ReindexResourceSearch;
+use Hata\Console\Commands\ReleaseMail;
 use Hata\Console\Commands\ResourcesPathsCommand;
 use Hata\Console\Commands\ResourcesPruneTrashCommand;
+use Hata\Console\Commands\ResumeMail;
 use Hata\Console\Commands\SyncPermissions;
 use Hata\Content\BlocksCluster;
 use Hata\Content\Pages\BlockPositionsPage;
@@ -122,6 +125,8 @@ use Hata\Providers\ContentServiceProvider;
 use Hata\Providers\FortifyServiceProvider;
 use Hata\Providers\ResourcesServiceProvider;
 use Hata\Redirects\AnswerMisses;
+use Hata\Security\HoldLetter;
+use Hata\Security\MailPause;
 use Hata\Support\Admin\AdminAssets;
 use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Admin\AdminMenuItem;
@@ -307,6 +312,9 @@ class HataServiceProvider extends ServiceProvider
             return $channels;
         });
         $this->app->singleton(Outbox::class);
+        // both know something of the letter being sent
+        $this->app->singleton(MailPause::class);
+        $this->app->singleton(HoldLetter::class);
         $this->app->singleton(GlobalFields::class);
         // Keeps the values it resolved for the rest of the request.
         $this->app->scoped(GlobalFieldValues::class);
@@ -433,6 +441,8 @@ class HataServiceProvider extends ServiceProvider
         $settings->define('security_resets_per_hour', 'hata.security.resets_per_hour', 'int');
         $settings->define('security_sign_in_failures', 'hata.security.sign_in_failures', 'int');
         $settings->define('security_unconfirmed_days', 'hata.security.unconfirmed_days', 'int');
+        $settings->define('security_mails_per_minute', 'hata.security.mails_per_minute', 'int');
+        $settings->define(MailPause::SETTING, cast: 'array');
 
         // Analytics
         $settings->define('analytics_google', 'hata.analytics.google');
@@ -523,6 +533,7 @@ class HataServiceProvider extends ServiceProvider
         // Once every provider has booted, the panels register the resources and pages they list, so a public request
         // or a job knows them too (with cached routes as well); code only, once per application instance.
         $this->app->booted(fn () => $this->app->make(Panels::class)->all());
+        $this->app->booted(fn () => HoldLetter::listen($this->app->make('events')));
 
         $this->loadMigrationsFrom(Hata::path('database/migrations'));
 
@@ -553,8 +564,11 @@ class HataServiceProvider extends ServiceProvider
             PruneNotificationsCommand::class,
             PruneFormMessages::class,
             PruneMediaDeletions::class,
+            PauseMail::class,
             PruneSecurityEvents::class,
             PruneUnconfirmedUsers::class,
+            ReleaseMail::class,
+            ResumeMail::class,
             ResourcesPathsCommand::class,
             ResourcesPruneTrashCommand::class,
             SyncPermissions::class,
@@ -568,6 +582,8 @@ class HataServiceProvider extends ServiceProvider
             $schedule->command('hata:forms-prune')->daily();
             $schedule->command('hata:security-prune')->daily();
             $schedule->command('hata:users-prune-unconfirmed')->daily();
+            // before the deliveries: it makes due those that waited for the mail
+            $schedule->command('hata:mail-release')->everyMinute()->withoutOverlapping(5);
             // the lock of a killed run ends after five minutes; the default is a day
             $schedule->command('hata:deliver')->everyMinute()->withoutOverlapping(5);
         });

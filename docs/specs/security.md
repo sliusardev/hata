@@ -3,7 +3,7 @@
 > Design: `docs/superpowers/specs/2026-12-28-security-design.md` (v0.47.0). The account's own "Security" page (password,
 > two-factor, passkeys) is another thing: [account](account.md).
 
-What keeps open sign-up from being flooded. The code is `Hata\Security`.
+What keeps open sign-up from being flooded, and what stops the mail when it is. The code is `Hata\Security`.
 
 ## Limits
 
@@ -17,7 +17,7 @@ A visitor is an IPv4 address, or the /64 network of an IPv6 one (`MaskedIp::visi
 | Failed sign-ins | 30 in 10 minutes | none |
 
 `config/hata.php` → `security`: `sign_ups_per_visitor`, `sign_ups_per_hour`, `resets_per_visitor`, `resets_per_hour`,
-`sign_in_failures`; the site settings `security_<name>` override them. 0 is no limit. With `sign_ups_per_visitor` above 30 the
+`sign_in_failures`, and `unconfirmed_days`, `mails_per_minute` of the sections below; the site settings `security_<name>` override them. 0 is no limit. With `sign_ups_per_visitor` above 30 the
 sent forms get the same number; with 0 they are not limited either.
 
 - `Hata\Http\Middleware\GuardGuestForms` is on all of Fortify's routes (`fortify.middleware`) and acts on `register.store`,
@@ -68,7 +68,7 @@ has to.
   `EnsureEmailIsVerified` is one of Livewire's persistent middleware, so a page left open stops as well.
 - **The notice page** (`verification.notice`, view `auth/verify-email`): send the email again, correct the address, sign out. Correcting
   (`POST /email/verify/address`, `verification.address`, `CorrectEmailController`) asks for the password and sends to the new address; a letter it could not send is
-  said there.
+  said there, and so is one asked for again (`GuardGuestForms` sends it itself; JSON gets 503).
 - **The link** confirms only the address it was sent to: `markEmailAsVerified()` writes on the condition that the address is still the same,
   and the correction locks the row, so a link followed at the same moment never confirms the new address.
 - **The letter** is Laravel's `VerifyEmail` in the user's language and in the frame of the reset letter; the words of both and of
@@ -89,6 +89,52 @@ sign-up or the last corrected address, through the users' own delete (`DeleteOwn
 
 An account that cannot be deleted stays, with a warning in the log, and the rest go on. While the switch is off nothing is deleted.
 
+## The pause of the mail
+
+One switch stops every letter of the site and keeps it for later. `Hata\Security\MailPause`:
+
+| Method | |
+|---|---|
+| `isOn()`, `state()` | for a page: from the site's settings, no query of its own; `state()` is since when and the id of who (null: a command) |
+| `isOnNow()` | for whoever is about to send: one query to the table, so a worker that has run for hours sees the pause at once |
+| `on(?HataUser $by)` | false when it is paused already |
+| `off(?HataUser $by, array $dropKinds = [])` | false when it is not paused, and then nothing is deleted: of two admins the first one's choice holds |
+| `waiting()`, `failed()` | how many letters, by kind; `MailPause::label($kind)` names a kind |
+| `letThrough(Closure)` | its letters go though the mail is paused; only for what nobody outside can start |
+
+The state is the stored-only setting `mail_paused`, so clearing the cache does not end it. Both turns are events.
+
+**Holding.** `HoldLetter` listens to Laravel's `MessageSending`, so it does not matter who sends: Hata, a package, the site, a job of the queue.
+It is put before the listeners there are when the application has booted, and asks all the others itself: one that changes the letter
+or cancels it still does, and one that returns something (every arrow function does), which ends Laravel's event, cannot let the letter past.
+A letter becomes a row of `held_mails` (`HeldMail`): the whole Symfony message with its attachments read in, the mailer, the kind (class of the notification
+or mailable, or `other`), and when its link dies. Recipients, subject and message are encrypted; the kind and the mailer are not. The row is in the caller's transaction, so a
+rollback takes it away. A letter that cannot be stored (the database, or a mailer made by `Mail::build()`, which could not be found again) is neither sent nor lost
+silently: the sender gets `LetterNotHeld`, which is a mail server's exception and says nothing of the letter. What sends mail past Laravel's mailer is not held.
+
+**Two letters go all the same:** the test letter of the Email settings, and a password reset (`ResetPassword` or its child) to a user with `admin.access`, or the owner could be
+locked out. The limits of "Forgot password" count the second as ever.
+
+**Deliveries of the email channel** are not held but wait where they are: `pending`, with "The mail is paused", no attempt spent and no
+next one set, so the minute's command does not meet them ([channels](channels.md)). `waiting()` counts them as `ChannelMail` (the forms) and `LetterMail` (the outbox), and
+deleting such a kind makes them `failed`, where "Send again" works. The other channels go on.
+
+**Releasing.** `hata:mail-release` every minute: `security.mails_per_minute` letters (60, at least 1), the oldest first, and before each it looks whether the mail
+is paused again. Without cron nothing goes. The deliveries go at the pace of `hata:deliver`, beside these.
+
+- **Mark, send, delete.** A letter is claimed by one conditional update, so two processes send it once. A process killed between the mark and the delete leaves
+  a letter that may or may not have gone: after 10 minutes it is `failed` ("may have gone") and **not** sent again. The other order would send it twice.
+  A mail server that takes a letter and breaks off before saying so gets it again: that cannot be told from a refusal.
+- **A failure** is tried again after 1 minute, 5, 30, 120 and 720; the sixth is `failed` (`error`, `response_code`, `errorText()`). A letter that cannot be read (`APP_KEY` changed) is at once.
+- A released letter goes straight to its mailer's transport: the listeners of `MessageSending` had their say when it was held. `MessageSent` is fired, with only `mailer` in its data.
+- **Links that died** are not sent: Laravel's reset letters live `auth.passwords.<broker>.expire` minutes and confirmations `auth.verification.expire`, from when they were held. A letter of the site's own class
+  that is not a child of Laravel's has no expiry.
+- **After 14 days** `hata:security-prune` deletes what is left, the failed too; the day before the bell of everyone with `security.manage` says how many.
+
+**Commands:** `hata:mail-pause`; `hata:mail-resume --drop=ResetPassword --drop=other` (the class, its short name or `other`; one that nobody waits for stops the command, and the mail stays paused); `hata:mail-release`.
+
+**Cost:** one small query for each letter sent; nothing on a page.
+
 ## Events
 
 Table `security_events`, model `Hata\Models\SecurityEvent`: `type` (`Hata\Security\SecurityEventType`, `label()` in the current
@@ -102,9 +148,9 @@ language), `ip`, `hour`, `count`, `user_id`, `data` (JSON), `last_at`. Unique: `
 - `add(SecurityEventType $type, ?HataUser $by, array $data = [])`: what somebody did, or a command (null): a row of its own, `hour`
   null. `user_id` has no foreign key, since the users' table is the site's choice: it stays when the user is deleted.
 
-An event that cannot be written is a warning in the log and nothing more. `hata:security-prune`, daily, deletes events after 30 days.
+An event that cannot be written is a warning in the log and nothing more. `hata:security-prune`, daily, deletes events after 30 days (and old held letters).
 
 ## Tests
 
-`tests/Feature/Security/{GuestLimitsTest,SecurityLogTest,ConfirmedEmailsTest,PruneUnconfirmedUsersTest}.php`,
+`tests/Feature/Security/{GuestLimitsTest,SecurityLogTest,ConfirmedEmailsTest,PruneUnconfirmedUsersTest,MailPauseTest}.php`,
 `tests/Feature/Auth/EmailVerificationTest.php`; in a browser `tests/Browser/AuthPageTest.php`.

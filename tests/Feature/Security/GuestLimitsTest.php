@@ -299,6 +299,7 @@ it('takes its numbers from the site\'s settings', function () {
         'resets_per_hour' => 60,
         'sign_in_failures' => 30,
         'unconfirmed_days' => 7,
+        'mails_per_minute' => 60,
     ]);
 
     app(SiteSettings::class)->put([
@@ -308,9 +309,10 @@ it('takes its numbers from the site\'s settings', function () {
         'security_resets_per_hour' => 4,
         'security_sign_in_failures' => 5,
         'security_unconfirmed_days' => 6,
+        'security_mails_per_minute' => 7,
     ]);
 
-    expect(array_values(config('hata.security')))->toBe([1, 2, 3, 4, 5, 6]);
+    expect(array_values(config('hata.security')))->toBe([1, 2, 3, 4, 5, 6, 7]);
 });
 
 it('names a refusal in both languages', function (string $kind) {

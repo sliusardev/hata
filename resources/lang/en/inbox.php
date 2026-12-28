@@ -109,6 +109,8 @@ return [
         'channel_unknown' => 'The site no longer has this kind of channel.',
         'settings_unreadable' => 'The channel\'s settings cannot be read. Save them again.',
         'recipients' => 'The channel has no valid recipient.',
+        'mail_paused' => 'The mail is paused.',
+        'mail_dropped' => 'The letter was deleted when the mail was resumed.',
         'mail' => 'The letter could not be handed to the mail server.',
         'mail_refused' => 'The mail server refused the letter (code :code).',
         'address' => 'The address cannot be used: it must start with http:// or https:// and lead to a public server.',
