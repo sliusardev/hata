@@ -177,8 +177,10 @@ trait HasModal
      */
     public function hasModal(): bool
     {
-        return $this->isConfirmationRequired() || $this->schema !== null || $this->steps !== [] || $this->modalContent !== null
-            || $this->modalHeading !== null || $this->modalDescription !== null;
+        // a question asked only when the closure says so: its words alone open nothing
+        $hasWords = ! $this->isConfirmationRequired instanceof Closure && ($this->modalHeading !== null || $this->modalDescription !== null);
+
+        return $hasWords || $this->isConfirmationRequired() || $this->schema !== null || $this->steps !== [] || $this->modalContent !== null;
     }
 
     /**

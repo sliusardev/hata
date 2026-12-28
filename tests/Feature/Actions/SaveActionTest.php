@@ -6,6 +6,7 @@ use Hata\Forms\Components\TextInput;
 use Hata\Hata;
 use Hata\Pages\Page;
 use Hata\Resources\Resources;
+use Livewire\Component;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Tests\Fixtures\Resources\Note;
@@ -148,6 +149,18 @@ it('asks first for a Save that requiresConfirmation(), runs its hooks around sav
 
     expect(Note::query()->where('title', 'Confirmed')->exists())->toBeTrue()
         ->and(SaveGateNoteResource::$log)->toBe(['before', 'after']);
+});
+
+it('asks before a Save only when its closure says so, the words of the question changing nothing', function () {
+    $page = saveGateNotes(['save' => fn (Action $action) => $action
+        ->requiresConfirmation(fn (Component $livewire): bool => data_get($livewire, 'data.title') === 'Ask')
+        ->modalHeading('Sure?')->modalDescription(fn (): string => 'It is lost.')]);
+
+    $page->set('data.title', 'Plain')->call('mountAction', 'save', [], ['placement' => 'form'])->assertActionNotMounted();
+    expect(Note::query()->where('title', 'Plain')->exists())->toBeTrue();
+
+    $page->set('data.title', 'Ask')->call('mountAction', 'save', [], ['placement' => 'form'])->assertActionMounted('save')->assertSee('It is lost.');
+    expect(Note::query()->where('title', 'Ask')->exists())->toBeFalse();
 });
 
 it('closes a confirmed Save whose form fails, with the errors on the page\'s fields, and runs nothing after it', function () {

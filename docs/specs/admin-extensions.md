@@ -413,7 +413,8 @@ travel in `wire:click`): `forceDelete`, `viewOnSite`. Whether an action fits a p
 `BulkAction` only in `Bulk`, a notification's action only links or closes, and so on; a misfit is a registration
 mistake (thrown in `local`/`testing`, logged elsewhere) when the list is first compiled. A `danger` action that runs
 (`action()`, not a link) asks first even without `requiresConfirmation()`, as Hata's row and bulk actions always did;
-`requiresConfirmation(false)` runs it at once. **Only Hata's trash actions show on a trash tab** (restore, delete for
+`requiresConfirmation(false)` runs it at once, and `requiresConfirmation(fn (…): bool => …)` asks only when the closure
+says so: the action's `modalHeading()` and `modalDescription()` then open nothing by themselves (v0.51.0). **Only Hata's trash actions show on a trash tab** (restore, delete for
 good and "Empty the trash" of a resource's list and of a relation manager, marked internally): a site's or a
 module's action is never drawn or run there, whatever its `visible()` says (a forged call is a 403). The old row
 actions' own `view()` (a custom row-item view) is gone: an action is drawn by Hata's `button`/`link`/`iconButton`
