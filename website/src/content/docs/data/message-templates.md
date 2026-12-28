@@ -142,6 +142,9 @@ In the admin: subject, opening, closing and the short text for messengers. `{nam
 when the message is sent. A field left as it is follows the default words of your code; "Default words" puts them back.
 "Preview" shows the letter as typed, and "Send a test" sends it with the sample record.
 
+In the short text `*bold*` is bold and `` `{phone}` `` copies with a tap in Telegram, where the link is a button; other
+messengers get plain text. A line with nothing to put in it, such as a comment nobody wrote, is left out.
+
 ## Email layouts
 
 The letter's look is a Blade file, so it lives in git and an edit of the words cannot break it:

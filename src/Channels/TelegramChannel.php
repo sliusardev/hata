@@ -8,7 +8,7 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Support\Str;
 
 /**
- * The message as plain text to each person chosen among who wrote to the bot (a group it is in is one of them), a bot of the site's owner
+ * The message to each person chosen among who wrote to the bot (a group it is in is one of them), a bot of the site's owner
  * (https://core.telegram.org/bots/api#sendmessage). The token is part of the address, so no error names the address.
  */
 final class TelegramChannel implements Channel, SendsToPeople
@@ -102,11 +102,40 @@ final class TelegramChannel implements Channel, SendsToPeople
         );
     }
 
+    /**
+     * A message with a short text goes with its bold and copyable parts and the link as a button. Should Telegram refuse
+     * that (a button to an address it cannot open, such as a local one), the same goes as plain text.
+     */
     public function send(ChannelMessage $message, array $settings): Receipt
+    {
+        $html = $message->html(self::TEXT_MAX);
+
+        if ($html !== null && $html !== '') {
+            try {
+                return $this->write($settings, array_filter([
+                    'text' => $html,
+                    'parse_mode' => 'HTML',
+                    'reply_markup' => $message->url === null ? null : ['inline_keyboard' => [[['text' => $message->linkLabel(), 'url' => $message->url]]]],
+                ]));
+            } catch (DeliveryFailed $failure) {
+                if ($failure->final || $failure->responseCode !== 400) {
+                    throw $failure;
+                }
+            }
+        }
+
+        return $this->write($settings, ['text' => $message->text(self::TEXT_MAX)]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $settings
+     * @param  array<string, mixed>  $what
+     */
+    private function write(array $settings, array $what): Receipt
     {
         return new Receipt($this->call($settings, 'sendMessage', [
             'chat_id' => self::text($settings, 'person'),
-            'text' => $message->text(self::TEXT_MAX),
+            ...$what,
             // the first link may be the visitor's
             'link_preview_options' => ['is_disabled' => true],
         ])->status());

@@ -11,7 +11,7 @@ return [
     'nobody' => 'Nobody gets it',
     'sections' => ['channels' => 'Channels', 'email' => 'Email', 'messengers' => 'Messengers', 'state' => 'State'],
     'channels_hint' => 'Email channels get the whole letter, the others the short text.',
-    'messengers_hint' => 'The link to the record follows the text.',
+    'messengers_hint' => '*Asterisks* make the text bold, `backticks` copy with a tap in Telegram. A line with nothing to put in it is left out. The link to the record follows the text.',
     'fields' => ['layout' => 'Layout', 'subject' => 'Subject', 'intro' => 'Opening', 'outro' => 'Closing', 'short' => 'Short text', 'is_active' => 'Send this message'],
     'hints' => [
         'layout' => 'How the letter looks.',

@@ -1,5 +1,6 @@
 <?php
 
+use Hata\Channels\ChannelMessage;
 use Hata\Channels\Deliverer;
 use Hata\Channels\DeliveryFailed;
 use Hata\Channels\Person;
@@ -9,6 +10,7 @@ use Hata\Models\ChannelConnection;
 use Hata\Models\ChannelDelivery;
 use Hata\Models\InboxForm;
 use Hata\Models\InboxMessage;
+use Hata\Outbox\Words;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
@@ -147,6 +149,31 @@ describe('telegram', function () {
         Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api.telegram.org/bot'.BOT_TOKEN.'/sendMessage'
             && $request->data() === ['chat_id' => '-1001', 'text' => $delivery->subject->toChannelMessage()->text(), 'link_preview_options' => ['is_disabled' => true]]);
     });
+
+    it('sends a short text formatted, with the link as a button', function () {
+        Http::fake(['*' => Http::response(['ok' => true, 'result' => []])]);
+        $message = new ChannelMessage('Title', url: 'https://site.test/admin/x', short: Words::fillShort('*Order* <{n}>', ['n' => '7']));
+        app(TelegramChannel::class)->send($message, ['token' => BOT_TOKEN, 'person' => '5']);
+
+        Http::assertSentCount(1);
+        Http::assertSent(fn (Request $request): bool => $request['text'] === '<b>Order</b> &lt;7&gt;' && $request['parse_mode'] === 'HTML'
+            && $request['reply_markup'] === ['inline_keyboard' => [[['text' => 'Open', 'url' => 'https://site.test/admin/x']]]]);
+    });
+
+    it('sends the same as plain text when Telegram refuses the formatted one', function () {
+        Http::fake(['*' => Http::sequence()->push(['ok' => false, 'description' => 'Bad Request: BUTTON_URL_INVALID'], 400)->push(['ok' => true, 'result' => []])]);
+        $message = new ChannelMessage('Title', url: 'http://localhost/admin/x', short: Words::fillShort('*Order*', []));
+
+        expect(app(TelegramChannel::class)->send($message, ['token' => BOT_TOKEN, 'person' => '5'])->responseCode ?? 200)->toBe(200);
+        Http::assertSent(fn (Request $request): bool => $request['text'] === "Order\n\nOpen: http://localhost/admin/x" && ! isset($request['parse_mode']));
+    });
+
+    it('does not send twice after any other refusal', function (int $status) {
+        Http::fake(['*' => Http::response(['ok' => false, 'description' => 'x'], $status)]);
+
+        expect(fn () => app(TelegramChannel::class)->send(new ChannelMessage('Title', short: 'Order'), ['token' => BOT_TOKEN, 'person' => '5']))->toThrow(DeliveryFailed::class);
+        Http::assertSentCount(1);
+    })->with([401, 403, 500]);
 
     it('never sends more than 4096', function () {
         Http::fake(['*' => Http::response(['ok' => true])]);
