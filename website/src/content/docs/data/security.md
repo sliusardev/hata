@@ -1,6 +1,6 @@
 ---
 title: Security
-description: Limits on sign-up, confirmed emails, a pause for the site's mail and blocked addresses.
+description: Limits on sign-up, a check for robots, confirmed emails, a pause for the site's mail and blocked addresses.
 ---
 
 A site with open sign-up can be flooded: a robot makes thousands of accounts, and the site sends as many letters to strangers. Hata
@@ -36,6 +36,29 @@ The numbers are fields of **State**; 0 is no limit. A site that expects many sig
 
 The limit of password resets for the whole site holds for admins too: a different answer would tell a stranger whose email is an admin's. An admin who meets it signs in with the password or a passkey and raises the
 limit on **State**. Whoever remembers neither asks a colleague who manages security to raise it, or waits until the hour ends.
+
+## Check for robots
+
+Limits stop one address, not thousands of them. **Cloudflare Turnstile** checks the visitor, mostly without a question. It is free.
+
+1. In the [Cloudflare dashboard](https://dash.cloudflare.com/) open **Turnstile**, add a widget and enter the site's domain. The site itself need not be behind Cloudflare.
+2. Copy the site key and the secret key into **Site security → State → Check for robots** and save.
+3. Look at the card again: it shows the check as a visitor sees it and says **The keys work**. An error means a wrong site key, a domain missing in the widget's list, or keys of two different widgets. Correct it at once, since nobody can sign up or reset a password meanwhile.
+
+Sign-up and "Forgot password" now ask for it; signing in does not. When Cloudflare does not answer the site's server, people are let through and the limits stay. To switch the check off, clear the site key; keys in `.env` (`TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`) are removed there.
+
+[Contact forms](/hata/data/public-forms/) switch it on one by one. In a form of your own:
+
+```blade
+{{ app(\Hata\Contracts\BotCheck::class)->widget('booking') }}
+```
+
+```php
+abort_unless(app(\Hata\Contracts\BotCheck::class)->passes($request), 422);
+```
+
+Ask `passes()` once a request, before anything is saved or sent. Without keys it is always true. To try it on your own computer use Cloudflare's
+[test keys](https://developers.cloudflare.com/turnstile/troubleshooting/testing/). Turnstile is a service of Cloudflare: name it in your privacy page.
 
 ## Confirmed emails
 

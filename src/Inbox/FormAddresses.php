@@ -2,20 +2,24 @@
 
 namespace Hata\Inbox;
 
+use Hata\Contracts\BotCheck;
 use Hata\Hata;
 use Hata\Models\InboxForm;
+use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\HtmlString;
 
 /**
- * The addresses of the forms by their keys, for `hata_form_url()`. Scoped: the keys are read once, by the first form a
+ * The forms by their keys, for `hata_form_url()` and `@hataBotCheck`. Scoped: they are read once, by the first form a
  * page asks for.
  */
 final class FormAddresses
 {
     /**
-     * @var array<string, string>|null key => code
+     * @var Collection<array-key, InboxForm>|null by key
      */
-    private ?array $codes = null;
+    private ?Collection $forms = null;
 
     /**
      * @var array<string, true>
@@ -32,10 +36,8 @@ final class FormAddresses
             return '';
         }
 
-        $this->codes ??= InboxForm::query()->whereNotNull('key')->pluck('code', 'key')->all();
-
-        if (isset($this->codes[$key])) {
-            return route('form.receive', ['code' => $this->codes[$key]]);
+        if (($form = $this->form($key)) !== null) {
+            return $form->url();
         }
 
         if (! isset($this->warned[$key])) {
@@ -44,5 +46,22 @@ final class FormAddresses
         }
 
         return '';
+    }
+
+    /**
+     * The check for robots inside the form's HTML; nothing when the form does not ask for it.
+     */
+    public function botCheck(string $key): Htmlable
+    {
+        return Hata::features()->active('forms') && $this->form($key)?->bot_check === true
+            ? app(BotCheck::class)->widget('form')
+            : new HtmlString('');
+    }
+
+    private function form(string $key): ?InboxForm
+    {
+        $this->forms ??= InboxForm::query()->whereNotNull('key')->get()->keyBy('key');
+
+        return $this->forms->get($key);
     }
 }

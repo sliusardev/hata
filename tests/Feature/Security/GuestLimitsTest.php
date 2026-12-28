@@ -11,6 +11,7 @@ use Illuminate\Cache\RateLimiter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
@@ -320,7 +321,7 @@ it('lets a person through when the cache is down, and says so without its secret
 });
 
 it('takes its numbers from the site\'s settings', function () {
-    expect(config('hata.security'))->toBe([
+    expect(Arr::except(config('hata.security'), 'turnstile'))->toBe([
         'sign_ups_per_visitor' => 5,
         'sign_ups_per_hour' => 30,
         'resets_per_visitor' => 5,
@@ -340,7 +341,7 @@ it('takes its numbers from the site\'s settings', function () {
         'security_mails_per_minute' => 7,
     ]);
 
-    expect(array_values(config('hata.security')))->toBe([1, 2, 3, 4, 5, 6, 7]);
+    expect(array_values(Arr::except(config('hata.security'), 'turnstile')))->toBe([1, 2, 3, 4, 5, 6, 7]);
 });
 
 it('names a refusal in both languages', function (string $kind) {

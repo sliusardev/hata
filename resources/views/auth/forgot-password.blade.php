@@ -18,6 +18,8 @@
                 placeholder="email@example.com"
             />
 
+            {{ app(Hata\Contracts\BotCheck::class)->widget('password-reset') }}
+
             <flux:button variant="primary" type="submit" class="w-full" data-test="email-password-reset-link-button">
                 {{ __('hata::auth.forgot_password.submit') }}
             </flux:button>

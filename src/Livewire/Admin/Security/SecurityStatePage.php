@@ -3,6 +3,7 @@
 namespace Hata\Livewire\Admin\Security;
 
 use Hata\Actions\Action;
+use Hata\Contracts\BotCheck;
 use Hata\Contracts\HataUser;
 use Hata\Forms\Components\CheckboxList;
 use Hata\Forms\Components\Placeholder;
@@ -13,18 +14,26 @@ use Hata\Models\ChannelConnection;
 use Hata\Pages\SettingsPage;
 use Hata\Security\AttackNotice;
 use Hata\Security\MailPause;
+use Hata\Security\Turnstile;
+use Hata\Support\Settings\SiteSettings;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Renderless;
 
 /**
  * The State tab of the Security cluster: whether people may sign up and whether the mail goes, the letters that could not
- * be sent, the limits and whom an attack is told. `security.view` reads it, `security.manage` changes it.
+ * be sent, the limits, the keys of the check for robots and whom an attack is told. `security.view` reads it, `security.manage` changes it.
  *
  * Cost: on the page's own requests, a query for the channels, two or three for the letters, one for who paused.
  */
 final class SecurityStatePage extends SettingsPage
 {
+    private const string SITE_KEY = 'security_turnstile_site_key';
+
+    private const string SECRET = 'security_turnstile_secret';
+
     public function title(): string
     {
         return (string) __('hata::security.state.title');
@@ -85,6 +94,20 @@ final class SecurityStatePage extends SettingsPage
                 self::limit('security_resets_per_hour'),
                 self::limit('security_sign_in_failures'),
                 self::limit('security_mails_per_minute', 1),
+            ]),
+            Section::make('hata::security.bot_check.title')->description('hata::security.bot_check.description')->schema([
+                TextInput::make(self::SITE_KEY)->label('hata::security.bot_check.site_key')->maxLength(100),
+                TextInput::make(self::SECRET)
+                    ->label('hata::security.bot_check.secret')
+                    ->helperText(match (true) {
+                        app(SiteSettings::class)->has(self::SECRET) => 'hata::security.bot_check.secret_keep',
+                        filled(config('hata.security.turnstile.secret')) => 'hata::security.bot_check.secret_env',
+                        default => 'hata::security.bot_check.secret_hint',
+                    })
+                    ->password()
+                    ->revealable()
+                    ->maxLength(100),
+                Placeholder::make('bot_check')->label(false)->blade('hata::partials.admin.security.bot-check')->visible(fn (): bool => app(BotCheck::class)->isActive()),
             ]),
             Section::make('hata::security.notice.title')->description('hata::security.notice.description')->schema([
                 CheckboxList::make(AttackNotice::CHANNELS)
@@ -162,6 +185,21 @@ final class SecurityStatePage extends SettingsPage
         ];
     }
 
+    /**
+     * Tries the answer of the page's own widget with the saved keys: `works`, `refused` or `unknown` (Cloudflare is silent).
+     */
+    #[Renderless]
+    public function tryBotCheck(string $answer): string
+    {
+        Gate::authorize('security.manage');
+
+        return match (app(Turnstile::class)->accepts($answer)) {
+            true => 'works',
+            false => 'refused',
+            null => 'unknown',
+        };
+    }
+
     protected function mutateFormDataBeforeFill(array $data): array
     {
         // a channel deleted since is no option any more
@@ -170,9 +208,39 @@ final class SecurityStatePage extends SettingsPage
         return [...$data, AttackNotice::CHANNELS => array_values(array_intersect($known, array_map(strval(...), (array) $data[AttackNotice::CHANNELS])))];
     }
 
+    /**
+     * A key that does not work would refuse everybody, so the secret is asked of Cloudflare, and a new site key needs its own.
+     */
+    protected function beforeSave(array $changed): bool
+    {
+        Gate::authorize('security.manage');
+
+        $siteKey = array_key_exists(self::SITE_KEY, $changed) ? $changed[self::SITE_KEY] : config('hata.security.turnstile.site_key');
+        $secret = $changed[self::SECRET] ?? null;
+
+        [$field, $problem] = match (true) {
+            filled($secret) && blank($siteKey) => [self::SITE_KEY, 'site_key_missing'],
+            blank($secret) && filled($changed[self::SITE_KEY] ?? null) => [self::SECRET, 'secret_again'],
+            filled($secret) && app(Turnstile::class)->refusesSecret((string) $secret) => [self::SECRET, 'secret_wrong'],
+            default => [null, null],
+        };
+
+        if ($field !== null) {
+            throw ValidationException::withMessages(['data.'.$field => __('hata::security.bot_check.'.$problem)]);
+        }
+
+        return true;
+    }
+
     protected function persist(array $changed): void
     {
         Gate::authorize('security.manage');
+
+        // without its site key the secret is of no use
+        if (array_key_exists(self::SITE_KEY, $changed) && blank($changed[self::SITE_KEY])) {
+            $changed[self::SECRET] = null;
+        }
+
         parent::persist($changed);
     }
 

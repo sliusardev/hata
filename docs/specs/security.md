@@ -1,6 +1,6 @@
 # Security
 
-> Design: `docs/superpowers/specs/2026-12-28-security-design.md` (v0.47.0). The account's own "Security" page (password,
+> Design: `docs/superpowers/specs/2026-12-28-security-design.md` (v0.47.0; the check for robots v0.48.0). The account's own "Security" page (password,
 > two-factor, passkeys) is another thing: [account](account.md).
 
 What keeps open sign-up from being flooded, what stops the mail when it is, and the page where the owner sees and ends it. The code is
@@ -51,6 +51,39 @@ sent forms get the same number; with 0 they are not limited either.
 The sign-up form has the field `_gotcha`, hidden from people, as the public forms do ([inbox](inbox.md)). A request that fills it in
 gets the answer of a successful sign-up; no user, no sign-in and no letter come of it, and it uses up no limit. A site's own copy
 of `auth/register.blade.php` needs the field to have the trap.
+
+## The check for robots
+
+Cloudflare Turnstile, on once both its keys are there: fields of the State page (`security_turnstile_site_key`, `security_turnstile_secret`, the second encrypted), else
+`hata.security.turnstile` (`TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` in `.env`). It stands on sign-up and "Forgot password", and on each public form that has its switch on
+([inbox](inbox.md)). Signing in does not ask for it, so wrong keys never keep an admin out.
+
+**The contract** is `Hata\Contracts\BotCheck`, bound to `Hata\Security\Turnstile`; a site binds another service in its own provider.
+
+| Method | |
+|---|---|
+| `isActive()` | whether it is set up; when not, the rest does nothing |
+| `widget(string $action)` | the HTML inside a `<form>`; `$action` names the form in Cloudflare's reports |
+| `snippet(string $action)` | the same as plain HTML for a page Hata does not draw |
+| `passes(Request)` | asks the service; once a request, since an answer is good for one question |
+
+A package's form (a checkout) prints `app(BotCheck::class)->widget('checkout')` and refuses when `passes($request)` is false.
+
+- **The widget** (`partials/bot-check`) is drawn by a few lines of its own, not by Cloudflare's scan of the page, which does not see a page `wire:navigate` brought. The answer travels in the field
+  `_bot_check`.
+- **After the limits**, so a visitor over theirs costs no request to Cloudflare. Who does not pass gives back the site's ceiling of sign-ups or resets, but keeps the try (30 sign-up forms, 5 resets an hour).
+  The caught bot (`_gotcha`) is never asked about.
+- **Refused:** the same page with the message and what was typed, as 422 (JSON: `errors.email`), and the event `bot_check` with the address.
+- **Let through, with a warning in the log:** Cloudflare gives no answer within 5 seconds or an error of its own, or does not take the secret any more. An empty answer is asked about too: while Cloudflare is down its widget
+  gives nobody an answer. Cloudflare down for the browser alone refuses the person.
+- **Saving the keys.** The secret is tried at Cloudflare and refused when it is unknown. A new site key needs its secret again; clearing the site key deletes the secret and switches the check off,
+  unless keys are in `.env`: those take over, and are removed there. What the server cannot know at saving, the State page shows after it: the widget as a visitor sees it, with the error of a wrong site key, and
+  its answer tried at once with the secret (`tryBotCheck()`, for `security.manage`), since the keys of two different widgets are both real and refuse everybody.
+- **Back** may bring a page with an answer that was used: the widget is reset (`pageshow`), in the copied HTML too.
+- The visitor's address is not sent to Cloudflare by the server.
+- A site's own copy of `auth/register.blade.php` or `auth/forgot-password.blade.php` needs the widget, or it is refused with the keys on.
+
+**Cost:** one request to Cloudflare for each form sent, before the answer; nothing without keys. The page loads Cloudflare's script only where the widget is.
 
 ## Confirmed emails
 
@@ -212,7 +245,7 @@ asks for it on the server. Both are reserved: no role has them until a super adm
 
 | Tab | Page, key | Address | |
 |---|---|---|---|
-| State | `SecurityStatePage`, `security-state` | `state` | numbers of the last hour and day; pause and resume; the switch of public registration; failed letters; the limits; the channels of the notice; the warning of an untrusted proxy |
+| State | `SecurityStatePage`, `security-state` | `state` | numbers of the last hour and day; pause and resume; the switch of public registration; failed letters; the limits; the keys of the check for robots; the channels of the notice; the warning of an untrusted proxy |
 | Events | `SecurityEventsPage`, `security-events` | `events` | the tab **Busiest addresses of the last day** (`?tab=busiest`): the rows with an address, the largest count first, an IPv6 network as one; on a phone the address and its count (`203.0.113.7 × 12`) stand under the kind; filters by kind and time; **Block** on a row with an address |
 | Blocked addresses | `BlockedAddressesPage`, `blocked-addresses` | `blocked` | the blocks that have not ended; **Block**, **Unblock** |
 | Sign-ups | `SignUpsPage`, `sign-ups` | `sign-ups` | who signed up themselves; filters by state and time, "Only from this address"; **Block**; **Delete unconfirmed** |
@@ -228,5 +261,5 @@ asks for it on the server. Both are reserved: no role has them until a super adm
 
 ## Tests
 
-`tests/Feature/Security/{GuestLimitsTest,SecurityLogTest,ConfirmedEmailsTest,PruneUnconfirmedUsersTest,MailPauseTest,BlocklistTest,AttackNoticeTest,SecurityPagesTest,TakenOverAccountTest}.php`,
+`tests/Feature/Security/{GuestLimitsTest,SecurityLogTest,ConfirmedEmailsTest,PruneUnconfirmedUsersTest,MailPauseTest,BlocklistTest,AttackNoticeTest,SecurityPagesTest,BotCheckTest,TakenOverAccountTest}.php`,
 `tests/Feature/Auth/EmailVerificationTest.php`; in a browser `tests/Browser/{AuthPageTest,SecurityPageTest}.php`.

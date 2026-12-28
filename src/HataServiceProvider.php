@@ -54,6 +54,7 @@ use Hata\Console\Commands\SyncPermissions;
 use Hata\Console\Commands\UnblockAddress;
 use Hata\Content\BlocksCluster;
 use Hata\Content\Pages\BlockPositionsPage;
+use Hata\Contracts\BotCheck;
 use Hata\Contracts\HataUser;
 use Hata\Features\Feature;
 use Hata\Features\Features as SiteFeatures;
@@ -137,6 +138,7 @@ use Hata\Security\AttackNotice;
 use Hata\Security\Blocklist;
 use Hata\Security\HoldLetter;
 use Hata\Security\MailPause;
+use Hata\Security\Turnstile;
 use Hata\Support\Admin\AdminAssets;
 use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Admin\AdminMenuItem;
@@ -389,6 +391,7 @@ class HataServiceProvider extends ServiceProvider
         $this->app->scoped(Themes::class);
         $this->app->scoped(ThemeViews::class);
         $this->app->scoped(AuthPage::class);
+        $this->app->bindIf(BotCheck::class, Turnstile::class);
         $this->app->scoped(HataVite::class, fn ($app): HataVite => HataAssets::makeVite(
             $app->bound('hata.hot_file') ? $app->make('hata.hot_file') : Hata::path('hot'),
         ));
@@ -453,6 +456,8 @@ class HataServiceProvider extends ServiceProvider
         $settings->define('security_sign_in_failures', 'hata.security.sign_in_failures', 'int');
         $settings->define('security_unconfirmed_days', 'hata.security.unconfirmed_days', 'int');
         $settings->define('security_mails_per_minute', 'hata.security.mails_per_minute', 'int');
+        $settings->define('security_turnstile_site_key', 'hata.security.turnstile.site_key');
+        $settings->define('security_turnstile_secret', 'hata.security.turnstile.secret', encrypted: true);
         $settings->define(MailPause::SETTING, cast: 'array');
         $settings->define(Blocklist::SETTING, cast: 'array');
         $settings->define(AttackNotice::CHANNELS, cast: 'array');
@@ -1051,6 +1056,7 @@ class HataServiceProvider extends ServiceProvider
         Blade::if('hataFeature', fn (string $key): bool => Hata::features()->active($key));
         Blade::directive('hataAuthHead', fn (): string => "<?php echo view('hata::partials.auth-head', ['title' => \$title ?? null, 'layers' => true])->render(); ?>");
         Blade::directive('hataAuthScripts', fn (): string => "<?php echo view('hata::partials.auth-scripts')->render(); ?>");
+        Blade::directive('hataBotCheck', fn (string $key): string => '<?php echo app(\\'.FormAddresses::class."::class)->botCheck({$key})->toHtml(); ?>");
         Blade::directive('hataFonts', fn (): string => '<?php echo \\'.HataAssets::class.'::fonts(); ?>');
     }
 

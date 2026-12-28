@@ -357,6 +357,7 @@ Replace the sample parts with these:
 | footer columns, contacts | `@hataBlocks('footer')` |
 | a phone, an address, opening hours of the whole site | `global_field('phones')` (below) |
 | the current year | `{{ now()->year }}` |
+| the check for robots of a public form | `@hataBotCheck('contact')` inside its `<form>`: it prints nothing while the form does not ask for it |
 | a "cookie settings" link | `@hataConsent('classes')`, always in the footer: it prints nothing while the site has no counters |
 
 What belongs to the whole site and not to one page (phones, opening hours, a file) is a global field: the site declares it in

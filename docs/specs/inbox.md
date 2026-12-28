@@ -15,7 +15,7 @@ morph map as `inbox_form`, `inbox_message`.
 
 - **`inbox_forms`**: `name`; `code`, the address, 8 random characters of base62, unique, made when the form is created
   and drawn again while taken; `key` (nullable, unique, `InboxForm::KEY_PATTERN`), the name code relies on; `is_active`;
-  `redirect_url`; `own_site_only` (true); `allowed_domains` (JSON list, read only when that is off; empty: anywhere); `rate_limit` (5); `notifies`; `last_number`.
+  `redirect_url`; `own_site_only` (true); `allowed_domains` (JSON list, read only when that is off; empty: anywhere); `rate_limit` (5); `bot_check` (false); `notifies`; `last_number`.
   `code` and `last_number` are not fillable. A message does not touch the form's `updated_at`.
 - **`inbox_messages`**: `form_id` (cascade), `number` (unique in the form), `data`, `status` (`MessageStatus`: `new`,
   `read`, `archived`, `spam`), `note`, `search_text`, `page_url` (the `Referer`, http or https only, cut to 2048), `locale` (the visitor's language, `VisitorLanguage`; null when
@@ -62,6 +62,7 @@ InboxMessage`, which throws `SubmissionRefused` (`status`, `error`). In order:
 | 4 | `rate_limit` messages of a visitor in ten minutes, then `hata.forms.max_per_minute` (120) of the form from everyone | 429 `rate_limited` |
 | 5 | `_gotcha` filled in: not a refusal, see below | |
 | 6 | something besides spaces is filled in | 422 `empty` |
+| 7 | with `bot_check` on, and its keys in the site: the check for robots ([security](security.md)) | 422 `bot_check` |
 
 - Only the body is read: the query string and files are ignored. Fields whose name starts with `_` are Hata's and are not
   stored or counted. A group of checkboxes (`days[]`) is one field.
@@ -79,6 +80,8 @@ InboxMessage`, which throws `SubmissionRefused` (`status`, `error`). In order:
   cost the message: one that fails gives a delivery without a target. A channel deleted between the two makes the
   database refuse the insert: the message is stored again with the channels read anew, and if that fails too, without
   deliveries and with a warning in the log (`Deliveries::storeWith()`, also under "Not spam").
+- **The check for robots** is a switch of the form, off at first, since its HTML needs the widget: `@hataBotCheck('contact')` in a theme (nothing while the switch or the keys are off), the example's HTML elsewhere; another
+  site's domain is added to the widget in Cloudflare. Its answer, `_bot_check`, is not stored. A refusal leaves no event: a visitor's full address is stored nowhere here.
 - **A caught bot** (`_gotcha`): the message is stored as `spam` and answered exactly as a real one, headers and
   number included, and makes no deliveries. `handle()` returns it like any other; the caller must not tell them apart in
   the answer.
@@ -155,7 +158,7 @@ holds the address, the settings, an example of HTML to copy (with `_gotcha`), th
 
 - `key` against `KEY_PATTERN` and unique; `redirect_url` is `http(s)://` or a page of this site (`/thanks`; `//host` and
   `javascript:` are refused); "Only from this site" (`own_site_only`) is on in a new form; off, it shows `allowed_domains`, which, one a line, are stored as hosts (`https://www.example.com/a` becomes
-  `example.com`), 50 at most; `rate_limit` 1 to 65535.
+  `example.com`), 50 at most; `rate_limit` 1 to 65535; `bot_check`, with a hint that says when the site has no keys.
 - Delete says how many messages go with the form. A form with messages is deleted only by who may delete messages. There is
   no bulk delete.
 - **Channels**: a list of checkboxes, each with the channel's name and type ("switched off" beside one that is). Nothing of a

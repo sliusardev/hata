@@ -6,6 +6,7 @@ use Closure;
 use Hata\Actions\DeleteAction;
 use Hata\Blocks\MenuLink;
 use Hata\Channels\Channels;
+use Hata\Contracts\BotCheck;
 use Hata\Contracts\HataUser;
 use Hata\Forms\Components\CheckboxList;
 use Hata\Forms\Components\Placeholder;
@@ -174,6 +175,9 @@ class FormResource extends Resource
                     ->default(5)
                     ->required()
                     ->rules(['between:1,'.self::RATE_MAX]),
+                Toggle::make('bot_check')
+                    ->label('hata::inbox.forms.fields.bot_check')
+                    ->helperText(app(BotCheck::class)->isActive() ? 'hata::inbox.forms.hints.bot_check' : 'hata::inbox.forms.hints.bot_check_off'),
             ]),
             Section::make('hata::inbox.forms.sections.example')->description('hata::inbox.forms.example_hint')->schema([
                 Placeholder::make('example')->blade('hata::partials.admin.inbox.form-example')->visible($saved),

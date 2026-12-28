@@ -11,8 +11,8 @@ use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * A sign-in page's form over its limit: the same page with the message under the email and what was typed, as 429. A
- * redirect back could not carry the status.
+ * A sign-in page's form that is refused: the same page with the message under the email and what was typed, as 429 (a
+ * limit) or another status. A redirect back could not carry the status.
  */
 final class RefusedForm
 {
@@ -22,17 +22,17 @@ final class RefusedForm
      *
      * @throws ValidationException for a request that wants JSON
      */
-    public static function answer(Request $request, string $page, string $message): Response
+    public static function answer(Request $request, string $page, string $message, int $status = 429): Response
     {
         $errors = ['email' => [(string) __($message)]];
 
         if ($request->expectsJson()) {
-            throw ValidationException::withMessages($errors)->status(429);
+            throw ValidationException::withMessages($errors)->status($status);
         }
 
         $request->session()->now('_old_input', $request->except(['_token', 'password', 'password_confirmation', 'current_password']));
         View::share('errors', (new ViewErrorBag)->put('default', new MessageBag($errors)));
 
-        return Router::toResponse($request, app($page))->setStatusCode(429);
+        return Router::toResponse($request, app($page))->setStatusCode($status);
     }
 }

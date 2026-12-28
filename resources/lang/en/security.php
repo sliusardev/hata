@@ -15,6 +15,7 @@ return [
         'confirm_limit' => 'Too many confirmation emails asked for by one account',
         'sign_in_limit' => 'Too many failed sign-ins from one visitor',
         'bot' => 'A bot was caught in the sign-up form',
+        'bot_check' => 'The check for robots was not passed',
         'mail_paused' => 'The mail was paused',
         'mail_resumed' => 'The mail was resumed',
         'address_blocked' => 'An address was blocked',
@@ -34,6 +35,7 @@ return [
         'confirm_limit' => 'Too many emails asked for. Please try again in an hour.',
         'correct_limit' => 'Too many attempts. Please try again in a minute.',
         'sign_in_limit' => 'Too many failed attempts to log in from your address. Please try again in 10 minutes.',
+        'bot_check' => 'We could not make sure that you are not a robot. Please wait for the check above the button and try again.',
     ],
 
     /*
@@ -124,6 +126,24 @@ return [
         'sign_in_failures_hint' => 'A successful sign-in does not count.',
         'mails_per_minute' => 'Letters sent a minute after a pause',
         'mails_per_minute_hint' => 'So the mail provider does not take the held letters for spam. At least 1.',
+    ],
+
+    'bot_check' => [
+        'title' => 'Check for robots',
+        'description' => 'Cloudflare Turnstile checks who signs up or asks for a password reset, mostly without a question. It is free: create a widget for the site\'s domain in the Cloudflare dashboard and copy its two keys. Public forms switch it on one by one.',
+        'site_key' => 'Site key',
+        'site_key_missing' => 'Enter the site key too: they work only together.',
+        'secret' => 'Secret key',
+        'secret_hint' => 'Stored encrypted. The check is on once both keys are saved.',
+        'secret_keep' => 'Leave empty to keep the saved key. A new site key needs its own secret key. To switch the check off, clear the site key.',
+        'secret_env' => 'The keys are in the server\'s settings (.env) and work already. Type here to use others. To switch the check off, remove them there.',
+        'works' => 'The keys work.',
+        'mismatch' => 'Cloudflare refuses the answers of this widget: the site key and the secret key are of two different widgets. Nobody can sign up or reset a password. Copy both keys from one widget, or clear the site key.',
+        'unknown' => 'Cloudflare did not answer or does not take the secret key, so people are let through without the check.',
+        'secret_again' => 'Enter the secret key of this site key.',
+        'secret_wrong' => 'Cloudflare does not know this secret key. Copy it again.',
+        'preview' => 'This is what a visitor sees. If there is an error here, the site key is wrong or the domain is not in the widget\'s list, and nobody can sign up or reset a password until it is corrected.',
+        'no_script' => 'Turn on JavaScript to send this form.',
     ],
 
     'notice' => [

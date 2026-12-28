@@ -3,6 +3,7 @@
 namespace Hata\Inbox;
 
 use Hata\Channels\Deliveries;
+use Hata\Contracts\BotCheck;
 use Hata\Enums\MessageStatus;
 use Hata\Events\FormMessageReceived;
 use Hata\Hata;
@@ -34,7 +35,7 @@ final class ReceiveMessage
 
     private const int USER_AGENT_MAX = 512;
 
-    public function __construct(private readonly RateLimiter $limiter, private readonly Deliveries $deliveries, private readonly MessageBell $bell, private readonly VisitorLanguage $language) {}
+    public function __construct(private readonly RateLimiter $limiter, private readonly Deliveries $deliveries, private readonly MessageBell $bell, private readonly VisitorLanguage $language, private readonly BotCheck $botCheck) {}
 
     /**
      * @throws SubmissionRefused
@@ -59,6 +60,10 @@ final class ReceiveMessage
 
         if ($submission->trapped) {
             return $this->store($form, $request, $submission, []);
+        }
+
+        if ($form->bot_check && ! $this->botCheck->passes($request)) {
+            throw new SubmissionRefused(422, 'bot_check');
         }
 
         // the channels are read before the transaction: a channel's own code must not cost the message

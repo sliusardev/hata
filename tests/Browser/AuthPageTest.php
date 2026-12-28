@@ -80,3 +80,20 @@ it('signs up, corrects a mistyped address on the notice page and signs out', fun
 
     $page->click('[data-test="logout"]')->assertPathIsNot('/email/verify');
 });
+
+it('draws the check for robots on a page that wire:navigate brought, and again after Back', function () {
+    app(SiteSettings::class)->put(['registration_enabled' => true]);
+    config(['hata.security.turnstile' => ['site_key' => 'site-key', 'secret' => 'secret-key']]);
+    $page = visit('/login')->assertNoJavaScriptErrors();
+    // in place of Cloudflare's script, so the test needs no network
+    $page->script('window.turnstile = { reset: () => window.wasReset = true, render: (box, options) => box.append(Object.assign(document.createElement("input"), { type: "hidden", name: options["response-field-name"], value: options.sitekey + " " + options.theme })) }');
+    $drawn = '[...document.querySelectorAll("form [name=_bot_check]")].map((input) => input.value).join()';
+
+    $page->click('a[href$="/register"]')->assertPathIs('/register')->assertScript($drawn, 'site-key light');
+    $page->click('a[href$="/login"]')->assertPathIs('/login')->assertScript($drawn, '');
+    $page->script('history.back()');
+    $page->assertPathIs('/register')->assertScript($drawn, 'site-key light');
+    // a page the browser kept as it was left
+    $page->script('window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))');
+    $page->assertScript('window.wasReset', true)->assertNoJavaScriptErrors();
+});
