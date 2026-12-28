@@ -49,4 +49,11 @@ return [
         'cannot_manage_stronger' => 'This user has permissions you do not have, so you can only view them.',
     ],
 
+    'confirm_email' => [
+        'action' => 'Confirm the email',
+        'heading' => 'Confirm this email by hand?',
+        'description' => 'Do it when the letter never arrives and you are sure that :email belongs to this person.',
+        'done' => 'The email is confirmed',
+    ],
+
 ];

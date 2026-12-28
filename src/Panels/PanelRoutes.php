@@ -93,7 +93,7 @@ final class PanelRoutes
                 }
             }
 
-            $middleware = $cluster->requiresAdminAccess() ? ['web', 'auth', 'verified', 'can:admin.access'] : ['web', 'auth'];
+            $middleware = $cluster->requiresAdminAccess() ? ['web', 'auth', 'verified', 'can:admin.access'] : ['web', 'auth', 'verified'];
 
             Route::middleware($middleware)->group(function () use ($cluster, $clusterPath, $clusterPages, $key) {
                 foreach ($clusterPages as $page) {

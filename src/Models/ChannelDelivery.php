@@ -7,6 +7,7 @@ use Hata\Database\Factories\ChannelDeliveryFactory;
 use Hata\Enums\DeliveryStatus;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -46,6 +47,12 @@ class ChannelDelivery extends Model
     private const int TEXT_MAX = 500;
 
     /**
+     * The `error` of a pending one that waits for the end of the mail's pause. It has no next attempt till then, so
+     * nobody looks at it every minute.
+     */
+    public const string MAIL_PAUSED = 'hata::inbox.errors.mail_paused';
+
+    /**
      * @var array<string, mixed>
      */
     protected $attributes = ['status' => 'pending', 'attempts' => 0];
@@ -80,6 +87,16 @@ class ChannelDelivery extends Model
     public function channel(): BelongsTo
     {
         return $this->belongsTo(ChannelConnection::class, 'channel_id');
+    }
+
+    /**
+     * The letters that wait for the mail to be resumed.
+     *
+     * @return Builder<ChannelDelivery>
+     */
+    public static function waitingForMail(): Builder
+    {
+        return self::query()->where('status', DeliveryStatus::Pending)->whereNull('next_attempt_at')->where('error', self::MAIL_PAUSED);
     }
 
     /**

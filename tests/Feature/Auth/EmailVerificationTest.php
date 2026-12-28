@@ -1,17 +1,26 @@
 <?php
 
 use App\Models\User;
+use Hata\Models\SignUp;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\URL;
 use Laravel\Fortify\Features;
+
+function userToConfirm(): User
+{
+    $user = User::factory()->unverified()->create();
+    SignUp::query()->create(['user_id' => $user->id, 'must_confirm' => true]);
+
+    return $user;
+}
 
 beforeEach(function () {
     $this->skipUnlessFortifyHas(Features::emailVerification());
 });
 
 test('email verification screen can be rendered', function () {
-    $user = User::factory()->unverified()->create();
+    $user = userToConfirm();
 
     $response = $this->actingAs($user)->get(route('verification.notice'));
 
@@ -19,7 +28,7 @@ test('email verification screen can be rendered', function () {
 });
 
 test('unverified users are redirected to the email verification prompt', function () {
-    $user = User::factory()->unverified()->create();
+    $user = userToConfirm();
 
     $response = $this->actingAs($user)->get(route('account.appearance'));
 
@@ -27,7 +36,7 @@ test('unverified users are redirected to the email verification prompt', functio
 });
 
 test('email can be verified', function () {
-    $user = User::factory()->unverified()->create();
+    $user = userToConfirm();
 
     Event::fake();
 
@@ -46,7 +55,7 @@ test('email can be verified', function () {
 });
 
 test('email is not verified with invalid hash', function () {
-    $user = User::factory()->unverified()->create();
+    $user = userToConfirm();
 
     $verificationUrl = URL::temporarySignedRoute(
         'verification.verify',

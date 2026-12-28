@@ -3,6 +3,7 @@
 namespace Hata\Resources;
 
 use DateTimeInterface;
+use Hata\Actions\Action;
 use Hata\Actions\Users\SyncUserRoles;
 use Hata\Contracts\HataUser;
 use Hata\Exceptions\ProtectedActionException;
@@ -193,6 +194,39 @@ class UserResource extends Resource
                 ->visibleFrom('lg'),
             TextColumn::make('created_at')->label('hata::users.index.columns.created_at')->date()->sortable()->visibleFrom('lg'),
         ];
+    }
+
+    public function recordActions(): array
+    {
+        return [$this->confirmEmailAction()];
+    }
+
+    public function getHeaderActions(string $page): array
+    {
+        return $page === 'edit' ? [$this->confirmEmailAction()->inMenu()] : [];
+    }
+
+    /**
+     * For a user whom the confirmation letter never reaches.
+     */
+    private function confirmEmailAction(): Action
+    {
+        return Action::make('confirmEmail')
+            ->label('hata::users.confirm_email.action')
+            ->icon('envelope')
+            ->authorize(fn (HataUser $user, ?Model $record): bool => $record !== null && $this->can('edit', $user, $record))
+            ->visible(fn (?Model $record): bool => $record instanceof HataUser && ! $record->hasConfirmedEmail())
+            ->requiresConfirmation()
+            ->modalHeading('hata::users.confirm_email.heading')
+            ->modalDescription(fn (?Model $record): string => (string) __('hata::users.confirm_email.description', ['email' => (string) $record?->getAttribute('email')]))
+            ->modalSubmitActionLabel('hata::users.confirm_email.action')
+            ->action(function (Model $record): string {
+                if ($record instanceof HataUser) {
+                    $record->markEmailAsVerified();
+                }
+
+                return (string) __('hata::users.confirm_email.done');
+            });
     }
 
     public function filters(): array

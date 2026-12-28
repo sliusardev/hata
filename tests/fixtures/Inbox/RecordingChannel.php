@@ -58,7 +58,7 @@ class RecordingChannel implements Channel
     public function send(ChannelMessage $message, array $settings): Receipt
     {
         $receipt = self::$onSend !== null ? (self::$onSend)($message) : null;
-        self::$sent[] = ['number' => $message->payload['message']['number'], 'settings' => $settings];
+        self::$sent[] = ['number' => $message->payload['message']['number'] ?? null, 'settings' => $settings];
 
         return $receipt ?? new Receipt;
     }

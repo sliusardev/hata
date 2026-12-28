@@ -56,3 +56,27 @@ it('keeps the form whole in a theme whose CSS styles bare elements, and takes th
 
     $page->fill('input[name="email"]', 'chief@example.com')->fill('input[name="password"]', 'password')->click('[data-test="login-button"]')->assertPathBeginsWith('/admin');
 });
+
+it('signs up, corrects a mistyped address on the notice page and signs out', function () {
+    app(SiteSettings::class)->put(['registration_enabled' => true, 'registration_confirms_email' => true]);
+
+    $page = visit('/register')->assertNoJavaScriptErrors()
+        ->fill('input[name="name"]', 'Olena Example')
+        ->fill('input[name="email"]', 'olena@exmaple.com')
+        ->fill('input[name="password"]', 'Password-123')
+        ->fill('input[name="password_confirmation"]', 'Password-123')
+        ->click('[data-test="register-user-button"]')
+        ->assertPathIs('/email/verify')
+        ->assertSee('olena@exmaple.com');
+
+    $page->fill('input[name="email"]', 'olena@example.com')
+        ->fill('input[name="current_password"]', 'Password-123')
+        ->click('[data-test="correct-email"]')
+        ->assertPathIs('/email/verify')
+        ->assertSee('olena@example.com')
+        ->assertSee(__('hata::auth.verify_email.sent'))
+        ->resize(390, 800)
+        ->assertScript('document.documentElement.scrollWidth <= window.innerWidth');
+
+    $page->click('[data-test="logout"]')->assertPathIsNot('/email/verify');
+});

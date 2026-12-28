@@ -7,7 +7,7 @@
     $notes = array_filter([
         $record->status === \Hata\Enums\DeliveryStatus::Sent ? $shown($record->sent_at) : null,
         $record->attempts > 1 ? trans_choice('hata::inbox.deliveries.attempts', $record->attempts) : null,
-        $record->status === \Hata\Enums\DeliveryStatus::Pending && $record->error !== null ? __('hata::inbox.deliveries.next', ['time' => $shown($record->next_attempt_at)]) : null,
+        $record->status === \Hata\Enums\DeliveryStatus::Pending && $record->next_attempt_at !== null && $record->error !== null ? __('hata::inbox.deliveries.next', ['time' => $shown($record->next_attempt_at)]) : null,
     ]);
     $error = $record->errorText();
 @endphp

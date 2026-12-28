@@ -4,11 +4,18 @@ namespace Hata\Providers;
 
 use Hata\Actions\Fortify\CreateNewUser;
 use Hata\Actions\Fortify\ResetUserPassword;
+use Hata\Contracts\HataUser;
+use Hata\Http\RefusedForm;
+use Hata\Security\ConfirmationLetter;
+use Illuminate\Auth\Events\Registered;
+use Illuminate\Auth\Listeners\SendEmailVerificationNotification;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
+use Laravel\Fortify\Contracts\VerifyEmailViewResponse;
 use Laravel\Fortify\Fortify;
 
 class FortifyServiceProvider extends ServiceProvider
@@ -29,6 +36,25 @@ class FortifyServiceProvider extends ServiceProvider
         $this->configureActions();
         $this->configureViews();
         $this->configureRateLimiting();
+        $this->configureConfirmation();
+    }
+
+    /**
+     * One letter for a sign-up, whether the site has Laravel's listener (its skeleton does) or not.
+     */
+    private function configureConfirmation(): void
+    {
+        Event::listen(Registered::class, ConfirmationLetter::class);
+
+        $this->app->bind(SendEmailVerificationNotification::class, fn () => new class extends SendEmailVerificationNotification
+        {
+            public function handle(Registered $event): void
+            {
+                if (! $event->user instanceof HataUser) {
+                    parent::handle($event);
+                }
+            }
+        });
     }
 
     /**
@@ -50,6 +76,7 @@ class FortifyServiceProvider extends ServiceProvider
         Fortify::confirmPasswordView(fn () => view('hata::auth.confirm-password'));
         Fortify::registerView(fn () => view('hata::auth.register'));
         Fortify::resetPasswordView(fn () => view('hata::auth.reset-password'));
+        Fortify::verifyEmailView(fn () => view('hata::auth.verify-email'));
         Fortify::requestPasswordResetLinkView(fn () => view('hata::auth.forgot-password'));
     }
 
@@ -67,6 +94,11 @@ class FortifyServiceProvider extends ServiceProvider
 
             return Limit::perMinute(5)->by($throttleKey);
         });
+
+        // the page says whether an address has an account, so not without end; as many as Fortify lets ask for the letter
+        RateLimiter::for('hata-correct-email', fn (Request $request) => Limit::perMinute(6)
+            ->by($request->user()?->getAuthIdentifier())
+            ->response(fn (Request $request) => RefusedForm::answer($request, VerifyEmailViewResponse::class, 'hata::security.refused.correct_limit')));
 
         RateLimiter::for('passkeys', function (Request $request) {
             $credentialId = $request->input('credential.id');

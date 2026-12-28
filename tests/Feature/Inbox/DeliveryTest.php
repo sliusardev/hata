@@ -15,6 +15,7 @@ use Hata\Models\ChannelConnection;
 use Hata\Models\ChannelDelivery;
 use Hata\Models\InboxForm;
 use Hata\Models\InboxMessage;
+use Hata\Support\Settings\SiteSettings;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -81,6 +82,8 @@ describe('receiving', function () {
     });
 
     it('costs five queries and one insert before the answer, whatever the number of channels', function () {
+        // a site reads them as it boots
+        app(SiteSettings::class)->stored();
         Queue::fake();
         $form = recordingForm();
         ChannelConnection::factory()->count(4)->usedBy($form)->create();
@@ -217,6 +220,8 @@ describe('receiving', function () {
     });
 
     it('costs five queries and one insert of the deliveries', function () {
+        // a site reads them as it boots
+        app(SiteSettings::class)->stored();
         Queue::fake();
         $form = recordingForm();
         ChannelConnection::factory()->count(3)->usedBy($form)->create();

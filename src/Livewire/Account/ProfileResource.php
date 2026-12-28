@@ -7,6 +7,7 @@ use Hata\Contracts\HataUser;
 use Hata\Forms\Components\Contracts\Container;
 use Hata\Forms\Components\Field;
 use Hata\Hata;
+use Hata\Models\SignUp;
 use Hata\Resources\Resource;
 use Illuminate\Database\Eloquent\Model;
 
@@ -63,13 +64,18 @@ final class ProfileResource extends Resource
     }
 
     /**
-     * A changed e-mail address is no longer verified.
+     * A changed e-mail address is no longer verified; that the old one was stays known, so the account is not taken for one
+     * that never confirmed any.
      *
      * @param  array<string, mixed>  $data
      */
     public function beforeSave(Model $record, array $data): void
     {
         if (array_key_exists('email', $data) && trim((string) $data['email']) !== (string) $record->getAttribute('email')) {
+            if ($record instanceof HataUser && $record->hasConfirmedEmail()) {
+                SignUp::confirmed($record);
+            }
+
             $record->setAttribute('email_verified_at', null);
         }
     }

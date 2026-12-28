@@ -28,6 +28,19 @@ class SelectFilter extends Filter
     }
 
     /**
+     * Narrows the query by the chosen value itself, where it is not an attribute's (Filament's name):
+     * `->options([...])->query(fn (Builder $query, string $value) => …)`. Not on a table of array records.
+     *
+     * @param  Closure(Builder<*>, string): mixed  $callback
+     */
+    public function query(Closure $callback): static
+    {
+        $this->queryCallback = $callback;
+
+        return $this;
+    }
+
+    /**
      * The records of the model's `belongsTo` relation, or of a `belongsToMany` one (the list then keeps the records
      * that hold the chosen one), each named by the related attribute, ordered by it unless `$modifyQueryUsing(Builder
      * $query)` orders them (it may narrow them too).

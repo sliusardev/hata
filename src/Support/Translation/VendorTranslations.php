@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Str;
 
 /**
- * Maps literal English strings that vendor packages (Fortify, passkeys, Flux) pass to __() onto keys in the `hata::` translations (resources/lang/{locale}/*.php).
+ * Maps literal English strings that vendor packages (Fortify, passkeys, Flux) and Laravel's letters pass to __() onto keys in the `hata::` translations (resources/lang/{locale}/*.php).
  *
  * The project keeps translations in PHP files only (no lang/*.json), so these literals
  * would otherwise never be translated. Registered via Lang::handleMissingKeysUsing().
@@ -29,6 +29,21 @@ class VendorTranslations
         'Unable to register passkey. Please try again.' => 'hata::auth.vendor.passkey_register_failed_retry',
         'Unable to register this passkey.' => 'hata::auth.vendor.passkey_register_failed',
         'Unable to verify passkey. Please try again.' => 'hata::auth.vendor.passkey_verify_failed',
+
+        'Hello!' => 'hata::auth.mail.hello',
+        'Whoops!' => 'hata::auth.mail.whoops',
+        'Regards,' => 'hata::auth.mail.regards',
+        'All rights reserved.' => 'hata::auth.mail.rights',
+        "If you're having trouble clicking the \":actionText\" button, copy and paste the URL below\ninto your web browser:" => 'hata::auth.mail.trouble',
+        'Verify your email address' => 'hata::auth.mail.verify_subject',
+        'Please click the button below to verify your email address.' => 'hata::auth.mail.verify_line',
+        'Verify Email Address' => 'hata::auth.mail.verify_action',
+        'If you did not create an account, no further action is required.' => 'hata::auth.mail.verify_ignore',
+        'Reset your password' => 'hata::auth.mail.reset_subject',
+        'You are receiving this email because we received a password reset request for your account.' => 'hata::auth.mail.reset_line',
+        'Reset Password' => 'hata::auth.mail.reset_action',
+        'This password reset link will expire in :count minutes.' => 'hata::auth.mail.reset_expires',
+        'If you did not request a password reset, no further action is required.' => 'hata::auth.mail.reset_ignore',
 
         'Character {current} of {total}' => 'hata::common.flux.character_count',
         'Choose file' => 'hata::common.flux.choose_file',

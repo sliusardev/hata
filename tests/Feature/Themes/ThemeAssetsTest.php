@@ -87,6 +87,8 @@ describe('the asset route', function () {
     });
 
     it('starts no session and runs no query', function () {
+        // a site reads them as it boots
+        app(SiteSettings::class)->stored();
         DB::enableQueryLog();
 
         $this->get('/themes/full/css/site.css')->assertOk()->assertHeaderMissing('Set-Cookie');

@@ -109,3 +109,19 @@ it('is refused without the settings.edit permission', function () {
 
     Livewire::test(AccessSettingsPage::class)->assertForbidden();
 });
+
+it('saves whether new users confirm their email and when the others are deleted, and warns while they do not', function () {
+    $this->actingAs(User::factory()->withRole('admin')->create());
+
+    $page = Livewire::test(AccessSettingsPage::class)
+        ->assertSee(__('hata::site_settings.access.unconfirmed_warning'))
+        ->set('data.registration_confirms_email', true)
+        ->set('data.security_unconfirmed_days', 366)
+        ->call('save')
+        ->assertHasErrors(['data.security_unconfirmed_days']);
+
+    $page->set('data.security_unconfirmed_days', 14)->call('save')->assertHasNoErrors();
+
+    expect(config('hata.panel.registration_confirms_email'))->toBeTrue()
+        ->and(config('hata.security.unconfirmed_days'))->toBe(14);
+});

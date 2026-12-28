@@ -13,6 +13,7 @@ use Hata\Hata;
 use Hata\Pages\Dashboard;
 use Hata\Pages\Page;
 use Hata\Pages\Pages;
+use Hata\Support\Settings\SiteSettings;
 use Hata\Tables\Columns\TextColumn;
 use Hata\Tables\Filters\SelectFilter;
 use Hata\Widgets\DashboardWidget;
@@ -52,6 +53,8 @@ function withSitePages(TestCase $case, array $pages, Closure $test): void
 }
 
 it('serves the dashboard page at the panel root with no query', function () {
+    // a site reads them as it boots
+    app(SiteSettings::class)->stored();
     Hata::dashboard()->add(new DashboardWidget('hello', HelloWidget::class));
     $this->actingAs(User::factory()->withPermissions(['admin.access'])->create());
 

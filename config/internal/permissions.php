@@ -30,6 +30,7 @@ return [
         'redirects' => ['view', 'create', 'edit', 'delete'],
         'settings' => ['edit'],
         'features' => ['view', 'edit'],
+        'security' => ['view', 'manage'],
         'maintenance' => ['run'],
         'themes' => ['manage'],
     ],
@@ -59,10 +60,11 @@ return [
     |
     | Permissions that "*" above does not grant. They reach a role only when a
     | super admin ticks them in the role's matrix on purpose. maintenance.run
-    | runs migrations and seeders, so no role gets it by default.
+    | runs migrations and seeders, and security.* shows the visitors' addresses
+    | and can stop the whole site's mail, so no role gets them by default.
     |
     */
 
-    'reserved' => ['maintenance.run'],
+    'reserved' => ['maintenance.run', 'security.view', 'security.manage'],
 
 ];

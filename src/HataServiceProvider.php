@@ -37,15 +37,21 @@ use Hata\Console\Commands\MakeTheme;
 use Hata\Console\Commands\MakeWidget;
 use Hata\Console\Commands\MoveMediaDisk;
 use Hata\Console\Commands\OptimizeMedia;
+use Hata\Console\Commands\PauseMail;
 use Hata\Console\Commands\PruneExportsCommand;
 use Hata\Console\Commands\PruneFormMessages;
 use Hata\Console\Commands\PruneMediaDeletions;
 use Hata\Console\Commands\PruneNotificationsCommand;
+use Hata\Console\Commands\PruneSecurityEvents;
+use Hata\Console\Commands\PruneUnconfirmedUsers;
 use Hata\Console\Commands\ReindexContentSearch;
 use Hata\Console\Commands\ReindexResourceSearch;
+use Hata\Console\Commands\ReleaseMail;
 use Hata\Console\Commands\ResourcesPathsCommand;
 use Hata\Console\Commands\ResourcesPruneTrashCommand;
+use Hata\Console\Commands\ResumeMail;
 use Hata\Console\Commands\SyncPermissions;
+use Hata\Console\Commands\UnblockAddress;
 use Hata\Content\BlocksCluster;
 use Hata\Content\Pages\BlockPositionsPage;
 use Hata\Contracts\HataUser;
@@ -56,9 +62,12 @@ use Hata\GlobalFields\GlobalFieldValues;
 use Hata\Http\Middleware\AuthorizeResourcePage;
 use Hata\Http\Middleware\EnsureFeatureIsActive;
 use Hata\Http\Middleware\EnsureRegistrationIsEnabled;
+use Hata\Http\Middleware\GuardGuestForms;
+use Hata\Http\Middleware\HoldUnconfirmedUsers;
 use Hata\Http\Middleware\LookUpContent;
 use Hata\Http\Middleware\RedirectOldAddresses;
 use Hata\Http\Middleware\RedirectToLanguagePrefix;
+use Hata\Http\Middleware\RefuseBlockedAddresses;
 use Hata\Http\Middleware\ServePanel;
 use Hata\Http\Middleware\SetContentLocale;
 use Hata\Http\Middleware\SetLocale;
@@ -77,6 +86,11 @@ use Hata\Livewire\Admin\Maintenance\MaintenanceLogsPage;
 use Hata\Livewire\Admin\Media\MediaLibraryPage;
 use Hata\Livewire\Admin\Media\MediaMovePage;
 use Hata\Livewire\Admin\Media\MediaOptimizePage;
+use Hata\Livewire\Admin\Security\BlockedAddressesPage;
+use Hata\Livewire\Admin\Security\SecurityCluster;
+use Hata\Livewire\Admin\Security\SecurityEventsPage;
+use Hata\Livewire\Admin\Security\SecurityStatePage;
+use Hata\Livewire\Admin\Security\SignUpsPage;
 use Hata\Livewire\Admin\Settings\AccessSettingsPage;
 use Hata\Livewire\Admin\Settings\AnalyticsSettingsPage;
 use Hata\Livewire\Admin\Settings\AppearanceSettingsPage;
@@ -97,6 +111,7 @@ use Hata\Models\InboxForm;
 use Hata\Models\InboxMessage;
 use Hata\Models\OutgoingSetting;
 use Hata\Models\Role;
+use Hata\Models\SecurityEvent;
 use Hata\Models\Setting;
 use Hata\Models\UrlRedirect;
 use Hata\Notifications\BellRefresh;
@@ -118,6 +133,10 @@ use Hata\Providers\ContentServiceProvider;
 use Hata\Providers\FortifyServiceProvider;
 use Hata\Providers\ResourcesServiceProvider;
 use Hata\Redirects\AnswerMisses;
+use Hata\Security\AttackNotice;
+use Hata\Security\Blocklist;
+use Hata\Security\HoldLetter;
+use Hata\Security\MailPause;
 use Hata\Support\Admin\AdminAssets;
 use Hata\Support\Admin\AdminMenu;
 use Hata\Support\Admin\AdminMenuItem;
@@ -163,6 +182,7 @@ use Hata\Widgets\DashboardWidget;
 use Hata\Widgets\PageWidgetsFallback;
 use Hata\Widgets\RecentChangesWidget;
 use Hata\Widgets\WidgetVisibility;
+use Illuminate\Auth\Middleware\EnsureEmailIsVerified;
 use Illuminate\Auth\Middleware\RequirePassword;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
@@ -217,7 +237,7 @@ class HataServiceProvider extends ServiceProvider
      *
      * @var list<class-string<Page>>
      */
-    private const array OWN_PAGES = [MediaLibraryPage::class, MediaOptimizePage::class, MediaMovePage::class, ThemesPage::class, FeaturesPage::class, BlockPositionsPage::class, MaintenanceActionsPage::class, MaintenanceJournalPage::class, MaintenanceLogsPage::class, SiteSettingsPage::class, GlobalFieldsSettingsPage::class, AccessSettingsPage::class, MailSettingsPage::class, FormsSettingsPage::class, AnalyticsSettingsPage::class, LanguagesSettingsPage::class, ContentTypesSettingsPage::class, AppearanceSettingsPage::class, MediaSettingsPage::class, LanguagePage::class, SecurityPage::class, AppearancePage::class];
+    private const array OWN_PAGES = [MediaLibraryPage::class, MediaOptimizePage::class, MediaMovePage::class, ThemesPage::class, FeaturesPage::class, BlockPositionsPage::class, MaintenanceActionsPage::class, MaintenanceJournalPage::class, MaintenanceLogsPage::class, SiteSettingsPage::class, GlobalFieldsSettingsPage::class, AccessSettingsPage::class, MailSettingsPage::class, FormsSettingsPage::class, AnalyticsSettingsPage::class, LanguagesSettingsPage::class, ContentTypesSettingsPage::class, AppearanceSettingsPage::class, MediaSettingsPage::class, LanguagePage::class, SecurityPage::class, AppearancePage::class, SecurityStatePage::class, SecurityEventsPage::class, BlockedAddressesPage::class, SignUpsPage::class];
 
     /**
      * The account's Profile page class from `hata.account.profile_page` (default `ProfilePage`), refused unless it is
@@ -302,6 +322,9 @@ class HataServiceProvider extends ServiceProvider
             return $channels;
         });
         $this->app->singleton(Outbox::class);
+        // both know something of the letter being sent
+        $this->app->singleton(MailPause::class);
+        $this->app->singleton(HoldLetter::class);
         $this->app->singleton(GlobalFields::class);
         // Keeps the values it resolved for the rest of the request.
         $this->app->scoped(GlobalFieldValues::class);
@@ -325,6 +348,7 @@ class HataServiceProvider extends ServiceProvider
 
             // Hata's own clusters and pages first, so a site's page cannot take their keys
             $pages->addOwnCluster(MaintenanceCluster::class);
+            $pages->addOwnCluster(SecurityCluster::class);
             $pages->addOwnCluster(SettingsCluster::class);
             $pages->addOwnCluster(AccountCluster::class);
             $pages->addOwnCluster(BlocksCluster::class);
@@ -404,6 +428,7 @@ class HataServiceProvider extends ServiceProvider
         $settings->define('default_locale', 'app.locale');
         $settings->define('timezone', 'hata.panel.timezone');
         $settings->define('registration_enabled', 'hata.panel.registration_enabled', 'bool');
+        $settings->define('registration_confirms_email', 'hata.panel.registration_confirms_email', 'bool');
         $settings->define('default_role', 'hata.panel.default_role');
 
         // Mail
@@ -419,6 +444,18 @@ class HataServiceProvider extends ServiceProvider
         // Forms
         $settings->define('forms_prune', 'hata.forms.prune', 'bool');
         $settings->define('forms_retention_months', 'hata.forms.retention_months', 'int');
+
+        // Security
+        $settings->define('security_sign_ups_per_visitor', 'hata.security.sign_ups_per_visitor', 'int');
+        $settings->define('security_sign_ups_per_hour', 'hata.security.sign_ups_per_hour', 'int');
+        $settings->define('security_resets_per_visitor', 'hata.security.resets_per_visitor', 'int');
+        $settings->define('security_resets_per_hour', 'hata.security.resets_per_hour', 'int');
+        $settings->define('security_sign_in_failures', 'hata.security.sign_in_failures', 'int');
+        $settings->define('security_unconfirmed_days', 'hata.security.unconfirmed_days', 'int');
+        $settings->define('security_mails_per_minute', 'hata.security.mails_per_minute', 'int');
+        $settings->define(MailPause::SETTING, cast: 'array');
+        $settings->define(Blocklist::SETTING, cast: 'array');
+        $settings->define(AttackNotice::CHANNELS, cast: 'array');
 
         // Analytics
         $settings->define('analytics_google', 'hata.analytics.google');
@@ -509,6 +546,7 @@ class HataServiceProvider extends ServiceProvider
         // Once every provider has booted, the panels register the resources and pages they list, so a public request
         // or a job knows them too (with cached routes as well); code only, once per application instance.
         $this->app->booted(fn () => $this->app->make(Panels::class)->all());
+        $this->app->booted(fn () => HoldLetter::listen($this->app->make('events')));
 
         $this->loadMigrationsFrom(Hata::path('database/migrations'));
 
@@ -539,6 +577,12 @@ class HataServiceProvider extends ServiceProvider
             PruneNotificationsCommand::class,
             PruneFormMessages::class,
             PruneMediaDeletions::class,
+            PauseMail::class,
+            UnblockAddress::class,
+            PruneSecurityEvents::class,
+            PruneUnconfirmedUsers::class,
+            ReleaseMail::class,
+            ResumeMail::class,
             ResourcesPathsCommand::class,
             ResourcesPruneTrashCommand::class,
             SyncPermissions::class,
@@ -550,6 +594,11 @@ class HataServiceProvider extends ServiceProvider
             $schedule->command('hata:notifications-prune')->daily();
             $schedule->command('hata:exports-prune')->daily();
             $schedule->command('hata:forms-prune')->daily();
+            $schedule->command('hata:security-prune')->daily();
+            $schedule->command('hata:users-prune-unconfirmed')->daily();
+            // one server a minute, so all of them share `mails_per_minute` (with a cache they share)
+            // before the deliveries: it makes due those that waited for the mail
+            $schedule->command('hata:mail-release')->everyMinute()->withoutOverlapping(5)->onOneServer();
             // the lock of a killed run ends after five minutes; the default is a day
             $schedule->command('hata:deliver')->everyMinute()->withoutOverlapping(5);
         });
@@ -565,6 +614,8 @@ class HataServiceProvider extends ServiceProvider
         Livewire::addPersistentMiddleware(EnsureFeatureIsActive::class);
         // A page behind `password.confirm` (the account's Security) asks for the confirmation on its update requests too.
         Livewire::addPersistentMiddleware(RequirePassword::class);
+        // An account or panel page left open stops answering once the address was changed to one not confirmed yet.
+        Livewire::addPersistentMiddleware(EnsureEmailIsVerified::class);
         // The browser calls only the actions of Hata's engine components (pages, resource screens, widgets), never their declaration or records (`BrowserCalls`).
         before('call', fn (mixed $component, mixed $method) => BrowserCalls::guard($component, $method));
         // A Hata page's own `save()` of its form runs only through the form's Save (`Page::guardFormSave()`).
@@ -703,6 +754,7 @@ class HataServiceProvider extends ServiceProvider
             'channel_delivery' => ChannelDelivery::class,
             'outgoing_message' => OutgoingSetting::class,
             'url_redirect' => UrlRedirect::class,
+            'security_event' => SecurityEvent::class,
         ]);
     }
 
@@ -742,8 +794,9 @@ class HataServiceProvider extends ServiceProvider
             'fortify.views' => true,
             'fortify.lowercase_usernames' => true,
             // EnsureRegistrationIsEnabled answers 404 on the registration routes while registration is turned off
-            // in the site settings (panel.registration_enabled).
-            'fortify.middleware' => ['web', EnsureRegistrationIsEnabled::class],
+            // in the site settings (panel.registration_enabled). GuardGuestForms holds back floods (hata.security),
+            // and HoldUnconfirmedUsers keeps two-factor and passkeys from who has yet to confirm the email.
+            'fortify.middleware' => ['web', EnsureRegistrationIsEnabled::class, GuardGuestForms::class, HoldUnconfirmedUsers::class],
             'fortify.limiters' => [
                 'login' => 'login',
                 'two-factor' => 'two-factor',
@@ -753,6 +806,8 @@ class HataServiceProvider extends ServiceProvider
                 // Always registered; EnsureRegistrationIsEnabled hides it while it's turned off.
                 Features::registration(),
                 Features::resetPasswords(),
+                // Always registered; `IsHataUser::hasVerifiedEmail()` decides who is asked.
+                Features::emailVerification(),
                 Features::twoFactorAuthentication([
                     'confirm' => true,
                     'confirmPassword' => true,
@@ -1010,6 +1065,9 @@ class HataServiceProvider extends ServiceProvider
         $kernel = $this->app->make(HttpKernel::class);
 
         Route::aliasMiddleware('hata.feature', EnsureFeatureIsActive::class);
+
+        // After Laravel's TrustProxies, which finds the visitor's own address, and before any session or route.
+        $kernel->pushMiddleware(RefuseBlockedAddresses::class);
 
         // A changed password signs the user's other sessions out, at their next request (Livewire's updates are in the group too).
         $kernel->appendMiddlewareToGroup('web', AuthenticateSession::class);

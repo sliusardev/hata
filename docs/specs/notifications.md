@@ -141,6 +141,8 @@ Translations: `hata::notifications.region`, `hata::notifications.close`, `hata::
 
 ## Database notifications: the bell
 
+Hata itself writes there of a new form message, a finished export, held letters about to be deleted, and an attack ([security](security.md)).
+
 **Storage.** Laravel's `notifications` table (as `make:notifications-table` writes it). Hata's migration
 `2026_12_18_000001_create_notifications_table` creates it only when the site has none; its `down()` does nothing (the
 table may be the host's). The user model uses `Illuminate\Notifications\Notifiable` (the `hata:install` stub does).

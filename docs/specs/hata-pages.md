@@ -180,7 +180,7 @@ own, such as `['password.confirm']`; `[]` by default, read once when the routes 
   relation filter's are), read only when the page's own table is drawn.
 - A page that declares `records()` (its class overrides it) is refused, the page and the part named, when its
   `$model` is set and is not a `Hata\Tables\Record` subclass, or it has a relation filter
-  (`SelectFilter::relationship()`), a `counts()` column or a related column (`maker.name`): each needs a query.
+  (`SelectFilter::relationship()`, `SelectFilter::query()`), a `counts()` column or a related column (`maker.name`): each needs a query.
 - A page with `table()` columns that sets no `$model` and declares no `records()` is refused ("declares table() but
   neither $model nor records()").
 
@@ -308,7 +308,7 @@ clusters: Site settings, Maintenance, the account's, and Blocks (All blocks, a r
   - its pages are at `<path>/<slug>` (`PageEntry::path()`), named `<cluster key>.<slug>` (`PageEntry::route()`;
     `PageEntry::underAdmin()` is false), and its redirect (`ClusterController`, as above) is at `<path>`, named
     `<cluster key>` (`Cluster::routeName()`, `admin.clusters.<key>` for a cluster under the admin);
-  - their middleware is `web`, `auth` (plus `verified` and `can:admin.access` when `requiresAdminAccess()` is true),
+  - their middleware is `web`, `auth`, `verified` (plus `can:admin.access` when `requiresAdminAccess()` is true),
     plus each page's `routeMiddleware()`; with `requiresAdminAccess()` false, `Page::allows()` (and so the guard)
     skips `admin.access` and still checks the page's permission, so a signed-in user without admin access opens it;
   - it has no admin menu entry (the site links it where it likes); the tab bar, the header's cluster title and the

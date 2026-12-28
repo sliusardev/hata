@@ -6,6 +6,7 @@ use Hata\Inbox\ReceiveMessage;
 use Hata\Inbox\SubmissionRefused;
 use Hata\Models\InboxForm;
 use Hata\Models\InboxMessage;
+use Hata\Support\Settings\SiteSettings;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -163,6 +164,8 @@ describe('storing', function () {
     });
 
     it('costs at most five queries before the answer', function () {
+        // a site reads them as it boots
+        app(SiteSettings::class)->stored();
         $form = InboxForm::factory()->create();
         $queries = null;
         // the bell's come after it

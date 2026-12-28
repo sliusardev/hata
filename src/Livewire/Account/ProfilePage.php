@@ -14,6 +14,8 @@ use Hata\Forms\Form;
 use Hata\Notifications\Notification;
 use Hata\Pages\AccountPage;
 use Hata\Resources\ResourceForm;
+use Hata\Security\ConfirmationLetter;
+use Hata\Security\GuestLimits;
 use Hata\Support\Admin\Forms\FormContext;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Model;
@@ -167,7 +169,14 @@ class ProfilePage extends AccountPage
         }
 
         $this->data['current_password'] = '';
+        $addressChanged = $this->savedEmail !== (string) $user->getAttribute('email');
         $this->savedEmail = (string) $user->getAttribute('email');
+
+        if ($addressChanged && ! $user->hasVerifiedEmail()) {
+            $this->askToConfirm($user);
+
+            return;
+        }
 
         // getState() was not called (SaveRecord validates), so the browser is told here that the form is saved.
         $this->dispatch('record-saved', title: null);
@@ -178,6 +187,19 @@ class ProfilePage extends AccountPage
     public function render(): View
     {
         return view('hata::admin.account.profile');
+    }
+
+    /**
+     * Who signed up themselves confirms the new address too, and waits on the notice page; over the limit of letters it
+     * offers to ask again later.
+     */
+    private function askToConfirm(HataUser $user): void
+    {
+        if (app(GuestLimits::class)->confirmation(request(), $user) === null) {
+            app(ConfirmationLetter::class)->send($user);
+        }
+
+        $this->redirectRoute('verification.notice');
     }
 
     protected function formCardRecord(): Model

@@ -2,7 +2,7 @@
 
 The admin sidebar is built from a registry, `Hata\Support\Admin\AdminMenu` (a singleton, on the shared base of `docs/specs/admin-extensions.md`; reached as `Hata::menu()`). Hata's own sections
 (dashboard, the home page, content types with their taxonomies, blocks, media, form messages and forms, users, roles, site settings, themes,
-maintenance, the account link)
+site security, maintenance, the account link)
 register through it in `HataServiceProvider::registerAdminMenu()` and `ContentServiceProvider`; a module registers
 its own in a provider's `boot()`. The sidebar (`layouts/app/sidebar.blade.php`) renders `AdminMenu::for($user)`.
 
@@ -122,6 +122,10 @@ message is declared, [outbox](outbox.md)).
 ## The redirects item
 
 `redirects` ("Redirects", icon `arrow-uturn-right`, Administration, 25, for `redirects.view`; [redirects](redirects.md)).
+
+## The site security item
+
+The cluster `site-security` in `administration`, order 38, before Maintenance, for whoever has `security.view` ([security](security.md)).
 
 ## The site settings item
 

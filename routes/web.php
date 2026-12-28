@@ -1,6 +1,7 @@
 <?php
 
 use Hata\Http\Controllers\ContentController;
+use Hata\Http\Controllers\CorrectEmailController;
 use Hata\Http\Controllers\ExportController;
 use Hata\Http\Controllers\HomeController;
 use Hata\Http\Controllers\InboxController;
@@ -45,6 +46,11 @@ Route::middleware(['auth', 'verified', 'signed'])->group(function () {
     Route::get('exports/{token}', [ExportController::class, 'show'])->where('token', '[A-Za-z0-9]{40}')->name('exports.show');
     Route::get('exports/files/{file}', [ExportController::class, 'file'])->where('file', '[0-9A-Za-z]{26}\.(xlsx|csv)')->name('exports.file');
 });
+
+/*
+| Fortify's notice page also corrects a mistyped address, before it was confirmed.
+*/
+Route::post('email/verify/address', CorrectEmailController::class)->middleware(['auth', 'throttle:hata-correct-email'])->name('verification.address');
 
 /*
 | Fortify's "home" path. Sends the user to the first panel, in config order, they may enter (the admin for an admin),
