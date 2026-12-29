@@ -20,6 +20,9 @@ interface BotCheck
     /**
      * What goes inside a `<form>` on a page this site draws. `$action` names the form in the service's own reports:
      * Latin letters, digits, `-` and `_`, 32 at most.
+     *
+     * A form sent without a new page dispatches `hata-bot-check-reset` (bubbling) on itself after an attempt, since an
+     * answer is good for one call: a widget whose answers are single-use gives a new one then.
      */
     public function widget(string $action): Htmlable;
 
