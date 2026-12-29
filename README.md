@@ -80,6 +80,10 @@ with `composer update`. Your own code stays in your app: your models, content ty
 - **Blocks and menus**, placed in the positions a theme declares.
 - A sitemap, `robots.txt`, `hreflang` tags and meta tags, printed for you.
 
+**Online payments**
+- A record of your site, or a sum you type in, is paid on the payment service's own page: monobank to start with, and any
+  other service as one class of your own. Holds, part refunds and a history of every payment.
+
 **Admin**
 - Users, roles and permissions (with a permission matrix), and sign-in with two-factor authentication and passkeys.
 - A media library with folders, cropping, image optimization (WebP), and storage on the server or on S3-compatible

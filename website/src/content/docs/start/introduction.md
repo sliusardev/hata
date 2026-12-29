@@ -19,6 +19,8 @@ models, controllers and packages work as they always do.
 - **Themes**: a folder per theme in the site, chosen and previewed in the admin.
 - **Blocks and menus**: pieces of a page that editors change and translate (contacts, a slider, the footer, menus),
   placed in the positions a theme declares.
+- **[Online payments](/hata/data/payments/)**: any record of the site, or a sum typed in the admin, paid on the payment
+  service's own page. monobank is built in; another service is one class.
 - **Your own data**: your Eloquent models in the admin as resources (a list, a form, a menu item and permissions,
   from a short class), and admin pages of your own for reports and tools.
 
