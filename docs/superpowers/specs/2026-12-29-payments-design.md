@@ -1,6 +1,6 @@
 # Online payments
 
-Status: designed, awaiting the owner's approval. Targets: Hata v0.52.0 and v0.53.0, then hata-shop.
+Status: approved by the owner 2026-12-29. Targets: Hata v0.52.0 and v0.53.0, then hata-shop.
 
 ## Why
 
