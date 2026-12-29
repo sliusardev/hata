@@ -1,6 +1,6 @@
 # Online payments
 
-Status: approved by the owner 2026-12-29; widened the same day on their word: the core takes any payment service, and
+Status: released in v0.52.0 (the core, monobank, the test service); approved by the owner 2026-12-29; widened the same day on their word: the core takes any payment service, and
 Stripe, PayPal and Paddle are in the order of work. Targets: Hata v0.52.0 to v0.54.0, then hata-shop.
 
 ## Why

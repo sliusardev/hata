@@ -77,7 +77,7 @@ Every provider has `type()`, `label()`, `schema()` (secrets as `password()` fiel
 A `PaymentFailed` is a clear no; `unanswered: true` and any other exception mean that it may have been done. Of an exception only the class is logged.
 `Hata\Testing\PaymentProviderContract` holds what every provider's test should check.
 
-**monobank** (`MonobankProvider`): hryvnia; invoices of a day, holds of nine days, part captures and refunds, receipt lines; notices are signed with a key that is
+**monobank** (`MonobankProvider`; not yet tried against monobank itself with a token, see the design's "Changes"): hryvnia; invoices of a day, holds of nine days, part captures and refunds, receipt lines; notices are signed with a key that is
 fetched and kept 30 days. A test token goes with the test mode, or test money counts as real (the field says so).
 
 ## Addresses

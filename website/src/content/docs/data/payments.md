@@ -16,6 +16,9 @@ connection". The keys are stored encrypted and never shown again.
 | monobank | the token of internet acquiring from web.monobank.ua; hryvnia only |
 | Test | nothing: its page has "Pay" and "Refuse" buttons. Not available in production |
 
+monobank is new and has not yet been run against monobank itself: make a test payment and a refund before you take real
+money.
+
 To try monobank without money, take a token from api.monobank.ua and switch on the gateway's **test mode**: without it test money
 counts as real. On a live site
 visitors cannot pay through a gateway in test mode.
