@@ -99,6 +99,10 @@ recorded**, also after `cancelled`, `failed` or `expired`, and flagged for a ref
 
 A record hears of changes by the event `PaymentChanged`, raised once per change, after the transaction.
 
+**A payment by hand** (owner, 2026-12-29), for a site that writes no code: "Create payment" in the admin takes the sum,
+currency, what it is for, the gateway, the mode where the provider holds, and the language of the page. It has no record
+behind it; the card gives the link to copy and send. It needs `payments.manage`.
+
 ### Addresses
 
 - `/pay/{token}`: the page of one payment, permanent: the sum and a "Pay" button (*my call*: link previews and mail
