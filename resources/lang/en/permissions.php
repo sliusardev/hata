@@ -10,6 +10,8 @@ return [
         'forms' => 'Forms',
         'form-messages' => 'Form messages',
         'outgoing-messages' => 'Templates',
+        'payments' => 'Payments',
+        'payment-gateways' => 'Payment gateways',
         'channels' => 'Channels',
         'redirects' => 'Redirects',
         'settings' => 'Site settings',
@@ -65,6 +67,16 @@ return [
         'outgoing-messages' => [
             'view' => 'View templates',
             'edit' => 'Edit and test templates',
+        ],
+        'payments' => [
+            'view' => 'View payments and get warned about holds that end soon',
+            'manage' => 'Create payments, capture, release and refund money',
+        ],
+        'payment-gateways' => [
+            'view' => 'View payment gateways, without their keys',
+            'create' => 'Add payment gateways',
+            'edit' => 'Edit and check payment gateways',
+            'delete' => 'Delete payment gateways',
         ],
         'channels' => [
             'view' => 'View channels and their addresses',

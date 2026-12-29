@@ -38,7 +38,7 @@ final class Panels
      */
     public const array RESERVED_IDS = [
         'account', 'home', 'dashboard', 'login', 'logout', 'register', 'password', 'verification', 'two-factor',
-        'passkeys', 'livewire', 'settings', 'hata', 'media', 'storage',
+        'passkeys', 'livewire', 'settings', 'hata', 'media', 'payments', 'storage',
     ];
 
     /**

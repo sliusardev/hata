@@ -19,6 +19,7 @@ use Hata\Channels\TelegramChannel;
 use Hata\Channels\WebhookChannel;
 use Hata\Console\Commands\AdminRegistriesCommand;
 use Hata\Console\Commands\CheckContentAddresses;
+use Hata\Console\Commands\CheckPayments;
 use Hata\Console\Commands\CreateAdmin;
 use Hata\Console\Commands\DeliverDue;
 use Hata\Console\Commands\InstallCommand;
@@ -31,6 +32,7 @@ use Hata\Console\Commands\MakeHomeType;
 use Hata\Console\Commands\MakeMailLayout;
 use Hata\Console\Commands\MakePage;
 use Hata\Console\Commands\MakePanel;
+use Hata\Console\Commands\MakePaymentProvider;
 use Hata\Console\Commands\MakeRelationManager;
 use Hata\Console\Commands\MakeResource;
 use Hata\Console\Commands\MakeTheme;
@@ -112,6 +114,8 @@ use Hata\Models\EntryGroup;
 use Hata\Models\InboxForm;
 use Hata\Models\InboxMessage;
 use Hata\Models\OutgoingSetting;
+use Hata\Models\Payment;
+use Hata\Models\PaymentGateway;
 use Hata\Models\Role;
 use Hata\Models\SecurityEvent;
 use Hata\Models\Setting;
@@ -130,6 +134,10 @@ use Hata\Pages\SettingsCluster;
 use Hata\Panels\CurrentPanel;
 use Hata\Panels\Panel;
 use Hata\Panels\Panels;
+use Hata\Payments\MonobankProvider;
+use Hata\Payments\PaymentProviderEntry;
+use Hata\Payments\PaymentProviders;
+use Hata\Payments\TestProvider;
 use Hata\Policies\UserPolicy;
 use Hata\Providers\ContentServiceProvider;
 use Hata\Providers\FortifyServiceProvider;
@@ -310,7 +318,8 @@ class HataServiceProvider extends ServiceProvider
         $this->app->singleton(DashboardWidgets::class);
         $this->app->singleton(SiteFeatures::class, fn (): SiteFeatures => (new SiteFeatures)
             ->category(Feature::DEFAULT_CATEGORY, 'hata::features.categories.site', 10)
-            ->add(Feature::make('forms')->label('hata::features.forms.label')->description('hata::features.forms.description')->order(10)));
+            ->add(Feature::make('forms')->label('hata::features.forms.label')->description('hata::features.forms.description')->order(10))
+            ->add(Feature::make('payments')->label('hata::features.payments.label')->description('hata::features.payments.description')->order(20)));
         $this->app->singleton(Channels::class, function (): Channels {
             $channels = (new Channels)
                 ->add(new ChannelEntry('email', EmailChannel::class, 10))
@@ -323,6 +332,20 @@ class HataServiceProvider extends ServiceProvider
             }
 
             return $channels;
+        });
+        $this->app->singleton(PaymentProviders::class, function (): PaymentProviders {
+            $providers = (new PaymentProviders)
+                ->add(new PaymentProviderEntry('monobank', MonobankProvider::class, 10));
+
+            if (! $this->app->isProduction()) {
+                $providers->add(new PaymentProviderEntry('test', TestProvider::class, 900));
+            }
+
+            foreach ((array) config('hata.payments.providers') as $class) {
+                $providers->add($class);
+            }
+
+            return $providers;
         });
         $this->app->singleton(Outbox::class);
         // both know something of the letter being sent
@@ -562,6 +585,7 @@ class HataServiceProvider extends ServiceProvider
             ReindexContentSearch::class,
             ReindexResourceSearch::class,
             CreateAdmin::class,
+            CheckPayments::class,
             DeliverDue::class,
             InstallCommand::class,
             LinkThemes::class,
@@ -573,6 +597,7 @@ class HataServiceProvider extends ServiceProvider
             MakeChannel::class,
             MakeMailLayout::class,
             MakePage::class,
+            MakePaymentProvider::class,
             MakePanel::class,
             MakeRelationManager::class,
             MakeResource::class,
@@ -607,6 +632,8 @@ class HataServiceProvider extends ServiceProvider
             $schedule->command('hata:mail-release')->everyMinute()->withoutOverlapping(5)->onOneServer();
             // the lock of a killed run ends after five minutes; the default is a day
             $schedule->command('hata:deliver')->everyMinute()->withoutOverlapping(5);
+            // longer than a run may take (`PaymentsCheck`)
+            $schedule->command('hata:payments-check')->everyFiveMinutes()->withoutOverlapping(10);
         });
 
         // A Livewire component on a public page keeps the page's content language on its update requests.
@@ -659,11 +686,14 @@ class HataServiceProvider extends ServiceProvider
             ->group('content', 'hata::navigation.content', 100, collapsible: true)
             ->group('forms', 'hata::navigation.forms', 150, collapsible: true)
             ->group('messaging', 'hata::navigation.messaging', 160, collapsible: true)
+            ->group('payments', 'hata::navigation.payments', 155, collapsible: true)
             ->group('administration', 'hata::navigation.administration', 200, collapsible: true)
             ->group('account', 'hata::navigation.account', 300)
             ->add(new AdminMenuItem('dashboard', 'hata::navigation.dashboard', 'home', 'admin.dashboard', $admin(), 'platform'))
             ->add(new AdminMenuItem('forms', 'hata::navigation.forms', 'clipboard-document-list', 'admin.forms.index', $admin('forms.view'), 'forms', 10, 'admin.forms.*'))
             ->add(new AdminMenuItem('form-messages', 'hata::navigation.form_messages', 'inbox', 'admin.form-messages.index', $admin('form-messages.view'), 'forms', 20, 'admin.form-messages.*', badge: fn (): ?int => $this->app->make(Messages::class)->newCount()))
+            ->add(new AdminMenuItem('payments', 'hata::navigation.payments', 'banknotes', 'admin.payments.index', $admin('payments.view'), 'payments', 10, 'admin.payments.*'))
+            ->add(new AdminMenuItem('payment-gateways', 'hata::navigation.payment_gateways', 'credit-card', 'admin.payment-gateways.index', $admin('payment-gateways.view'), 'payments', 20, 'admin.payment-gateways.*'))
             // nothing to show while the site and its packages declare no message
             ->add(new AdminMenuItem('outgoing-messages', 'hata::navigation.outgoing_messages', 'envelope', 'admin.outgoing-messages.index', fn (HataUser $user): bool => $admin('outgoing-messages.view')($user) && Hata::outbox()->all() !== [], 'messaging', 10, 'admin.outgoing-messages.*'))
             ->add(new AdminMenuItem('channels', 'hata::navigation.channels', 'paper-airplane', 'admin.channels.index', $admin('channels.view'), 'messaging', 20, 'admin.channels.*'))
@@ -759,6 +789,8 @@ class HataServiceProvider extends ServiceProvider
             'channel_connection' => ChannelConnection::class,
             'channel_delivery' => ChannelDelivery::class,
             'outgoing_message' => OutgoingSetting::class,
+            'payment_gateway' => PaymentGateway::class,
+            'payment' => Payment::class,
             'url_redirect' => UrlRedirect::class,
             'security_event' => SecurityEvent::class,
         ]);
@@ -1065,7 +1097,8 @@ class HataServiceProvider extends ServiceProvider
     /**
      * `SetLocale` runs on the whole `web` group; `RedirectToLanguagePrefix` and then `LookUpContent` before the
      * session starts (routes/web.php), so a prefix redirect looks up nothing but an old address (`RedirectOldAddresses`). What a public form sends is stored as it
-     * was typed, so Laravel's global trimming and emptying of input leave its address alone.
+     * was typed, and a payment service signs what it sends, so Laravel's global trimming and emptying of input leave
+     * their addresses alone.
      */
     private function configureMiddleware(): void
     {
@@ -1082,9 +1115,9 @@ class HataServiceProvider extends ServiceProvider
         $kernel->appendMiddlewareToGroup('web', SetLocale::class);
         $kernel->appendMiddlewareToGroup('web', UseThemeForLivewire::class);
 
-        $toForm = fn (Request $request): bool => $request->is(config('hata.forms.path').'/*');
-        TrimStrings::skipWhen($toForm);
-        ConvertEmptyStringsToNull::skipWhen($toForm);
+        $asSent = fn (Request $request): bool => $request->is(config('hata.forms.path').'/*', config('hata.payments.path').'/notify/*');
+        TrimStrings::skipWhen($asSent);
+        ConvertEmptyStringsToNull::skipWhen($asSent);
 
         $kernel->addToMiddlewarePriorityBefore(StartSession::class, LookUpContent::class);
         $kernel->addToMiddlewarePriorityBefore([StartSession::class, LookUpContent::class], RedirectToLanguagePrefix::class);

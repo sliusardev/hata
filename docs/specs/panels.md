@@ -97,7 +97,7 @@ class PartnersPanelProvider extends PanelProvider
 
 Exactly one panel has the id `admin`, and its provider is an `AdminPanelProvider`; its path is
 `hata.panel.path` (a subclass may not move it: set `HATA_PANEL_PATH`). Ids are unique, match
-`[a-z0-9]+(-[a-z0-9]+)*`, and are none of `Panels::RESERVED_IDS` (`account`, `home`, `dashboard`, `login`, …).
+`[a-z0-9]+(-[a-z0-9]+)*`, and are none of `Panels::RESERVED_IDS` (`account`, `home`, `dashboard`, `login`, `payments`, …).
 Paths are unique, one segment, not a content language code or prefix variant, not the first segment of another
 route. A refusal names the panel and the path. The admin's path is resolved where Hata's own admin routes load
 (`routes/admin.php`, before the site's routes), as before panels, and not again here, so a site route under it

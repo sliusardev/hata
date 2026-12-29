@@ -22,6 +22,7 @@ file and the designs are **living**: see "How the documents are kept".
 | 15 | Messages of public forms tied to the record they are about | v0.49.0 | done | spec [inbox](specs/inbox.md), "A message about a record" |
 | 16 | What a customers' area needs: anyone may confirm their email, a user without a panel lands where the site says, sign-in pages in the site's languages | v0.50.0 | done | hata-shop's design of 2026-12-28, spec [languages](specs/languages.md), "Service pages" |
 | 17 | What the shop's filters need: the records of a record's page narrowed by the address, `Resource::filterPublicRecords()`; the field `Hidden`; own kinds of fields in a relation's rows; a Save that asks only when its closure says so; `ContainsTerm::orderFirst()` | v0.51.0 | done | hata-shop's design of 2026-12-28, spec [resources](specs/resources.md) |
+| 18 | Online payments: any record or a payment made by hand, monobank, a test service, any other service as one class. Then WayForPay and LiqPay (v0.53.0), Stripe, PayPal and Paddle (v0.54.0), then the shop's checkout | v0.52.0 | done | [payments](superpowers/specs/2026-12-29-payments-design.md), spec [payments](specs/payments.md) |
 
 After items 1 and 2 the shop (a separate package, `hata-shop`) may begin; items 3 to 5 are needed before the first real site
 opens, item 6 when there are orders to export. Item 7 (owner, 2026-12-23) comes before the shop. Item 8 is what the shop's variants need (Part 0 of its design).

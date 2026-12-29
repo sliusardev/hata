@@ -54,7 +54,7 @@ final class AnswerMisses
     }
 
     /**
-     * A read of an address visitors may have: not a panel's, not Livewire's, not a public form's, no request for JSON.
+     * A read of an address visitors may have: not a panel's, not Livewire's, not a public form's or a payment's, no request for JSON.
      */
     public function mayAnswer(Request $request): bool
     {
@@ -63,7 +63,7 @@ final class AnswerMisses
         }
 
         $path = mb_strtolower(trim($request->path(), '/'));
-        $taken = [(string) config('hata.forms.path')];
+        $taken = [(string) config('hata.forms.path'), (string) config('hata.payments.path')];
 
         foreach ($this->panels->all() as $panel) {
             $taken[] = $panel->getPath();

@@ -1,6 +1,6 @@
 {{-- The record a message is about, linked for who may open it (FormMessageResource::table(), message-details). Receives $record. --}}
 @php
-    $subject = \Hata\Inbox\MessageSubject::show($record, auth()->user());
+    $subject = \Hata\Support\Admin\RecordLink::to($record, auth()->user());
 @endphp
 @if ($subject === null)
     <span class="text-zinc-400 dark:text-zinc-500">—</span>

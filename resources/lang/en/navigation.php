@@ -21,6 +21,8 @@ return [
     'channels' => 'Channels',
     'messaging' => 'Messages and channels',
     'form_messages' => 'Messages',
+    'payments' => 'Payments',
+    'payment_gateways' => 'Payment gateways',
     'forms' => 'Forms',
     'media' => 'Media',
     'redirects' => 'Redirects',

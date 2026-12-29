@@ -88,6 +88,10 @@ it('shows hata\'s sections to a super admin in today\'s order', function () {
             sidebarItem('Forms', '/admin/forms', 'clipboard-document-list'),
             sidebarItem('Messages', '/admin/form-messages', 'inbox'),
         ],
+        'Payments' => [
+            sidebarItem('Payments', '/admin/payments', 'banknotes'),
+            sidebarItem('Payment gateways', '/admin/payment-gateways', 'credit-card'),
+        ],
         'Messages and channels' => [sidebarItem('Channels', '/admin/channels', 'paper-airplane')],
         'Administration' => [
             sidebarItem('Users', '/admin/users', 'users'),
@@ -171,7 +175,7 @@ it('adds a module item and group', function () {
 
     $sidebar = renderedSidebar($this->get(route('admin.dashboard')));
 
-    expect(array_keys($sidebar))->toBe(['Platform', 'Shop', 'Content', 'Forms', 'Messages and channels', 'Administration', 'Account', 'Data'])
+    expect(array_keys($sidebar))->toBe(['Platform', 'Shop', 'Content', 'Forms', 'Payments', 'Messages and channels', 'Administration', 'Account', 'Data'])
         ->and($sidebar['Shop'][0]['label'])->toBe('Orders')
         ->and($sidebar['Shop'][0]['path'])->toBe('/admin');
 });
@@ -313,11 +317,11 @@ it('shows each kind of user only the items they may open', function (callable $u
 })->with([
     'super admin' => [
         fn () => User::factory()->withRole('super-admin')->create(),
-        ['Dashboard', 'Pages', 'Media', 'Forms', 'Messages', 'Channels', 'Users', 'Roles', 'Redirects', 'Site settings', 'Features', 'Themes', 'Site security', 'Maintenance', 'My profile', 'Makers', 'Machines', 'Offices', 'Reports', 'Company', 'Own view form'],
+        ['Dashboard', 'Pages', 'Media', 'Forms', 'Messages', 'Payments', 'Payment gateways', 'Channels', 'Users', 'Roles', 'Redirects', 'Site settings', 'Features', 'Themes', 'Site security', 'Maintenance', 'My profile', 'Makers', 'Machines', 'Offices', 'Reports', 'Company', 'Own view form'],
     ],
     'admin (maintenance is reserved)' => [
         fn () => User::factory()->withRole('admin')->create(),
-        ['Dashboard', 'Pages', 'Media', 'Forms', 'Messages', 'Channels', 'Users', 'Roles', 'Redirects', 'Site settings', 'Features', 'Themes', 'My profile', 'Makers', 'Machines', 'Offices', 'Reports', 'Company', 'Own view form'],
+        ['Dashboard', 'Pages', 'Media', 'Forms', 'Messages', 'Payments', 'Payment gateways', 'Channels', 'Users', 'Roles', 'Redirects', 'Site settings', 'Features', 'Themes', 'My profile', 'Makers', 'Machines', 'Offices', 'Reports', 'Company', 'Own view form'],
     ],
     'users.view without roles.view' => [
         fn () => User::factory()->withPermissions(['admin.access', 'users.view'])->create(),

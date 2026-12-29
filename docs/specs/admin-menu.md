@@ -113,6 +113,11 @@ Two fixed items in a group of their own, `forms` (150, after the content, [inbox
 `forms.view`) and `form-messages` ("Messages", icon `inbox`, 20, for `form-messages.view`), whose badge is the count of new
 messages (one cache read).
 
+## The items of the payments
+
+The group `payments` ("Payments", 155, collapsible; [payments](payments.md)): `payments` (icon `banknotes`, 10, for `payments.view`) and `payment-gateways` ("Payment
+gateways", icon `credit-card`, 20, for `payment-gateways.view`). No badge and no query.
+
 ## Messages and channels
 
 The group `messaging` ("Messages and channels", 160, collapsible; [channels](channels.md)): `channels` ("Channels", icon `paper-airplane`, 20, for

@@ -21,6 +21,8 @@ return [
     'channels' => 'Канали',
     'messaging' => 'Сповіщення і канали',
     'form_messages' => 'Повідомлення',
+    'payments' => 'Платежі',
+    'payment_gateways' => 'Способи оплати',
     'forms' => 'Форми',
     'media' => 'Медіа',
     'redirects' => 'Редіректи',
