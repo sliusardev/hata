@@ -25,6 +25,9 @@ template's HTML with the sample text replaced by variables.
 | images, fonts | `assets/` (`assets/img/…`) |
 | button labels and other fixed words | `lang/<language>/trans.php` |
 
+A site that sells through [Hata Shop](https://github.com/sliusardev/hata-shop) draws the shop's pages on top of this: its
+[theme guide](https://github.com/sliusardev/hata-shop/blob/main/docs/theme-guide.md) lists them.
+
 ## Step 1. Create the starter
 
 Run in the site's folder (the key is lowercase letters, digits and hyphens, and starts with a letter):
