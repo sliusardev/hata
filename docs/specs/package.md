@@ -103,6 +103,19 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.54.4 (security updates of packages)
+
+To update: `composer update sliusardev/hata --with-all-dependencies`, then check `composer audit`. No migration, no
+permission, no new assets.
+
+- Hata now needs Livewire 4.4.14 or newer: versions 4.3.2 to 4.4.13 let a visitor run code on the server through a
+  paginated component ([GHSA-cj62-77f8-5j8p](https://github.com/livewire/livewire/security/advisories/GHSA-cj62-77f8-5j8p)).
+  A site that was reachable from the internet with such a version should change `APP_KEY` and the passwords and keys of
+  its `.env`. Do not keep the old key in
+  `APP_PREVIOUS_KEYS`, or it goes on being accepted; what was stored encrypted with it (secrets of channels, of payment
+  services, of the check for robots) is then typed again.
+- Hata now needs openspout 5.20.1 or newer (memory limits when a crafted XLSX file is read).
+
 ### What changed for v0.54.3 (the check's widget)
 
 To update: `composer update sliusardev/hata`. No migration, no permission, no new assets.
