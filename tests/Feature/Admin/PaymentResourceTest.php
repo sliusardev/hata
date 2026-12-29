@@ -364,6 +364,16 @@ describe('moving money', function () {
     });
 });
 
+it('offers the common currencies first, with the hryvnia chosen', function () {
+    cashDesk();
+    PaymentGateway::factory()->create(['type' => 'test']);
+
+    $html = paymentsList()->mountAction('create', placement: 'header')->assertActionDataSet(['currency' => 'UAH'])->html();
+
+    preg_match_all('/<option[^>]*value="([A-Z]{3})"/', $html, $found);
+    expect(array_slice($found[1], 0, 4))->toBe(['UAH', 'USD', 'EUR', 'PLN']);
+});
+
 it('has its places in the menu, each for its own permission', function () {
     cashDesk(['view']);
     $this->get('/admin/payments')->assertOk()->assertSee(__('hata::navigation.payments'))->assertDontSee('/admin/payment-gateways"', false);

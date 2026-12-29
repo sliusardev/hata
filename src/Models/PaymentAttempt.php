@@ -2,6 +2,7 @@
 
 namespace Hata\Models;
 
+use Carbon\CarbonInterface;
 use Hata\Payments\AttemptState;
 use Hata\Payments\NextStep;
 use Illuminate\Contracts\Encryption\DecryptException;
@@ -29,7 +30,7 @@ use Illuminate\Support\Carbon;
  * @property array<string, mixed>|null $next_step where the buyer goes (`nextStep()`); none until the provider answered
  * @property Carbon|null $expires_at
  * @property Carbon|null $returned_at
- * @property Carbon|null $provider_updated_at
+ * @property CarbonInterface|null $provider_updated_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Payment $payment

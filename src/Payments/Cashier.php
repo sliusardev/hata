@@ -701,7 +701,7 @@ final class Cashier
     /**
      * The attempt has a new state: the history, the payment's state and its flag follow.
      */
-    private function move(Payment $payment, PaymentAttempt $attempt, AttemptState $was, Notice $notice, Carbon $at): void
+    private function move(Payment $payment, PaymentAttempt $attempt, AttemptState $was, Notice $notice, CarbonInterface $at): void
     {
         $foreign = $notice->currency !== null && strtoupper($notice->currency) !== $payment->currency;
         $this->write(
@@ -1114,7 +1114,7 @@ final class Cashier
     /**
      * A provider's moment in the application's timezone, as the database keeps them.
      */
-    private static function moment(?CarbonInterface $at): ?Carbon
+    private static function moment(?CarbonInterface $at): ?CarbonInterface
     {
         return $at === null ? null : Carbon::instance($at)->setTimezone((string) config('app.timezone'));
     }

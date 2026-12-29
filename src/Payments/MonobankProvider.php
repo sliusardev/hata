@@ -2,6 +2,7 @@
 
 namespace Hata\Payments;
 
+use Carbon\CarbonInterface;
 use Hata\Channels\OutgoingRequest;
 use Hata\Forms\Components\TextInput;
 use Hata\Models\PaymentAttempt;
@@ -276,7 +277,7 @@ final class MonobankProvider implements CancelsAttempts, ChecksSettings, HoldsPa
     /**
      * @param  array<array-key, mixed>  $invoice
      */
-    private static function moment(array $invoice): ?Carbon
+    private static function moment(array $invoice): ?CarbonInterface
     {
         $text = self::text($invoice, 'modifiedDate');
 

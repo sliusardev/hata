@@ -55,6 +55,8 @@ class PaymentResource extends Resource
     /**
      * The field of "Create payment" that a refusal of `Cashier` is about; the others are the gateway's.
      */
+    private const array COMMON_CURRENCIES = ['UAH', 'USD', 'EUR', 'PLN'];
+
     private const array REFUSED_FIELDS = ['amount' => 'amount', 'currency' => 'currency', 'description' => 'description'];
 
     public static string $model = Payment::class;
@@ -265,7 +267,10 @@ class PaymentResource extends Resource
             fn (string $code): bool => array_any($providers, fn (PaymentProvider $provider): bool => $provider->supports($code)),
             ARRAY_FILTER_USE_KEY,
         );
-        $last = Payment::query()->latest('id')->value('currency');
+        // the ones most often meant stand first, not among a hundred and fifty
+        $common = array_combine(self::COMMON_CURRENCIES, array_map(fn (string $code): string => $currencies[$code] ?? '', self::COMMON_CURRENCIES));
+        $currencies = [...array_filter($common), ...$currencies];
+        $last = Payment::query()->latest('id')->value('currency') ?? self::COMMON_CURRENCIES[0];
         $holding = array_map(strval(...), array_keys(array_filter($providers, fn (PaymentProvider $provider): bool => $provider instanceof HoldsPayments)));
         $languages = [];
 

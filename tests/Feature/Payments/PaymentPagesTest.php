@@ -2,6 +2,7 @@
 
 use App\Models\Booking;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Hata\Hata;
 use Hata\Models\Payment;
 use Hata\Models\PaymentAttempt;
@@ -14,10 +15,12 @@ use Hata\Payments\PaymentFailed;
 use Hata\Payments\PaymentMode;
 use Hata\Payments\PaymentsPath;
 use Hata\Payments\PaymentState;
+use Hata\Payments\TestProvider;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Localization\ReservedSlugs;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Date;
 use Tests\Fixtures\Payments\LeanProvider;
 use Tests\Fixtures\Payments\ScriptedProvider;
 
@@ -273,4 +276,15 @@ it('reserves the first segment, and refuses one that is taken', function () {
         config(['hata.payments.path' => $path]);
         expect(fn () => PaymentsPath::resolve())->toThrow(InvalidArgumentException::class, 'hata.payments.path');
     }
+});
+
+it('takes a payment on a site whose dates are immutable', function () {
+    Date::use(CarbonImmutable::class);
+    $payment = pagePayment('test');
+    app(Cashier::class)->start($payment);
+
+    app(Cashier::class)->apply($payment->gateway, app(TestProvider::class)->pay($payment->attempts()->sole()->reference));
+
+    expect($payment->refresh()->state)->toBe(PaymentState::Paid);
+    Date::useDefault();
 });

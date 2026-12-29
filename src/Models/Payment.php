@@ -2,6 +2,7 @@
 
 namespace Hata\Models;
 
+use Carbon\CarbonInterface;
 use Hata\Database\Factories\PaymentFactory;
 use Hata\Payments\AttemptState;
 use Hata\Payments\Payable;
@@ -46,7 +47,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $operation_at
  * @property Carbon|null $held_until
  * @property Carbon|null $warned_at
- * @property Carbon|null $paid_at
+ * @property CarbonInterface|null $paid_at
  * @property Carbon|null $checked_at when its provider was last asked
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
