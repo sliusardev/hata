@@ -224,6 +224,7 @@ return [
         'monobank' => 'monobank',
         'wayforpay' => 'WayForPay',
         'liqpay' => 'LiqPay',
+        'stripe' => 'Stripe',
         'test' => 'Test (takes no money)',
     ],
     'monobank' => [
@@ -239,6 +240,12 @@ return [
         'public_key' => 'Public key',
         'public_key_hint' => 'From the business cabinet on liqpay.ua. Keys that begin with sandbox_ take no real money: switch the test mode on with them.',
         'private_key' => 'Private key',
+    ],
+    'stripe' => [
+        'secret_key' => 'Secret key',
+        'secret_key_hint' => 'From Developers → API keys in Stripe’s dashboard. A key that begins with sk_test_ takes no real money: switch the test mode on with it.',
+        'webhook_secret' => 'Signing secret of the notices',
+        'webhook_secret_hint' => 'Add the address for notices in Stripe (Developers → Webhooks) with the events checkout.session.*, charge.refunded, refund.updated, refund.failed and payment_intent.canceled, then paste here the secret it shows (whsec_…). Without it notices are refused.',
     ],
     'page' => [
         'title' => 'Payment',

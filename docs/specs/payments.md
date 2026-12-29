@@ -4,7 +4,7 @@
 > `website/src/content/docs/data/payments.md`.
 
 Any record of a site, or a payment made by hand in the admin, is paid for online (`Hata\Payments`). A payment service is one class;
-nothing outside it names a service. Hata has monobank, WayForPay and LiqPay, and outside production a test service that takes no money.
+nothing outside it names a service. Hata has monobank, WayForPay, LiqPay and Stripe, and outside production a test service that takes no money.
 
 ## Data
 
@@ -93,6 +93,13 @@ captures; **refunds of the whole sum alone** (`refundsPart()` is false), as its 
 (`refund_amount`). A refund asked here stays open until the
 order shows it (one that never arrived is closed by giving the money back in LiqPay's cabinet). `wait_accept` and `wait_lc` count as paid: the buyer's money is taken. The
 order is asked about for its whole day, though its form goes stale after ten minutes. It withdraws no order, sends no receipt lines. A `sandbox_` key goes with the test mode.
+
+**Stripe** (`StripeProvider`; not yet tried against Stripe with keys): a Checkout session of 23 hours, sent with the attempt's `reference` as `Idempotency-Key`; the
+currencies whose decimals Stripe counts as ISO 4217 does (`ISK`, `UGX` and the three-decimal ones are not offered); holds of seven days (`capture_method=manual`), part
+captures and refunds; `cancel()` expires the session. A notice is proven by `Stripe-Signature` (HMAC-SHA256, five minutes) and only says that something changed: the session
+is then asked for, so events may come in any order. It is matched by `metadata.reference`, else by the payment intent's session; one of nothing here is answered 200. Without the
+signing secret, which Stripe gives once the address is saved there, notices are refused. A refund counts once it is `succeeded`, and while one is `pending` the operation stays
+open. Disputes do not arrive: they are seen in Stripe's dashboard. A `sk_test_` key goes with the test mode.
 
 ## Addresses
 

@@ -334,3 +334,14 @@ To confirm with keys: that SHA-1 is accepted; whether an unpaid `order_id` may b
 
 Left as they are: a WayForPay `Declined` order that is paid after all is learnt from its notice alone (retried for four days), not from the check; a WayForPay start refused
 with a code is told as "no answer".
+
+### v0.54.0, Stripe (2026-12-29)
+
+Built from docs.stripe.com, **not tried against Stripe**: there are no test keys yet.
+
+- A dispute is not asked for in notices: a `Notice` cannot carry one without money moved, so it is seen in Stripe's dashboard.
+- Refunds are listed when the charge counts one, and also while a refund asked here is unconfirmed: a pending one may not be counted yet.
+- A notice that comes before `start()` has stored the session takes its id from the event; an event with no session then is answered 503.
+- A 409 (a call with the same key still in progress) is "no answer", as 408 is.
+
+To confirm with keys: that `UAH` is taken as a presentment currency; `expand[]` as written; which events carry `metadata.reference`.

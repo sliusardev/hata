@@ -224,6 +224,7 @@ return [
         'monobank' => 'monobank',
         'wayforpay' => 'WayForPay',
         'liqpay' => 'LiqPay',
+        'stripe' => 'Stripe',
         'test' => 'Тестовий (без грошей)',
     ],
     'monobank' => [
@@ -239,6 +240,12 @@ return [
         'public_key' => 'Public key',
         'public_key_hint' => 'З бізнес-кабінету на liqpay.ua. Ключі, що починаються з sandbox_, не беруть справжніх грошей: увімкніть із ними тестовий режим.',
         'private_key' => 'Private key',
+    ],
+    'stripe' => [
+        'secret_key' => 'Secret key',
+        'secret_key_hint' => 'З Developers → API keys у кабінеті Stripe. Ключ, що починається з sk_test_, не бере справжніх грошей: увімкніть із ним тестовий режим.',
+        'webhook_secret' => 'Секрет підпису сповіщень',
+        'webhook_secret_hint' => 'Додайте адресу для сповіщень у Stripe (Developers → Webhooks) з подіями checkout.session.*, charge.refunded, refund.updated, refund.failed і payment_intent.canceled, а показаний там секрет (whsec_…) вставте сюди. Без нього сповіщення відхиляються.',
     ],
     'page' => [
         'title' => 'Оплата',
