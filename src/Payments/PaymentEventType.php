@@ -52,4 +52,12 @@ enum PaymentEventType: string
     {
         return self::from($operation->value.'_refused');
     }
+
+    /**
+     * The name in the current language, for the admin.
+     */
+    public function label(): string
+    {
+        return (string) __('hata::payments.events.'.$this->value);
+    }
 }

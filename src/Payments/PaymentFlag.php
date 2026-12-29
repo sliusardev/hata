@@ -15,4 +15,12 @@ enum PaymentFlag: string
 
     /** Money came twice, through two attempts. */
     case Twice = 'twice';
+
+    /**
+     * The name in the current language, for the admin.
+     */
+    public function label(): string
+    {
+        return (string) __('hata::payments.flags.'.$this->value);
+    }
 }

@@ -2,7 +2,7 @@
 
 namespace Hata\Inbox\Relations;
 
-use Hata\Inbox\MessageSubject;
+use Hata\Support\Admin\RecordLink;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
@@ -26,7 +26,7 @@ final class SubjectOfMessage extends MorphTo
         $known = clone $models;
 
         foreach ($models as $index => $message) {
-            if (MessageSubject::modelOf($message->getAttribute('subject_type')) === null) {
+            if (RecordLink::modelOf($message->getAttribute('subject_type')) === null) {
                 $known->forget($index);
             }
         }

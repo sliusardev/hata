@@ -15,6 +15,8 @@ use Hata\Resources\ChannelResource;
 use Hata\Resources\FormMessageResource;
 use Hata\Resources\FormResource;
 use Hata\Resources\OutgoingMessageResource;
+use Hata\Resources\PaymentGatewayResource;
+use Hata\Resources\PaymentResource;
 use Hata\Resources\RedirectResource;
 use Hata\Resources\RelationManagers\RelationManagerRegistry;
 use Hata\Resources\Resource;
@@ -81,6 +83,8 @@ class ResourcesServiceProvider extends ServiceProvider
             $resources->register($this->app->make(FormResource::class));
             $resources->register($this->app->make(ChannelResource::class));
             $resources->register($this->app->make(OutgoingMessageResource::class));
+            $resources->register($this->app->make(PaymentResource::class));
+            $resources->register($this->app->make(PaymentGatewayResource::class));
             $resources->register($this->app->make(RedirectResource::class));
 
             /** @var list<class-string<\Hata\Resources\Resource>> $classes */

@@ -88,3 +88,16 @@ it('knows how many decimals a currency has', function (string $code, int $decima
 it('writes an amount as people do', function (int $amount, string $code, string $locale, string $text) {
     expect(preg_replace('/\s/u', ' ', Currency::format($amount, $code, $locale)))->toBe($text);
 })->with([[123450, 'UAH', 'uk', '1 234,50 ₴'], [500, 'JPY', 'en', '¥500'], [1500, 'KWD', 'en', 'KWD 1.500']]);
+
+it('takes an amount as a person types it, and none finer than the currency', function (int|float $typed, string $code, ?int $minor) {
+    expect(Currency::toMinor($typed, $code))->toBe($minor);
+
+    if ($minor !== null) {
+        expect(Currency::toMajor($minor, $code))->toEqual($typed);
+    }
+})->with([[1234.5, 'UAH', 123450], [0.29, 'UAH', 29], [19.99, 'EUR', 1999], [999999999.99, 'UAH', 99999999999], [10.555, 'UAH', null], [500, 'JPY', 500], [1.5, 'JPY', null], [1.234, 'KWD', 1234]]);
+
+it('names the currencies in use in the language of the admin', function () {
+    expect(Currency::names('uk')['UAH'])->toBe('UAH, українська гривня')
+        ->and(Currency::names('en'))->toHaveKeys(Currency::codes())->not->toHaveKey('XXX');
+});

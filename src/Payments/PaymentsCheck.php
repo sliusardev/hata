@@ -2,7 +2,9 @@
 
 namespace Hata\Payments;
 
+use Hata\Actions\Action;
 use Hata\Contracts\HataUser;
+use Hata\Hata;
 use Hata\Models\Payment;
 use Hata\Models\PaymentAttempt;
 use Hata\Notifications\Notification;
@@ -119,6 +121,8 @@ final class PaymentsCheck
      */
     private function ring(Payment $payment, iterable $users): void
     {
+        $url = Hata::panel('admin')->route('payments.edit', ['record' => $payment->id], absolute: false);
+
         foreach ($users as $user) {
             $locale = (string) $user->preferredLocale();
 
@@ -131,6 +135,7 @@ final class PaymentsCheck
                 ], $locale))
                 ->icon('clock')
                 ->warning()
+                ->actions([Action::make('open')->label((string) __('hata::payments.bell.open', locale: $locale))->url($url)->markAsRead()])
                 ->sendToDatabase($user);
         }
     }

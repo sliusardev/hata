@@ -13,4 +13,25 @@ enum PaymentState: string
     case Paid = 'paid';
     case Released = 'released';
     case Cancelled = 'cancelled';
+
+    /**
+     * The name in the current language, for the admin.
+     */
+    public function label(): string
+    {
+        return (string) __('hata::payments.states.'.$this->value);
+    }
+
+    /**
+     * Its badge's Flux color.
+     */
+    public function color(): string
+    {
+        return match ($this) {
+            self::Pending => 'amber',
+            self::Held => 'blue',
+            self::Paid => 'green',
+            self::Released, self::Cancelled => 'zinc',
+        };
+    }
 }

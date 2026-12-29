@@ -103,6 +103,18 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.52.0 (online payments)
+
+Decision 144; the reference is [payments](payments.md). To update: `composer update sliusardev/hata` (a new helper file is autoloaded), `php artisan migrate`
+(the tables `payment*`), `php artisan hata:permissions-sync` for `payments.view|manage` and `payment-gateways.*` (`db:seed --force` also gives them to the role
+`admin`), and the assets republished.
+
+- **Addresses**: `/pay/…` is the pages of payments and the services' notices. The segment `pay` is reserved (`hata.payments.path`), as `f` is.
+- **Taken names**: a site's resource or page may not have the key `payments` or `payment-gateways`, nor its own permissions of these names.
+- **For code**: `Hata::payments()`, `hata:payment-provider`, `Payable` with `HasPayments`, `hata_payment_url()`, the event `Hata\Events\PaymentChanged`. A new scheduled
+  command, `hata:payments-check`.
+- `MessageSubject::show()` is `Hata\Support\Admin\RecordLink::to()`; `hata::features.forms.off_link` is `hata::features.off_link`.
+
 ### What changed for v0.43.0 (lists of resources by name and by link, fields ready to print)
 
 The reference is [resources](resources.md), [blocks](blocks.md) and [themes](themes.md). To update: `composer update sliusardev/hata`.
@@ -250,8 +262,6 @@ new permissions, and the assets republished.
 - **Public forms**: Admin → Forms, Messages and Channels; `hata_form_url('key')` in a theme; `POST /f/{code}`, from this site's
   pages alone unless the form says otherwise. The
   segment `f` is reserved (`hata.forms.path`): a page already at an address under it is hidden.
-- **Online payments**: `/pay/…` is the pages of payments and the services' notices. The segment `pay` is reserved
-  (`hata.payments.path`), as `f` is.
 - **For code**: the event `Hata\Events\FormMessageReceived`; a channel gets a `Hata\Channels\ChannelMessage`.
 - **Migrations**: the changes made since the first release are folded into the migrations that create the tables (decision
   126). A site on v0.32.0 or v0.32.1 has them all and updates as usual. One on an older version updates to v0.32.1 first and
@@ -1429,6 +1439,7 @@ Every command Hata ships is `hata:<thing>` (decision 91; no aliases).
 | `hata:media-prune-deleted` | deletes the replaced and deleted media objects when due (scheduled daily) |
 | `hata:notifications-prune` | deletes the bell's notifications (`type = hata`) read more than `notifications.prune_read_after_days` days ago; unread ones stay ([notifications](notifications.md); scheduled daily) |
 | `hata:channel {name}` | writes a channel, a way for messages to leave the site, into `app/Hata/Channels` and lists it in `channels.classes`; refuses a type that exists ([inbox](inbox.md)) |
+| `hata:payment-provider {name}` | writes a payment service into `app/Hata/Payments` and lists it in `payments.providers`; refuses a type that exists ([payments](payments.md)) |
 | `hata:exports-prune` | deletes the files of queued exports older than `exports.keep_days` days ([exports](exports.md)) |
 | `hata:forms-prune` | deletes the messages of the public forms older than `forms.retention_months`, with their deliveries, 1,000 at a time; nothing while `forms.prune` is off ([inbox](inbox.md); scheduled daily) |
 | `hata:security-prune` | deletes the security events older than 30 days, the held letters older than 14 and the blocks that have ended, and empties the address of older sign-ups ([security](security.md); scheduled daily) |

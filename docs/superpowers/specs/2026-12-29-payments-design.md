@@ -265,3 +265,19 @@ Each is what the builder chose where the design or the plan was silent or did no
 - The check of `hata.forms.path` moved to `Hata\Support\PublicSite\PathSegment`, shared with `hata.payments.path`; the two may not be the same.
 - `Payment::payable()` (was private in `Cashier`), `Payment::findByToken()` and `Currency::format()` were added, for the page and the admin.
 - The bell's warning of a hold has no link yet: the payment's card is Task 3's.
+
+### Task 3, the admin and the generator (2026-12-29)
+
+- **"Cancel payment"** was added to the card: without it a payment made by hand with a wrong sum could be paid for ever by its link.
+- Capture asks for a sum where the service takes a part; the design named one for the refund alone. A service that does only whole sums is asked nothing.
+- "Ask the service" (the design's "Ask the provider") needs `payments.manage` too: it calls the service and writes to the history.
+- An unanswered capture, release or refund is told as "not confirmed yet", and no other money action is offered until it is settled.
+- "Create payment" lists the currencies that any usable gateway takes, and the chosen gateway's refusal stands at the field: Hata's select has a fixed list of options. For a gateway that
+  cannot hold the mode is not shown and is `charge`. Gateways in test mode are left out in production for everybody, also for who may edit gateways.
+- The money actions are on the card alone, not in the list's rows: a person sees the history first.
+- The address for notices is in the gateway's Edit, as it has none before it is saved.
+- The history shows the latest hundred lines.
+- What the forms had of their own is now shared: `RecordLink` (a row's record with its link), `FeatureOffWidget`, and `MakeListedClass` under `hata:channel` and
+  `hata:payment-provider`.
+- `Currency` got `codes()`, `names()` (from ICU), `toMinor()` and `toMajor()`. A sum finer than its currency is refused, not rounded.
+- The note of v0.52.0 in the package spec had been put under v0.33.0 by Task 2; it has a section of its own.

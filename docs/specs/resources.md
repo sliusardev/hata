@@ -1627,7 +1627,7 @@ without the form and column checks of a site's resource. It is left out of `Reso
 `searchable()`, of the panel routes and of the Data menu group: content's routes `admin.content.create|edit` serve it
 on the same Livewire pages (`hata::admin.resources.create|edit`, route default `resource` = the type's key), and its
 menu items are content's. The trash prune, the search reindex and `hata:admin` leave it to content's own. Hata's are `UserResource` (`docs/specs/users.md`), `RoleResource` (`docs/specs/roles.md`), and `FormMessageResource`, `FormResource` and `ChannelResource` (`docs/specs/inbox.md`; without a config key for a subclass). Hata registers
-its core resources before the config's (`ResourcesServiceProvider`: users, roles, form messages, forms, form channels); a site never lists one in
+its core resources before the config's (`ResourcesServiceProvider`: users, roles, form messages, forms, channels, templates, payments, payment gateways, redirects); a site never lists one in
 `resources`, and changes it by naming a subclass in its own config key (`hata.users.resource`, `hata.roles.resource`,
 refused at boot unless it is Hata's class or a subclass of it).
 

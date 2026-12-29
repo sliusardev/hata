@@ -86,7 +86,8 @@ In the category `site`, on by default. While it is off:
 ## Hata's own feature: `payments`
 
 On by default. Off, `Cashier::start()` refuses, so nobody can begin to pay; what was begun is finished: notices of the payment
-services, captures, releases, refunds and "Ask the provider" work as before.
+services, captures, releases, refunds and "Ask the service" work as before ([payments](payments.md)). The payments and the gateways in the admin show a notice
+(`Hata\Payments\PaymentsOffWidget`). Both notices stand on `Hata\Features\FeatureOffWidget`: a module's own needs a heading, a message and the key.
 
 ## Storage
 

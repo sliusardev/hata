@@ -32,6 +32,7 @@ use Hata\Console\Commands\MakeHomeType;
 use Hata\Console\Commands\MakeMailLayout;
 use Hata\Console\Commands\MakePage;
 use Hata\Console\Commands\MakePanel;
+use Hata\Console\Commands\MakePaymentProvider;
 use Hata\Console\Commands\MakeRelationManager;
 use Hata\Console\Commands\MakeResource;
 use Hata\Console\Commands\MakeTheme;
@@ -596,6 +597,7 @@ class HataServiceProvider extends ServiceProvider
             MakeChannel::class,
             MakeMailLayout::class,
             MakePage::class,
+            MakePaymentProvider::class,
             MakePanel::class,
             MakeRelationManager::class,
             MakeResource::class,
@@ -684,11 +686,14 @@ class HataServiceProvider extends ServiceProvider
             ->group('content', 'hata::navigation.content', 100, collapsible: true)
             ->group('forms', 'hata::navigation.forms', 150, collapsible: true)
             ->group('messaging', 'hata::navigation.messaging', 160, collapsible: true)
+            ->group('payments', 'hata::navigation.payments', 155, collapsible: true)
             ->group('administration', 'hata::navigation.administration', 200, collapsible: true)
             ->group('account', 'hata::navigation.account', 300)
             ->add(new AdminMenuItem('dashboard', 'hata::navigation.dashboard', 'home', 'admin.dashboard', $admin(), 'platform'))
             ->add(new AdminMenuItem('forms', 'hata::navigation.forms', 'clipboard-document-list', 'admin.forms.index', $admin('forms.view'), 'forms', 10, 'admin.forms.*'))
             ->add(new AdminMenuItem('form-messages', 'hata::navigation.form_messages', 'inbox', 'admin.form-messages.index', $admin('form-messages.view'), 'forms', 20, 'admin.form-messages.*', badge: fn (): ?int => $this->app->make(Messages::class)->newCount()))
+            ->add(new AdminMenuItem('payments', 'hata::navigation.payments', 'banknotes', 'admin.payments.index', $admin('payments.view'), 'payments', 10, 'admin.payments.*'))
+            ->add(new AdminMenuItem('payment-gateways', 'hata::navigation.payment_gateways', 'credit-card', 'admin.payment-gateways.index', $admin('payment-gateways.view'), 'payments', 20, 'admin.payment-gateways.*'))
             // nothing to show while the site and its packages declare no message
             ->add(new AdminMenuItem('outgoing-messages', 'hata::navigation.outgoing_messages', 'envelope', 'admin.outgoing-messages.index', fn (HataUser $user): bool => $admin('outgoing-messages.view')($user) && Hata::outbox()->all() !== [], 'messaging', 10, 'admin.outgoing-messages.*'))
             ->add(new AdminMenuItem('channels', 'hata::navigation.channels', 'paper-airplane', 'admin.channels.index', $admin('channels.view'), 'messaging', 20, 'admin.channels.*'))

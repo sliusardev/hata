@@ -1,0 +1,121 @@
+<?php
+
+namespace App\Hata\Payments;
+
+use Hata\Channels\OutgoingRequest;
+use Hata\Forms\Components\TextInput;
+use Hata\Models\PaymentAttempt;
+use Hata\Payments\AttemptRequest;
+use Hata\Payments\AttemptState;
+use Hata\Payments\NextStep;
+use Hata\Payments\Notice;
+use Hata\Payments\PaymentFailed;
+use Hata\Payments\PaymentProvider;
+use Hata\Payments\Redirect;
+use Illuminate\Http\Client\ConnectionException;
+
+/**
+ * A payment service, in "Add gateway" at <admin path>/payment-gateways. This is the least one must do. What else the
+ * service can is an interface to implement: ReceivesNotices, CompletesOnReturn, HoldsPayments, RefundsPayments,
+ * CancelsAttempts, ChecksSettings, TakesReceiptLines (all in Hata\Payments).
+ *
+ * Sums are whole numbers in minor units (1234.50 UAH is 123450). A PaymentFailed is a clear no of the service: its text is
+ * shown and stored, so it must hold no key and nothing of the card. Whatever else is thrown is "no answer".
+ */
+class {{ class }} implements PaymentProvider
+{
+    private const string API = 'https://api.example.com/';
+
+    /**
+     * Stored with every gateway of this kind: do not change it.
+     */
+    public static function type(): string
+    {
+        return '{{ type }}';
+    }
+
+    /**
+     * Its name in the admin: plain text, or `__()` with a key of the site's language files.
+     */
+    public function label(): string
+    {
+        return '{{ label }}';
+    }
+
+    /**
+     * The keys, asked for when a gateway is added. Every secret is a `password()` field: it is never shown again, and one
+     * left empty keeps what is stored.
+     */
+    public function schema(): array
+    {
+        return [
+            TextInput::make('token')->label('Token')->password()->revealable()->required(),
+        ];
+    }
+
+    public function supports(string $currency): bool
+    {
+        return in_array($currency, ['UAH'], true);
+    }
+
+    /**
+     * Opens the payment at the service and says where the buyer goes: a `Redirect`, a `FormPost`, or a `ProviderView`, a
+     * view of yours on the payment's page.
+     */
+    public function start(AttemptRequest $attempt, array $settings): NextStep
+    {
+        $invoice = $this->call('post', 'invoices', [
+            'reference' => $attempt->reference,
+            'amount' => $attempt->amount,
+            'currency' => $attempt->currency,
+            'description' => $attempt->description,
+            'return_url' => $attempt->returnUrl,
+            'notify_url' => $attempt->notifyUrl,
+        ], $settings);
+
+        return new Redirect((string) $invoice['url'], (string) $invoice['id'], now()->addDay());
+    }
+
+    /**
+     * Where the payment stands now, with all that was taken and given back so far. Asked when the buyer comes back, by
+     * "Ask the service" in the admin and by hata:payments-check.
+     */
+    public function status(PaymentAttempt $attempt, array $settings): Notice
+    {
+        $invoice = $this->call('get', 'invoices/'.$attempt->external_id, [], $settings);
+
+        return new Notice(
+            reference: $attempt->reference,
+            externalId: $attempt->external_id,
+            state: match ($invoice['status'] ?? null) {
+                'paid' => AttemptState::Paid,
+                'failed' => AttemptState::Failed,
+                'expired' => AttemptState::Expired,
+                default => AttemptState::Pending,
+            },
+            amount: $invoice['amount'] ?? null,
+            currency: $invoice['currency'] ?? null,
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  array<string, mixed>  $settings
+     * @return array<string, mixed>
+     */
+    private function call(string $method, string $path, array $data, array $settings): array
+    {
+        try {
+            $response = OutgoingRequest::make()->withToken((string) ($settings['token'] ?? ''))->acceptJson()->{$method}(self::API.$path, $data);
+        } catch (ConnectionException) {
+            throw PaymentFailed::unanswered();
+        }
+
+        return match (true) {
+            $response->successful() => (array) $response->json(),
+            $response->clientError() => throw new PaymentFailed('hata::payments.errors.refused', (string) $response->status()),
+            // it may have been done all the same
+            default => throw PaymentFailed::unanswered(),
+        };
+    }
+}

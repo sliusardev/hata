@@ -9,4 +9,12 @@ enum PaymentMode: string
 {
     case Charge = 'charge';
     case Hold = 'hold';
+
+    /**
+     * The name in the current language, for the admin.
+     */
+    public function label(): string
+    {
+        return (string) __('hata::payments.modes.'.$this->value);
+    }
 }
