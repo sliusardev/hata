@@ -3,7 +3,6 @@
 namespace Hata\Models;
 
 use Hata\Hata;
-use Hata\Outbox\Audience;
 use Hata\Outbox\OutgoingEntry;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -57,19 +56,19 @@ class OutgoingSetting extends Model
 
         self::query()->insertOrIgnore(array_values(array_map(fn (string $key): array => [
             'key' => $key,
-            'is_active' => Hata::outbox()->message($key)?->audience() === Audience::Team,
+            'is_active' => Hata::outbox()->message($key)?->startsActive() === true,
             'created_at' => $now,
             'updated_at' => $now,
         ], $missing)));
     }
 
     /**
-     * The stored setting of a message, or an unsaved one with the defaults: a team's message is on, a customer's off.
+     * The stored setting of a message, or an unsaved one with the message's `startsActive()`.
      */
     public static function for(string $key): self
     {
         return self::query()->where('key', $key)->first()
-            ?? new self(['key' => $key, 'is_active' => Hata::outbox()->message($key)?->audience() === Audience::Team]);
+            ?? new self(['key' => $key, 'is_active' => Hata::outbox()->message($key)?->startsActive() === true]);
     }
 
     /**

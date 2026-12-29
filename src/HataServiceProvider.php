@@ -507,6 +507,7 @@ class HataServiceProvider extends ServiceProvider
         // Logo
         $settings->define('logo_light', 'hata.panel.logo.light', 'int');
         $settings->define('logo_dark', 'hata.panel.logo.dark', 'int');
+        $settings->define('logo_hide_name', 'hata.panel.logo.hide_name', 'bool');
 
         // Sign-in pages
         $settings->define('auth_layout', 'hata.panel.auth.layout');

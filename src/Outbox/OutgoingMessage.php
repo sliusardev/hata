@@ -20,6 +20,15 @@ abstract class OutgoingMessage
     abstract public static function audience(): Audience;
 
     /**
+     * Its switch until the admin turns it: a team's message is on, a customer's off unless it says otherwise (one
+     * without which something does not work, such as the link to pay).
+     */
+    public function startsActive(): bool
+    {
+        return static::audience() === Audience::Team;
+    }
+
+    /**
      * Its name in the admin, translated.
      */
     abstract public function label(): string;

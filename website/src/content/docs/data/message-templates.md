@@ -130,7 +130,8 @@ public function getRelations(): array
 | `Audience::Customer` | the address from `recipient($record)`, by email | switched off |
 
 A customer's message may also say the customer's language with `locale($record)`; the admin then has the words in each of
-the site's content languages. Nothing is written to a customer until you switch the message on.
+the site's content languages. Nothing is written to a customer until you switch the message on. A message without which something does not work
+(a link to pay) may return `true` from `startsActive()`: it is then on until the admin switches it off.
 
 A team message with no channel ticked goes nowhere, and the list says so. How to set channels up:
 [Contact forms](/hata/data/public-forms/#4-pass-them-on). A channel added later works with every message: email gets the
