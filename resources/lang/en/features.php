@@ -26,6 +26,10 @@ return [
         'off_message' => 'Visitors do not see the forms, and no messages are accepted. The ones already here stay.',
         'off_link' => 'Open Features',
     ],
+    'payments' => [
+        'label' => 'Online payment',
+        'description' => 'Customers can pay online. Off, no new payment can be started; notices from the payment services, captures and refunds still work.',
+    ],
     'messages' => [
         'turned_on' => '“:feature” is on.',
         'turned_off' => '“:feature” is off.',

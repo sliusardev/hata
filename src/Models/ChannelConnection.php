@@ -7,6 +7,8 @@ use Hata\Channels\Channels;
 use Hata\Channels\FoundPeople;
 use Hata\Database\Factories\ChannelConnectionFactory;
 use Hata\Forms\Components\TextInput;
+use Hata\Models\Concerns\HasSecretSettings;
+use Hata\Support\Settings\SecretFields;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -26,7 +28,6 @@ use Illuminate\Validation\ValidationException;
  * @property string $name
  * @property string $type
  * @property bool $is_active
- * @property array<string, mixed>|null $settings
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -37,6 +38,8 @@ class ChannelConnection extends Model
 {
     /** @use HasFactory<ChannelConnectionFactory> */
     use HasFactory;
+
+    use HasSecretSettings;
 
     /**
      * Hata's own keys in `settings`, beside the type's.
@@ -89,18 +92,6 @@ class ChannelConnection extends Model
     public function deliveries(): HasMany
     {
         return $this->hasMany(ChannelDelivery::class, 'channel_id');
-    }
-
-    /**
-     * The settings, empty when there are none.
-     *
-     * @return array<string, mixed>
-     *
-     * @throws DecryptException when they were stored under another `APP_KEY`
-     */
-    public function readSettings(): array
-    {
-        return $this->settings ?? [];
     }
 
     /**
@@ -188,35 +179,14 @@ class ChannelConnection extends Model
     }
 
     /**
-     * Sets the given settings over the stored ones, which stay where nothing is given (a secret left empty in its
-     * form). Settings that cannot be read are replaced. Where the secrets belong to an address (`BindsSecrets`) and it
-     * changes, none is kept: one still in use must be among the changes.
+     * Where the secrets belong to an address (`BindsSecrets`) and it changes, none is kept: one still in use must be
+     * among the changes.
      *
-     * @param  array<string, mixed>  $changes
-     *
-     * @throws ValidationException naming the secrets to type again
-     */
-    public function mergeSettings(array $changes): static
-    {
-        try {
-            $stored = $this->readSettings();
-        } catch (DecryptException) {
-            $stored = [];
-            // a save compares the new value with the old one, which would try to read it again
-            $this->original['settings'] = null;
-        }
-
-        $this->settings = [...$this->withoutStaleSecrets($stored, $changes), ...$changes];
-
-        return $this;
-    }
-
-    /**
      * @param  array<string, mixed>  $stored
      * @param  array<string, mixed>  $changes
      * @return array<string, mixed>
      */
-    private function withoutStaleSecrets(array $stored, array $changes): array
+    protected function withoutStaleSecrets(array $stored, array $changes): array
     {
         $channel = app(Channels::class)->channel($this->type);
         $settings = [...$stored, ...$changes];
@@ -225,7 +195,7 @@ class ChannelConnection extends Model
             return $stored;
         }
 
-        $kept = array_filter(array_map(fn (TextInput $field): string => $field->name, Channels::secretFields($channel->schema())), fn (string $name): bool => filled($stored[$name] ?? null) && ! filled($changes[$name] ?? null));
+        $kept = array_filter(array_map(fn (TextInput $field): string => $field->name, SecretFields::in($channel->schema())), fn (string $name): bool => filled($stored[$name] ?? null) && ! filled($changes[$name] ?? null));
         $missing = array_intersect($kept, $channel->secretsInUse($settings));
 
         if ($missing !== []) {

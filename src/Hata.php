@@ -17,6 +17,7 @@ use Hata\Pages\Pages;
 use Hata\Panels\CurrentPanel;
 use Hata\Panels\Panel;
 use Hata\Panels\Panels;
+use Hata\Payments\PaymentProviders;
 use Hata\Resources\RelationManagers\RelationManagerRegistry;
 use Hata\Resources\RelationManagers\RelationManagerScope;
 use Hata\Resources\Resources;
@@ -351,6 +352,16 @@ final class Hata
     public static function channels(): Channels
     {
         return app(Channels::class);
+    }
+
+    /**
+     * The payment services the site can take money through: `Hata::payments()->add(MyProvider::class)`, a class
+     * implementing `Hata\Payments\PaymentProvider`; a site lists its own in `hata.payments.providers`. The money itself
+     * is moved by `Hata\Payments\Cashier`.
+     */
+    public static function payments(): PaymentProviders
+    {
+        return app(PaymentProviders::class);
     }
 
     /**

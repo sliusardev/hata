@@ -667,6 +667,23 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Payments
+    |--------------------------------------------------------------------------
+    |
+    | Online payments. "path" is the first segment of their addresses
+    | (/pay/…), one segment of lowercase letters, digits and hyphens.
+    | "providers" lists the site's own payment services, one PaymentProvider
+    | class each, beside Hata's.
+    |
+    */
+
+    'payments' => [
+        'path' => 'pay',
+        'providers' => [],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Users
     |--------------------------------------------------------------------------
     |

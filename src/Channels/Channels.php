@@ -2,8 +2,6 @@
 
 namespace Hata\Channels;
 
-use Hata\Forms\Components\Section;
-use Hata\Forms\Components\TextInput;
 use Hata\Support\Admin\Registry\Entry;
 use Hata\Support\Admin\Registry\Registry;
 
@@ -51,27 +49,6 @@ final class Channels extends Registry
         uasort($entries, fn (ChannelEntry $a, ChannelEntry $b): int => $a->order <=> $b->order);
 
         return array_keys($entries);
-    }
-
-    /**
-     * The secrets among a channel's fields: its `password()` inputs.
-     *
-     * @param  array<mixed>  $schema
-     * @return list<TextInput>
-     */
-    public static function secretFields(array $schema): array
-    {
-        $secrets = [];
-
-        foreach ($schema as $item) {
-            if ($item instanceof Section) {
-                array_push($secrets, ...self::secretFields($item->fields));
-            } elseif ($item instanceof TextInput && $item->isPassword) {
-                $secrets[] = $item;
-            }
-        }
-
-        return $secrets;
     }
 
     /**

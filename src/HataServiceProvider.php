@@ -112,6 +112,8 @@ use Hata\Models\EntryGroup;
 use Hata\Models\InboxForm;
 use Hata\Models\InboxMessage;
 use Hata\Models\OutgoingSetting;
+use Hata\Models\Payment;
+use Hata\Models\PaymentGateway;
 use Hata\Models\Role;
 use Hata\Models\SecurityEvent;
 use Hata\Models\Setting;
@@ -130,6 +132,9 @@ use Hata\Pages\SettingsCluster;
 use Hata\Panels\CurrentPanel;
 use Hata\Panels\Panel;
 use Hata\Panels\Panels;
+use Hata\Payments\PaymentProviderEntry;
+use Hata\Payments\PaymentProviders;
+use Hata\Payments\TestProvider;
 use Hata\Policies\UserPolicy;
 use Hata\Providers\ContentServiceProvider;
 use Hata\Providers\FortifyServiceProvider;
@@ -310,7 +315,8 @@ class HataServiceProvider extends ServiceProvider
         $this->app->singleton(DashboardWidgets::class);
         $this->app->singleton(SiteFeatures::class, fn (): SiteFeatures => (new SiteFeatures)
             ->category(Feature::DEFAULT_CATEGORY, 'hata::features.categories.site', 10)
-            ->add(Feature::make('forms')->label('hata::features.forms.label')->description('hata::features.forms.description')->order(10)));
+            ->add(Feature::make('forms')->label('hata::features.forms.label')->description('hata::features.forms.description')->order(10))
+            ->add(Feature::make('payments')->label('hata::features.payments.label')->description('hata::features.payments.description')->order(20)));
         $this->app->singleton(Channels::class, function (): Channels {
             $channels = (new Channels)
                 ->add(new ChannelEntry('email', EmailChannel::class, 10))
@@ -323,6 +329,19 @@ class HataServiceProvider extends ServiceProvider
             }
 
             return $channels;
+        });
+        $this->app->singleton(PaymentProviders::class, function (): PaymentProviders {
+            $providers = new PaymentProviders;
+
+            if (! $this->app->isProduction()) {
+                $providers->add(new PaymentProviderEntry('test', TestProvider::class, 900));
+            }
+
+            foreach ((array) config('hata.payments.providers') as $class) {
+                $providers->add($class);
+            }
+
+            return $providers;
         });
         $this->app->singleton(Outbox::class);
         // both know something of the letter being sent
@@ -759,6 +778,8 @@ class HataServiceProvider extends ServiceProvider
             'channel_connection' => ChannelConnection::class,
             'channel_delivery' => ChannelDelivery::class,
             'outgoing_message' => OutgoingSetting::class,
+            'payment_gateway' => PaymentGateway::class,
+            'payment' => Payment::class,
             'url_redirect' => UrlRedirect::class,
             'security_event' => SecurityEvent::class,
         ]);

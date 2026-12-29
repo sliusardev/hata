@@ -203,3 +203,38 @@ receipts is its accountant's answer.
 ## Left to the builder
 
 Column types and indexes, class names beside those above, the pages' look (as Hata's), the check command's schedule.
+
+## Changes
+
+Each is what the builder chose where the design or the plan was silent or did not fit, with the reason.
+
+### Task 1, the domain (2026-12-29)
+
+- `Cashier::start()` gives a `NextStep` (`Redirect`, `FormPost` or `ProviderView`), not a `Redirect` alone: the page draws all three. The step is kept on
+  the attempt, encrypted (`payment_attempts.next_step`), else a live attempt could not be given again.
+- An attempt has its own `captured_amount` and `refunded_amount`, and the payment holds their sums: a provider reports totals of one invoice, and with money that
+  came twice a refund must know which one it goes to. It also has `test` (as the design says, not the plan): a test paid after the gateway went live is still a test.
+- One refund goes to one attempt, the latest that has as much; `Payment::refundable()` is the most one refund may give back.
+- `operation` also has `operation_attempt_id` and `operation_at`. After the call the provider is asked at once. An answer that nothing was done is believed only
+  10 minutes after the call (`Cashier::SETTLE_MINUTES`): earlier the provider may not know yet, and a second click would refund twice. `Notice::$busy` says that it still
+  works on it, which leaves the operation open.
+- A `PaymentFailed` from a provider is a clear no, and the operation is let go. Any other exception, or `unanswered: true`, leaves it open.
+- `Cashier::complete(Payment, Request)` was added for `CompletesOnReturn`: `Cashier` is the only writer, and one request at a time may complete an attempt
+  (`payment_attempts.returned_at`). For any other provider it is `refresh()`, so the return page calls it for all.
+- `apply()` refuses an unknown attempt with `PaymentFailed` (`unknown_attempt`); a provider's `notice()` refuses a wrong signature in the same way.
+- Wrong money (`mismatch`) leaves the payment pending with the sum recorded, so it can be refunded, and it cannot be paid again until then. In another currency no sum is
+  counted, only the history has it. An amount or a currency the provider does not name is a mismatch too.
+- The flag goes once the money it was about was given back or released; the history keeps it. A list of flagged payments is then a list of work.
+- A payment keeps its currency: `request()` in another one cancels the pending payment and makes a new one, so late money is counted in the currency it came in.
+- `request()` gives again only a payment with no money in it and no flag; beside one with money it makes another, which is how a difference is paid.
+- A pending payment whose record is deleted or in the trash cannot be started.
+- A cancelled attempt is withdrawn after the transaction. When the provider will not, it is asked at once: most likely it was paid.
+- A provider is never called inside an open database transaction: `Cashier` throws a `LogicException`. `request()`, `create()` and `cancel()` may be called in one.
+- Two presses of "Pay" are kept apart by a lock in the cache, as media are: the servers must share a cache. Without one there may be two attempts, and the second success is flagged.
+- `payment_events.type` is the enum `PaymentEventType`. A user has no foreign key, as in `security_events`.
+- `HoldsPayments` and the others only ask; what was done is read from `status()`. Sums only grow: a provider reports a refund once it is final.
+- `ProviderView` calls its view's variables `viewData`, as `data` is the provider's references in every step.
+- The switch "send lines for a receipt" is the key `send_lines` in the gateway's settings, off by default (`PaymentGateway::sendsLines()`). Lines that do not add up to the sum become one line.
+- `config('hata.payments.path')` and `PaymentAddresses` came with this task, as an attempt is given both addresses; Task 2 puts the routes under them.
+- `TestProvider` keeps its invoices in the cache; its page calls `pay()` or `refuse()` and gives the notice to `Cashier::apply()`. Its view `hata::payments.test` is Task 2's.
+- The `password()` fields of a schema are found by `Hata\Support\Settings\SecretFields::in()`, taken out of `Channels`, as both kinds of connection need it.

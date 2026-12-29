@@ -1,0 +1,35 @@
+<?php
+
+return [
+    'providers' => [
+        'test' => 'Test (takes no money)',
+    ],
+    'errors' => [
+        'off' => 'Online payment is switched off now.',
+        'amount' => 'The sum must be more than zero.',
+        'description' => 'Say what the payment is for.',
+        'currency' => 'This gateway does not take :currency.',
+        'cannot_hold' => 'This gateway cannot hold money.',
+        'cannot_capture_part' => 'This gateway takes only the whole held sum.',
+        'cannot_refund' => 'This gateway cannot refund money. Do it in the service\'s own cabinet.',
+        'cannot_refund_part' => 'This gateway refunds only the whole sum.',
+        'gateway_off' => 'This gateway is switched off.',
+        'gateway_has_payments' => 'The gateway has payments, so it cannot be deleted. Switch it off instead.',
+        'provider_unknown' => 'The payment service of this gateway is not installed on the site.',
+        'settings_unreadable' => 'The keys of the gateway cannot be read: the site\'s APP_KEY has changed. Enter them again.',
+        'attempt_unreadable' => 'What the service gave for this payment cannot be read: the site\'s APP_KEY has changed. Use the service\'s own cabinet.',
+        'closed' => 'This payment cannot be paid any more.',
+        'record_gone' => 'What this payment is for does not exist any more.',
+        'starting' => 'The payment is being opened. Try again in a moment.',
+        'changed' => 'The payment has just changed. Open it again.',
+        'not_pending' => 'Only a payment that waits for money can be cancelled.',
+        'not_held' => 'No money is held for this payment.',
+        'capture_too_much' => 'More than is held cannot be taken.',
+        'refund_too_much' => 'More than was taken cannot be refunded.',
+        'busy' => 'The service has not confirmed the previous operation yet. Ask the service, or wait a few minutes.',
+        'refused' => 'The payment service refused.',
+        'unanswered' => 'The payment service did not answer. What happened will be checked.',
+        'unknown_attempt' => 'There is no such payment.',
+        'signature' => 'The signature is wrong.',
+    ],
+];

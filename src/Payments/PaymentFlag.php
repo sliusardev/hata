@@ -1,0 +1,18 @@
+<?php
+
+namespace Hata\Payments;
+
+/**
+ * Why a person must look at a payment. The flag goes once the money it is about was given back; the history keeps it.
+ */
+enum PaymentFlag: string
+{
+    /** Money came for a payment that was cancelled or released. */
+    case Late = 'late';
+
+    /** The amount or the currency is not what is owed. */
+    case Mismatch = 'mismatch';
+
+    /** Money came twice, through two attempts. */
+    case Twice = 'twice';
+}

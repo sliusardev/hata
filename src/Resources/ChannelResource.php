@@ -17,6 +17,7 @@ use Hata\Forms\Components\Toggle;
 use Hata\Inbox\Widgets\FormsOffWidget;
 use Hata\Models\ChannelConnection;
 use Hata\Notifications\Notification;
+use Hata\Support\Settings\SecretFields;
 use Hata\Tables\Columns\IconColumn;
 use Hata\Tables\Columns\TextColumn;
 use Illuminate\Contracts\Encryption\DecryptException;
@@ -268,7 +269,7 @@ class ChannelResource extends Resource
         $stored = $channel === null ? [] : self::settingsOf($channel);
 
         // a kept secret need not be typed again
-        foreach (Channels::secretFields($fields) as $field) {
+        foreach (SecretFields::in($fields) as $field) {
             if (filled($stored[$field->name] ?? null)) {
                 $field->required(false)->placeholder('hata::inbox.channels.secret_kept');
             }

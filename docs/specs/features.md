@@ -83,6 +83,11 @@ In the category `site`, on by default. While it is off:
 - The admin hides nothing. Over the lists of forms, messages and channels and over a form's page stands a notice
   (`Hata\Inbox\Widgets\FormsOffWidget`), with a link to the Features page for who has `features.view`.
 
+## Hata's own feature: `payments`
+
+On by default. Off, `Cashier::start()` refuses, so nobody can begin to pay; what was begun is finished: notices of the payment
+services, captures, releases, refunds and "Ask the provider" work as before.
+
 ## Storage
 
 One site setting, `features`: a map of key to state, only for the features whose state differs from the default. No row
