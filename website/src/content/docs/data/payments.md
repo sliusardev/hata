@@ -29,7 +29,7 @@ To try WayForPay without money, enter its public test merchant, `test_merch_n1`,
 and switch the test mode on. An invoice of WayForPay cannot be withdrawn: after "Cancel payment" its page stays open for up to a day, and money that still comes is
 recorded and flagged.
 
-LiqPay gives back only the whole sum of a payment from here; a part may be given back in its cabinet, and Hata records it. It is new and has not yet been run
+LiqPay gives back only the whole sum of a payment from here; a part may be given back in its cabinet, and Hata records it. A refund stays "not confirmed" until LiqPay shows it; if it never does, give the money back in the cabinet. It is new and has not yet been run
 against LiqPay itself: make a test payment and a refund with your `sandbox_` keys first.
 
 Roles need the new permissions: run `php artisan hata:permissions-sync`, then tick them. "View payments" shows the list, "Create payments, capture,

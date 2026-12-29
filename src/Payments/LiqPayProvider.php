@@ -82,7 +82,8 @@ final class LiqPayProvider implements ChecksSettings, HoldsPayments, PaymentProv
             ...array_filter(['sender_email' => $attempt->email]),
         ], $settings);
 
-        return new FormPost(self::CHECKOUT, $fields, expiresAt: now()->addMinutes(self::FORM_MINUTES));
+        // the order can be paid for a day, so it is asked about as long
+        return new FormPost(self::CHECKOUT, $fields, expiresAt: now()->addDay(), reuseUntil: now()->addMinutes(self::FORM_MINUTES));
     }
 
     public function status(PaymentAttempt $attempt, array $settings): Notice
@@ -92,6 +93,10 @@ final class LiqPayProvider implements ChecksSettings, HoldsPayments, PaymentProv
         // the buyer never posted the form, or left the page before LiqPay made an order
         if (($order['err_code'] ?? null) === self::NOT_FOUND) {
             return new Notice($attempt->reference, null, $attempt->state === AttemptState::Cancelled ? AttemptState::Cancelled : AttemptState::Pending);
+        }
+
+        if (in_array($order['err_code'] ?? null, self::KEY_ERRORS, true)) {
+            throw self::refused($order);
         }
 
         // "error" is also the status of an order that failed: that answer names the order
@@ -191,12 +196,13 @@ final class LiqPayProvider implements ChecksSettings, HoldsPayments, PaymentProv
         $captured = null;
 
         $state = match (true) {
-            $status === 'success', $status === 'wait_compensation' => AttemptState::Paid,
+            // with "wait_accept" and "wait_lc" the buyer's money is taken already: they must not pay again
+            in_array($status, ['success', 'wait_compensation', 'wait_accept', 'wait_lc'], true) => AttemptState::Paid,
             $status === 'hold_wait' => AttemptState::Held,
-            in_array($status, ['failure', 'error', 'try_again'], true) => AttemptState::Failed,
+            in_array($status, ['failure', 'error'], true) => AttemptState::Failed,
             $status === 'reversed' => $attempt->wasTaken() ? AttemptState::Paid : AttemptState::Released,
             $status === 'wait_reserve' => $attempt->state,
-            in_array($status, ['processing', 'wait_secure', 'invoice_wait', 'cash_wait', 'prepared', 'wait_accept', 'wait_lc', 'wait_card', 'wait_sender', 'wait_qr'], true),
+            in_array($status, ['processing', 'wait_secure', 'try_again', 'invoice_wait', 'cash_wait', 'prepared', 'wait_card', 'wait_sender', 'wait_qr'], true),
             str_ends_with($status, '_verify') => AttemptState::Pending,
             default => null,
         };
@@ -215,6 +221,8 @@ final class LiqPayProvider implements ChecksSettings, HoldsPayments, PaymentProv
             [$captured, $amount] = [$amount, null];
         }
 
+        // no answer says that a refund was not taken: until the order shows it, it is open
+        $open = $status !== 'reversed' && ($refunded ?? 0) <= $attempt->refunded_amount && $attempt->awaitsRefund();
         $code = $order['err_code'] ?? null;
 
         return new Notice(
@@ -226,7 +234,7 @@ final class LiqPayProvider implements ChecksSettings, HoldsPayments, PaymentProv
             captured: $captured,
             refunded: $state === AttemptState::Paid && $status !== 'wait_reserve' ? $refunded : null,
             code: is_string($code) && $code !== '' ? $code : null,
-            busy: in_array($status, ['processing', 'wait_secure', 'wait_reserve'], true),
+            busy: $open || in_array($status, ['processing', 'wait_secure', 'wait_reserve'], true),
         );
     }
 

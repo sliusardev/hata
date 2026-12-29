@@ -323,3 +323,14 @@ Built from the documents and the official SDKs, **not tried against LiqPay**: th
 
 To confirm with keys: that SHA-1 is accepted; whether an unpaid `order_id` may be posted twice; the answer for an unknown order; whether `status` names
 `refund_amount` (then `refundsPart()` may be true); whether a sandbox payment is `success` or a status of its own.
+
+### v0.53.0, fixes after the final review (2026-12-29)
+
+- `NextStep` got `reuseUntil` (the one change to the core): LiqPay's form goes stale after ten minutes, its order lives a day and is asked about as long.
+- WayForPay's answers are read without regard to case (its `REFUND` example writes `refunded`); a code that says the money is being moved is never a refusal, so a refund is
+  not offered twice. The unsigned `refundAmount` of a notice is ignored. The signature is also tried over the sum as written in the body.
+- An accepted refund that the answers do not show stays open, for both. The way out of one that never happened is the service's cabinet, whose notice settles it.
+- LiqPay's `wait_accept` and `wait_lc` are "paid": the money is taken; `try_again` is pending.
+
+Left as they are: a WayForPay `Declined` order that is paid after all is learnt from its notice alone (retried for four days), not from the check; a WayForPay start refused
+with a code is told as "no answer".

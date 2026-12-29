@@ -85,7 +85,7 @@ it('sends the buyer to the checkout with a signed form, calling nobody', functio
             'expired_date' => now()->addDay()->utc()->format('Y-m-d H:i:s'),
             'sender_email' => 'guest@example.com',
         ])
-        ->and($attempt->expires_at->equalTo(now()->addMinutes(10)))->toBeTrue();
+        ->and($attempt->expires_at->equalTo(now()->addDay()))->toBeTrue();
     Http::assertNothingSent();
 })->with([[PaymentMode::Charge, 'pay'], [PaymentMode::Hold, 'hold']]);
 
@@ -139,7 +139,7 @@ it('reads the states of a charge', function (string $status, AttemptState $state
     'returned in part before we knew' => ['success', AttemptState::Paid, PaymentState::Paid, ['refund_amount' => 30], 10000, 3000],
     ['failure', AttemptState::Failed, PaymentState::Pending, ['err_code' => 'limit']],
     ['error', AttemptState::Failed, PaymentState::Pending, ['err_code' => '9859']],
-    ['try_again', AttemptState::Failed, PaymentState::Pending],
+    ['try_again', AttemptState::Pending, PaymentState::Pending],
     ['reversed', AttemptState::Paid, PaymentState::Paid, [], 10000, 10000],
     ['wait_reserve', AttemptState::Pending, PaymentState::Pending],
     ['processing', AttemptState::Pending, PaymentState::Pending],
@@ -147,8 +147,8 @@ it('reads the states of a charge', function (string $status, AttemptState $state
     ['invoice_wait', AttemptState::Pending, PaymentState::Pending],
     ['cash_wait', AttemptState::Pending, PaymentState::Pending],
     ['prepared', AttemptState::Pending, PaymentState::Pending],
-    ['wait_accept', AttemptState::Pending, PaymentState::Pending],
-    ['wait_lc', AttemptState::Pending, PaymentState::Pending],
+    'money taken, the shop not yet verified' => ['wait_accept', AttemptState::Paid, PaymentState::Paid, [], 10000],
+    'money taken, held for the delivery' => ['wait_lc', AttemptState::Paid, PaymentState::Paid, [], 10000],
     ['wait_card', AttemptState::Pending, PaymentState::Pending],
     ['wait_sender', AttemptState::Pending, PaymentState::Pending],
     ['wait_qr', AttemptState::Pending, PaymentState::Pending],
@@ -246,3 +246,43 @@ it('checks the keys', function (string $code) {
     $this->liqpay->answers['status'] = [['result' => 'error', 'status' => 'error', 'err_code' => $code]];
     expect(fn () => $provider->check(Server::SETTINGS))->toThrow(PaymentFailed::class, 'hata::payments.errors.keys');
 })->with(['invalid_signature', 'err_signature', 'public_key_not_found']);
+
+it('keeps a refund open for as long as the order does not show it', function (array $answer) {
+    $attempt = liqAttempt();
+    $payment = liqSays($attempt, 'success');
+    $this->liqpay->answers['refund'] = [$answer];
+    $this->liqpay->answers['status'] = [Server::order($attempt, 'success')];
+
+    rescue(fn () => $this->cashier->refund($payment, 10000, null), report: false);
+    $this->travel(30)->minutes();
+    $this->cashier->refresh($payment, null);
+
+    expect($payment->refresh()->operation)->toBe(PaymentOperation::Refund);
+
+    // done in its cabinet, if need be
+    $this->liqpay->notify($this, $payment->gateway, Server::pack(Server::order($attempt, 'reversed')))->assertOk();
+
+    expect($payment->refresh())->operation->toBeNull()->refunded_amount->toBe(10000);
+})->with([
+    'waits for money to give back' => [['result' => 'ok', 'wait_amount' => true]],
+    'accepted' => [['result' => 'ok']],
+]);
+
+it('asks about a cancelled order for as long as it can be paid', function () {
+    $attempt = liqAttempt();
+    $this->cashier->cancel($attempt->payment, null);
+    $this->travel(15)->minutes();
+    $this->liqpay->answers['status'] = [Server::order($attempt, 'success')];
+
+    $this->artisan('hata:payments-check')->assertSuccessful();
+
+    expect($attempt->refresh()->state)->toBe(AttemptState::Paid);
+});
+
+it('writes nothing for a wrong key, though the answer names the order', function () {
+    $attempt = liqAttempt();
+    $this->liqpay->answers['status'] = [['result' => 'error', 'status' => 'error', 'err_code' => 'invalid_signature', 'order_id' => $attempt->reference]];
+
+    expect(fn () => $this->cashier->refresh($attempt->payment, null))->toThrow(PaymentFailed::class, 'hata::payments.errors.keys')
+        ->and($attempt->refresh()->state)->toBe(AttemptState::Pending);
+});

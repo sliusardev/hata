@@ -163,8 +163,9 @@ it('reads the states of a charge', function (string $status, AttemptState $state
     ['Declined', AttemptState::Failed, PaymentState::Pending, ['reasonCode' => 1101]],
     ['Expired', AttemptState::Expired, PaymentState::Pending],
     ['Refunded', AttemptState::Paid, PaymentState::Paid, ['refundAmount' => 100], 10000, 10000],
-    'refunded, no sum' => ['Voided', AttemptState::Paid, PaymentState::Paid, [], 10000, 10000],
-    'refunded, the sum not counted yet' => ['Refunded', AttemptState::Paid, PaymentState::Paid, ['refundAmount' => 0], 10000, 10000],
+    'refunded, no sum told yet' => ['Voided', AttemptState::Paid, PaymentState::Paid, [], 10000],
+    'refunded, the sum not counted yet' => ['Refunded', AttemptState::Paid, PaymentState::Paid, ['refundAmount' => 0], 10000],
+    'in another case' => ['refunded', AttemptState::Paid, PaymentState::Paid, ['refundAmount' => 100], 10000, 10000],
     ['SomethingNew', AttemptState::Pending, PaymentState::Pending],
 ]);
 
@@ -266,3 +267,72 @@ it('checks the keys', function () {
     $this->wfp->answers['CHECK_STATUS'] = [['reason' => 'Invalid signature', 'reasonCode' => 1113]];
     expect(fn () => $provider->check(Server::SETTINGS))->toThrow(PaymentFailed::class, 'hata::payments.errors.keys');
 });
+
+it('never takes an accepted refund for a refusal', function (array $answer) {
+    $attempt = wfpAttempt();
+    $payment = wfpSays($attempt, 'Approved');
+    $this->wfp->answers['REFUND'] = [$answer];
+    $this->wfp->answers['CHECK_STATUS'] = [Server::order($attempt, 'Approved')];
+
+    rescue(fn () => $this->cashier->refund($payment, 3000, null), report: false);
+    $this->travel(20)->minutes();
+    $this->cashier->refresh($payment, null);
+
+    expect($payment->refresh()->operation)->toBe(PaymentOperation::Refund)
+        ->and($payment->events()->where('type', 'refund_refused')->count())->toBe(0);
+})->with([
+    'the example of the documents' => [['transactionStatus' => 'refunded', 'reasonCode' => 1100, 'reason' => 'ok']],
+    'ok' => [['transactionStatus' => 'Approved', 'reasonCode' => 1100]],
+    'waits for the balance' => [['transactionStatus' => 'Declined', 'reasonCode' => 1138]],
+    'under check' => [['transactionStatus' => 'Pending', 'reasonCode' => 1134]],
+    'in process' => [['transactionStatus' => 'InProcessing', 'reasonCode' => 1132]],
+]);
+
+it('believes that nothing went back once it is told how much did', function () {
+    $attempt = wfpAttempt();
+    $payment = wfpSays($attempt, 'Approved');
+    $this->wfp->answers['CHECK_STATUS'] = [Server::order($attempt, 'Approved', refundAmount: 0)];
+
+    $this->cashier->refund($payment, 3000, null);
+    $this->travel(20)->minutes();
+    $this->cashier->refresh($payment, null);
+
+    expect($payment->refresh())->operation->toBeNull()->refunded_amount->toBe(0);
+});
+
+it('records a part as a part where the total is not told', function () {
+    $attempt = wfpAttempt();
+    $payment = wfpSays($attempt, 'Approved');
+    $this->wfp->answers['CHECK_STATUS'] = [Server::order($attempt, 'Refunded', refundAmount: 0)];
+
+    $this->cashier->refund($payment, 3000, null);
+
+    expect($payment)->refunded_amount->toBe(3000)->operation->toBeNull();
+});
+
+it('does not believe the refunded sum of a notice, which is not signed', function () {
+    $attempt = wfpAttempt();
+
+    $this->wfp->notify($this, $attempt->payment->gateway, Server::order($attempt, 'Approved', refundAmount: 100))->assertOk();
+
+    expect($attempt->payment->refresh())->state->toBe(PaymentState::Paid)->refunded_amount->toBe(0);
+});
+
+it('asks to be told again of money gone back that it cannot count yet', function () {
+    $attempt = wfpAttempt();
+    $payment = wfpSays($attempt, 'Approved');
+
+    $this->wfp->notify($this, $payment->gateway, Server::order($attempt, 'Refunded', amount: 30))->assertStatus(503);
+
+    expect($payment->refresh()->refunded_amount)->toBe(0);
+});
+
+it('reads a signature made over the sum as it is written', function (string $written) {
+    $attempt = wfpAttempt();
+    $order = Server::order($attempt, 'Approved', amount: $written);
+    $body = str_replace('"amount":"'.$written.'"', '"amount":'.$written, json_encode($order));
+
+    $this->call('POST', '/pay/notify/'.$attempt->payment->gateway->key, server: ['CONTENT_TYPE' => 'application/json'], content: $body)->assertOk();
+
+    expect($attempt->payment->refresh()->captured_amount)->toBe(10000);
+})->with(['100.0', '100.00']);

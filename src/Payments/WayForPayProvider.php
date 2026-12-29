@@ -32,7 +32,10 @@ final class WayForPayProvider implements ChecksSettings, HoldsPayments, PaymentP
 
     private const int NOT_FOUND = 1127;
 
-    private const int IN_PROCESS = 1131;
+    /**
+     * Codes that say the money is being moved, or may be: none of them is a "no".
+     */
+    private const array UNSETTLED = [self::DONE, 1131, 1132, 1134, 1138];
 
     private const array LANGUAGES = ['uk' => 'UA', 'en' => 'EN', 'pl' => 'PL', 'ru' => 'RU'];
 
@@ -125,12 +128,13 @@ final class WayForPayProvider implements ChecksSettings, HoldsPayments, PaymentP
 
     public function notice(Request $request, array $settings): ?Notice
     {
-        $order = json_decode($request->getContent(), true);
+        $body = $request->getContent();
+        $order = json_decode($body, true);
         $signature = is_array($order) ? ($order['merchantSignature'] ?? null) : null;
 
         if (! is_array($order) || ! is_string($signature)
             || ($order['merchantAccount'] ?? null) !== self::setting($settings, 'merchant_account')
-            || ! hash_equals(self::sign(self::fields($order, 'merchantAccount', 'orderReference', 'amount', 'currency', 'authCode', 'cardPan', 'transactionStatus', 'reasonCode'), $settings), $signature)) {
+            || ! self::signed($order, $body, $signature, $settings)) {
             throw PaymentFailed::because('signature');
         }
 
@@ -142,16 +146,22 @@ final class WayForPayProvider implements ChecksSettings, HoldsPayments, PaymentP
             return is_string($reference) ? new Notice($reference, null, AttemptState::Pending) : null;
         }
 
-        // money went back, and the message does not say how much of it is gone in all
-        if (in_array($order['transactionStatus'] ?? null, ['Refunded', 'Voided'], true) && $attempt->wasTaken() && ! isset($order['refundAmount'])) {
-            try {
-                return $this->status($attempt, $settings);
-            } catch (PaymentFailed) {
-                throw PaymentFailed::unanswered();
-            }
+        // the signature does not cover it, so it is not believed
+        unset($order['refundAmount']);
+
+        if (! in_array(self::statusOf($order), ['refunded', 'voided'], true) || ! $attempt->wasTaken()) {
+            return self::read($order, $attempt);
         }
 
-        return self::read($order, $attempt);
+        // money went back, and how much of it is gone in all is asked for
+        try {
+            $told = $this->status($attempt, $settings);
+        } catch (PaymentFailed) {
+            throw PaymentFailed::unanswered();
+        }
+
+        // not counted yet: WayForPay is to tell it again, or nobody would ask later
+        return ($told->refunded ?? 0) > 0 ? $told : throw PaymentFailed::unanswered();
     }
 
     public function acknowledge(Notice $notice, array $settings): Response
@@ -214,20 +224,20 @@ final class WayForPayProvider implements ChecksSettings, HoldsPayments, PaymentP
      */
     private static function read(array $order, PaymentAttempt $attempt): ?Notice
     {
-        $status = $order['transactionStatus'] ?? null;
+        $status = self::statusOf($order);
         $amount = self::sum($order, 'amount');
         $refunded = self::sum($order, 'refundAmount');
-        $back = in_array($status, ['Refunded', 'Voided'], true);
+        $back = in_array($status, ['refunded', 'voided'], true);
         $captured = null;
 
         $state = match (true) {
-            $status === 'inProcessing', $status === 'InProcessing', $status === 'Pending' => AttemptState::Pending,
-            $status === 'WaitingAuthComplete' => AttemptState::Held,
-            $status === 'Approved' => AttemptState::Paid,
-            $status === 'Expired' => $attempt->state === AttemptState::Held ? AttemptState::Released : AttemptState::Expired,
-            $status === 'Declined' => AttemptState::Failed,
+            $status === 'inprocessing', $status === 'pending' => AttemptState::Pending,
+            $status === 'waitingauthcomplete' => AttemptState::Held,
+            $status === 'approved' => AttemptState::Paid,
+            $status === 'expired' => $attempt->state === AttemptState::Held ? AttemptState::Released : AttemptState::Expired,
+            $status === 'declined' => AttemptState::Failed,
             $back => $attempt->wasTaken() ? AttemptState::Paid : AttemptState::Released,
-            $status === 'RefundInProcessing' => $attempt->state,
+            $status === 'refundinprocessing' => $attempt->state,
             default => null,
         };
 
@@ -235,14 +245,20 @@ final class WayForPayProvider implements ChecksSettings, HoldsPayments, PaymentP
             return null;
         }
 
+        $awaited = $state === AttemptState::Paid && $attempt->awaitsRefund();
+
         if ($back && $state === AttemptState::Paid) {
-            $refunded = $refunded ?: ($attempt->captured_amount ?: $attempt->amount);
+            // a total of nothing is one not counted yet: of a refund asked here the sum is known, of another it is not
+            if (($refunded ?? 0) === 0) {
+                $refunded = $awaited ? $attempt->refunded_amount + (int) $attempt->payment()->value('operation_amount') : null;
+            }
+
             // the sum of this message may be the one that went back
             $amount = $attempt->amount;
         }
 
         // a capture of a part may name the smaller sum as the order's
-        if ($status === 'Approved' && $attempt->state === AttemptState::Held && $amount !== null && $amount < $attempt->amount) {
+        if ($status === 'approved' && $attempt->state === AttemptState::Held && $amount !== null && $amount < $attempt->amount) {
             [$captured, $amount] = [$amount, null];
         }
 
@@ -257,8 +273,41 @@ final class WayForPayProvider implements ChecksSettings, HoldsPayments, PaymentP
             captured: $captured,
             refunded: $state === AttemptState::Paid ? $refunded : null,
             code: $code === null || $code === self::DONE ? null : (string) $code,
-            busy: in_array($status, ['inProcessing', 'InProcessing', 'Pending', 'RefundInProcessing'], true),
+            // without a total nothing says that an asked refund was not made
+            busy: in_array($status, ['inprocessing', 'pending', 'refundinprocessing'], true) || ($awaited && $refunded === null),
         );
+    }
+
+    /**
+     * The status in lowercase: the documents write it in more than one way.
+     *
+     * @param  array<array-key, mixed>  $order
+     */
+    private static function statusOf(array $order): string
+    {
+        return is_string($order['transactionStatus'] ?? null) ? strtolower($order['transactionStatus']) : '';
+    }
+
+    /**
+     * Whether the message is signed with our key. JSON forgets how a sum was written (`100.50`), and that text is what
+     * was signed, so it is tried too.
+     *
+     * @param  array<array-key, mixed>  $order
+     * @param  array<string, mixed>  $settings
+     */
+    private static function signed(array $order, string $body, string $signature, array $settings): bool
+    {
+        $values = self::fields($order, 'merchantAccount', 'orderReference', 'amount', 'currency', 'authCode', 'cardPan', 'transactionStatus', 'reasonCode');
+
+        if (hash_equals(self::sign($values, $settings), $signature)) {
+            return true;
+        }
+
+        if (preg_match('/"amount"\s*:\s*([0-9]+(?:\.[0-9]+)?)/', $body, $written) !== 1) {
+            return false;
+        }
+
+        return hash_equals(self::sign(array_values(array_replace($values, [2 => $written[1]])), $settings), $signature);
     }
 
     /**
@@ -297,11 +346,12 @@ final class WayForPayProvider implements ChecksSettings, HoldsPayments, PaymentP
     {
         $code = self::code($answer);
 
-        return match ($code) {
-            // it may have been done all the same
-            null, self::IN_PROCESS => PaymentFailed::unanswered(),
-            default => new PaymentFailed('hata::payments.errors.'.($code === self::BAD_SIGNATURE ? 'keys' : 'refused'), (string) $code),
-        };
+        // it may have been done all the same
+        if ($code === null || in_array($code, self::UNSETTLED, true)) {
+            return PaymentFailed::unanswered();
+        }
+
+        return new PaymentFailed('hata::payments.errors.'.($code === self::BAD_SIGNATURE ? 'keys' : 'refused'), (string) $code);
     }
 
     // ---- What WayForPay is told
@@ -337,7 +387,7 @@ final class WayForPayProvider implements ChecksSettings, HoldsPayments, PaymentP
     {
         $answer = $this->callAbout('REFUND', $attempt, $amount, ['comment' => $attempt->payment->description], $settings);
 
-        if (! in_array($answer['transactionStatus'] ?? null, ['Refunded', 'Voided', 'RefundInProcessing'], true)) {
+        if (! in_array(self::statusOf($answer), ['refunded', 'voided', 'refundinprocessing'], true) && ! in_array(self::code($answer), [self::DONE, 1138], true)) {
             throw self::refused($answer);
         }
     }
