@@ -2,8 +2,10 @@
 
 namespace Hata\Http\Controllers;
 
+use Hata\Models\PaymentAttempt;
 use Hata\Models\PaymentGateway;
 use Hata\Payments\Cashier;
+use Hata\Payments\Notice;
 use Hata\Payments\PaymentFailed;
 use Hata\Payments\PaymentProviders;
 use Hata\Payments\ReceivesNotices;
@@ -35,7 +37,7 @@ class PaymentNoticeController extends Controller
         }
 
         try {
-            $settings = $gateway->readSettings();
+            $settings = $gateway->providerSettings();
             $notice = $provider->notice($request, $settings);
         } catch (PaymentFailed $failure) {
             return new Response(status: $failure->unanswered ? 503 : 403);
@@ -55,10 +57,15 @@ class PaymentNoticeController extends Controller
         try {
             $cashier->apply($gateway, $notice);
         } catch (PaymentFailed) {
-            // no such attempt
-            return new Response(status: 404);
+            // no such attempt; one of another gateway is heard: a service account may serve several, and tells each
+            return new Response(status: self::isKnown($notice) ? 200 : 404);
         }
 
         return $provider->acknowledge($notice, $settings);
+    }
+
+    private static function isKnown(Notice $notice): bool
+    {
+        return $notice->reference !== null && PaymentAttempt::query()->where('reference', $notice->reference)->exists();
     }
 }

@@ -103,6 +103,14 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.54.0 (Stripe, PayPal and Paddle)
+
+The reference is [payments](payments.md). To update: `composer update sliusardev/hata`. No migration, no permission, no new assets.
+
+- A site's own provider may not have the type `stripe`, `paypal` or `paddle`, or it replaces Hata's.
+- A provider's calls are given `test_mode` among the settings (`PaymentGateway::providerSettings()`).
+- A notice about an attempt of another gateway is answered 200, not 404.
+
 ### What changed for v0.53.0 (WayForPay and LiqPay)
 
 The reference is [payments](payments.md). To update: `composer update sliusardev/hata`. No migration, no permission, no new assets.

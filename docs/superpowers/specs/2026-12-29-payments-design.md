@@ -334,3 +334,46 @@ To confirm with keys: that SHA-1 is accepted; whether an unpaid `order_id` may b
 
 Left as they are: a WayForPay `Declined` order that is paid after all is learnt from its notice alone (retried for four days), not from the check; a WayForPay start refused
 with a code is told as "no answer".
+
+### v0.54.0, Stripe (2026-12-29)
+
+Built from docs.stripe.com, **not tried against Stripe**: there are no test keys yet.
+
+- A dispute is not asked for in notices: a `Notice` cannot carry one without money moved, so it is seen in Stripe's dashboard.
+- Refunds are listed when the charge counts one, and also while a refund asked here is unconfirmed: a pending one may not be counted yet.
+- A notice that comes before `start()` has stored the session takes its id from the event; an event with no session then is answered 503.
+- A 409 (a call with the same key still in progress) is "no answer", as 408 is.
+
+To confirm with keys: that `UAH` is taken as a presentment currency; `expand[]` as written; which events carry `metadata.reference`.
+
+### v0.54.0, PayPal (2026-12-29)
+
+Built from developer.paypal.com, **not tried against PayPal**: there is no sandbox app yet.
+
+- The core changed in one place: a provider is told the gateway's test mode (`PaymentGateway::providerSettings()`); the forms never store it.
+- Holds count as three days, PayPal's guarantee, not the 29 an authorization lives.
+- `complete()` asks for the order again after a capture, not trusting the call's answer to hold the payments; `ORDER_ALREADY_CAPTURED` reads as done.
+- A capture `PARTIALLY_REFUNDED` with no refunds listed leaves an asked refund open.
+
+To confirm with keys: how long an order may be approved; where `GET` lists refunds and captures of an authorization; `custom_id` on captures and refunds; the event names to
+tick; whether a Ukrainian business may receive money.
+
+### v0.54.0, Paddle (2026-12-29)
+
+Built from developer.paddle.com, **not tried against Paddle**: there is no sandbox account yet.
+
+- The tax is inside the price (`tax_mode: internal`), not on top as the table above had it: the buyer pays the sum on our page.
+- The captured sum is the price asked for; `grand_total` is kept as what the buyer paid. A refunded sum is never more than the price.
+- The checkout's languages have no `uk`: none is sent for it.
+- A notice that comes before `start()` has stored the transaction takes its id from the event.
+
+To confirm with keys: the shape of `details.line_items` and `items` in the answer; whether a transaction without a customer opens in Checkout; the minimum of each currency.
+
+### v0.54.0, fixes after the final review (2026-12-29)
+
+- Paddle: the checkout is in the buyer's browser, so a discount, another quantity or another item is recorded at what was paid and flagged. A refund of all the buyer paid
+  counts as the whole price (a tax may be taken off an inclusive price for a business buyer; to confirm in the sandbox).
+- PayPal: a 404 of an attempt with money is "no answer"; a capture that is pending, or an authorization taken whose capture is not listed, leaves the operation open; only
+  immediate payment methods; the cached token is encrypted.
+- Stripe: cards alone, as a bank debit would outlive the session and could be paid twice; a key of the other mode is refused before any call.
+- A notice about an attempt of another gateway is answered 200: one account may serve several.

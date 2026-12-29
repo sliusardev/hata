@@ -4,7 +4,7 @@
 > `website/src/content/docs/data/payments.md`.
 
 Any record of a site, or a payment made by hand in the admin, is paid for online (`Hata\Payments`). A payment service is one class;
-nothing outside it names a service. Hata has monobank, WayForPay and LiqPay, and outside production a test service that takes no money.
+nothing outside it names a service. Hata has monobank, WayForPay, LiqPay, Stripe, PayPal and Paddle, and outside production a test service that takes no money.
 
 ## Data
 
@@ -63,6 +63,8 @@ pay while `coveredAmount()` does not. `hata_payment_url($payment)` is the addres
 `hata.payments.providers`, a package calls `Hata::payments()->add(MyProvider::class)`. `php artisan hata:payment-provider FastPay` writes
 `app/Hata/Payments/FastPayProvider.php` and lists it; it refuses a type that exists and prints the config's lines when the file has another shape.
 
+A call of a provider is given `PaymentGateway::providerSettings()`: the stored settings and `test_mode`, for a service with a test address of its own.
+
 Every provider has `type()`, `label()`, `schema()` (secrets as `password()` fields), `supports($currency)`, `start()`, `status()`. What else it can is an interface:
 
 | Interface | For |
@@ -94,6 +96,27 @@ captures; **refunds of the whole sum alone** (`refundsPart()` is false), as its 
 order shows it (one that never arrived is closed by giving the money back in LiqPay's cabinet). `wait_accept` and `wait_lc` count as paid: the buyer's money is taken. The
 order is asked about for its whole day, though its form goes stale after ten minutes. It withdraws no order, sends no receipt lines. A `sandbox_` key goes with the test mode.
 
+**Stripe** (`StripeProvider`; not yet tried against Stripe with keys): a Checkout session of 23 hours, sent with the attempt's `reference` as `Idempotency-Key`; the
+currencies whose decimals Stripe counts as ISO 4217 does (`ISK`, `UGX` and the three-decimal ones are not offered); cards alone (with Apple Pay and Google Pay); a key of the other mode (`_test_` on a live gateway, `_live_` on a test one) is refused before any call; holds of seven days (`capture_method=manual`), part
+captures and refunds; `cancel()` expires the session. A notice is proven by `Stripe-Signature` (HMAC-SHA256, five minutes) and only says that something changed: the session
+is then asked for, so events may come in any order. It is matched by `metadata.reference`, else by the payment intent's session; one of nothing here is answered 200. Without the
+signing secret, which Stripe gives once the address is saved there, notices are refused. A refund counts once it is `succeeded`, and while one is `pending` the operation stays
+open. Disputes do not arrive: they are seen in Stripe's dashboard. A `sk_test_` key goes with the test mode.
+
+**PayPal** (`PayPalProvider`; not yet tried against PayPal with keys): an order per attempt, live three hours by our count, paid at PayPal; the money is taken or
+held when the buyer comes back (`CompletesOnReturn`, idempotent through `PayPal-Request-Id`). No `UAH` (PayPal has none), no `HUF` or `TWD`. Holds count as three days, what
+PayPal guarantees; part captures and refunds. It withdraws no order, sends no receipt lines; an order cancelled or changed here is simply never captured. Only immediate payment methods are asked for. An order not found is no news of an attempt with money. The token in the cache is encrypted. A test gateway
+calls the sandbox. The access token is kept in the cache until shortly before it ends. A notice is verified by PayPal itself (the event sent back byte for byte, with
+the webhook id); without that id notices are refused. It is matched by `custom_id`, else by the order. A `PENDING` refund leaves the operation open. A `sandbox` app's keys go
+with the test mode.
+
+**Paddle** (`PaddleProvider`; not yet tried against Paddle with keys): a merchant of record for **digital goods only**. A transaction of a day with one price of the
+sum, the tax inside it (`tax_mode: internal`), its tax category a setting; paid in Paddle.js on the payment's page (`hata::payments.paddle`), which gets the client-side
+token and no key. No holds, no receipt lines; `cancel()` cancels the transaction; refunds whole or a part (`adjustments`), counted once `approved`, open while
+`pending_approval`; chargebacks count as refunds. A checkout with a discount or other goods than ours (the buyer's browser holds it) is recorded at what was paid and flagged `mismatch`; a refund of all the buyer paid counts as the whole price. A key or token of the other environment (`_sdbx_`/`test_` against `_live_`/`live_`) is refused before any call. A
+notice is proven by `Paddle-Signature` (HMAC-SHA256, five minutes) and only says that something changed. The checkout has no Ukrainian: the browser's language is
+taken. Paddle wants the default payment link set and the domain approved.
+
 ## Addresses
 
 Under `hata.payments.path` (`pay`, a reserved segment that may not equal `hata.forms.path`):
@@ -104,7 +127,7 @@ Under `hata.payments.path` (`pay`, a reserved segment that may not equal `hata.f
 | `POST /pay/{token}` | starts; ten in ten minutes for a payment and for a visitor |
 | `GET /pay/{token}/return` | asks the service and shows the state; the query is never believed |
 | `POST /pay/{token}/return` | the same for a service that comes back by POST: outside `web` (no CSRF token, no session), nothing in it is believed; leads to the GET |
-| `POST /pay/notify/{key}` | notices, outside `web`: 403 not proven, 404 unknown, 413 over 64 KB, 503 "send it again" |
+| `POST /pay/notify/{key}` | notices, outside `web`: 403 not proven, 404 unknown (200 for an attempt of another gateway), 413 over 64 KB, 503 "send it again" |
 | `/pay/test/…` | the test service's buttons; not in production |
 
 In production a payment through a gateway in test mode is a 404 to all but who has `payment-gateways.edit`.

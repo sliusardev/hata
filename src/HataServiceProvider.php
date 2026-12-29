@@ -136,8 +136,11 @@ use Hata\Panels\Panel;
 use Hata\Panels\Panels;
 use Hata\Payments\LiqPayProvider;
 use Hata\Payments\MonobankProvider;
+use Hata\Payments\PaddleProvider;
 use Hata\Payments\PaymentProviderEntry;
 use Hata\Payments\PaymentProviders;
+use Hata\Payments\PayPalProvider;
+use Hata\Payments\StripeProvider;
 use Hata\Payments\TestProvider;
 use Hata\Payments\WayForPayProvider;
 use Hata\Policies\UserPolicy;
@@ -339,7 +342,10 @@ class HataServiceProvider extends ServiceProvider
             $providers = (new PaymentProviders)
                 ->add(new PaymentProviderEntry('monobank', MonobankProvider::class, 10))
                 ->add(new PaymentProviderEntry('wayforpay', WayForPayProvider::class, 20))
-                ->add(new PaymentProviderEntry('liqpay', LiqPayProvider::class, 30));
+                ->add(new PaymentProviderEntry('liqpay', LiqPayProvider::class, 30))
+                ->add(new PaymentProviderEntry('stripe', StripeProvider::class, 40))
+                ->add(new PaymentProviderEntry('paypal', PayPalProvider::class, 50))
+                ->add(new PaymentProviderEntry('paddle', PaddleProvider::class, 60));
 
             if (! $this->app->isProduction()) {
                 $providers->add(new PaymentProviderEntry('test', TestProvider::class, 900));

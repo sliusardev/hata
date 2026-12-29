@@ -84,6 +84,17 @@ class PaymentGateway extends Model
     }
 
     /**
+     * What a call of the provider is made with: the stored settings, and whether this is a test gateway, which some
+     * services answer at another address.
+     *
+     * @return array<string, mixed>
+     */
+    public function providerSettings(): array
+    {
+        return [...$this->readSettings(), 'test_mode' => $this->test_mode];
+    }
+
+    /**
      * Whether the goods go to the provider for a receipt: it can take them, and the switch is on.
      */
     public function sendsLines(): bool
