@@ -222,11 +222,17 @@ return [
     ],
     'providers' => [
         'monobank' => 'monobank',
+        'wayforpay' => 'WayForPay',
         'test' => 'Тестовий (без грошей)',
     ],
     'monobank' => [
         'token' => 'Токен',
         'token_hint' => 'З розділу еквайрингу на web.monobank.ua. Для перевірки — токен з api.monobank.ua: разом із ним увімкніть тестовий режим, інакше тестові гроші вважатимуться справжніми.',
+    ],
+    'wayforpay' => [
+        'merchant_account' => 'Merchant login',
+        'merchant_account_hint' => 'З кабінету WayForPay. Щоб спробувати: test_merch_n1 із секретним ключем з документації WayForPay та ввімкненим тестовим режимом.',
+        'secret_key' => 'Secret key',
     ],
     'page' => [
         'title' => 'Оплата',

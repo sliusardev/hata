@@ -4,7 +4,7 @@
 > `website/src/content/docs/data/payments.md`.
 
 Any record of a site, or a payment made by hand in the admin, is paid for online (`Hata\Payments`). A payment service is one class;
-nothing outside it names a service. Hata has monobank, and outside production a test service that takes no money.
+nothing outside it names a service. Hata has monobank and WayForPay, and outside production a test service that takes no money.
 
 ## Data
 
@@ -79,6 +79,11 @@ A `PaymentFailed` is a clear no; `unanswered: true` and any other exception mean
 
 **monobank** (`MonobankProvider`; not yet tried against monobank itself with a token, see the design's "Changes"): hryvnia; invoices of a day, holds of nine days, part captures and refunds, receipt lines; notices are signed with a key that is
 fetched and kept 30 days. A test token goes with the test mode, or test money counts as real (the field says so).
+
+**WayForPay** (`WayForPayProvider`): hryvnia; a `Purchase` order of a day, asked for as an address (`behavior=offline`), so a second press opens the same page; holds of
+twenty days (`AUTH`, `SETTLE`), part captures and refunds (`REFUND`, also the release of a hold); everything is signed with HMAC-MD5. It withdraws no order, sends no
+receipt lines. An order it does not know is answered as `Declined` with the code 1127, which is no refusal. "Check the connection" asks about an order there is not.
+A notice of money given back that names no total asks for it.
 
 ## Addresses
 

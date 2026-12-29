@@ -297,3 +297,16 @@ Each is what the builder chose where the design or the plan was silent or did no
   flagged is not marked again. One that was given up as "not done" and comes later is marked too. Nothing takes the flag off a payment that went back whole.
 - A cancelled attempt that was opened is asked about until its end.
 - `payments` is a panel's reserved id: `PanelPath` leaves out the routes named after the panel itself, so such a panel could have taken `/pay`.
+
+### v0.53.0, WayForPay (2026-12-29)
+
+Checked against the public test merchant (`test_merch_n1`), with no money paid:
+
+- `CHECK_STATUS` of an order that does not exist answers `transactionStatus: Declined` with `reasonCode` 1127: the code is read first. A wrong key answers 1113 alone.
+- An order nobody has paid yet is `InProcessing` (the documents write `inProcessing`), code 1131, both for `Purchase` in `SALE` and in `AUTH`.
+- `REMOVE_INVOICE` answers "Order Not Found" for an order made by `Purchase`, so the provider is no `CancelsAttempts`. A cancelled payment's page lives its day at
+  WayForPay, and money that comes is flagged `late`.
+- `behavior=offline` answers `{"url": …}`.
+
+Not yet seen, as it needs a paid order: the `amount` of `CHECK_STATUS` after a partial `SETTLE` (both readings give the captured sum), a partial `REFUND`, the fields of a
+real notice and how sums are written in its signature, the method of the return.

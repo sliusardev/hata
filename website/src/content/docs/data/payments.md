@@ -1,6 +1,6 @@
 ---
 title: Online payments
-description: Take money online for any record of your site, or by a link you send, through monobank or a service of your own.
+description: Take money online for any record of your site, or by a link you send, through monobank, WayForPay or a service of your own.
 ---
 
 A customer pays on the payment service's own page, and Hata keeps what was paid, held and refunded. No card data passes through
@@ -14,6 +14,7 @@ connection". The keys are stored encrypted and never shown again.
 | Service | What it needs |
 |---|---|
 | monobank | the token of internet acquiring from web.monobank.ua; hryvnia only |
+| WayForPay | the Merchant login and the secret key from the cabinet; hryvnia only |
 | Test | nothing: its page has "Pay" and "Refuse" buttons. Not available in production |
 
 monobank is new and has not yet been run against monobank itself: make a test payment and a refund before you take real
@@ -23,6 +24,10 @@ To try monobank without money, take a token from api.monobank.ua and switch on t
 counts as real. On a live site
 visitors cannot pay through a gateway in test mode.
 
+To try WayForPay without money, enter its public test merchant, `test_merch_n1`, with the secret key printed in [WayForPay's documents](https://wiki.wayforpay.com/en/view/852472),
+and switch the test mode on. An invoice of WayForPay cannot be withdrawn: after "Cancel payment" its page stays open for up to a day, and money that still comes is
+recorded and flagged.
+
 Roles need the new permissions: run `php artisan hata:permissions-sync`, then tick them. "View payments" shows the list, "Create payments, capture,
 release and refund money" moves money, and the gateways have permissions of their own.
 
@@ -31,7 +36,7 @@ release and refund money" moves money, and the gateways have permissions of thei
 Admin → Payments → **Create payment**: the sum, the currency, what it is for. You get a link; send it to the customer. The link does not
 expire, and opening it takes no money: the customer presses "Pay".
 
-"Hold first" blocks the sum on the card until you press Capture or Release on the payment. monobank keeps a hold for nine days, and
+"Hold first" blocks the sum on the card until you press Capture or Release on the payment. monobank keeps a hold for nine days, WayForPay for twenty, and
 the bell warns you a day before it ends.
 
 ## 3. A "Pay" button on your own record
@@ -154,7 +159,7 @@ The event is delivered at most once: if the server stops at that very moment, or
 that implements `ShouldQueue`, so that the queue retries it, and now and then (a scheduled command) compare `paidAmount()` with the total of the records that still wait for money.
 
 To hold the money instead, ask with `PaymentMode::Hold`, then `$cashier->capture($payment, null, $user)` or `$cashier->release($payment, $user)`. Call these outside
-a database transaction. The gateway must be able to hold; monobank is.
+a database transaction. The gateway must be able to hold; monobank and WayForPay are.
 
 ### The page
 
