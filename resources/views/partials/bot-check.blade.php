@@ -48,17 +48,18 @@
             document.addEventListener('hata-bot-check-reset', (event) => reset(event.target));
         }
 
-        // a box in a closed dialog, or far down the page, waits
-        const seen = window.IntersectionObserver && new IntersectionObserver((entries, observer) => entries.forEach((entry) => {
-            if (! entry.isIntersecting) return;
-            observer.unobserve(entry.target);
-            load(entry.target);
-        }), { rootMargin: '200px' });
-
+        // a box in a closed dialog, or far down the page, waits. The dialog or the form is watched: a box low in a dialog's
+        // own scroll would be drawn only as the buyer reaches the button.
         document.querySelectorAll('[data-hata-bot-check]').forEach((box) => {
             if (box.hataWatched) return;
             box.hataWatched = true;
-            seen ? seen.observe(box) : load(box);
+            if (! window.IntersectionObserver) return load(box);
+
+            new IntersectionObserver((entries, observer) => {
+                if (! entries.some((entry) => entry.isIntersecting)) return;
+                observer.disconnect();
+                load(box);
+            }, { rootMargin: '200px' }).observe(box.closest('dialog') ?? box.closest('form') ?? box);
         });
     })();
 </script>

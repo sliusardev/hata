@@ -22,13 +22,13 @@ beforeEach(function () {
                 };
             </script>
             <form id="open">{{ app(Hata\Contracts\BotCheck::class)->widget('order') }}</form>
-            <dialog id="later"><form id="closed">{{ app(Hata\Contracts\BotCheck::class)->widget('order') }}</form></dialog>
+            <dialog id="later" style="max-height: 200px; overflow: auto"><form id="closed"><div style="height: 2000px"></div>{{ app(Hata\Contracts\BotCheck::class)->widget('order') }}</form></dialog>
         </body>
         </html>
         BLADE));
 });
 
-it('draws a widget once it is on screen', function () {
+it('draws a widget once its form or dialog is on screen, however far down in it', function () {
     $page = visit('/widget-check')->assertPresent('#open');
     $this->waitUntil($page, 'drawn.length === 1');
     expect($page->script('drawn'))->toBe(['open']);

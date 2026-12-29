@@ -71,7 +71,7 @@ A package's form (a checkout) prints `app(BotCheck::class)->widget('checkout')` 
 
 - **The widget** (`partials/bot-check`) is drawn by a few lines of its own, not by Cloudflare's scan of the page, which does not see a page `wire:navigate` brought. The answer travels in the field
   `_bot_check`.
-  Cloudflare's script is asked for once a box is on screen (a closed dialog draws nothing and asks for nothing). A form sent without a new page dispatches
+  Cloudflare's script is asked for once a box's dialog or form is on screen (a closed dialog draws nothing and asks for nothing). A form sent without a new page dispatches
   `hata-bot-check-reset` (bubbling) on itself, and the widgets inside give a new answer.
 - **After the limits**, so a visitor over theirs costs no request to Cloudflare. Who does not pass gives back the site's ceiling of sign-ups or resets, but keeps the try (30 sign-up forms, 5 resets an hour).
   The caught bot (`_gotcha`) is never asked about.
