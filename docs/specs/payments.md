@@ -4,7 +4,7 @@
 > `website/src/content/docs/data/payments.md`.
 
 Any record of a site, or a payment made by hand in the admin, is paid for online (`Hata\Payments`). A payment service is one class;
-nothing outside it names a service. Hata has monobank and WayForPay, and outside production a test service that takes no money.
+nothing outside it names a service. Hata has monobank, WayForPay and LiqPay, and outside production a test service that takes no money.
 
 ## Data
 
@@ -84,6 +84,11 @@ fetched and kept 30 days. A test token goes with the test mode, or test money co
 twenty days (`AUTH`, `SETTLE`), part captures and refunds (`REFUND`, also the release of a hold); everything is signed with HMAC-MD5. It withdraws no order, sends no
 receipt lines. An order it does not know is answered as `Declined` with the code 1127, which is no refusal. "Check the connection" asks about an order there is not.
 A notice of money given back that names no total asks for it.
+
+**LiqPay** (`LiqPayProvider`; not yet tried against LiqPay with keys): UAH, USD, EUR; a signed form (`data`, `signature` with SHA-1, `version` 3) posted to the checkout, no
+call to start; the same form is given again for ten minutes, then a new order, as LiqPay may refuse one it has seen. Holds of seven days (`hold_completion`), part
+captures; **refunds of the whole sum alone** (`refundsPart()` is false), as its status answer names no refunded sum; a part given back in its cabinet comes by notice
+(`refund_amount`). It withdraws no order, sends no receipt lines. A `sandbox_` key goes with the test mode.
 
 ## Addresses
 

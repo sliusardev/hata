@@ -134,6 +134,7 @@ use Hata\Pages\SettingsCluster;
 use Hata\Panels\CurrentPanel;
 use Hata\Panels\Panel;
 use Hata\Panels\Panels;
+use Hata\Payments\LiqPayProvider;
 use Hata\Payments\MonobankProvider;
 use Hata\Payments\PaymentProviderEntry;
 use Hata\Payments\PaymentProviders;
@@ -337,7 +338,8 @@ class HataServiceProvider extends ServiceProvider
         $this->app->singleton(PaymentProviders::class, function (): PaymentProviders {
             $providers = (new PaymentProviders)
                 ->add(new PaymentProviderEntry('monobank', MonobankProvider::class, 10))
-                ->add(new PaymentProviderEntry('wayforpay', WayForPayProvider::class, 20));
+                ->add(new PaymentProviderEntry('wayforpay', WayForPayProvider::class, 20))
+                ->add(new PaymentProviderEntry('liqpay', LiqPayProvider::class, 30));
 
             if (! $this->app->isProduction()) {
                 $providers->add(new PaymentProviderEntry('test', TestProvider::class, 900));

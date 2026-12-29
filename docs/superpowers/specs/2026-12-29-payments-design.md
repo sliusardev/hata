@@ -310,3 +310,16 @@ Checked against the public test merchant (`test_merch_n1`), with no money paid:
 
 Not yet seen, as it needs a paid order: the `amount` of `CHECK_STATUS` after a partial `SETTLE` (both readings give the captured sum), a partial `REFUND`, the fields of a
 real notice and how sums are written in its signature, the method of the return.
+
+### v0.53.0, LiqPay (2026-12-29)
+
+Built from the documents and the official SDKs, **not tried against LiqPay**: there are no `sandbox_` keys yet.
+
+- The documents' text says `sha3-256` and `version` 7, their code samples and the PHP and Python SDKs sign with SHA-1. SHA-1 and `version` 3 were taken.
+- Refunds of a part are not offered: the `status` answer names no refunded sum, so a part given back would be recorded as not done and offered again.
+- UAH, USD and EUR, not hryvnia alone as the table above has it.
+- No `CancelsAttempts`: the documents cancel invoices alone, not orders of the checkout.
+- No receipt lines: `rro_info` needs the goods' ids from LiqPay's own cabinet.
+
+To confirm with keys: that SHA-1 is accepted; whether an unpaid `order_id` may be posted twice; the answer for an unknown order; whether `status` names
+`refund_amount` (then `refundsPart()` may be true); whether a sandbox payment is `success` or a status of its own.

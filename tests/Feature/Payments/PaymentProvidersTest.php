@@ -22,7 +22,7 @@ it('holds the providers of Hata and the ones of the config, in order', function 
     config(['hata.payments.providers' => [LeanProvider::class]]);
     app()->forgetInstance(PaymentProviders::class);
 
-    expect(Hata::payments()->types())->toBe(['monobank', 'wayforpay', 'lean', 'test'])
+    expect(Hata::payments()->types())->toBe(['monobank', 'wayforpay', 'liqpay', 'lean', 'test'])
         ->and(Hata::payments()->provider('lean'))->toBeInstanceOf(LeanProvider::class)
         ->and(Hata::payments()->label('lean'))->toBe('Lean')
         ->and(Hata::payments()->provider('gone'))->toBeNull()
