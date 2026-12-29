@@ -103,6 +103,13 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.53.0 (WayForPay and LiqPay)
+
+The reference is [payments](payments.md). To update: `composer update sliusardev/hata`. No migration, no permission, no new assets.
+
+- A site's own provider may not have the type `wayforpay` or `liqpay`, or it replaces Hata's.
+- `NextStep` and `FormPost` take `reuseUntil`; `PaymentAttempt` has `wasTaken()` and `awaitsRefund()`.
+
 ### What changed for v0.52.0 (online payments)
 
 Decision 144; the reference is [payments](payments.md). To update: `composer update sliusardev/hata` (a new helper file is autoloaded), `php artisan migrate`
