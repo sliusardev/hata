@@ -1057,7 +1057,7 @@ final class Cashier
     private function settingsOf(PaymentGateway $gateway): array
     {
         try {
-            return $gateway->readSettings();
+            return $gateway->providerSettings();
         } catch (DecryptException) {
             throw PaymentFailed::because('settings_unreadable');
         }

@@ -1,6 +1,6 @@
 ---
 title: Online payments
-description: Take money online for any record of your site, or by a link you send, through monobank, WayForPay, LiqPay, Stripe or a service of your own.
+description: Take money online for any record of your site, or by a link you send, through monobank, WayForPay, LiqPay, Stripe, PayPal or a service of your own.
 ---
 
 A customer pays on the payment service's own page, and Hata keeps what was paid, held and refunded. No card data passes through
@@ -17,6 +17,7 @@ connection". The keys are stored encrypted and never shown again.
 | WayForPay | the Merchant login and the secret key from the cabinet; hryvnia only |
 | LiqPay | the public and the private key from the business cabinet; UAH, USD, EUR |
 | Stripe | the secret key, and the signing secret of the webhook you add there; no holds longer than seven days |
+| PayPal | the Client ID and Secret of an app, and the Webhook ID; no hryvnia |
 | Test | nothing: its page has "Pay" and "Refuse" buttons. Not available in production |
 
 monobank is new and has not yet been run against monobank itself: make a test payment and a refund before you take real
@@ -38,6 +39,11 @@ For Stripe, put the gateway's address for notices into Developers → Webhooks w
 `sk_test_` key goes with the test mode. Disputes are seen in Stripe's dashboard, not in Hata. It is new and has not yet been run against Stripe itself: make a test
 payment and a refund with test keys first.
 
+For PayPal, create an app on developer.paypal.com, add the gateway's address for notices to it with the events `CHECKOUT.ORDER.*`, `PAYMENT.CAPTURE.*` and
+`PAYMENT.AUTHORIZATION.*`, and save the Webhook ID in the gateway. With a sandbox app's keys switch the test mode on: the site then calls PayPal's sandbox. The money is
+taken when the buyer comes back to your site, so an order you cancelled or changed meanwhile is never charged. It is new and has not yet been run against PayPal
+itself: make a test payment and a refund with sandbox keys first, and check that PayPal lets your business receive money.
+
 Roles need the new permissions: run `php artisan hata:permissions-sync`, then tick them. "View payments" shows the list, "Create payments, capture,
 release and refund money" moves money, and the gateways have permissions of their own.
 
@@ -46,7 +52,7 @@ release and refund money" moves money, and the gateways have permissions of thei
 Admin → Payments → **Create payment**: the sum, the currency, what it is for. You get a link; send it to the customer. The link does not
 expire, and opening it takes no money: the customer presses "Pay".
 
-"Hold first" blocks the sum on the card until you press Capture or Release on the payment. monobank keeps a hold for nine days, WayForPay for twenty, LiqPay and Stripe for seven, and
+"Hold first" blocks the sum on the card until you press Capture or Release on the payment. monobank keeps a hold for nine days, WayForPay for twenty, LiqPay and Stripe for seven, PayPal for three, and
 the bell warns you a day before it ends.
 
 ## 3. A "Pay" button on your own record
@@ -169,7 +175,7 @@ The event is delivered at most once: if the server stops at that very moment, or
 that implements `ShouldQueue`, so that the queue retries it, and now and then (a scheduled command) compare `paidAmount()` with the total of the records that still wait for money.
 
 To hold the money instead, ask with `PaymentMode::Hold`, then `$cashier->capture($payment, null, $user)` or `$cashier->release($payment, $user)`. Call these outside
-a database transaction. The gateway must be able to hold; monobank, WayForPay, LiqPay and Stripe are.
+a database transaction. The gateway must be able to hold; monobank, WayForPay, LiqPay, Stripe and PayPal are.
 
 ### The page
 

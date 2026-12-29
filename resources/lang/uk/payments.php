@@ -225,6 +225,7 @@ return [
         'wayforpay' => 'WayForPay',
         'liqpay' => 'LiqPay',
         'stripe' => 'Stripe',
+        'paypal' => 'PayPal',
         'test' => 'Тестовий (без грошей)',
     ],
     'monobank' => [
@@ -246,6 +247,13 @@ return [
         'secret_key_hint' => 'З Developers → API keys у кабінеті Stripe. Ключ, що починається з sk_test_, не бере справжніх грошей: увімкніть із ним тестовий режим.',
         'webhook_secret' => 'Секрет підпису сповіщень',
         'webhook_secret_hint' => 'Додайте адресу для сповіщень у Stripe (Developers → Webhooks) з подіями checkout.session.*, charge.refunded, refund.updated, refund.failed і payment_intent.canceled, а показаний там секрет (whsec_…) вставте сюди. Без нього сповіщення відхиляються.',
+    ],
+    'paypal' => [
+        'client_id' => 'Client ID',
+        'client_id_hint' => 'Із застосунку на developer.paypal.com. Ключі sandbox-застосунку не беруть справжніх грошей: увімкніть із ними тестовий режим.',
+        'client_secret' => 'Secret',
+        'webhook_id' => 'Webhook ID',
+        'webhook_id_hint' => 'Додайте адресу для сповіщень у той самий застосунок із подіями CHECKOUT.ORDER.*, PAYMENT.CAPTURE.* і PAYMENT.AUTHORIZATION.*, а показаний PayPal ідентифікатор вставте сюди. Без нього сповіщення відхиляються.',
     ],
     'page' => [
         'title' => 'Оплата',

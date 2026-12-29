@@ -4,7 +4,7 @@
 > `website/src/content/docs/data/payments.md`.
 
 Any record of a site, or a payment made by hand in the admin, is paid for online (`Hata\Payments`). A payment service is one class;
-nothing outside it names a service. Hata has monobank, WayForPay, LiqPay and Stripe, and outside production a test service that takes no money.
+nothing outside it names a service. Hata has monobank, WayForPay, LiqPay, Stripe and PayPal, and outside production a test service that takes no money.
 
 ## Data
 
@@ -63,6 +63,8 @@ pay while `coveredAmount()` does not. `hata_payment_url($payment)` is the addres
 `hata.payments.providers`, a package calls `Hata::payments()->add(MyProvider::class)`. `php artisan hata:payment-provider FastPay` writes
 `app/Hata/Payments/FastPayProvider.php` and lists it; it refuses a type that exists and prints the config's lines when the file has another shape.
 
+A call of a provider is given `PaymentGateway::providerSettings()`: the stored settings and `test_mode`, for a service with a test address of its own.
+
 Every provider has `type()`, `label()`, `schema()` (secrets as `password()` fields), `supports($currency)`, `start()`, `status()`. What else it can is an interface:
 
 | Interface | For |
@@ -100,6 +102,13 @@ captures and refunds; `cancel()` expires the session. A notice is proven by `Str
 is then asked for, so events may come in any order. It is matched by `metadata.reference`, else by the payment intent's session; one of nothing here is answered 200. Without the
 signing secret, which Stripe gives once the address is saved there, notices are refused. A refund counts once it is `succeeded`, and while one is `pending` the operation stays
 open. Disputes do not arrive: they are seen in Stripe's dashboard. A `sk_test_` key goes with the test mode.
+
+**PayPal** (`PayPalProvider`; not yet tried against PayPal with keys): an order per attempt, live three hours by our count, paid at PayPal; the money is taken or
+held when the buyer comes back (`CompletesOnReturn`, idempotent through `PayPal-Request-Id`). No `UAH` (PayPal has none), no `HUF` or `TWD`. Holds count as three days, what
+PayPal guarantees; part captures and refunds. It withdraws no order, sends no receipt lines; an order cancelled or changed here is simply never captured. A test gateway
+calls the sandbox. The access token is kept in the cache until shortly before it ends. A notice is verified by PayPal itself (the event sent back byte for byte, with
+the webhook id); without that id notices are refused. It is matched by `custom_id`, else by the order. A `PENDING` refund leaves the operation open. A `sandbox` app's keys go
+with the test mode.
 
 ## Addresses
 

@@ -225,6 +225,7 @@ return [
         'wayforpay' => 'WayForPay',
         'liqpay' => 'LiqPay',
         'stripe' => 'Stripe',
+        'paypal' => 'PayPal',
         'test' => 'Test (takes no money)',
     ],
     'monobank' => [
@@ -246,6 +247,13 @@ return [
         'secret_key_hint' => 'From Developers → API keys in Stripe’s dashboard. A key that begins with sk_test_ takes no real money: switch the test mode on with it.',
         'webhook_secret' => 'Signing secret of the notices',
         'webhook_secret_hint' => 'Add the address for notices in Stripe (Developers → Webhooks) with the events checkout.session.*, charge.refunded, refund.updated, refund.failed and payment_intent.canceled, then paste here the secret it shows (whsec_…). Without it notices are refused.',
+    ],
+    'paypal' => [
+        'client_id' => 'Client ID',
+        'client_id_hint' => 'From the app on developer.paypal.com. The keys of a sandbox app take no real money: switch the test mode on with them.',
+        'client_secret' => 'Secret',
+        'webhook_id' => 'Webhook ID',
+        'webhook_id_hint' => 'Add the address for notices to the same app, with the events CHECKOUT.ORDER.*, PAYMENT.CAPTURE.* and PAYMENT.AUTHORIZATION.*, then paste here the ID PayPal shows for it. Without it notices are refused.',
     ],
     'page' => [
         'title' => 'Payment',

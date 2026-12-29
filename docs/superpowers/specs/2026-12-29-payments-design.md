@@ -345,3 +345,15 @@ Built from docs.stripe.com, **not tried against Stripe**: there are no test keys
 - A 409 (a call with the same key still in progress) is "no answer", as 408 is.
 
 To confirm with keys: that `UAH` is taken as a presentment currency; `expand[]` as written; which events carry `metadata.reference`.
+
+### v0.54.0, PayPal (2026-12-29)
+
+Built from developer.paypal.com, **not tried against PayPal**: there is no sandbox app yet.
+
+- The core changed in one place: a provider is told the gateway's test mode (`PaymentGateway::providerSettings()`); the forms never store it.
+- Holds count as three days, PayPal's guarantee, not the 29 an authorization lives.
+- `complete()` asks for the order again after a capture, not trusting the call's answer to hold the payments; `ORDER_ALREADY_CAPTURED` reads as done.
+- A capture `PARTIALLY_REFUNDED` with no refunds listed leaves an asked refund open.
+
+To confirm with keys: how long an order may be approved; where `GET` lists refunds and captures of an authorization; `custom_id` on captures and refunds; the event names to
+tick; whether a Ukrainian business may receive money.

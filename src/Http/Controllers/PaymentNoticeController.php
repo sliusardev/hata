@@ -35,7 +35,7 @@ class PaymentNoticeController extends Controller
         }
 
         try {
-            $settings = $gateway->readSettings();
+            $settings = $gateway->providerSettings();
             $notice = $provider->notice($request, $settings);
         } catch (PaymentFailed $failure) {
             return new Response(status: $failure->unanswered ? 503 : 403);

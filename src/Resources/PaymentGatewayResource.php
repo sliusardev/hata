@@ -253,7 +253,7 @@ class PaymentGatewayResource extends Resource
         }
 
         try {
-            $provider->check($gateway->readSettings());
+            $provider->check($gateway->providerSettings());
             Notification::make()->title((string) __('hata::payments.gateways.check_passed'))->success()->send();
         } catch (Throwable $exception) {
             $failure = match (true) {
