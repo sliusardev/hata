@@ -5,11 +5,13 @@ namespace Hata\Payments;
 use Hata\Channels\OutgoingRequest;
 use Hata\Forms\Components\TextInput;
 use Hata\Models\PaymentAttempt;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response as ClientResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 
 /**
  * PayPal (https://developer.paypal.com): an order per attempt. The buyer approves it at PayPal and the money is taken,
@@ -95,6 +97,8 @@ final class PayPalProvider implements ChecksSettings, CompletesOnReturn, HoldsPa
             'payment_source' => ['paypal' => ['experience_context' => [
                 'return_url' => $attempt->returnUrl,
                 'cancel_url' => $attempt->returnUrl,
+                // no slow payment: it would still be on its way when the order is long past
+                'payment_method_preference' => 'IMMEDIATE_PAYMENT_REQUIRED',
                 'user_action' => 'PAY_NOW',
                 'shipping_preference' => 'NO_SHIPPING',
             ]]],
@@ -226,7 +230,7 @@ final class PayPalProvider implements ChecksSettings, CompletesOnReturn, HoldsPa
     // ---- What PayPal says
 
     /**
-     * The order as it stands; empty where PayPal does not know it.
+     * The order as it stands; empty where PayPal does not know it and no money was in it.
      *
      * @param  array<string, mixed>  $settings
      * @return array<array-key, mixed>
@@ -240,7 +244,12 @@ final class PayPalProvider implements ChecksSettings, CompletesOnReturn, HoldsPa
             throw PaymentFailed::unanswered();
         }
 
-        return $response->status() === 404 ? [] : $this->answerOf($response, $settings);
+        if ($response->status() !== 404) {
+            return $this->answerOf($response, $settings);
+        }
+
+        // of one with money, an order that is not found says nothing: what was asked may well have been done
+        return in_array($attempt->state, [AttemptState::Held, AttemptState::Paid], true) ? throw PaymentFailed::unanswered() : [];
     }
 
     /**
@@ -254,15 +263,19 @@ final class PayPalProvider implements ChecksSettings, CompletesOnReturn, HoldsPa
         $holds = self::listOf($payments, 'authorizations');
 
         $taken = array_values(array_filter($captures, fn (array $capture): bool => in_array($capture['status'] ?? null, self::TAKEN, true)));
-        $capture = $taken[0] ?? $captures[0] ?? null;
+        $capture = $taken[0]
+            ?? array_find($captures, fn (array $capture): bool => ($capture['status'] ?? null) === 'PENDING')
+            ?? $captures[array_key_last($captures)] ?? null;
         $hold = $holds[array_key_last($holds)] ?? null;
 
         [$state, $busy] = match (true) {
             $taken !== [] => [AttemptState::Paid, false],
             ($capture['status'] ?? null) === 'PENDING' => [AttemptState::Pending, true],
+            // a declined capture leaves the authorization to be taken again
             in_array($capture['status'] ?? null, ['DECLINED', 'FAILED'], true) => [AttemptState::Failed, false],
             ($hold['status'] ?? null) === 'CREATED' => [AttemptState::Held, false],
-            ($hold['status'] ?? null) === 'PENDING' => [AttemptState::Pending, true],
+            // the last two: money was taken of it, and the capture is not listed yet
+            in_array($hold['status'] ?? null, ['PENDING', 'CAPTURED', 'PARTIALLY_CAPTURED'], true) => [AttemptState::Pending, true],
             ($hold['status'] ?? null) === 'DENIED' => [AttemptState::Failed, false],
             ($hold['status'] ?? null) === 'VOIDED' => [AttemptState::Released, false],
             $attempt->state === AttemptState::Cancelled => [AttemptState::Cancelled, false],
@@ -412,10 +425,15 @@ final class PayPalProvider implements ChecksSettings, CompletesOnReturn, HoldsPa
     private function token(array $settings): string
     {
         $key = self::tokenKey($settings);
-        $token = Cache::get($key);
+        $kept = Cache::get($key);
 
-        if (is_string($token)) {
-            return $token;
+        // it can refund, so it is not readable where the cache is kept
+        if (is_string($kept)) {
+            try {
+                return Crypt::decryptString($kept);
+            } catch (DecryptException) {
+                // the `APP_KEY` has changed: a new one is asked for
+            }
         }
 
         try {
@@ -434,7 +452,7 @@ final class PayPalProvider implements ChecksSettings, CompletesOnReturn, HoldsPa
         $seconds = (int) ($answer['expires_in'] ?? 0) - 60;
 
         if ($seconds > 0) {
-            Cache::put($key, $token, $seconds);
+            Cache::put($key, Crypt::encryptString($token), $seconds);
         }
 
         return $token;

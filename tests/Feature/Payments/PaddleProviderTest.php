@@ -294,3 +294,33 @@ it('checks the key', function () {
         ->and(fn () => $provider->check([...$settings, 'test_mode' => false]))->toThrow(PaymentFailed::class, 'hata::payments.errors.keys')
         ->and(Server::sent('events'))->toHaveCount(2);
 });
+
+it('does not take a changed checkout for the price paid', function (Closure $change) {
+    $attempt = paddleAttempt();
+    $transaction = $change(Server::transaction($attempt, 'completed'));
+    $this->paddle->answers['transaction'] = [$transaction];
+
+    $payment = $this->cashier->refresh($attempt->payment, null);
+
+    expect($payment)->state->toBe(PaymentState::Pending)->flag->toBe(PaymentFlag::Mismatch)
+        ->captured_amount->toBe((int) $transaction['data']['details']['totals']['grand_total']);
+})->with([
+    'a discount' => [fn (array $transaction) => array_replace_recursive($transaction, ['data' => ['details' => ['totals' => ['discount' => '4000', 'grand_total' => '6000']]]])],
+    'another quantity' => [fn (array $transaction) => array_replace_recursive($transaction, ['data' => ['items' => [['quantity' => 2]], 'details' => ['totals' => ['grand_total' => '20000']]]])],
+    'another item' => [function (array $transaction) {
+        $transaction['data']['items'][] = $transaction['data']['items'][0];
+
+        return $transaction;
+    }],
+]);
+
+it('counts a refund of all the buyer paid as the whole price', function () {
+    $attempt = paddleAttempt();
+    $this->paddle->answers['transaction'] = [Server::transaction($attempt, 'completed', grandTotal: 8333)];
+    $payment = $this->cashier->refresh($attempt->payment, null);
+    $this->paddle->answers['adjustments'] = [['data' => [Server::adjustment(8333)]]];
+
+    $this->cashier->refund($payment, 10000, null);
+
+    expect($payment->refresh())->refunded_amount->toBe(10000)->operation->toBeNull()->flag->toBeNull();
+});

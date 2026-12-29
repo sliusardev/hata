@@ -17,6 +17,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
 use Tests\Fixtures\Payments\PayPalServer as Server;
 
@@ -108,7 +110,7 @@ it('opens an order, with one token for both', function (PaymentMode $mode, strin
         ->and($request->data())->toBe([
             'intent' => $intent,
             'purchase_units' => [['custom_id' => $attempt->reference, 'description' => 'Booking 7', 'amount' => ['currency_code' => 'EUR', 'value' => '100.00']]],
-            'payment_source' => ['paypal' => ['experience_context' => ['return_url' => $back, 'cancel_url' => $back, 'user_action' => 'PAY_NOW', 'shipping_preference' => 'NO_SHIPPING']]],
+            'payment_source' => ['paypal' => ['experience_context' => ['return_url' => $back, 'cancel_url' => $back, 'payment_method_preference' => 'IMMEDIATE_PAYMENT_REQUIRED', 'user_action' => 'PAY_NOW', 'shipping_preference' => 'NO_SHIPPING']]],
         ])
         ->and($attempt->external_id)->toBe(Server::ORDER)
         ->and($attempt->expires_at->equalTo(now()->addHours(3)))->toBeTrue()
@@ -384,4 +386,46 @@ it('answers a notice about nothing of ours, and writes nothing', function (array
     [['custom_id' => 'nobody']],
     [['supplementary_data' => ['related_ids' => ['order_id' => 'other']]]],
     [[]],
+]);
+
+it('does not believe that nothing was done when an order with money is gone', function (PaymentMode $mode, Closure $order) {
+    $attempt = paypalAttempt($mode);
+    $payment = paypalSays($attempt, $order($attempt));
+    $this->paypal->answers['order'] = [['name' => 'RESOURCE_NOT_FOUND'], 404];
+
+    expect(fn () => $this->cashier->refresh($payment, null))->toThrow(PaymentFailed::class, 'hata::payments.errors.unanswered');
+})->with([
+    'paid' => [PaymentMode::Charge, fn (PaymentAttempt $attempt) => Server::order($attempt, captures: [Server::capture()])],
+    'held' => [PaymentMode::Hold, fn (PaymentAttempt $attempt) => Server::order($attempt, authorizations: [Server::authorization()])],
+]);
+
+it('asks for a payment method that pays at once', function () {
+    paypalAttempt();
+
+    expect(Server::sent('create')[0]->data()['payment_source']['paypal']['experience_context']['payment_method_preference'])->toBe('IMMEDIATE_PAYMENT_REQUIRED');
+});
+
+it('keeps the token unreadable in the cache', function () {
+    Cache::spy();
+
+    (new PayPalProvider)->check(Server::SETTINGS);
+
+    Cache::shouldHaveReceived('put')->withArgs(fn (string $key, string $value): bool => $value !== 'token-1' && Crypt::decryptString($value) === 'token-1');
+});
+
+it('keeps a capture open while PayPal works on it', function (array $captures, array $authorizations) {
+    $attempt = paypalAttempt(PaymentMode::Hold);
+    $payment = paypalSays($attempt, Server::order($attempt, authorizations: [Server::authorization()]));
+    $this->paypal->answers['order'] = [Server::order($attempt, captures: $captures, authorizations: $authorizations)];
+
+    $this->cashier->capture($payment, 4000, null);
+    $this->travel(11)->minutes();
+    $this->cashier->refresh($payment, null);
+
+    expect($payment->refresh())->operation->toBe(PaymentOperation::Capture)
+        ->and($payment->events()->where('type', 'capture_refused')->count())->toBe(0);
+})->with([
+    'a second capture pending after a declined one' => [[Server::capture('DECLINED', 4000), Server::capture('PENDING', 4000)], [Server::authorization()]],
+    'taken, the capture not listed' => [[], [Server::authorization('CAPTURED')]],
+    'taken in part, the capture not listed' => [[], [Server::authorization('PARTIALLY_CAPTURED')]],
 ]);

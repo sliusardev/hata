@@ -16,6 +16,7 @@ use Hata\Payments\StripeProvider;
 use Hata\Testing\PaymentProviderContract;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
 use Tests\Fixtures\Payments\StripeServer as Server;
 
 uses(RefreshDatabase::class, PaymentProviderContract::class);
@@ -31,7 +32,7 @@ beforeEach(function () {
 function stripeAttempt(PaymentMode $mode = PaymentMode::Charge): PaymentAttempt
 {
     $booking = Booking::query()->create(['title' => 'Booking 7', 'total' => 10000]);
-    $gateway = PaymentGateway::factory()->create(['type' => 'stripe', 'settings' => Server::SETTINGS]);
+    $gateway = PaymentGateway::factory()->create(['type' => 'stripe', 'settings' => Server::SETTINGS, 'test_mode' => true]);
     $payment = app(Cashier::class)->request($booking, $gateway, $mode);
     app(Cashier::class)->start($payment);
 
@@ -90,6 +91,7 @@ it('opens a session, once for as long as it lives', function (PaymentMode $mode,
         ->and($request->data()['metadata'])->toBe(['reference' => $attempt->reference])
         ->and($request->data()['payment_intent_data']['metadata'])->toBe(['reference' => $attempt->reference])
         ->and($request->data()['payment_intent_data']['capture_method'] ?? null)->toBe($capture)
+        ->and($request->data()['payment_method_types'])->toBe(['card'])
         ->and($attempt->external_id)->toBe(Server::SESSION)
         ->and($attempt->expires_at->equalTo(now()->addHours(23)))->toBeTrue()
         ->and($step)->toBeInstanceOf(Redirect::class)->url->toBe('https://checkout.stripe.com/c/pay/cs_test_1');
@@ -261,13 +263,37 @@ it('expires the session of a cancelled payment', function () {
 
 it('checks the key', function () {
     $provider = new StripeProvider;
-    $provider->check(Server::SETTINGS);
+    $provider->check([...Server::SETTINGS, 'test_mode' => true]);
     expect(Server::sent('balance'))->toHaveCount(1);
 
     // a restricted key may not read the balance
     $this->stripe->answers['balance'] = [['error' => []], 403];
-    $provider->check(Server::SETTINGS);
+    $provider->check([...Server::SETTINGS, 'test_mode' => true]);
 
     $this->stripe->answers['balance'] = [['error' => []], 401];
-    expect(fn () => $provider->check(Server::SETTINGS))->toThrow(PaymentFailed::class, 'hata::payments.errors.keys');
+    expect(fn () => $provider->check([...Server::SETTINGS, 'test_mode' => true]))->toThrow(PaymentFailed::class, 'hata::payments.errors.keys');
+});
+
+it('calls nothing with a key of the other mode', function (bool $test, string $key) {
+    $gateway = PaymentGateway::factory()->create(['type' => 'stripe', 'settings' => ['secret_key' => $key], 'test_mode' => $test]);
+    $payment = $this->cashier->create($gateway, 10000, 'UAH', 'x', PaymentMode::Charge, 'en', null);
+
+    expect(fn () => $this->cashier->start($payment))->toThrow(PaymentFailed::class, 'hata::payments.errors.keys')
+        ->and(fn () => (new StripeProvider)->check($gateway->providerSettings()))->toThrow(PaymentFailed::class, 'hata::payments.errors.keys');
+    Http::assertNothingSent();
+})->with([
+    [false, 'sk_test_x'],
+    [false, 'rk_test_x'],
+    [true, 'sk_live_x'],
+    [true, 'rk_live_x'],
+]);
+
+it('takes a notice sent to another gateway of the same account for heard', function () {
+    $attempt = stripeAttempt();
+    $other = PaymentGateway::factory()->create(['type' => 'stripe', 'settings' => Server::SETTINGS, 'test_mode' => true]);
+    $this->stripe->answers['session'] = [Server::session($attempt, 'succeeded')];
+
+    $this->stripe->notify($this, $other, ['metadata' => ['reference' => $attempt->reference]])->assertOk();
+
+    expect($attempt->payment->refresh()->state)->toBe(PaymentState::Pending)->and($attempt->payment->events()->count())->toBe(2);
 });

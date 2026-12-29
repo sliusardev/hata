@@ -138,13 +138,24 @@ final class PaddleProvider implements CancelsAttempts, ChecksSettings, PaymentPr
         };
 
         $price = $transaction['items'][0]['price']['unit_price']['amount'] ?? null;
-        $amount = is_numeric($price) ? (int) $price : null;
         $total = $transaction['details']['totals']['grand_total'] ?? null;
+        $charged = is_numeric($total) ? (int) $total : null;
+        // the buyer's browser holds the checkout: with a discount or other goods, what was paid is not what was asked
+        $changed = count((array) ($transaction['items'] ?? [])) !== 1
+            || (int) ($transaction['items'][0]['quantity'] ?? 0) !== 1
+            || (int) ($transaction['details']['totals']['discount'] ?? 0) > 0;
+        $amount = ! $changed && is_numeric($price) ? (int) $price : null;
+        $captured = $changed ? $charged : $amount;
         $item = $transaction['details']['line_items'][0]['id'] ?? null;
         $refunded = null;
 
         if ($state === AttemptState::Paid) {
             [$refunded, $busy] = $this->adjustmentsOf($attempt, $settings);
+
+            // all the buyer paid went back, though a tax may have been taken off the price for them
+            if ($refunded !== null && $captured !== null) {
+                $refunded = $charged > 0 && $refunded >= $charged ? $captured : min($refunded, $captured);
+            }
         }
 
         return new Notice(
@@ -154,9 +165,9 @@ final class PaddleProvider implements CancelsAttempts, ChecksSettings, PaymentPr
             $amount,
             self::text($transaction, 'currency_code'),
             // the price is what was asked for, whatever Paddle counts inside it
-            captured: $state === AttemptState::Paid ? $amount : null,
-            refunded: $refunded === null || $amount === null ? null : min($refunded, $amount),
-            charged: is_numeric($total) ? (int) $total : null,
+            captured: $state === AttemptState::Paid ? $captured : null,
+            refunded: $refunded,
+            charged: $charged,
             data: is_string($item) ? ['item_id' => $item] : [],
             busy: $busy,
         );

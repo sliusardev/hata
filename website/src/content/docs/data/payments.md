@@ -37,7 +37,7 @@ against LiqPay itself: make a test payment and a refund with your `sandbox_` key
 
 For Stripe, put the gateway's address for notices into Developers → Webhooks with the events `checkout.session.*`, `charge.refunded`,
 `refund.updated`, `refund.failed` and `payment_intent.canceled`, and save the signing secret it shows in the gateway. Without it the site refuses Stripe's notices. A
-`sk_test_` key goes with the test mode. Disputes are seen in Stripe's dashboard, not in Hata. It is new and has not yet been run against Stripe itself: make a test
+`sk_test_` key goes with the test mode, and the site refuses a key of the other mode. Buyers pay by card, Apple Pay or Google Pay. Disputes are seen in Stripe's dashboard, not in Hata. It is new and has not yet been run against Stripe itself: make a test
 payment and a refund with test keys first.
 
 For PayPal, create an app on developer.paypal.com, add the gateway's address for notices to it with the events `CHECKOUT.ORDER.*`, `PAYMENT.CAPTURE.*` and

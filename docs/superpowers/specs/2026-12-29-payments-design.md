@@ -368,3 +368,12 @@ Built from developer.paddle.com, **not tried against Paddle**: there is no sandb
 - A notice that comes before `start()` has stored the transaction takes its id from the event.
 
 To confirm with keys: the shape of `details.line_items` and `items` in the answer; whether a transaction without a customer opens in Checkout; the minimum of each currency.
+
+### v0.54.0, fixes after the final review (2026-12-29)
+
+- Paddle: the checkout is in the buyer's browser, so a discount, another quantity or another item is recorded at what was paid and flagged. A refund of all the buyer paid
+  counts as the whole price (a tax may be taken off an inclusive price for a business buyer; to confirm in the sandbox).
+- PayPal: a 404 of an attempt with money is "no answer"; a capture that is pending, or an authorization taken whose capture is not listed, leaves the operation open; only
+  immediate payment methods; the cached token is encrypted.
+- Stripe: cards alone, as a bank debit would outlive the session and could be paid twice; a key of the other mode is refused before any call.
+- A notice about an attempt of another gateway is answered 200: one account may serve several.

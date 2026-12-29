@@ -78,6 +78,8 @@ final class StripeProvider implements CancelsAttempts, ChecksSettings, HoldsPaym
 
         $session = $this->post('checkout/sessions', [
             'mode' => 'payment',
+            // cards, with Apple Pay and Google Pay: a slow way of paying would outlive the session, and be paid twice
+            'payment_method_types' => ['card'],
             'line_items' => [[
                 'price_data' => [
                     'currency' => strtolower($attempt->currency),
@@ -360,6 +362,13 @@ final class StripeProvider implements CancelsAttempts, ChecksSettings, HoldsPaym
      */
     private function request(array $settings): PendingRequest
     {
+        // a test key on a live gateway would take test cards for money
+        $mode = ($settings['test_mode'] ?? false) === true ? '_live_' : '_test_';
+
+        if (preg_match('/\A[sr]k'.$mode.'/', self::setting($settings, 'secret_key')) === 1) {
+            throw PaymentFailed::because('keys');
+        }
+
         return OutgoingRequest::make()
             ->acceptJson()
             ->withBasicAuth(self::setting($settings, 'secret_key'), '')
