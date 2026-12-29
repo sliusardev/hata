@@ -7,7 +7,7 @@
 <noscript>{{ __('hata::security.bot_check.no_script') }}</noscript>
 <script>
     (() => {
-        const draw = () => document.querySelectorAll('[data-hata-bot-check]').forEach((box) => {
+        const draw = (box) => {
             if (box.hataDrawn) return;
             box.replaceChildren();
             box.hataDrawn = window.turnstile.render(box, {
@@ -17,27 +17,49 @@
                 size: box.clientWidth > 0 && box.clientWidth < 300 ? 'compact' : 'flexible',
                 callback: (answer) => box.dispatchEvent(new CustomEvent('hata-bot-check', { bubbles: true, detail: answer })),
             }) ?? true;
-        });
+        };
 
-        // Back may bring the page as it was left, with an answer that was used already
+        // Cloudflare's script is asked for once a box is there to be seen
+        const load = (box) => {
+            // once wire:navigate is done with the page: until then it is dark whatever the visitor chose
+            if (window.turnstile) return void setTimeout(() => draw(box));
+
+            let script = document.querySelector('script[data-hata-bot-check-api]');
+
+            if (! script) {
+                script = document.createElement('script');
+                script.src = @js($script);
+                script.async = true;
+                script.dataset.hataBotCheckApi = '';
+                document.head.append(script);
+            }
+
+            script.addEventListener('load', () => draw(box));
+        };
+
         if (! window.hataBotCheckReset) {
             window.hataBotCheckReset = true;
-            window.addEventListener('pageshow', (event) => event.persisted && document.querySelectorAll('[data-hata-bot-check]').forEach((box) => box.hataDrawn && window.turnstile.reset(box.hataDrawn)));
+
+            const reset = (place) => place.querySelectorAll('[data-hata-bot-check]').forEach((box) => box.hataDrawn && window.turnstile.reset(box.hataDrawn));
+
+            // Back may bring the page as it was left, with an answer that was used already
+            window.addEventListener('pageshow', (event) => event.persisted && reset(document));
+            // a form sent without a new page says that its answer is used up
+            document.addEventListener('hata-bot-check-reset', (event) => reset(event.target));
         }
 
-        // once wire:navigate is done with the page: until then it is dark whatever the visitor chose
-        if (window.turnstile) return void setTimeout(draw);
+        // a box in a closed dialog, or far down the page, waits. The dialog or the form is watched: a box low in a dialog's
+        // own scroll would be drawn only as the buyer reaches the button.
+        document.querySelectorAll('[data-hata-bot-check]').forEach((box) => {
+            if (box.hataWatched) return;
+            box.hataWatched = true;
+            if (! window.IntersectionObserver) return load(box);
 
-        let script = document.querySelector('script[data-hata-bot-check-api]');
-
-        if (! script) {
-            script = document.createElement('script');
-            script.src = @js($script);
-            script.async = true;
-            script.dataset.hataBotCheckApi = '';
-            document.head.append(script);
-        }
-
-        script.addEventListener('load', draw);
+            new IntersectionObserver((entries, observer) => {
+                if (! entries.some((entry) => entry.isIntersecting)) return;
+                observer.disconnect();
+                load(box);
+            }, { rootMargin: '200px' }).observe(box.closest('dialog') ?? box.closest('form') ?? box);
+        });
     })();
 </script>
