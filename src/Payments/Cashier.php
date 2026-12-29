@@ -14,7 +14,6 @@ use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -188,6 +187,8 @@ final class Cashier
     public function refresh(Payment $payment, ?HataUser $user): Payment
     {
         $this->mayCallProviders();
+        // first, so one that cannot be asked does not keep the others waiting (`PaymentsCheck`)
+        Payment::query()->whereKey($payment->id)->toBase()->update(['checked_at' => now()]);
         [$provider, $settings] = $this->connect($payment);
 
         if ($user !== null) {
@@ -373,6 +374,18 @@ final class Cashier
         return $payment->refresh();
     }
 
+    /**
+     * Whether the people are to be warned now that the hold ends soon: true once for each hold, whoever asks.
+     */
+    public function claimHoldWarning(Payment $payment): bool
+    {
+        return Payment::query()->whereKey($payment->id)
+            ->where('state', PaymentState::Held)
+            ->whereNull('warned_at')
+            ->toBase()
+            ->update(['warned_at' => now()]) === 1;
+    }
+
     // ---- Making and starting
 
     /**
@@ -439,7 +452,7 @@ final class Cashier
         }
 
         [$provider, $settings, $gateway] = $this->connect($payment);
-        $record = $this->recordOf($payment);
+        $record = $payment->payable();
 
         try {
             $step = $provider->start(new AttemptRequest(
@@ -505,7 +518,7 @@ final class Cashier
         $this->guard($gateway, $payment->amount, $payment->currency, $payment->mode);
         $this->settingsOf($gateway);
 
-        if ($payment->subject_type !== null && $this->recordOf($payment) === null) {
+        if ($payment->subject_type !== null && $payment->payable() === null) {
             throw PaymentFailed::because('record_gone');
         }
 
@@ -993,26 +1006,6 @@ final class Cashier
     }
 
     /**
-     * The record the payment is for; null when there is none, it is deleted or in the trash, or its package is gone.
-     */
-    private function recordOf(Payment $payment): (Model&Payable)|null
-    {
-        if ($payment->subject_type === null) {
-            return null;
-        }
-
-        $class = Relation::getMorphedModel($payment->subject_type) ?? $payment->subject_type;
-
-        if (! is_subclass_of($class, Model::class) || ! is_subclass_of($class, Payable::class)) {
-            return null;
-        }
-
-        $record = $class::query()->withoutGlobalScopes()->find($payment->subject_id);
-
-        return $record instanceof Payable && ! (method_exists($record, 'trashed') && $record->trashed()) ? $record : null;
-    }
-
-    /**
      * The goods for a receipt, where the gateway sends them: the record's when they add up to the sum, else one line.
      *
      * @return list<PaymentLine>
@@ -1023,7 +1016,7 @@ final class Cashier
             return [];
         }
 
-        $lines = $this->recordOf($payment)?->paymentLines($payment->locale) ?? [];
+        $lines = $payment->payable()?->paymentLines($payment->locale) ?? [];
 
         return $lines !== [] && array_sum(array_map(fn (PaymentLine $line): int => $line->total, $lines)) === $amount
             ? $lines

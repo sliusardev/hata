@@ -250,6 +250,8 @@ new permissions, and the assets republished.
 - **Public forms**: Admin → Forms, Messages and Channels; `hata_form_url('key')` in a theme; `POST /f/{code}`, from this site's
   pages alone unless the form says otherwise. The
   segment `f` is reserved (`hata.forms.path`): a page already at an address under it is hidden.
+- **Online payments**: `/pay/…` is the pages of payments and the services' notices. The segment `pay` is reserved
+  (`hata.payments.path`), as `f` is.
 - **For code**: the event `Hata\Events\FormMessageReceived`; a channel gets a `Hata\Channels\ChannelMessage`.
 - **Migrations**: the changes made since the first release are folded into the migrations that create the tables (decision
   126). A site on v0.32.0 or v0.32.1 has them all and updates as usual. One on an older version updates to v0.32.1 first and
@@ -1435,6 +1437,7 @@ Every command Hata ships is `hata:<thing>` (decision 91; no aliases).
 | `hata:unblock {address}` | removes every block that covers the address or the network ([security](security.md)) |
 | `hata:mail-release` | sends the letters a pause held, `security.mails_per_minute` at a time ([security](security.md); scheduled every minute, on one server) |
 | `hata:deliver` | sends what the channels have due: failed ones whose next attempt has come, and what no queue job took ([channels](channels.md); scheduled every minute) |
+| `hata:payments-check` | asks the payment services about payments whose notice may be lost, at most 50 a run, and warns of holds that end within a day (scheduled every five minutes) |
 
 ## Languages
 
@@ -1481,7 +1484,7 @@ These are Hata features, not defaults a site can opt out of:
   `Hata\Policies\UserPolicy` (Hata's admin calls its abilities) and registers it with `Gate::policy()` in its own
   `AppServiceProvider::boot()`, which runs after Hata's.
 - The schedule entries `hata:media-prune-deleted`, `hata:resources-prune-trash`, `hata:notifications-prune`
-  `hata:exports-prune`, `hata:forms-prune`, `hata:security-prune` and `hata:users-prune-unconfirmed` (daily), and `hata:mail-release` and `hata:deliver` (every minute).
+  `hata:exports-prune`, `hata:forms-prune`, `hata:security-prune` and `hata:users-prune-unconfirmed` (daily), and `hata:mail-release` and `hata:deliver` (every minute), and `hata:payments-check` (every five minutes).
 - Laravel's `notifications` table, created by Hata's migration `2026_12_18_000001_create_notifications_table` only
   when the site has none (its `down()` leaves it); the bell lists, counts and prunes only its rows of type `hata`, so
   the site's own database notifications are left alone ([notifications](notifications.md)).

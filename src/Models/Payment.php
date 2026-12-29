@@ -3,6 +3,7 @@
 namespace Hata\Models;
 
 use Hata\Database\Factories\PaymentFactory;
+use Hata\Payments\Payable;
 use Hata\Payments\PaymentFlag;
 use Hata\Payments\PaymentMode;
 use Hata\Payments\PaymentOperation;
@@ -15,6 +16,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Carbon;
 
 /**
@@ -44,6 +46,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $held_until
  * @property Carbon|null $warned_at
  * @property Carbon|null $paid_at
+ * @property Carbon|null $checked_at when its provider was last asked
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read PaymentGateway $gateway
@@ -84,6 +87,7 @@ class Payment extends Model
             'held_until' => 'datetime',
             'warned_at' => 'datetime',
             'paid_at' => 'datetime',
+            'checked_at' => 'datetime',
         ];
     }
 
@@ -93,6 +97,26 @@ class Payment extends Model
     public function subject(): MorphTo
     {
         return $this->morphTo();
+    }
+
+    /**
+     * The record it is for; null when there is none, it is deleted or in the trash, or its package is gone. A query.
+     */
+    public function payable(): (Model&Payable)|null
+    {
+        if ($this->subject_type === null) {
+            return null;
+        }
+
+        $class = Relation::getMorphedModel($this->subject_type) ?? $this->subject_type;
+
+        if (! is_subclass_of($class, Model::class) || ! is_subclass_of($class, Payable::class)) {
+            return null;
+        }
+
+        $record = $class::query()->withoutGlobalScopes()->find($this->subject_id);
+
+        return $record instanceof Payable && ! (method_exists($record, 'trashed') && $record->trashed()) ? $record : null;
     }
 
     /**
@@ -117,6 +141,16 @@ class Payment extends Model
     public function events(): HasMany
     {
         return $this->hasMany(PaymentEvent::class, 'payment_id');
+    }
+
+    /**
+     * The payment of a page's address. Compared again here: some databases do not tell letters by their case.
+     */
+    public static function findByToken(string $token): ?self
+    {
+        $payment = self::query()->where('token', $token)->first();
+
+        return $payment?->token === $token ? $payment : null;
     }
 
     /**

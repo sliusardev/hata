@@ -19,6 +19,7 @@ use Hata\Channels\TelegramChannel;
 use Hata\Channels\WebhookChannel;
 use Hata\Console\Commands\AdminRegistriesCommand;
 use Hata\Console\Commands\CheckContentAddresses;
+use Hata\Console\Commands\CheckPayments;
 use Hata\Console\Commands\CreateAdmin;
 use Hata\Console\Commands\DeliverDue;
 use Hata\Console\Commands\InstallCommand;
@@ -132,6 +133,7 @@ use Hata\Pages\SettingsCluster;
 use Hata\Panels\CurrentPanel;
 use Hata\Panels\Panel;
 use Hata\Panels\Panels;
+use Hata\Payments\MonobankProvider;
 use Hata\Payments\PaymentProviderEntry;
 use Hata\Payments\PaymentProviders;
 use Hata\Payments\TestProvider;
@@ -331,7 +333,8 @@ class HataServiceProvider extends ServiceProvider
             return $channels;
         });
         $this->app->singleton(PaymentProviders::class, function (): PaymentProviders {
-            $providers = new PaymentProviders;
+            $providers = (new PaymentProviders)
+                ->add(new PaymentProviderEntry('monobank', MonobankProvider::class, 10));
 
             if (! $this->app->isProduction()) {
                 $providers->add(new PaymentProviderEntry('test', TestProvider::class, 900));
@@ -581,6 +584,7 @@ class HataServiceProvider extends ServiceProvider
             ReindexContentSearch::class,
             ReindexResourceSearch::class,
             CreateAdmin::class,
+            CheckPayments::class,
             DeliverDue::class,
             InstallCommand::class,
             LinkThemes::class,
@@ -626,6 +630,8 @@ class HataServiceProvider extends ServiceProvider
             $schedule->command('hata:mail-release')->everyMinute()->withoutOverlapping(5)->onOneServer();
             // the lock of a killed run ends after five minutes; the default is a day
             $schedule->command('hata:deliver')->everyMinute()->withoutOverlapping(5);
+            // longer than a run may take (`PaymentsCheck`)
+            $schedule->command('hata:payments-check')->everyFiveMinutes()->withoutOverlapping(10);
         });
 
         // A Livewire component on a public page keeps the page's content language on its update requests.
@@ -1086,7 +1092,8 @@ class HataServiceProvider extends ServiceProvider
     /**
      * `SetLocale` runs on the whole `web` group; `RedirectToLanguagePrefix` and then `LookUpContent` before the
      * session starts (routes/web.php), so a prefix redirect looks up nothing but an old address (`RedirectOldAddresses`). What a public form sends is stored as it
-     * was typed, so Laravel's global trimming and emptying of input leave its address alone.
+     * was typed, and a payment service signs what it sends, so Laravel's global trimming and emptying of input leave
+     * their addresses alone.
      */
     private function configureMiddleware(): void
     {
@@ -1103,9 +1110,9 @@ class HataServiceProvider extends ServiceProvider
         $kernel->appendMiddlewareToGroup('web', SetLocale::class);
         $kernel->appendMiddlewareToGroup('web', UseThemeForLivewire::class);
 
-        $toForm = fn (Request $request): bool => $request->is(config('hata.forms.path').'/*');
-        TrimStrings::skipWhen($toForm);
-        ConvertEmptyStringsToNull::skipWhen($toForm);
+        $asSent = fn (Request $request): bool => $request->is(config('hata.forms.path').'/*', config('hata.payments.path').'/notify/*');
+        TrimStrings::skipWhen($asSent);
+        ConvertEmptyStringsToNull::skipWhen($asSent);
 
         $kernel->addToMiddlewarePriorityBefore(StartSession::class, LookUpContent::class);
         $kernel->addToMiddlewarePriorityBefore([StartSession::class, LookUpContent::class], RedirectToLanguagePrefix::class);

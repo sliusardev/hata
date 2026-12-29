@@ -238,3 +238,30 @@ Each is what the builder chose where the design or the plan was silent or did no
 - `config('hata.payments.path')` and `PaymentAddresses` came with this task, as an attempt is given both addresses; Task 2 puts the routes under them.
 - `TestProvider` keeps its invoices in the cache; its page calls `pay()` or `refuse()` and gives the notice to `Cashier::apply()`. Its view `hata::payments.test` is Task 2's.
 - The `password()` fields of a schema are found by `Hata\Support\Settings\SecretFields::in()`, taken out of `Channels`, as both kinds of connection need it.
+
+### Task 2, the addresses, the check and monobank (2026-12-29)
+
+- **monobank's receipt lines are confirmed.** The fields of `basketOrder` and of `items` are in the official API schema that the pages of
+  https://monobank.ua/api-docs/acquiring load (the rendered pages leave them folded): `name`, `qty`, `sum` (of one piece) and `code` are required, `total` and `tax`
+  (whole numbers) are optional, `items` has no `total`. So `MonobankProvider` implements `TakesReceiptLines`. `sum` times `qty` must be the line's sum: a discounted
+  line that does not divide by its quantity goes as one piece named "Name × 3". Goods with no SKU get a code made of their name. A `tax` that is no number is left out.
+  At a capture the lines go only when the sum differs from the invoice's, as the documents say.
+- monobank's `finalAmount` is what is left **after refunds** (its schema: "changes after payment and refunds"), so the captured sum is `finalAmount` plus the successful
+  cancellations, not `finalAmount` alone: else a payment first heard of after a partial refund would be flagged as a wrong sum.
+- `reversed` is a hold given back or a charge returned, and the message does not say which: the attempt's own mode and state do, so for it (and `expired`, which monobank
+  also says of a hold nobody took) `notice()` reads the attempt. When its list names no sum, all of the money went back.
+- An invoice that was withdrawn may be unknown to monobank later: `NOT_FOUND` for a cancelled attempt is "cancelled", or no check of that payment could ever succeed.
+- monobank's key is cached by its token, not by gateway and token: a provider is not told its gateway, and the key belongs to the token. While no key could be fetched a
+  notice is answered 503, so that the service sends it again; a wrong signature is 403.
+- Calls refused with 4xx are a clear no (408 aside); 5xx and a broken connection are "unanswered".
+- `payments.checked_at` was added to the migration of Task 1, which no site has: without it the same fifty payments would be asked at every run. The command asks about what is
+  younger than an hour at every run and about the rest once an hour, since monobank asks not to poll. A hold or an attempt with no end is given up after 30 days.
+- The limits count presses of "Pay", also those that give a live attempt again. The return page asks the provider at most ten times in ten minutes for a payment, else it only
+  shows the state: anyone with the address may reload it.
+- In production a payment that would go through a gateway in test mode is a 404 to others as a whole, page and button; one really paid stays when its gateway
+  goes into test mode later. `Cashier::start()` itself does not check this: a module that sends the buyer straight on must offer only gateways that are not in test mode.
+- A buyer is told only the refusals that concern them (closed, off, being opened); the rest is one neutral sentence.
+- The page is `Hata\Payments\PaymentPage`, and loads no trackers: its address is the buyer's own. The step of the test provider is a part inside that page.
+- The check of `hata.forms.path` moved to `Hata\Support\PublicSite\PathSegment`, shared with `hata.payments.path`; the two may not be the same.
+- `Payment::payable()` (was private in `Cashier`), `Payment::findByToken()` and `Currency::format()` were added, for the page and the admin.
+- The bell's warning of a hold has no link yet: the payment's card is Task 3's.

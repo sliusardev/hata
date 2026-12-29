@@ -7,6 +7,9 @@ use Hata\Http\Controllers\ExportController;
 use Hata\Http\Controllers\HomeController;
 use Hata\Http\Controllers\InboxController;
 use Hata\Http\Controllers\MediaController;
+use Hata\Http\Controllers\PaymentController;
+use Hata\Http\Controllers\PaymentNoticeController;
+use Hata\Http\Controllers\PaymentTestController;
 use Hata\Http\Controllers\RobotsController;
 use Hata\Http\Controllers\SitemapController;
 use Hata\Http\Controllers\StaticMediaFallbackController;
@@ -14,6 +17,7 @@ use Hata\Http\Controllers\ThemeAssetController;
 use Hata\Http\Middleware\LookUpContent;
 use Hata\Inbox\FormsPath;
 use Hata\Panels\Panels;
+use Hata\Payments\PaymentsPath;
 use Hata\Support\Content\ContentRouter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -106,6 +110,28 @@ Route::prefix(FormsPath::resolve())->controller(InboxController::class)->without
     Route::options('{code}', 'options')->name('form.options');
     Route::get('{code}', 'show')->name('form.show');
     Route::get('{code}/thanks', 'thanks')->name('form.thanks');
+});
+
+/*
+| Online payments: the page of one payment, where the buyer comes back to, and the services' notices. The notices are
+| without the "web" middleware, as a service has no session and no CSRF token. The test provider's page is absent in
+| production.
+*/
+Route::prefix(PaymentsPath::resolve())->name('payments.')->group(function () {
+    Route::controller(PaymentController::class)->where(['token' => '[A-Za-z0-9]{26}'])->group(function () {
+        Route::get('{token}', 'show')->name('show');
+        Route::post('{token}', 'start')->name('start');
+        Route::get('{token}/return', 'return')->name('return');
+    });
+
+    Route::post('notify/{gatewayKey}', PaymentNoticeController::class)->where('gatewayKey', '[0-9a-z]{26}')->withoutMiddleware('web')->name('notify');
+
+    if (! app()->isProduction()) {
+        Route::controller(PaymentTestController::class)->where(['reference' => '[0-9a-z]{26}'])->group(function () {
+            Route::get('test/{reference}', 'show')->name('test');
+            Route::post('test/{reference}', 'answer');
+        });
+    }
 });
 
 /*

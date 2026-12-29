@@ -2,8 +2,10 @@
 
 namespace Hata\Payments;
 
+use NumberFormatter;
+
 /**
- * What ISO 4217 says of a currency.
+ * What ISO 4217 says of a currency, and an amount in it as people write it.
  */
 final class Currency
 {
@@ -22,5 +24,17 @@ final class Currency
             in_array(strtoupper($code), self::THREE_DECIMALS, true) => 3,
             default => 2,
         };
+    }
+
+    /**
+     * An amount in minor units in the words of a language: `123450` hryvnia is "1 234,50 ₴" in Ukrainian.
+     */
+    public static function format(int $amount, string $code, string $locale): string
+    {
+        $decimals = self::decimals($code);
+        $formatter = new NumberFormatter($locale, NumberFormatter::CURRENCY);
+        $formatter->setAttribute(NumberFormatter::FRACTION_DIGITS, $decimals);
+
+        return (string) $formatter->formatCurrency($amount / 10 ** $decimals, strtoupper($code));
     }
 }

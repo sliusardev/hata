@@ -18,11 +18,11 @@ use Tests\Fixtures\Payments\ScriptedProvider;
 
 uses(PaymentProviderContract::class);
 
-it('holds the test provider and the ones of the config, in order', function () {
+it('holds the providers of Hata and the ones of the config, in order', function () {
     config(['hata.payments.providers' => [LeanProvider::class]]);
     app()->forgetInstance(PaymentProviders::class);
 
-    expect(Hata::payments()->types())->toBe(['lean', 'test'])
+    expect(Hata::payments()->types())->toBe(['monobank', 'lean', 'test'])
         ->and(Hata::payments()->provider('lean'))->toBeInstanceOf(LeanProvider::class)
         ->and(Hata::payments()->label('lean'))->toBe('Lean')
         ->and(Hata::payments()->provider('gone'))->toBeNull()
@@ -84,3 +84,7 @@ it('knows no step in what is none, and refuses an external id it could not store
 it('knows how many decimals a currency has', function (string $code, int $decimals) {
     expect(Currency::decimals($code))->toBe($decimals);
 })->with([['UAH', 2], ['usd', 2], ['JPY', 0], ['KWD', 3]]);
+
+it('writes an amount as people do', function (int $amount, string $code, string $locale, string $text) {
+    expect(preg_replace('/\s/u', ' ', Currency::format($amount, $code, $locale)))->toBe($text);
+})->with([[123450, 'UAH', 'uk', '1 234,50 ₴'], [500, 'JPY', 'en', '¥500'], [1500, 'KWD', 'en', 'KWD 1.500']]);

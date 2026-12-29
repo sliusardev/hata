@@ -9,6 +9,7 @@
 
 @source '../views/layouts/site.blade.php';
 @source '../views/site';
+@source '../views/payments';
 @source '../views/partials/site';
 @source '../views/components/site-logo.blade.php';
 @source '../views/components/app-logo-icon.blade.php';

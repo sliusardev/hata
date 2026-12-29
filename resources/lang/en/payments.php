@@ -2,9 +2,47 @@
 
 return [
     'providers' => [
+        'monobank' => 'monobank',
         'test' => 'Test (takes no money)',
     ],
+    'monobank' => [
+        'token' => 'Token',
+        'token_hint' => 'From the acquiring section of web.monobank.ua. For a test, the token from api.monobank.ua: switch the test mode on with it.',
+    ],
+    'page' => [
+        'title' => 'Payment',
+        'test' => 'A test payment: no real money is taken.',
+        'pay' => 'Pay',
+        'continue' => 'Continue to payment',
+        'back' => 'Go back',
+        'home' => 'To the home page',
+        'error' => 'The payment could not be opened. Try again a little later or contact us.',
+        'too_many' => 'Too many attempts. Try again in ten minutes.',
+        'states' => [
+            'pending' => 'Waiting for payment.',
+            'pending_hold' => 'Waiting for payment. The sum will be held on your card and taken after confirmation.',
+            'waiting' => 'We are waiting for the payment service to confirm. If you have paid, there is no need to pay again: reload this page in a minute.',
+            'failed' => 'The payment did not go through. You can try again.',
+            'checking' => 'We have received money for this payment and are checking it. There is no need to pay again.',
+            'unavailable' => 'Online payment is not available now. Contact us, please.',
+            'held' => 'The sum is held on your card. It will be taken after confirmation.',
+            'paid' => 'Paid. Thank you!',
+            'refunded' => 'The money was refunded.',
+            'released' => 'The held sum was given back to your card.',
+            'cancelled' => 'This payment was cancelled.',
+        ],
+    ],
+    'test' => [
+        'text' => 'This is the test payment service. Choose how the payment ends.',
+        'pay' => 'Pay',
+        'refuse' => 'Refuse',
+    ],
+    'bell' => [
+        'hold_title' => 'Held money goes back to the buyer soon',
+        'hold_body' => ':description, :sum. Take it or release it before :date.',
+    ],
     'errors' => [
+        'keys' => 'The payment service does not accept the key. Check the settings of the gateway.',
         'off' => 'Online payment is switched off now.',
         'amount' => 'The sum must be more than zero.',
         'description' => 'Say what the payment is for.',

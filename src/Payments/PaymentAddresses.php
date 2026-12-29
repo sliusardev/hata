@@ -15,7 +15,7 @@ final class PaymentAddresses
      */
     public static function page(Payment $payment): string
     {
-        return url(self::path().'/'.$payment->token);
+        return route('payments.show', ['token' => $payment->token]);
     }
 
     /**
@@ -23,7 +23,7 @@ final class PaymentAddresses
      */
     public static function return(Payment $payment): string
     {
-        return self::page($payment).'/return';
+        return route('payments.return', ['token' => $payment->token]);
     }
 
     /**
@@ -31,11 +31,6 @@ final class PaymentAddresses
      */
     public static function notify(PaymentGateway $gateway): string
     {
-        return url(self::path().'/notify/'.$gateway->key);
-    }
-
-    private static function path(): string
-    {
-        return (string) config('hata.payments.path');
+        return route('payments.notify', ['gatewayKey' => $gateway->key]);
     }
 }

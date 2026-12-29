@@ -51,6 +51,8 @@ return new class extends Migration
             $table->timestamp('held_until')->nullable();
             $table->timestamp('warned_at')->nullable();
             $table->timestamp('paid_at')->nullable();
+            // When its provider was last asked about it.
+            $table->timestamp('checked_at')->nullable();
             $table->timestamps();
 
             $table->index(['subject_type', 'subject_id']);
