@@ -103,6 +103,13 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.54.1 (the logo alone, a buyer's message switched on)
+
+To update: `composer update sliusardev/hata`, then publish the assets. No migration, no permission.
+
+- Site settings → Appearance can show the logo without the site name, and larger ([site-settings](site-settings.md)).
+- An outgoing message may declare `startsActive()` ([outbox](outbox.md)); a customer's message stays off unless it does.
+
 ### What changed for v0.54.0 (Stripe, PayPal and Paddle)
 
 The reference is [payments](payments.md). To update: `composer update sliusardev/hata`. No migration, no permission, no new assets.

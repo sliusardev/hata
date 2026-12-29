@@ -73,3 +73,20 @@ it('trusts the row on a cloud disk without asking the disk whether the file exis
     expect($disk->exists($logo->path))->toBeFalse()
         ->and(SiteLogo::own('light')?->id)->toBe($logo->id);
 });
+
+it('draws the logo larger and without the name when it stands alone', function () {
+    app(SiteSettings::class)->put(['logo_light' => storedLogo()->id]);
+    config(['app.name' => 'Nyam Shop', 'hata.panel.logo.hide_name' => true]);
+
+    $sidebar = (string) $this->blade('<x-hata::app-logo :sidebar="true" />');
+    $topbar = (string) $this->blade('<x-hata::app-logo />');
+
+    expect($sidebar)->not->toContain('>Nyam Shop<')->toContain('alt="Nyam Shop"')->toContain('h-14!')->toContain('max-w-52!')
+        ->and($topbar)->not->toContain('>Nyam Shop<')->toContain('h-12!');
+});
+
+it('keeps the name and the small size for the default mark', function () {
+    config(['app.name' => 'Nyam Shop', 'hata.panel.logo.hide_name' => true]);
+
+    expect((string) $this->blade('<x-hata::app-logo :sidebar="true" />'))->toContain('>Nyam Shop<')->not->toContain('h-14!');
+});

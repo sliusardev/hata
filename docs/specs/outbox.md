@@ -14,7 +14,7 @@ Hata::outbox()->send(OrderForTeam::class, $order); // where it happens
 
 A message extends `OutgoingMessage`: `key()`, `audience()` (`Audience::Team` or `Customer`), `label()`, `group()`,
 `placeholders()`, `values($record)`, `defaults($locale)`, `layouts()`, `sample()`; and, with defaults, `description()`,
-`viewData()`, `notice()`, `recipient()`, `locale()`, `replyTo()`, `url()`, `payload()`, `event()`. The registry (`Outbox`) is on the
+`startsActive()`, `viewData()`, `notice()`, `recipient()`, `locale()`, `replyTo()`, `url()`, `payload()`, `event()`. The registry (`Outbox`) is on the
 shared base ([admin-extensions](admin-extensions.md)) of `OutgoingEntry` (`key`, the class, `order`, `defaultLayout`,
 `permission`), so `modify()` and `remove()` work. The admin lists the messages by `group()`, then `order`; one with a
 `permission` is listed and opened only for who has it.
@@ -28,7 +28,7 @@ message's class and the record's key.
 | Audience | Rows | Starts |
 |---|---|---|
 | `Team` | one for each active ticked channel (or person), none without a channel | on |
-| `Customer` | one of type `email`, no channel, the address as `target`; none without a valid address | off |
+| `Customer` | one of type `email`, no channel, the address as `target`; none without a valid address | off, unless `startsActive()` says on |
 
 The deliveries are queued on `hata.outbox.queue` (null: the default queue).
 
