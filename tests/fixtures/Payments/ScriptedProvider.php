@@ -82,7 +82,7 @@ class ScriptedProvider implements CancelsAttempts, CompletesOnReturn, HoldsPayme
 
     public function complete(PaymentAttempt $attempt, Request $request, array $settings): Notice
     {
-        return $this->called('complete', $request->query('approved'), $attempt)
+        return $this->called('complete', $request->input('approved'), $attempt)
             ?? new Notice(null, null, AttemptState::Paid, $attempt->amount, $attempt->payment->currency);
     }
 

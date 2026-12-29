@@ -16,7 +16,8 @@ connection". The keys are stored encrypted and never shown again.
 | monobank | the token of internet acquiring from web.monobank.ua; hryvnia only |
 | Test | nothing: its page has "Pay" and "Refuse" buttons. Not available in production |
 
-To try monobank without money, take a token from api.monobank.ua and switch on the gateway's **test mode**. On a live site
+To try monobank without money, take a token from api.monobank.ua and switch on the gateway's **test mode**: without it test money
+counts as real. On a live site
 visitors cannot pay through a gateway in test mode.
 
 Roles need the new permissions: run `php artisan hata:permissions-sync`, then tick them. "View payments" shows the list, "Create payments, capture,
@@ -47,7 +48,7 @@ class Booking extends Model implements Payable
 
     public function paymentAmount(): int
     {
-        return $this->total; // in minor units: 1234.50 is 123450
+        return $this->total; // the whole total, whatever was paid, in minor units: 1234.50 is 123450
     }
 
     public function paymentCurrency(): string
@@ -88,7 +89,8 @@ class Booking extends Model implements Payable
 }
 ```
 
-**The route** makes the payment and sends the customer to its page. Asked again, it gives the same payment, at the present sum:
+**The route** makes the payment and sends the customer to its page. Asked again, it gives the same payment. What is already
+paid or held is taken off the sum, so after the total grows the customer pays only the difference; with nothing left you get the payment that has the money, whose page says so:
 
 ```php
 use Hata\Models\PaymentGateway;
@@ -114,15 +116,19 @@ Route::post('/bookings/{booking}/pay', function (Booking $booking, Cashier $cash
 **The button:**
 
 ```blade
-@if ($booking->paidAmount() < $booking->total)
+@if ($booking->paidAmount() >= $booking->total)
+    <p>Paid, thank you.</p>
+@elseif ($booking->coveredAmount() >= $booking->total)
+    <p>The money is held on your card until we confirm the booking.</p>
+@else
     <form action="{{ route('bookings.pay', $booking) }}" method="post">
         @csrf
         <button>Pay</button>
     </form>
-@else
-    <p>Paid, thank you.</p>
 @endif
 ```
+
+`paidAmount()` is the money received, less refunds. `coveredAmount()` also counts what is held.
 
 **When it is paid**, an event tells you, once for each change:
 
@@ -141,6 +147,9 @@ Event::listen(function (PaymentChanged $event) {
 
 Trust this event and `paidAmount()`, never the customer's return to your page: they may come back without having paid. The event also comes after a refund.
 
+The event is delivered at most once: if the server stops at that very moment, or your listener fails, it does not come again. For anything important make the listener a class
+that implements `ShouldQueue`, so that the queue retries it, and now and then (a scheduled command) compare `paidAmount()` with the total of the records that still wait for money.
+
 To hold the money instead, ask with `PaymentMode::Hold`, then `$cashier->capture($payment, null, $user)` or `$cashier->release($payment, $user)`. Call these outside
 a database transaction. The gateway must be able to hold; monobank is.
 
@@ -151,7 +160,8 @@ The payment's page is drawn in your theme's frame. Change it in `resources/views
 ## 4. What the admin shows
 
 A payment's card has its state, every attempt and the history: who captured or refunded, how much and when. **Need attention** lists payments a
-person must look at: paid twice, paid after they were cancelled, or paid in another sum. Such money is always recorded, and never counted as an ordinary payment.
+person must look at: paid twice, paid after they were cancelled, paid in another sum, or refunded by the service without you asking here
+(in its cabinet, or as a chargeback). Such money is always recorded, and never counted as an ordinary payment.
 
 If the service does not answer a refund, the card says that it is being confirmed. Do not refund it in the service's cabinet as well: "Ask the service"
 shows what happened.
@@ -173,5 +183,8 @@ writes `app/Hata/Payments/FastPayProvider.php` and lists it in `config/hata.php`
 admin asks for, `start()` opens a payment and says where the customer goes, `status()` says where it stands. What else the service can (notices, holds,
 refunds, a check of the keys) are interfaces to implement, and the admin offers a button only for what is there. A package adds one with
 `Hata::payments()->add(FastPayProvider::class)`.
+
+A service that takes the money only when the customer comes back implements `CompletesOnReturn`. Its `complete()` must be idempotent: when no answer came it is called
+again for the same attempt, so send the service a key made of the attempt's `reference`, or ask it first.
 
 Check it with the test trait `Hata\Testing\PaymentProviderContract`, and fake the service with `Http::fake()`.

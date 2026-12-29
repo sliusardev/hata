@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -45,7 +46,7 @@ final class Cashier
     private const int START_LOCK_SECONDS = 60;
 
     /**
-     * How many attempts of one payment `refresh()` asks about: each is a call.
+     * How many attempts without money `refresh()` asks about in one payment: each is a call.
      */
     private const int ASK_ATTEMPTS = 5;
 
@@ -59,9 +60,13 @@ final class Cashier
     public function __construct(private readonly PaymentProviders $providers, private readonly int $startWait = 12) {}
 
     /**
-     * The payment of what is owed for a record. The open one of this record, gateway and mode is given again, at the
-     * record's present sum: attempts opened at another are cancelled. One with money in it stays as it is, and a new one
-     * is made beside it. A payment keeps its currency, so for another one it is cancelled and made anew.
+     * The payment of what is owed for a record: its sum less what is already paid or held for it, through any gateway
+     * (`Payment::coveredAmount()`). The open one of this record, gateway and mode is given again, at that sum: attempts
+     * opened at another are cancelled. Else a new one is made. A payment keeps its currency, so for another one it is
+     * cancelled and made anew.
+     *
+     * When nothing is left to pay, the payment that has the money is given, whatever the gateway and the mode: its page
+     * says that it is held or paid, and `start()` refuses it. So is one whose money a person must look at first.
      *
      * May be called inside a transaction; the provider is told of cancelled attempts after it.
      *
@@ -69,30 +74,31 @@ final class Cashier
      */
     public function request(Model&Payable $record, PaymentGateway $gateway, PaymentMode $mode): Payment
     {
-        $currency = strtoupper($record->paymentCurrency());
-        $locale = $record->paymentLocale();
-        $sum = $record->paymentAmount();
-        $description = $this->describe($record->paymentDescription($locale));
-        $this->guard($gateway, $sum, $currency, $mode);
-
-        return DB::transaction(function () use ($record, $gateway, $mode, $currency, $locale, $sum, $description): Payment {
+        return DB::transaction(function () use ($record, $gateway, $mode): Payment {
             $this->beginWriting();
             // two requests at once for one record: the second waits here, then finds the payment of the first
             $record->newQueryWithoutScopes()->whereKey($record->getKey())->lockForUpdate()->first([$record->getKeyName()]);
 
-            $found = Payment::query()
-                ->where('subject_type', $record->getMorphClass())
-                ->where('subject_id', $record->getKey())
-                ->where('gateway_id', $gateway->id)
-                ->where('mode', $mode)
-                ->where('state', PaymentState::Pending)
-                ->orderByDesc('id')
-                ->pluck('id');
+            $currency = strtoupper($record->paymentCurrency());
+            $payments = $this->paymentsOf($record);
+            $counted = $payments->filter(fn (Payment $payment): bool => $payment->currency === $currency && $payment->countsAsMoney());
+            $covered = (int) $counted->sum(fn (Payment $payment): int => $payment->coveredAmount());
+            $sum = $record->paymentAmount() - $covered;
 
-            foreach ($found as $id) {
-                $payment = $this->lock($id);
+            // money in another currency has no sum here: until it is settled, or the payment cancelled, no more is asked for
+            $settled = $counted->first(fn (Payment $payment): bool => $payment->state === PaymentState::Pending && $payment->flag !== null && $payment->coveredAmount() === 0)
+                ?? ($covered > 0 && $sum <= 0 ? $counted->first(fn (Payment $payment): bool => $payment->coveredAmount() > 0) : null);
 
-                if (! $payment->isOpen()) {
+            if ($settled !== null) {
+                return $settled;
+            }
+
+            $locale = $record->paymentLocale();
+            $description = $this->describe($record->paymentDescription($locale));
+            $this->guard($gateway, $sum, $currency, $mode);
+
+            foreach ($payments as $payment) {
+                if ($payment->gateway_id !== $gateway->id || $payment->mode !== $mode || ! $payment->isOpen()) {
                     continue;
                 }
 
@@ -196,12 +202,13 @@ final class Cashier
         }
 
         // one that was never opened is not known there; what the provider called failed, expired or released is final
-        $attempts = $payment->attempts()
-            ->whereIn('state', [AttemptState::Pending, AttemptState::Held, AttemptState::Paid, AttemptState::Cancelled])
+        $known = fn (AttemptState ...$states) => $payment->attempts()
+            ->whereIn('state', $states)
             ->where(fn (Builder $query) => $query->whereNotNull('external_id')->orWhereNotNull('next_step'))
-            ->latest('id')
-            ->limit(self::ASK_ATTEMPTS)
-            ->get();
+            ->latest('id');
+        // those with money are always asked about: an operation that is not confirmed is of one of them
+        $attempts = $known(AttemptState::Pending, AttemptState::Cancelled)->limit(self::ASK_ATTEMPTS)->get()
+            ->concat($known(AttemptState::Held, AttemptState::Paid)->get());
         $failure = null;
 
         foreach ($attempts as $attempt) {
@@ -217,7 +224,8 @@ final class Cashier
 
     /**
      * The buyer came back. With a provider that takes the money only then (`CompletesOnReturn`) the attempt is completed,
-     * by one request at a time; with any other the state is asked for.
+     * by one request at a time; with any other the state is asked for. So it is when the payment may not be paid any
+     * more (`mayComplete()`): then no money is taken.
      *
      * @throws PaymentFailed when the provider refused or did not answer
      */
@@ -236,14 +244,24 @@ final class Cashier
             return $payment->refresh();
         }
 
-        // one that got no answer is tried again after a while: the provider may never have heard of it
-        $claimed = PaymentAttempt::query()->whereKey($attempt->id)
-            ->where('state', AttemptState::Pending)
-            ->where(fn (Builder $query) => $query->whereNull('returned_at')->orWhere('returned_at', '<=', now()->subMinutes(self::SETTLE_MINUTES)))
-            ->update(['returned_at' => now()]);
+        $claimed = DB::transaction(function () use ($attempt): ?bool {
+            $locked = $this->lock($attempt->payment_id);
+            $attempt = $locked->attempts->findOrFail($attempt->id);
 
-        if ($claimed === 0) {
-            return $payment->refresh();
+            if ($attempt->state !== AttemptState::Pending || ! $this->mayComplete($locked, $attempt)) {
+                return null;
+            }
+
+            // one that got no answer is tried again after a while: the provider may never have heard of it
+            if ($attempt->returned_at?->isAfter(now()->subMinutes(self::SETTLE_MINUTES))) {
+                return false;
+            }
+
+            return $attempt->fill(['returned_at' => now()])->save();
+        }, 3);
+
+        if ($claimed !== true) {
+            return $claimed === null ? $this->refresh($payment, null) : $payment->refresh();
         }
 
         try {
@@ -410,6 +428,17 @@ final class Cashier
         if ($mode === PaymentMode::Hold && ! $provider instanceof HoldsPayments) {
             throw PaymentFailed::because('cannot_hold');
         }
+    }
+
+    /**
+     * Whether the money the buyer approved may be taken now, as `start()` would ask: they may have been away for long.
+     */
+    private function mayComplete(Payment $payment, PaymentAttempt $attempt): bool
+    {
+        return $payment->isOpen()
+            && $attempt->amount === $payment->amount
+            && Hata::features()->active('payments')
+            && ($payment->subject_type === null || $payment->payable() !== null);
     }
 
     private function describe(string $description): string
@@ -620,6 +649,13 @@ final class Cashier
 
             if ($returned > 0 || ($moves && $attempt->state === AttemptState::Released)) {
                 $this->liftFlag($payment);
+            }
+
+            $expected = $payment->operation === PaymentOperation::Refund && $payment->operation_attempt_id === $attempt->id ? (int) $payment->operation_amount : 0;
+
+            // done in the provider's cabinet, or a chargeback; of money already in question it is what was waited for
+            if ($returned > $expected && $payment->state === PaymentState::Paid && in_array($before['flag'], [null, PaymentFlag::Unasked], true)) {
+                $this->flag($payment, PaymentFlag::Unasked);
             }
 
             $this->settle($payment, $attempt, $returned, $asked && ! $notice->busy);
@@ -931,9 +967,31 @@ final class Cashier
     // ---- What they share
 
     /**
-     * The payment with its attempts, its row held until the transaction ends.
+     * All the payments of a record, the newest first, each locked: a notice that is being recorded is waited for.
+     *
+     * @return Collection<int, Payment>
      */
-    private function lock(int $paymentId): Payment
+    private function paymentsOf(Model&Payable $record): Collection
+    {
+        // MySQL shows a caller's transaction the payments as they were at its start, unless they are read to be locked.
+        // Not for a record just made, which nobody else has paid: finding none locks the place of the next one, and two
+        // orders placed at once would wait for each other.
+        $stale = $this->transactions() > 1 && ! $record->wasRecentlyCreated;
+
+        return Payment::query()
+            ->where('subject_type', $record->getMorphClass())
+            ->where('subject_id', $record->getKey())
+            ->orderByDesc('id')
+            ->when($stale, fn (Builder $query) => $query->lockForUpdate())
+            ->pluck('id')
+            ->map(fn (int $id): Payment => $this->lock($id, fresh: true));
+    }
+
+    /**
+     * The payment with its attempts, its row held until the transaction ends. `$fresh`: the transaction has read
+     * something before, so MySQL would show the attempts as they were then.
+     */
+    private function lock(int $paymentId, bool $fresh = false): Payment
     {
         $this->beginWriting();
         $payment = Payment::query()->whereKey($paymentId)->lockForUpdate()->firstOrFail();
@@ -941,7 +999,7 @@ final class Cashier
         // The payment's lock is enough, but inside a caller's transaction MySQL would show them as they were at its start.
         // Only there are they locked: locking none of them locks the place of the next one, and two payments started at
         // once would wait for each other.
-        $attempts = $payment->attempts()->orderBy('id')->when($this->transactions() > 1, fn (Builder $query) => $query->lockForUpdate());
+        $attempts = $payment->attempts()->orderBy('id')->when($fresh || $this->transactions() > 1, fn (Builder $query) => $query->lockForUpdate());
 
         return $payment->setRelation('attempts', $attempts->get());
     }

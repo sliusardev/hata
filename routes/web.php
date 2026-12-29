@@ -122,6 +122,9 @@ Route::prefix(PaymentsPath::resolve())->name('payments.')->group(function () {
         Route::get('{token}', 'show')->name('show');
         Route::post('{token}', 'start')->name('start');
         Route::get('{token}/return', 'return')->name('return');
+        // some services send the buyer back by POST: from their site, so with no CSRF token and no session cookie, and a
+        // new session here would replace the buyer's own
+        Route::post('{token}/return', 'returnByPost')->withoutMiddleware('web')->name('return.post');
     });
 
     Route::post('notify/{gatewayKey}', PaymentNoticeController::class)->where('gatewayKey', '[0-9a-z]{26}')->withoutMiddleware('web')->name('notify');

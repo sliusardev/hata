@@ -96,6 +96,7 @@ it('refuses a reserved id, the admin and a name that is no class name', function
         ->and(File::isDirectory($this->root.'/app/Hata/Panels'))->toBeFalse();
 })->with([
     'reserved' => ['Account', 'The id [account] is reserved'],
+    'the names of the payment addresses' => ['Payments', 'The id [payments] is reserved'],
     'admin' => ['Admin', 'The id [admin] is the admin'],
     'not a class name' => ['9 lives', 'cannot be a class name'],
     'a Laravel segment' => ['Api', 'cannot use the path [api]'],

@@ -3,6 +3,7 @@
 namespace Hata\Models;
 
 use Hata\Database\Factories\PaymentFactory;
+use Hata\Payments\AttemptState;
 use Hata\Payments\Payable;
 use Hata\Payments\PaymentFlag;
 use Hata\Payments\PaymentMode;
@@ -161,6 +162,22 @@ class Payment extends Model
         return $this->state === PaymentState::Pending
             && $this->flag === null
             && ! $this->attempts->contains(fn (PaymentAttempt $attempt): bool => $attempt->holdsMoney());
+    }
+
+    /**
+     * Whether what is in it is real money: a test is not, in production. `HasPayments` asks the same in SQL.
+     */
+    public function countsAsMoney(): bool
+    {
+        return ! $this->test || ! app()->isProduction();
+    }
+
+    /**
+     * The money of the buyer in it, kept or held: what need not be asked for again.
+     */
+    public function coveredAmount(): int
+    {
+        return (int) $this->attempts->sum(fn (PaymentAttempt $attempt): int => $attempt->state === AttemptState::Held ? $attempt->amount : $attempt->refundable());
     }
 
     /**

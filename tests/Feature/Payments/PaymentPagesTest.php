@@ -150,6 +150,33 @@ it('completes the payment on the return, once', function () {
         ->and(ScriptedProvider::given('complete'))->toBe(['yes']);
 });
 
+it('takes a return by POST from another site, without a token or a session', function () {
+    $payment = pagePayment();
+    $this->post(hata_payment_url($payment));
+    $address = hata_payment_url($payment).'/return';
+    // CSRF is checked outside tests only
+    app()->detectEnvironment(fn (): string => 'production');
+
+    $response = $this->withHeaders(['Sec-Fetch-Site' => 'cross-site'])->post($address, ['approved' => 'yes'])->assertStatus(303)->assertRedirect($address);
+
+    // a cookie of a new session here would sign the buyer out
+    expect($response->headers->getCookies())->toBe([])
+        ->and($payment->refresh()->state)->toBe(PaymentState::Paid)
+        ->and(ScriptedProvider::given('complete'))->toBe(['yes']);
+    $this->get($address)->assertOk()->assertSee('data-test="payment-paid"', false);
+    $this->post('/pay/'.str_repeat('x', 26).'/return')->assertNotFound();
+});
+
+it('believes nothing a return by POST says', function () {
+    ScriptedProvider::$on['complete'] = fn (PaymentAttempt $attempt) => new Notice($attempt->reference, null, AttemptState::Pending);
+    $payment = pagePayment();
+    $this->post(hata_payment_url($payment));
+
+    $this->post(hata_payment_url($payment).'/return?status=paid', ['status' => 'paid', 'state' => 'paid', 'amount' => 123450])->assertStatus(303);
+
+    expect($payment->refresh())->state->toBe(PaymentState::Pending)->captured_amount->toBe(0);
+});
+
 it('says that it waits when the provider does not answer on the return, and tells no secret', function () {
     ScriptedProvider::$on['complete'] = fn () => throw new RuntimeException('key-123');
     $payment = pagePayment();

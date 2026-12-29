@@ -6,6 +6,7 @@ use Hata\Inbox\MaskedIp;
 use Hata\Models\Payment;
 use Hata\Payments\AttemptState;
 use Hata\Payments\Cashier;
+use Hata\Payments\PaymentAddresses;
 use Hata\Payments\PaymentFailed;
 use Hata\Payments\PaymentPage;
 use Hata\Payments\PaymentState;
@@ -69,25 +70,43 @@ class PaymentController extends Controller
 
     public function return(Request $request, string $token): Response
     {
-        $payment = Payment::findByToken($token) ?? abort(404);
-        $key = "hata-payments:return:{$payment->id}";
-
-        if ($payment->state === PaymentState::Pending && ! RateLimiter::tooManyAttempts($key, self::LIMIT)) {
-            RateLimiter::hit($key, self::LIMIT_SECONDS);
-
-            try {
-                $payment = $this->cashier->complete($payment, $request);
-            } catch (PaymentFailed) {
-                // the page says that it waits: a notice or `hata:payments-check` will tell
-                $payment->refresh();
-            }
-        }
-
+        $payment = $this->completed($request, $token);
         $this->guard($payment);
 
         $waits = $payment->attempts()->latest('id')->first()?->state === AttemptState::Pending;
 
         return $this->page->response($payment, waits: $waits);
+    }
+
+    /**
+     * The service sent the buyer back by POST. What it says is the provider's to read (`CompletesOnReturn`), and is
+     * believed no more than an address; the buyer sees the page at the GET.
+     */
+    public function returnByPost(Request $request, string $token): Response
+    {
+        return redirect()->to(PaymentAddresses::return($this->completed($request, $token)), 303);
+    }
+
+    /**
+     * The payment, once its provider was asked what came of it.
+     */
+    private function completed(Request $request, string $token): Payment
+    {
+        $payment = Payment::findByToken($token) ?? abort(404);
+        $key = "hata-payments:return:{$payment->id}";
+
+        if ($payment->state !== PaymentState::Pending || RateLimiter::tooManyAttempts($key, self::LIMIT)) {
+            return $payment;
+        }
+
+        RateLimiter::hit($key, self::LIMIT_SECONDS);
+
+        try {
+            return $this->cashier->complete($payment, $request);
+        } catch (PaymentFailed) {
+            // the page says that it waits: a notice or `hata:payments-check` will tell
+            return $payment->refresh();
+        }
     }
 
     private function find(string $token): Payment

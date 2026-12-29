@@ -144,17 +144,101 @@ it('leaves an open attempt alone when the sum is the same', function () {
     expect($attempt->refresh()->state)->toBe(AttemptState::Pending)->and(ScriptedProvider::given('cancel'))->toBe([]);
 });
 
-it('makes another payment for another mode, gateway or currency, and beside one that took money', function () {
+it('makes another payment for another mode or gateway while none of them has money', function () {
     $payment = bookingPayment();
     $booking = $payment->subject;
 
     $hold = cashier()->request($booking, $payment->gateway, PaymentMode::Hold);
     $other = cashier()->request($booking, PaymentGateway::factory()->create(['type' => 'scripted']), PaymentMode::Charge);
     expect(Payment::query()->count())->toBe(3)->and($hold->is($payment))->toBeFalse()->and($other->is($payment))->toBeFalse();
-
-    tellOf(startedAttempt($payment), AttemptState::Paid);
-    expect(cashier()->request($booking, $payment->gateway, PaymentMode::Charge)->is($payment))->toBeFalse();
 });
+
+it('gives the payment that has the money again, whatever gateway and mode are asked for', function (AttemptState $state) {
+    $payment = settledPayment($state);
+    $booking = $payment->subject;
+    $payment->gateway->update(['is_active' => false]);
+
+    foreach ([[$payment->gateway, $payment->mode], [PaymentGateway::factory()->create(['type' => 'lean']), PaymentMode::Charge]] as [$gateway, $mode]) {
+        $again = cashier()->request($booking, $gateway, $mode);
+
+        expect($again->is($payment))->toBeTrue()
+            ->and(fn () => cashier()->start($again))->toThrow(PaymentFailed::class);
+    }
+
+    expect(Payment::query()->count())->toBe(1)
+        ->and($payment->refresh()->amount)->toBe(10000)
+        ->and($booking->coveredAmount())->toBe(10000)
+        ->and($booking->paidAmount())->toBe($state === AttemptState::Paid ? 10000 : 0);
+})->with([AttemptState::Paid, AttemptState::Held]);
+
+it('asks only for what is not paid or held yet', function (AttemptState $state) {
+    $payment = settledPayment($state);
+    $booking = $payment->subject;
+    $booking->update(['total' => 15000]);
+
+    $rest = cashier()->request($booking, $payment->gateway, $payment->mode);
+    expect($rest)->is($payment)->toBeFalse()->amount->toBe(5000);
+
+    $booking->update(['total' => 18000]);
+    expect(cashier()->request($booking, $payment->gateway, $payment->mode))->is($rest)->toBeTrue()->amount->toBe(8000);
+
+    tellOf(startedAttempt($rest), $state);
+    expect($booking->coveredAmount())->toBe(18000)
+        ->and(cashier()->request($booking, $payment->gateway, $payment->mode)->is($rest))->toBeTrue()
+        ->and(Payment::query()->count())->toBe(2);
+})->with([AttemptState::Paid, AttemptState::Held]);
+
+it('counts money of the wrong sum as given, and asks for the rest', function () {
+    $payment = bookingPayment();
+    tellOf(startedAttempt($payment), AttemptState::Paid, amount: 9000);
+
+    expect(cashier()->request($payment->subject, $payment->gateway, PaymentMode::Charge))->is($payment)->toBeFalse()->amount->toBe(1000);
+});
+
+it('asks for nothing more while a person must look at money of another currency, until they cancel the payment', function () {
+    $payment = bookingPayment();
+    tellOf(startedAttempt($payment), AttemptState::Paid, currency: 'EUR');
+
+    expect(cashier()->request($payment->subject, $payment->gateway, PaymentMode::Charge)->is($payment))->toBeTrue();
+
+    cashier()->cancel($payment, null);
+    expect(cashier()->request($payment->subject, $payment->gateway, PaymentMode::Charge))->is($payment)->toBeFalse()->amount->toBe(10000);
+});
+
+it('asks again for what was refunded', function () {
+    $payment = settledPayment();
+    tellOf($payment->attempts->sole(), AttemptState::Paid, refunded: 10000);
+
+    expect($payment->subject->coveredAmount())->toBe(0)
+        ->and(cashier()->request($payment->subject, $payment->gateway, PaymentMode::Charge))->is($payment)->toBeFalse()->amount->toBe(10000);
+});
+
+it('does not take a test for money in production', function () {
+    $payment = bookingPayment(gateway: ['test_mode' => true]);
+    tellOf(startedAttempt($payment), AttemptState::Paid);
+    $booking = $payment->subject;
+    expect(cashier()->request($booking, $payment->gateway, PaymentMode::Charge)->is($payment))->toBeTrue();
+
+    app()->detectEnvironment(fn (): string => 'production');
+
+    expect($booking->coveredAmount())->toBe(0)
+        ->and(cashier()->request($booking, $payment->gateway, PaymentMode::Charge))->is($payment)->toBeFalse()->amount->toBe(10000);
+});
+
+it('reads the payments as they are now, not as the caller\'s transaction first saw them', function () {
+    $booking = bookingPayment()->subject->fresh();
+    $gateway = PaymentGateway::query()->firstOrFail();
+    $reads = [];
+    DB::listen(function ($query) use (&$reads): void {
+        if (preg_match('/^select .* from .payment(s|_attempts). where/i', $query->sql) === 1) {
+            $reads[] = $query->sql;
+        }
+    });
+
+    DB::transaction(fn () => cashier()->request($booking, $gateway, PaymentMode::Charge));
+
+    expect($reads)->toHaveCount(3)->each->toContain('for update');
+})->skip(fn (): bool => DB::connection()->getDriverName() === 'sqlite', 'SQLite has no row locks.');
 
 it('cancels the pending payment of the old currency', function () {
     $payment = bookingPayment();
@@ -729,7 +813,40 @@ it('learns of a refund made in the provider\'s cabinet', function () {
     tellOf($payment->attempts->sole(), AttemptState::Paid, refunded: 2500);
 
     expect($payment->refresh()->refunded_amount)->toBe(2500)
-        ->and($payment->events()->latest('id')->first())->type->toBe(PaymentEventType::Refunded)->amount->toBe(2500);
+        ->and($payment->events()->where('type', PaymentEventType::Refunded)->sole()->amount)->toBe(2500);
+});
+
+it('flags a refund nobody asked for, as a chargeback is', function () {
+    Event::fake([PaymentChanged::class]);
+    $payment = settledPayment();
+    tellOf($payment->attempts->sole(), AttemptState::Paid, refunded: 10000);
+    tellOf($payment->attempts->sole(), AttemptState::Paid, refunded: 10000);
+
+    expect($payment->refresh())->state->toBe(PaymentState::Paid)->flag->toBe(PaymentFlag::Unasked)
+        ->and(array_slice(historyOf($payment), -2))->toBe(['refunded', 'flagged'])
+        ->and($payment->flag->label())->not->toContain('hata::')
+        ->and(__('hata::payments.flag_help.unasked'))->not->toContain('hata::');
+    Event::assertDispatchedTimes(PaymentChanged::class, 2);
+});
+
+it('flags what was refunded beyond what was asked for', function (int $refunded, ?string $flag) {
+    $payment = bookingPayment(type: 'test');
+    tellOf(startedAttempt($payment), AttemptState::Paid);
+    $payment->refresh()->fill(['operation' => PaymentOperation::Refund, 'operation_amount' => 4000, 'operation_attempt_id' => $payment->attempts()->sole()->id, 'operation_at' => now()])->save();
+
+    tellOf($payment->attempts()->sole(), AttemptState::Paid, refunded: $refunded);
+
+    expect($payment->refresh()->operation)->toBeNull()->and($payment->flag?->value)->toBe($flag);
+})->with([[4000, null], [10000, 'unasked']]);
+
+it('does not flag the refund of money that was already in question', function () {
+    $payment = bookingPayment();
+    $attempt = startedAttempt($payment);
+    tellOf($attempt, AttemptState::Paid, amount: 9000);
+
+    tellOf($attempt, AttemptState::Paid, amount: 9000, refunded: 9000);
+
+    expect($payment->refresh())->flag->toBeNull()->state->toBe(PaymentState::Pending);
 });
 
 // ---- Asking, returning, cancelling
@@ -741,6 +858,25 @@ it('asks the provider, and writes who asked', function () {
 
     expect(cashier()->refresh($payment, $user)->state)->toBe(PaymentState::Paid)
         ->and($payment->events()->where('type', 'checked')->sole()->user_id)->toBe($user->id);
+});
+
+it('asks about every attempt with money, however many came after it', function () {
+    $payment = bookingPayment();
+    $first = startedAttempt($payment);
+    tellOf($first, AttemptState::Paid);
+
+    foreach (range(1, 7) as $i) {
+        $payment->attempts()->create(['reference' => 'later-'.$i, 'amount' => 10000, 'external_id' => 'e'.$i, 'state' => AttemptState::Cancelled]);
+    }
+
+    ScriptedProvider::$on['refund'] = fn () => throw new RuntimeException('timeout');
+    rescue(fn () => cashier()->refund($payment, 10000, null), report: false);
+    ScriptedProvider::$on['status'] = fn (PaymentAttempt $attempt) => $attempt->is($first)
+        ? new Notice($attempt->reference, null, AttemptState::Paid, 10000, 'UAH', refunded: 10000)
+        : new Notice($attempt->reference, null, AttemptState::Cancelled);
+
+    expect(cashier()->refresh($payment, null))->operation->toBeNull()->refunded_amount->toBe(10000)
+        ->and(ScriptedProvider::given('status'))->toBe(['later-7', 'later-6', 'later-5', 'later-4', 'later-3', $first->reference]);
 });
 
 it('says that the provider did not answer when asked', function () {
@@ -776,6 +912,29 @@ it('completes again when the buyer had not approved', function () {
     expect(fn () => cashier()->complete($payment, new Request))->toThrow(PaymentFailed::class, 'Not approved');
 
     ScriptedProvider::$on = [];
+
+    expect(cashier()->complete($payment, new Request)->state)->toBe(PaymentState::Paid);
+});
+
+it('takes no money on the return for what may not be paid any more, and only asks', function (Closure $given) {
+    $payment = bookingPayment();
+    $attempt = startedAttempt($payment);
+    $given($payment);
+
+    expect(cashier()->complete($payment->refresh(), new Request)->state)->toBe(PaymentState::Pending)
+        ->and(ScriptedProvider::given('complete'))->toBe([])
+        ->and(ScriptedProvider::given('status'))->toBe([$attempt->reference])
+        ->and($attempt->refresh()->returned_at)->toBeNull();
+})->with([
+    'a record in the trash' => [fn (Payment $payment) => $payment->subject->delete()],
+    'online payment is off' => [fn () => Hata::features()->switch(['payments' => false])],
+    'another sum is owed' => [fn (Payment $payment) => $payment->update(['amount' => 15000])],
+    'a person must look at it' => [fn (Payment $payment) => $payment->update(['flag' => PaymentFlag::Mismatch])],
+]);
+
+it('completes a payment made by hand, which has no record', function () {
+    $payment = cashier()->create(PaymentGateway::factory()->create(['type' => 'scripted']), 2500, 'UAH', 'Consultation', PaymentMode::Charge, 'en', null);
+    startedAttempt($payment);
 
     expect(cashier()->complete($payment, new Request)->state)->toBe(PaymentState::Paid);
 });

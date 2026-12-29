@@ -10,6 +10,7 @@ use Hata\Payments\AttemptState;
 use Hata\Payments\Cashier;
 use Hata\Payments\Notice;
 use Hata\Payments\PaymentFailed;
+use Hata\Payments\PaymentFlag;
 use Hata\Payments\PaymentMode;
 use Hata\Payments\PaymentState;
 use Illuminate\Console\Scheduling\Schedule;
@@ -72,6 +73,31 @@ it('asks often in the first hour, then once an hour, until a day after the attem
         ->and($asked(5))->toBe(0)
         ->and($asked(60 * 40))->toBe(1)
         ->and($asked(60 * 10))->toBe(0);
+});
+
+it('asks about a cancelled attempt the buyer could still pay, until it ends', function () {
+    $payment = startedForCheck();
+    app(Cashier::class)->cancel($payment, null);
+    ScriptedProvider::reset();
+
+    $this->travel(3)->minutes();
+    $this->artisan('hata:payments-check')->expectsOutputToContain('Checked 1 payment(s).');
+    checkedState(AttemptState::Paid);
+    $this->travel(3)->minutes();
+    $this->artisan('hata:payments-check');
+    expect($payment->refresh())->state->toBe(PaymentState::Paid)->flag->toBe(PaymentFlag::Late);
+
+    app(Cashier::class)->cancel(startedForCheck(), null);
+    $this->travel(25)->hours();
+    $this->artisan('hata:payments-check')->expectsOutputToContain('Checked 0 payment(s).');
+});
+
+it('does not ask about a cancelled attempt that was never opened', function () {
+    $payment = Payment::factory()->create(['gateway_id' => $this->gateway->id, 'state' => PaymentState::Cancelled]);
+    $payment->attempts()->create(['reference' => 'r1', 'amount' => 10000, 'state' => AttemptState::Cancelled]);
+    $this->travel(3)->minutes();
+
+    $this->artisan('hata:payments-check')->expectsOutputToContain('Checked 0 payment(s).');
 });
 
 it('settles an operation nobody answered', function () {

@@ -14,6 +14,10 @@ interface CompletesOnReturn
      * Takes (or holds) the money the buyer approved. A buyer who came back without approving is a `Pending` notice or a
      * `PaymentFailed`: it is asked again when they return again.
      *
+     * It must be idempotent: when no answer came, it is called again for the same attempt, though the first call may
+     * have taken the money. Give the provider a key made of the attempt's `reference`, or ask it first; for what is
+     * already taken say `Paid`, not an error.
+     *
      * @param  array<string, mixed>  $settings
      *
      * @throws PaymentFailed

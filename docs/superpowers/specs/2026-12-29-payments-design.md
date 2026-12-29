@@ -281,3 +281,19 @@ Each is what the builder chose where the design or the plan was silent or did no
   `hata:payment-provider`.
 - `Currency` got `codes()`, `names()` (from ICU), `toMinor()` and `toMajor()`. A sum finer than its currency is refused, not rounded.
 - The note of v0.52.0 in the package spec had been put under v0.33.0 by Task 2; it has a section of its own.
+
+### Fixes after the final review (2026-12-29)
+
+- `request()` asks for the record's sum less what is paid or held for it through any gateway and in any mode, and gives the payment that has the money when nothing is left. This
+  replaces "beside one with money it makes another" of Task 1 where that one covers the sum. It returns rather than refuses: a caller that sends the buyer to the page needs no
+  case of its own, the page says "held" or "paid", and `start()` refuses. `HasPayments::coveredAmount()` is the same sum for a "Pay" button.
+- An open payment made earlier through another gateway or mode is left open, as before: a module that changes the method cancels the old one.
+- `request()` locks all the payments of the record, with a locking read inside a caller's transaction. For a record made in the same request it does not: finding none would lock
+  the place of the next one in MySQL, and two orders placed at once would deadlock.
+- `complete()` checks again what `start()` checks. A gateway switched off meanwhile does not stop it: the buyer has already approved.
+- The return by POST is outside the `web` group, not only without CSRF: the buyer comes from another site without the session's cookie, and a new session would sign them out.
+  It answers 303 to the GET, which draws the page.
+- The flag `unasked` marks a refund that nobody asked for here, so a chargeback is flagged as the design says; a provider does not tell the two apart. A refund of money already
+  flagged is not marked again. One that was given up as "not done" and comes later is marked too. Nothing takes the flag off a payment that went back whole.
+- A cancelled attempt that was opened is asked about until its end.
+- `payments` is a panel's reserved id: `PanelPath` leaves out the routes named after the panel itself, so such a panel could have taken `/pay`.

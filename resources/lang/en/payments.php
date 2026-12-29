@@ -89,11 +89,13 @@ return [
         'late' => 'Paid after closing',
         'mismatch' => 'Wrong sum',
         'twice' => 'Paid twice',
+        'unasked' => 'Refunded by the service',
     ],
     'flag_help' => [
         'late' => 'Money came for a payment that was already cancelled or released. Refund it, or settle it with the buyer.',
         'mismatch' => 'The sum or the currency that came is not the one asked for, so it is not counted as paid. See the history and refund it, or settle it with the buyer.',
         'twice' => 'The buyer paid this twice. Refund one of the two.',
+        'unasked' => 'Money went back to the buyer without a refund asked for here: it was made in the service\'s cabinet, or the buyer disputed the payment with the bank. Check it in the cabinet.',
     ],
     'operations' => [
         'capture' => 'Capture is being confirmed',
@@ -224,7 +226,7 @@ return [
     ],
     'monobank' => [
         'token' => 'Token',
-        'token_hint' => 'From the acquiring section of web.monobank.ua. For a test, the token from api.monobank.ua: switch the test mode on with it.',
+        'token_hint' => 'From the acquiring section of web.monobank.ua. For a test, the token from api.monobank.ua: switch the test mode on with it, or test money counts as real.',
     ],
     'page' => [
         'title' => 'Payment',

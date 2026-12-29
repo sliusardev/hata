@@ -16,6 +16,9 @@ enum PaymentFlag: string
     /** Money came twice, through two attempts. */
     case Twice = 'twice';
 
+    /** Money went back that nobody asked for here: in the provider's cabinet, or as a chargeback. */
+    case Unasked = 'unasked';
+
     /**
      * The name in the current language, for the admin.
      */

@@ -54,6 +54,14 @@ it('has an action for each registered service', function () {
     gatewaysPage(['view'])->assertDontSee(__('hata::payments.gateways.add'));
 });
 
+it('warns at the token that test money counts as real without the test mode', function (string $locale) {
+    app()->setLocale($locale);
+
+    gatewaysPage()->mountAction('addMonobank', placement: 'header')
+        ->assertSeeText(__('hata::payments.monobank.token_hint'))
+        ->assertSeeText(['en' => 'test money counts as real', 'uk' => 'тестові гроші вважатимуться справжніми'][$locale]);
+})->with(['en', 'uk']);
+
 it('adds one', function () {
     gatewaysPage()->mountAction('addMonobank', placement: 'header')->callMountedAction()->assertHasActionErrors(['gateway_name', 'token']);
     gatewaysPage()->callAction('addMonobank', ['gateway_name' => 'Shop', 'token' => 'top-secret', 'gateway_test_mode' => true, 'send_lines' => true], placement: 'header')

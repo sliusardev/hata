@@ -131,7 +131,7 @@ it('reads the states of a charge', function (string $status, AttemptState $state
     $after = monoSays($attempt, $status, ...$more);
 
     expect($attempt->refresh())->state->toBe($state)->captured_amount->toBe($captured)->refunded_amount->toBe($refunded)
-        ->and($after)->state->toBe($payment)->flag->toBeNull();
+        ->and($after)->state->toBe($payment)->flag->toBe($refunded > 0 ? PaymentFlag::Unasked : null);
 })->with([
     ['created', AttemptState::Pending, PaymentState::Pending],
     ['processing', AttemptState::Pending, PaymentState::Pending],

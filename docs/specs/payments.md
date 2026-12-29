@@ -15,7 +15,7 @@ Migration `2026_12_29_000001_create_payment_tables`; morph names `payment_gatewa
   `test_mode`, `settings` (encrypted, hidden; `HasSecretSettings`, shared with channels). One with payments cannot be deleted.
 - **`payments`** (`Payment`): what is owed: `token` (its page), `subject` (a morph pair, none for one made by hand), `locale`, `gateway_id`, `mode`
   (`charge`, `hold`), `state` (`pending`, `held`, `paid`, `released`, `cancelled`), `amount`, `currency`, `captured_amount`, `refunded_amount`, `description`, `test`,
-  `flag` (`late`, `mismatch`, `twice`: a person must look), `operation*` (what the service was asked and has not confirmed), `held_until`, `warned_at`, `paid_at`,
+  `flag` (`late`, `mismatch`, `twice`, `unasked`: a person must look), `operation*` (what the service was asked and has not confirmed), `held_until`, `warned_at`, `paid_at`,
   `checked_at`. Gateway, mode and currency never change.
 - **`payment_attempts`** (`PaymentAttempt`): each try at the service: our `reference`, its `external_id`, its own sums and state (also `failed`, `expired`),
   `data` and `next_step` (encrypted).
@@ -28,7 +28,7 @@ The only writer of these tables, from the container; it checks no permission. A 
 
 | Method | What |
 |---|---|
-| `request($record, $gateway, $mode)` | the payment of a `Payable` record: the open one again, at the present sum, else a new one. May be called in a transaction |
+| `request($record, $gateway, $mode)` | the payment of a `Payable` record for its sum less what is paid or held (through any gateway): the open one again, else a new one; with nothing left, the one that has the money. May be called in a transaction |
 | `create($gateway, $amount, $currency, $description, $mode, $locale, $user)` | one made by hand |
 | `start($payment)` | where the buyer goes: `Redirect`, `FormPost` or `ProviderView`; a live attempt again, else a new one |
 | `apply($gateway, $notice)` | records a proven notice |
@@ -40,14 +40,22 @@ What it keeps:
 - The payment's row is locked while it changes, and a service is never called inside a transaction (a `LogicException`).
 - States go forward only, but a verified success is always recorded, also after a cancellation (`late`) or a first success (`twice`).
 - Sum and currency are compared with the attempt's and with what is owed: other money is recorded and flagged `mismatch`, not "paid".
+- Money that is kept, held or in question is never asked for again: `request()` locks all the payments of the record and takes it off. Money that came in another
+  currency has no sum here, so that payment is given back until it is settled or cancelled.
+- A refund nobody asked for here (the service's cabinet, a chargeback) is recorded and flagged `unasked`, unless the money was already flagged.
+- `complete()` takes money only while the payment is open, its record is there, the feature is on and the attempt's sum is what is owed; else it only asks. A
+  provider's `complete()` must be idempotent: it is called again when no answer came.
+- `refresh()` asks about every attempt with money and the latest five others.
 - A capture, release or refund is written down before the service is asked. While it is unconfirmed no other is begun; "nothing was done" is believed ten
   minutes after the call, and never while the service says that it works on it.
-- The event `Hata\Events\PaymentChanged($payment, $from)` comes once a change, after the commit. Of a refund `$from` equals the state.
+- The event `Hata\Events\PaymentChanged($payment, $from)` comes once a change, after the commit, and **at most once**: a process that dies in between, or
+  a listener that throws, loses it. A listener should be queued, and a module reconciles from the record's money. Of a refund `$from` equals the state.
 
 ## A record that is paid for
 
-The model implements `Payable` and uses `HasPayments` (`payments()`, `paidAmount()`: taken less refunds, without tests in production). It is paid when
-`paidAmount()` covers its total. `hata_payment_url($payment)` is the address of the page.
+The model implements `Payable` and uses `HasPayments` (`payments()`, `paidAmount()`: taken less refunds, without tests in production;
+`coveredAmount()`: that and what is held). `paymentAmount()` is the whole total, whatever was paid. The record is paid when `paidAmount()` covers it; there is something to
+pay while `coveredAmount()` does not. `hata_payment_url($payment)` is the address of the page.
 
 ## Providers
 
@@ -70,7 +78,7 @@ A `PaymentFailed` is a clear no; `unanswered: true` and any other exception mean
 `Hata\Testing\PaymentProviderContract` holds what every provider's test should check.
 
 **monobank** (`MonobankProvider`): hryvnia; invoices of a day, holds of nine days, part captures and refunds, receipt lines; notices are signed with a key that is
-fetched and kept 30 days. A test token goes with the test mode.
+fetched and kept 30 days. A test token goes with the test mode, or test money counts as real (the field says so).
 
 ## Addresses
 
@@ -81,6 +89,7 @@ Under `hata.payments.path` (`pay`, a reserved segment that may not equal `hata.f
 | `GET /pay/{token}` | the page (`hata::payments.page`, overridable) in the payment's language: sum, state, "Pay". Opening it starts nothing. Not indexed, not stored, no trackers |
 | `POST /pay/{token}` | starts; ten in ten minutes for a payment and for a visitor |
 | `GET /pay/{token}/return` | asks the service and shows the state; the query is never believed |
+| `POST /pay/{token}/return` | the same for a service that comes back by POST: outside `web` (no CSRF token, no session), nothing in it is believed; leads to the GET |
 | `POST /pay/notify/{key}` | notices, outside `web`: 403 not proven, 404 unknown, 413 over 64 KB, 503 "send it again" |
 | `/pay/test/…` | the test service's buttons; not in production |
 
@@ -122,7 +131,7 @@ payment, gateway, attempts, history, the people in it, the record), the gateways
 
 ## The check
 
-`hata:payments-check`, every five minutes: asks about open attempts, unconfirmed operations and holds past their end, 50 a run, the longest unasked first (younger than
+`hata:payments-check`, every five minutes: asks about open attempts (until a day after their end), cancelled ones that were opened (until their end), unconfirmed operations and holds past their end, 50 a run, the longest unasked first (younger than
 an hour at every run, else once an hour); and warns under the bell, once and with a link to the card, of a hold that ends within a day. It needs cron.
 
 ## The feature `payments`

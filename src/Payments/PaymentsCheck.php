@@ -149,13 +149,19 @@ final class PaymentsCheck
         $hourAgo = now()->subHour();
         $gaveUp = now()->subDays(self::GIVE_UP_DAYS);
 
-        // an open attempt: until a day after its end, as money may be told of late
+        // an open attempt: until a day after its end, as money may be told of late; a cancelled one until its end, as the
+        // buyer may still pay it where the provider did not withdraw it
         $attempts = fn (Builder $query) => $query->select('payment_id')->from((new PaymentAttempt)->getTable())
-            ->where('state', AttemptState::Pending)
             ->where('created_at', '<=', $noticeCame)
             ->where('created_at', '>=', $gaveUp)
             ->whereNotNull('next_step')
-            ->where(fn (Builder $query) => $query->whereNull('expires_at')->orWhere('expires_at', '>=', now()->subDay()));
+            ->where(fn (Builder $query) => $query
+                ->where(fn (Builder $query) => $query
+                    ->where('state', AttemptState::Pending)
+                    ->where(fn (Builder $query) => $query->whereNull('expires_at')->orWhere('expires_at', '>=', now()->subDay())))
+                ->orWhere(fn (Builder $query) => $query
+                    ->where('state', AttemptState::Cancelled)
+                    ->where(fn (Builder $query) => $query->whereNull('expires_at')->orWhere('expires_at', '>=', now()))));
 
         $hourly = fn (Builder $query) => $query->whereNull('checked_at')->orWhere('checked_at', '<=', $hourAgo);
 

@@ -5,16 +5,17 @@ namespace Hata\Payments;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * A record that can be paid for; it uses `HasPayments` too. A payment copies the sum, the currency, the description and
- * the language when it is made (`Cashier::request()`); the lines and the contacts are read when they are sent, and never
- * stored.
+ * A record that can be paid for; it uses `HasPayments` too. A payment copies the currency, the description and the
+ * language when it is made (`Cashier::request()`), and its sum is `paymentAmount()` less what is already paid or held;
+ * the lines and the contacts are read when they are sent, and never stored.
  *
  * @phpstan-require-extends Model
  */
 interface Payable
 {
     /**
-     * What is owed, in minor units.
+     * The record's whole total, in minor units, whatever was paid of it: `Cashier::request()` takes off what is paid or
+     * held.
      */
     public function paymentAmount(): int;
 
