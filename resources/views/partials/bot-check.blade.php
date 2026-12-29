@@ -8,7 +8,8 @@
 <script>
     (() => {
         const draw = (box) => {
-            if (box.hataDrawn) return;
+            // wire:navigate, or a form redrawn, may have taken the box away while the script was on its way
+            if (box.hataDrawn || ! box.isConnected) return;
             box.replaceChildren();
             box.hataDrawn = window.turnstile.render(box, {
                 ...JSON.parse(box.dataset.hataBotCheck),

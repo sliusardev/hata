@@ -49,3 +49,31 @@ it('asks for a new answer when the page tells it, only inside what told', functi
     // a render's number is its id: the second is the dialog's
     expect($page->script('resets'))->toBe([2]);
 });
+
+it('leaves a box alone that left the page while the script was on its way', function () {
+    Route::get('widget-late', fn () => Blade::render(<<<'BLADE'
+        <!DOCTYPE html>
+        <html lang="en">
+        <body>
+            {{-- stands for a script asked for and not here yet --}}
+            <script type="text/plain" data-hata-bot-check-api></script>
+            <form id="gone">{{ app(Hata\Contracts\BotCheck::class)->widget('order') }}</form>
+            <form id="stays">{{ app(Hata\Contracts\BotCheck::class)->widget('order') }}</form>
+        </body>
+        </html>
+        BLADE));
+
+    $page = visit('/widget-late')->assertPresent('#stays');
+    // a frame or two, for the observer to have asked for the script
+    $page->script('new Promise((done) => setTimeout(done, 500))');
+    $page->script(<<<'JS'
+        () => {
+            document.getElementById('gone').remove();
+            window.drawn = [];
+            window.turnstile = { render: (box) => drawn.push(box.closest('form')?.id ?? 'gone') };
+            document.querySelector('script[data-hata-bot-check-api]').dispatchEvent(new Event('load'));
+        }
+    JS);
+
+    expect($page->script('drawn'))->toBe(['stays']);
+});

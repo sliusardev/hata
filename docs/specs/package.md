@@ -103,6 +103,12 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.54.3 (the check's widget)
+
+To update: `composer update sliusardev/hata`. No migration, no permission, no new assets.
+
+- A widget of the check for robots whose box left the page while Cloudflare's script was on its way is not drawn.
+
 ### What changed for v0.54.2 (the check's widget)
 
 To update: `composer update sliusardev/hata`. No migration, no permission, no new assets.
