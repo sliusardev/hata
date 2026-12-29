@@ -222,11 +222,23 @@ return [
     ],
     'providers' => [
         'monobank' => 'monobank',
+        'wayforpay' => 'WayForPay',
+        'liqpay' => 'LiqPay',
         'test' => 'Test (takes no money)',
     ],
     'monobank' => [
         'token' => 'Token',
         'token_hint' => 'From the acquiring section of web.monobank.ua. For a test, the token from api.monobank.ua: switch the test mode on with it, or test money counts as real.',
+    ],
+    'wayforpay' => [
+        'merchant_account' => 'Merchant login',
+        'merchant_account_hint' => 'From the WayForPay cabinet. To try it out: test_merch_n1 with the secret key from WayForPay’s documents, and the test mode on.',
+        'secret_key' => 'Secret key',
+    ],
+    'liqpay' => [
+        'public_key' => 'Public key',
+        'public_key_hint' => 'From the business cabinet on liqpay.ua. Keys that begin with sandbox_ take no real money: switch the test mode on with them.',
+        'private_key' => 'Private key',
     ],
     'page' => [
         'title' => 'Payment',

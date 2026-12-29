@@ -560,7 +560,7 @@ final class Cashier
         foreach ($payment->attempts->where('state', AttemptState::Pending)->reverse() as $attempt) {
             $step = $attempt->nextStep();
 
-            if ($step !== null && $attempt->amount === $payment->amount && $attempt->isLive()) {
+            if ($step !== null && $attempt->amount === $payment->amount && $attempt->isLive() && $step->isReusable()) {
                 return [$payment, $attempt, $step];
             }
 

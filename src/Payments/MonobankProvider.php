@@ -207,7 +207,7 @@ final class MonobankProvider implements CancelsAttempts, ChecksSettings, HoldsPa
             'failure' => AttemptState::Failed,
             // also said of a hold nobody took in time
             'expired' => $attempt?->state === AttemptState::Held ? AttemptState::Released : AttemptState::Expired,
-            'reversed' => self::wasTaken($attempt) ? AttemptState::Paid : AttemptState::Released,
+            'reversed' => $attempt?->wasTaken() ? AttemptState::Paid : AttemptState::Released,
             default => null,
         };
 
@@ -232,14 +232,6 @@ final class MonobankProvider implements CancelsAttempts, ChecksSettings, HoldsPa
             at: self::moment($invoice),
             busy: $status === 'processing' || array_any(self::cancellations($invoice), fn (array $entry): bool => ($entry['status'] ?? null) === 'processing'),
         );
-    }
-
-    /**
-     * Whether money of a reversed invoice was taken before: a charge takes it at once, a hold only when captured.
-     */
-    private static function wasTaken(?PaymentAttempt $attempt): bool
-    {
-        return $attempt !== null && ($attempt->state === AttemptState::Paid || $attempt->payment->mode === PaymentMode::Charge);
     }
 
     /**

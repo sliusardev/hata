@@ -297,3 +297,40 @@ Each is what the builder chose where the design or the plan was silent or did no
   flagged is not marked again. One that was given up as "not done" and comes later is marked too. Nothing takes the flag off a payment that went back whole.
 - A cancelled attempt that was opened is asked about until its end.
 - `payments` is a panel's reserved id: `PanelPath` leaves out the routes named after the panel itself, so such a panel could have taken `/pay`.
+
+### v0.53.0, WayForPay (2026-12-29)
+
+Checked against the public test merchant (`test_merch_n1`), with no money paid:
+
+- `CHECK_STATUS` of an order that does not exist answers `transactionStatus: Declined` with `reasonCode` 1127: the code is read first. A wrong key answers 1113 alone.
+- An order nobody has paid yet is `InProcessing` (the documents write `inProcessing`), code 1131, both for `Purchase` in `SALE` and in `AUTH`.
+- `REMOVE_INVOICE` answers "Order Not Found" for an order made by `Purchase`, so the provider is no `CancelsAttempts`. A cancelled payment's page lives its day at
+  WayForPay, and money that comes is flagged `late`.
+- `behavior=offline` answers `{"url": …}`.
+
+Not yet seen, as it needs a paid order: the `amount` of `CHECK_STATUS` after a partial `SETTLE` (both readings give the captured sum), a partial `REFUND`, the fields of a
+real notice and how sums are written in its signature, the method of the return.
+
+### v0.53.0, LiqPay (2026-12-29)
+
+Built from the documents and the official SDKs, **not tried against LiqPay**: there are no `sandbox_` keys yet.
+
+- The documents' text says `sha3-256` and `version` 7, their code samples and the PHP and Python SDKs sign with SHA-1. SHA-1 and `version` 3 were taken.
+- Refunds of a part are not offered: the `status` answer names no refunded sum, so a part given back would be recorded as not done and offered again.
+- UAH, USD and EUR, not hryvnia alone as the table above has it.
+- No `CancelsAttempts`: the documents cancel invoices alone, not orders of the checkout.
+- No receipt lines: `rro_info` needs the goods' ids from LiqPay's own cabinet.
+
+To confirm with keys: that SHA-1 is accepted; whether an unpaid `order_id` may be posted twice; the answer for an unknown order; whether `status` names
+`refund_amount` (then `refundsPart()` may be true); whether a sandbox payment is `success` or a status of its own.
+
+### v0.53.0, fixes after the final review (2026-12-29)
+
+- `NextStep` got `reuseUntil` (the one change to the core): LiqPay's form goes stale after ten minutes, its order lives a day and is asked about as long.
+- WayForPay's answers are read without regard to case (its `REFUND` example writes `refunded`); a code that says the money is being moved is never a refusal, so a refund is
+  not offered twice. The unsigned `refundAmount` of a notice is ignored. The signature is also tried over the sum as written in the body.
+- An accepted refund that the answers do not show stays open, for both. The way out of one that never happened is the service's cabinet, whose notice settles it.
+- LiqPay's `wait_accept` and `wait_lc` are "paid": the money is taken; `try_again` is pending.
+
+Left as they are: a WayForPay `Declined` order that is paid after all is learnt from its notice alone (retried for four days), not from the check; a WayForPay start refused
+with a code is told as "no answer".

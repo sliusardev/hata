@@ -5,6 +5,8 @@ namespace Hata\Models;
 use Carbon\CarbonInterface;
 use Hata\Payments\AttemptState;
 use Hata\Payments\NextStep;
+use Hata\Payments\PaymentMode;
+use Hata\Payments\PaymentOperation;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\Unguarded;
@@ -139,6 +141,24 @@ class PaymentAttempt extends Model
     public function holdsMoney(): bool
     {
         return $this->state === AttemptState::Held || $this->refundable() > 0;
+    }
+
+    /**
+     * Whether money that a provider says went back was taken before: a charge takes it at once, a hold only when
+     * captured.
+     */
+    public function wasTaken(): bool
+    {
+        return $this->state === AttemptState::Paid || $this->payment->mode === PaymentMode::Charge;
+    }
+
+    /**
+     * Whether a refund of it was asked for and is not confirmed, as stored now.
+     */
+    public function awaitsRefund(): bool
+    {
+        return Payment::query()->whereKey($this->payment_id)
+            ->where('operation', PaymentOperation::Refund)->where('operation_attempt_id', $this->id)->exists();
     }
 
     public function refundable(): int

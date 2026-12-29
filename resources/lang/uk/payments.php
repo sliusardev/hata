@@ -222,11 +222,23 @@ return [
     ],
     'providers' => [
         'monobank' => 'monobank',
+        'wayforpay' => 'WayForPay',
+        'liqpay' => 'LiqPay',
         'test' => 'Тестовий (без грошей)',
     ],
     'monobank' => [
         'token' => 'Токен',
         'token_hint' => 'З розділу еквайрингу на web.monobank.ua. Для перевірки — токен з api.monobank.ua: разом із ним увімкніть тестовий режим, інакше тестові гроші вважатимуться справжніми.',
+    ],
+    'wayforpay' => [
+        'merchant_account' => 'Merchant login',
+        'merchant_account_hint' => 'З кабінету WayForPay. Щоб спробувати: test_merch_n1 із секретним ключем з документації WayForPay та ввімкненим тестовим режимом.',
+        'secret_key' => 'Secret key',
+    ],
+    'liqpay' => [
+        'public_key' => 'Public key',
+        'public_key_hint' => 'З бізнес-кабінету на liqpay.ua. Ключі, що починаються з sandbox_, не беруть справжніх грошей: увімкніть із ними тестовий режим.',
+        'private_key' => 'Private key',
     ],
     'page' => [
         'title' => 'Оплата',
