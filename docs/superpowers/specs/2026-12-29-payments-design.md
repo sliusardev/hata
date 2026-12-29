@@ -1,6 +1,7 @@
 # Online payments
 
-Status: approved by the owner 2026-12-29. Targets: Hata v0.52.0 and v0.53.0, then hata-shop.
+Status: approved by the owner 2026-12-29; widened the same day on their word: the core takes any payment service, and
+Stripe, PayPal and Paddle are in the order of work. Targets: Hata v0.52.0 to v0.54.0, then hata-shop.
 
 ## Why
 
@@ -30,17 +31,37 @@ Omnipay and Payum were not taken: one more layer over three small HTTP APIs.
 
 ### Provider
 
-A class registered as a channel is (`Hata::payments()->add(MyProvider::class)`, `hata:payment-provider` writes one):
+A class registered as a channel is (`Hata::payments()->add(MyProvider::class)`, `hata:payment-provider` writes one).
 
-- `type()`, `label()`, `schema()` (its keys, secrets as `password()` fields), `currencies()`;
-- `capabilities()`: `hold`, `partialCapture`, `partialRefund`, `receiptItems`, `holdDays`;
-- `start(attempt, settings)`: where to send the buyer, a URL or a form to post;
-- `notice(request, settings)`: checks the signature and says which attempt, what state, what amount; `acknowledge()` is
-  the answer the provider wants;
-- `status(attempt, settings)`;
-- `capture(amount)`, `release()`, `refund(amount)`, only as far as the capabilities say.
+**The core takes any payment service** (owner, 2026-12-29). A provider must do little, and says what else it can by the
+interfaces it implements. A new ability later is a new interface: no provider written before it changes.
 
-The admin and a module offer only what the capabilities say.
+Every provider: `type()`, `label()`, `schema()` (its keys, secrets as `password()` fields), `supports(currency)`,
+`start(attempt, settings)`, `status(attempt, settings)`.
+
+| Interface | For |
+|---|---|
+| `ReceivesNotices` | the provider calls us: `notice()` proves it is theirs (a signature, or asking their API), `acknowledge()` answers. Without it the state is asked for |
+| `CompletesOnReturn` | the money is taken only when our server says so after the buyer approves (PayPal) |
+| `HoldsPayments` | `capture()`, `release()`, how many days, whether a part may be taken |
+| `RefundsPayments` | `refund()`, whether in part; the answer may come days later, or be a refusal |
+| `CancelsAttempts` | an unpaid invoice is withdrawn |
+| `ChecksSettings` | "Check the connection" |
+| `TakesReceiptLines` | the goods are sent for a receipt |
+
+`start()` answers with one of: an address to go to, a form to post there, or **a view of the provider's own on our pay
+page** (a script widget such as Paddle's, a QR code, written instructions). So a service that fits no usual shape still
+fits.
+
+- A notice address is given with every attempt and is also shown on the connection, for services that want it typed into
+  their cabinet; a signing secret is then one of the keys.
+- An attempt keeps the provider's own references (`data`), which capture and refund may need.
+- Amounts are minor units by the currency's own number of decimals; a provider converts to what its API wants. A
+  currency the provider does not support: it is not offered for that payment.
+- A provider that adds tax on top (Paddle) reports the price we asked for as the amount, and the charged total beside it.
+- A shared contract test that any provider, also a package's, runs against itself.
+
+The admin and a module offer only what a provider can do.
 
 ### Connections
 
@@ -142,9 +163,23 @@ When the money is taken is a setting of the method:
 
 ## Order of work
 
+Each release has its own plan, written after the one before it is out.
+
 1. v0.52.0: the core, monobank, the test provider.
-2. v0.53.0: WayForPay, LiqPay (they prove the interface holds two other shapes: a signed form, a signed answer).
-3. hata-shop.
+2. v0.53.0: WayForPay, LiqPay.
+3. v0.54.0: Stripe, PayPal, Paddle.
+4. hata-shop (it may start after v0.52.0).
+
+### Who each one is for
+
+| Provider | Limit (official pages, 2026-12-29) |
+|---|---|
+| monobank, WayForPay, LiqPay | Ukrainian sellers; hryvnia |
+| Stripe | Ukraine is not among the countries on `stripe.com/global`: a company elsewhere is needed |
+| PayPal | no hryvnia among its currencies; whether a Ukrainian business may receive is not yet confirmed |
+| Paddle | **no physical goods, no human services apart from software** ([its help article](https://www.paddle.com/help/start/intro-to-paddle/what-am-i-not-allowed-to-sell-on-paddle)); for digital products only. It is the seller of record and counts tax |
+
+The shop offers a gateway only for a currency it supports; Paddle's connection says it is for digital products.
 
 ## Provider facts (official pages, read 2026-12-29; check again while building)
 
