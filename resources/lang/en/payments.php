@@ -226,6 +226,7 @@ return [
         'liqpay' => 'LiqPay',
         'stripe' => 'Stripe',
         'paypal' => 'PayPal',
+        'paddle' => 'Paddle (digital goods only)',
         'test' => 'Test (takes no money)',
     ],
     'monobank' => [
@@ -254,6 +255,25 @@ return [
         'client_secret' => 'Secret',
         'webhook_id' => 'Webhook ID',
         'webhook_id_hint' => 'Add the address for notices to the same app, with the events CHECKOUT.ORDER.*, PAYMENT.CAPTURE.* and PAYMENT.AUTHORIZATION.*, then paste here the ID PayPal shows for it. Without it notices are refused.',
+    ],
+    'paddle' => [
+        'api_key' => 'API key',
+        'api_key_hint' => 'From Developer tools → Authentication in Paddle. A sandbox key takes no real money: switch the test mode on with it.',
+        'client_token' => 'Client-side token',
+        'client_token_hint' => 'From the same page; the payment page gives it to Paddle’s checkout.',
+        'webhook_secret' => 'Secret key of the notifications',
+        'webhook_secret_hint' => 'Add the address for notices in Paddle (Developer tools → Notifications) with the transaction.* and adjustment.* events, then paste here its secret key. Without it notices are refused.',
+        'tax_category' => 'What is sold',
+        'tax_category_hint' => 'Paddle counts the tax by it, inside the price. In Paddle set the default payment link and have your domain approved, or no payment opens.',
+        'categories' => [
+            'digital-goods' => 'Digital goods',
+            'saas' => 'Software as a service',
+            'ebooks' => 'E-books',
+            'software-programming-services' => 'Software programming services',
+            'website-hosting' => 'Website hosting',
+            'training-services' => 'Training services',
+            'standard' => 'Standard digital goods',
+        ],
     ],
     'page' => [
         'title' => 'Payment',

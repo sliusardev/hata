@@ -357,3 +357,14 @@ Built from developer.paypal.com, **not tried against PayPal**: there is no sandb
 
 To confirm with keys: how long an order may be approved; where `GET` lists refunds and captures of an authorization; `custom_id` on captures and refunds; the event names to
 tick; whether a Ukrainian business may receive money.
+
+### v0.54.0, Paddle (2026-12-29)
+
+Built from developer.paddle.com, **not tried against Paddle**: there is no sandbox account yet.
+
+- The tax is inside the price (`tax_mode: internal`), not on top as the table above had it: the buyer pays the sum on our page.
+- The captured sum is the price asked for; `grand_total` is kept as what the buyer paid. A refunded sum is never more than the price.
+- The checkout's languages have no `uk`: none is sent for it.
+- A notice that comes before `start()` has stored the transaction takes its id from the event.
+
+To confirm with keys: the shape of `details.line_items` and `items` in the answer; whether a transaction without a customer opens in Checkout; the minimum of each currency.

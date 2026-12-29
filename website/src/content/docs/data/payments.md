@@ -1,6 +1,6 @@
 ---
 title: Online payments
-description: Take money online for any record of your site, or by a link you send, through monobank, WayForPay, LiqPay, Stripe, PayPal or a service of your own.
+description: Take money online for any record of your site, or by a link you send, through monobank, WayForPay, LiqPay, Stripe, PayPal, Paddle or a service of your own.
 ---
 
 A customer pays on the payment service's own page, and Hata keeps what was paid, held and refunded. No card data passes through
@@ -18,6 +18,7 @@ connection". The keys are stored encrypted and never shown again.
 | LiqPay | the public and the private key from the business cabinet; UAH, USD, EUR |
 | Stripe | the secret key, and the signing secret of the webhook you add there; no holds longer than seven days |
 | PayPal | the Client ID and Secret of an app, and the Webhook ID; no hryvnia |
+| Paddle | an API key and a client-side token; **digital goods only** |
 | Test | nothing: its page has "Pay" and "Refuse" buttons. Not available in production |
 
 monobank is new and has not yet been run against monobank itself: make a test payment and a refund before you take real
@@ -43,6 +44,11 @@ For PayPal, create an app on developer.paypal.com, add the gateway's address for
 `PAYMENT.AUTHORIZATION.*`, and save the Webhook ID in the gateway. With a sandbox app's keys switch the test mode on: the site then calls PayPal's sandbox. The money is
 taken when the buyer comes back to your site, so an order you cancelled or changed meanwhile is never charged. It is new and has not yet been run against PayPal
 itself: make a test payment and a refund with sandbox keys first, and check that PayPal lets your business receive money.
+
+Paddle sells in its own name (a merchant of record) and takes digital goods only. Add the gateway's address for notices in Developer tools → Notifications with the
+`transaction.*` and `adjustment.*` events, save its secret key in the gateway, and in Paddle set the default payment link and have your domain approved. The buyer pays
+in Paddle's window on your payment page, exactly the sum they saw: the tax is inside it. Paddle reviews refunds, so one stays "not confirmed" until it approves. With
+sandbox keys switch the test mode on. It is new and has not yet been run against Paddle itself: make a test payment and a refund in the sandbox first.
 
 Roles need the new permissions: run `php artisan hata:permissions-sync`, then tick them. "View payments" shows the list, "Create payments, capture,
 release and refund money" moves money, and the gateways have permissions of their own.

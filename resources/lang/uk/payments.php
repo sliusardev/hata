@@ -226,6 +226,7 @@ return [
         'liqpay' => 'LiqPay',
         'stripe' => 'Stripe',
         'paypal' => 'PayPal',
+        'paddle' => 'Paddle (лише цифрові товари)',
         'test' => 'Тестовий (без грошей)',
     ],
     'monobank' => [
@@ -254,6 +255,25 @@ return [
         'client_secret' => 'Secret',
         'webhook_id' => 'Webhook ID',
         'webhook_id_hint' => 'Додайте адресу для сповіщень у той самий застосунок із подіями CHECKOUT.ORDER.*, PAYMENT.CAPTURE.* і PAYMENT.AUTHORIZATION.*, а показаний PayPal ідентифікатор вставте сюди. Без нього сповіщення відхиляються.',
+    ],
+    'paddle' => [
+        'api_key' => 'API key',
+        'api_key_hint' => 'З Developer tools → Authentication у Paddle. Ключ sandbox не бере справжніх грошей: увімкніть із ним тестовий режим.',
+        'client_token' => 'Client-side token',
+        'client_token_hint' => 'З тієї самої сторінки; сторінка оплати передає його у вікно Paddle.',
+        'webhook_secret' => 'Секретний ключ сповіщень',
+        'webhook_secret_hint' => 'Додайте адресу для сповіщень у Paddle (Developer tools → Notifications) з подіями transaction.* та adjustment.*, а її секретний ключ вставте сюди. Без нього сповіщення відхиляються.',
+        'tax_category' => 'Що продається',
+        'tax_category_hint' => 'За цим Paddle рахує податок, уже включений у ціну. У Paddle задайте default payment link і підтвердьте свій домен, інакше оплата не відкриється.',
+        'categories' => [
+            'digital-goods' => 'Цифрові товари',
+            'saas' => 'Програма як послуга',
+            'ebooks' => 'Електронні книги',
+            'software-programming-services' => 'Послуги програмування',
+            'website-hosting' => 'Хостинг сайтів',
+            'training-services' => 'Навчання',
+            'standard' => 'Звичайні цифрові товари',
+        ],
     ],
     'page' => [
         'title' => 'Оплата',

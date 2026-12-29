@@ -4,7 +4,7 @@
 > `website/src/content/docs/data/payments.md`.
 
 Any record of a site, or a payment made by hand in the admin, is paid for online (`Hata\Payments`). A payment service is one class;
-nothing outside it names a service. Hata has monobank, WayForPay, LiqPay, Stripe and PayPal, and outside production a test service that takes no money.
+nothing outside it names a service. Hata has monobank, WayForPay, LiqPay, Stripe, PayPal and Paddle, and outside production a test service that takes no money.
 
 ## Data
 
@@ -109,6 +109,13 @@ PayPal guarantees; part captures and refunds. It withdraws no order, sends no re
 calls the sandbox. The access token is kept in the cache until shortly before it ends. A notice is verified by PayPal itself (the event sent back byte for byte, with
 the webhook id); without that id notices are refused. It is matched by `custom_id`, else by the order. A `PENDING` refund leaves the operation open. A `sandbox` app's keys go
 with the test mode.
+
+**Paddle** (`PaddleProvider`; not yet tried against Paddle with keys): a merchant of record for **digital goods only**. A transaction of a day with one price of the
+sum, the tax inside it (`tax_mode: internal`), its tax category a setting; paid in Paddle.js on the payment's page (`hata::payments.paddle`), which gets the client-side
+token and no key. No holds, no receipt lines; `cancel()` cancels the transaction; refunds whole or a part (`adjustments`), counted once `approved`, open while
+`pending_approval`; chargebacks count as refunds. A key or token of the other environment (`_sdbx_`/`test_` against `_live_`/`live_`) is refused before any call. A
+notice is proven by `Paddle-Signature` (HMAC-SHA256, five minutes) and only says that something changed. The checkout has no Ukrainian: the browser's language is
+taken. Paddle wants the default payment link set and the domain approved.
 
 ## Addresses
 
