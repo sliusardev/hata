@@ -135,13 +135,15 @@ return [
         |--------------------------------------------------------------------------
         |
         | Ids of the media library files chosen as the light and dark theme logos
-        | in the site settings. Null means the default Hata mark.
+        | in the site settings. Null means the default Hata mark. With hide_name
+        | the panel shows such a logo alone, without the name beside it.
         |
         */
 
         'logo' => [
             'light' => null,
             'dark' => null,
+            'hide_name' => false,
         ],
 
         /*

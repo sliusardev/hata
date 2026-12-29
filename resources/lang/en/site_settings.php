@@ -234,6 +234,8 @@ return [
         'dark' => 'Dark theme',
         'default' => 'Default logo',
         'uses_other' => 'Uses the other theme’s logo',
+        'hide_name' => 'Show the logo without the site name',
+        'hide_name_hint' => 'In the admin panel and on the account pages. Without a logo of your own the name stays.',
         'missing' => 'The logo file is missing.',
         'remove_missing' => 'Remove',
         'removed' => 'Logo removed.',

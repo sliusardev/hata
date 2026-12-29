@@ -104,6 +104,10 @@ final class AppearanceSettingsPage extends SettingsPage
                 Placeholder::make('logo_preview_dark')->label('hata::site_settings.logo.dark')->blade('hata::partials.admin.settings.logo-preview'),
                 $this->logoField('light'),
                 $this->logoField('dark'),
+                Toggle::make('logo_hide_name')
+                    ->label('hata::site_settings.logo.hide_name')
+                    ->helperText('hata::site_settings.logo.hide_name_hint')
+                    ->columnSpan('full'),
                 Placeholder::make('logo_requirements')->blade('hata::partials.admin.settings.logo-requirements')->columnSpan('full'),
             ]),
             Section::make('hata::site_settings.auth.heading')->description('hata::site_settings.auth.description')->schema([
