@@ -58,15 +58,32 @@ the buyer's email and phone, the address to come back to.
 - `payment_attempts`: each try at a provider: connection, our unique reference, the provider's id, state, expiry, test.
 - `payment_events`: history: what, how much, who, the provider's code. No card data, no keys.
 
-States: `pending` → `held` → `paid`; `released`, `failed`, `cancelled`; refunds are `refunded_amount` on a paid one. A
-state only moves forward, whatever order notices come in.
+Two sets of states (*my call* marks what the owner has not discussed):
+
+- **Attempt:** `pending` → `held` → `paid`; `released`, `failed`, `expired`, `cancelled`.
+- **Payment:** `pending` → `held` → `paid`; `released`, `cancelled`. A declined or expired attempt leaves the payment
+  `pending`. Refunds are `refunded_amount` on a paid one.
+
+A state moves forward only, whatever order notices come in, with one exception: **a verified success is always
+recorded**, also after `cancelled`, `failed` or `expired`, and flagged for a refund.
+
+- The connection and the mode are fixed when a payment is created; the buyer picks no provider on its page.
+  A connection with payments cannot be deleted; switched off, it starts no attempts and still takes notices and refunds.
+- Each attempt keeps its own amount; a notice is checked against it. When the sum owed changes, a `pending` payment
+  follows it and its open attempts are cancelled, at the provider where it can. Money taken on an old one is recorded
+  and the difference shown.
+- A record is paid when its payments, less refunds, cover its total.
+- A payment outlives its record and stores no buyer contacts, so erasing a buyer or a record leaves the money's history.
+  The history keeps the record's description (an order's number).
 
 A record hears of changes by the event `PaymentChanged`, raised once per change, after the transaction.
 
 ### Addresses
 
-- `/pay/{token}`: the page of one payment, permanent. It starts a fresh attempt when visited, so a link sent in a letter
-  does not expire with the provider's invoice. Paid, held or cancelled: it says so and starts nothing.
+- `/pay/{token}`: the page of one payment, permanent: the sum and a "Pay" button (*my call*: link previews and mail
+  scanners open addresses, so opening creates nothing). The button reuses a live attempt of the same amount, else starts
+  one, so a link does not expire with the provider's invoice. Paid, held, released or cancelled: it says so. Checkout may
+  send the buyer to the provider straight away.
 - `/pay/{token}/return`: asks the provider, shows the state, leads back to the record. Never trusts the query.
 - `POST /pay/notify/{connection}`: the providers' notices, without the `web` middleware.
 
@@ -75,14 +92,21 @@ A record hears of changes by the event `PaymentChanged`, raised once per change,
 1. The signature is checked; a wrong one changes nothing.
 2. The amount and the currency must equal ours; otherwise the payment is flagged for a person, not marked paid.
 3. The row is locked; a repeated notice changes nothing.
-4. `hata:payments-check` (scheduled) asks the provider about attempts still pending, for lost notices, up to their expiry.
+4. `hata:payments-check` (scheduled) asks the provider about pending attempts, holds near or past their end, and captures
+   and refunds left unanswered. `status()` gives the state and the captured and refunded sums, so what was done in the
+   provider's own cabinet is learnt from notices, this command and "Ask the provider". A chargeback is only flagged.
 5. A second success for one payment (two tabs) is recorded and flagged "paid twice" for a refund.
 6. Capture and refund are written as started before the call, so an unanswered one is checked, never blindly repeated.
 7. Starting attempts is rate-limited.
 
-A test-mode payment is marked so everywhere.
+A test-mode payment is marked so everywhere. **In production** a connection in test mode is offered only to who may edit
+payment gateways, and its payments never count as money received (*my call*).
 
 ### Admin
+
+Receipt lines carry name, quantity, unit price, sum, SKU and an optional tax code; `capture()` and `refund()` take
+them optionally. "Send lines for a receipt" is a switch of the connection, for providers that can. A difference goes as
+one line, "Additional payment for order N".
 
 "Payments" (read-only list and card with the history): "Capture", "Release", "Refund" (amount, confirmation), "Ask the
 provider". Permissions `payments.view`, `payments.manage` (moves money), `payment-gateways.*`. A warning a day before a
@@ -101,6 +125,16 @@ When the money is taken is a setting of the method:
 
 - An order is stored before payment and never lost if the buyer leaves; it shows "awaiting payment", "held", "paid".
 - The thank-you page, the letter and the account have "Pay".
+- **Capture and release** (*my call*): any move of a `new` order to a working status captures the smaller of the held sum
+  and the total; any move to `cancelled` releases. The provider is called before the status changes and outside the
+  locked transaction. A refusal leaves the status and shows why; no answer leaves the order with "capture being checked",
+  and the check command finishes it. Cancelling also cancels open attempts.
+- **Who** (*my call*): the permission to change orders is enough for capture and release that come with a status; the
+  person is recorded. Refunds and capture or release by hand need `payments.manage`.
+- **Messages** (*my call*): the team's message goes at placement as now, saying "awaiting payment", plus a new "payment
+  received". A new buyer's letter "Pay for the order" is on by default, unlike other buyer letters: without it "After
+  confirmation" does nothing. Email stays optional; without one the manager is told to copy the link.
+- Unpaid orders are never cancelled by themselves. An order that looks like spam gets no payment link until confirmed.
 - Goods changed after money was taken or held: the order shows the difference. A smaller total: capture less, or refund.
   A larger one: a second payment link for the difference. Nothing moves money by itself except capture on "Confirm" and
   release on "Cancel".
