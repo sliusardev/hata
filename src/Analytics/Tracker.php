@@ -31,6 +31,7 @@ final readonly class Tracker implements Entry
         public array $cookies = [],
         public int $order = 100,
         public string|Closure|null $permission = null,
+        public string|Closure|null $event = null,
     ) {}
 
     /**
@@ -70,6 +71,17 @@ final readonly class Tracker implements Entry
     }
 
     /**
+     * How an event of the page (`window.hataTrack(name, data)`) reaches it: a JavaScript `function (name, data) {…}`,
+     * run only once the tracker is loaded; null, also from the closure, for a tracker that takes none.
+     *
+     * @param  string|(Closure(): ?string)|null  $code
+     */
+    public function event(string|Closure|null $code): self
+    {
+        return $this->with(event: $code);
+    }
+
+    /**
      * The cookies it sets on the site's own domain, removed when a visitor refuses; `*` at the end stands for any ending.
      *
      * @param  list<string>  $cookies
@@ -95,6 +107,11 @@ final readonly class Tracker implements Entry
     public function startCode(): ?string
     {
         return self::text($this->start);
+    }
+
+    public function eventCode(): ?string
+    {
+        return self::text($this->event);
     }
 
     public function isOn(): bool

@@ -159,3 +159,49 @@ it('works in a theme that goes from page to page with wire:navigate', function (
     $page->click('[data-hata-consent-accept]');
     $this->waitUntil($page, STARTED.' === "first" && '.$banners.' === 0');
 });
+
+const RECORDED = '(window.recorded || []).join()';
+
+function recorder(string $key, ?string $body = null): Tracker
+{
+    return counter($key)->event($body ?? "function(name,data){window.recorded=[...(window.recorded||[]),'{$key}:'+name+':'+data.value];}");
+}
+
+it('keeps the events of a page until the yes, then sends each once, those of a broken tracker aside', function () {
+    Hata::trackers()->add(recorder('broken', 'function(){throw new Error("no")}')->order(1))->add(recorder('second'));
+
+    $page = visit('/about')->assertNoJavaScriptErrors();
+    $this->waitUntil($page, BANNER_OPEN);
+    $page->script('window.hataTrack("view_item", { value: 1 }); window.hataTrack("add_to_cart", { value: 2 })');
+    expect($page->script(RECORDED))->toBe('');
+
+    $page->click('[data-hata-consent-accept]');
+    $this->waitUntil($page, RECORDED.' === "second:view_item:1,second:add_to_cart:2"');
+
+    $page->script('window.hataTrack("purchase", { value: 3 })');
+    expect($page->script(RECORDED))->toBe('second:view_item:1,second:add_to_cart:2,second:purchase:3');
+});
+
+it('sends no event after a no', function () {
+    Hata::trackers()->add(recorder('second'));
+
+    $page = visit('/about')->assertNoJavaScriptErrors();
+    $this->waitUntil($page, BANNER_OPEN);
+    $page->script('window.hataTrack("view_item", { value: 1 })');
+    $page->click('[data-hata-consent-refuse]');
+    $page->script('window.hataTrack("add_to_cart", { value: 2 })');
+    usleep(200_000);
+
+    expect($page->script(RECORDED))->toBe('');
+});
+
+it('sends events at once when the site does not ask', function () {
+    config(['hata.analytics.consent' => false]);
+    Hata::trackers()->add(recorder('second'));
+
+    $page = visit('/about')->assertNoJavaScriptErrors();
+    $this->waitUntil($page, STARTED.' !== ""');
+    $page->script('window.hataTrack("view_item", { value: 1 })');
+
+    expect($page->script(RECORDED))->toBe('second:view_item:1');
+});

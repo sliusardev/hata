@@ -43,7 +43,7 @@ final readonly class SiteAnalytics
      * What the script reads.
      *
      * @param  list<Tracker>  $trackers
-     * @return array{ask: bool, trackers: list<array{key: string, script: string|null, start: string|null, cookies: list<string>}>}
+     * @return array{ask: bool, trackers: list<array{key: string, script: string|null, start: string|null, event: string|null, cookies: list<string>}>}
      */
     public function data(array $trackers): array
     {
@@ -53,6 +53,7 @@ final readonly class SiteAnalytics
                 'key' => $tracker->key,
                 'script' => $tracker->scriptUrl(),
                 'start' => $tracker->startCode(),
+                'event' => $tracker->eventCode(),
                 'cookies' => $tracker->cookies,
             ], $trackers),
         ];

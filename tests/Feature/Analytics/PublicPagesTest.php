@@ -35,7 +35,7 @@ function trackersOf(string $html): ?array
 }
 
 it('prints nothing without a tracker', function () {
-    $this->get('/about')->assertOk()->assertDontSee('hata-trackers', false)->assertDontSee('hata-consent', false)->assertDontSee('assets/consent', false);
+    $this->get('/about')->assertOk()->assertDontSee('hata-trackers', false)->assertDontSee('hata-consent', false)->assertDontSee('hataTrack', false)->assertDontSee('assets/consent', false);
 });
 
 it('hands the trackers to the browser and asks, loading nothing itself', function () {
@@ -49,6 +49,20 @@ it('hands the trackers to the browser and asks, loading nothing itself', functio
         ->and(array_column($data['trackers'], 'script'))->toBe(['https://www.googletagmanager.com/gtag/js?id=G-AB12CD34EF', 'https://www.googletagmanager.com/gtm.js?id=GTM-AB12CD3', 'https://connect.facebook.net/en_US/fbevents.js'])
         ->and($data['trackers'][0]['start'])->toContain("gtag('consent','update'", "gtag('config','G-AB12CD34EF')")
         ->and($html)->not->toMatch('~<script[^>]+src="https://(www\.googletagmanager|connect\.facebook)~');
+});
+
+it('prints a place for events before the script and each tracker\'s way of sending them', function () {
+    config(['hata.analytics.google' => 'G-AB12CD34EF', 'hata.analytics.gtm' => 'GTM-AB12CD3', 'hata.analytics.meta' => '1234567890']);
+    Hata::trackers()->add(Tracker::make('own')->script('https://own.invalid/tag.js'));
+
+    $html = $this->get('/about')->assertOk()->getContent();
+    $events = array_column(trackersOf($html)['trackers'], 'event', 'key');
+
+    expect(strpos($html, 'window.hataTrack=window.hataTrack||'))->toBeLessThan(strpos($html, 'assets/consent'))
+        ->and($events['google-analytics'])->toContain("gtag('event'")
+        ->and($events['google-tag-manager'])->toContain('ecommerce')
+        ->and($events['meta-pixel'])->toContain('InitiateCheckout')
+        ->and($events['own'])->toBeNull();
 });
 
 it('says nothing about consent when the site does not ask', function () {
@@ -120,7 +134,7 @@ it('loads a tracker added in code, and escapes its code in the page', function (
 
     $data = trackersOf($this->get('/about')->assertOk()->getContent());
 
-    expect($data['trackers'])->toBe([['key' => 'clarity', 'script' => 'https://www.clarity.ms/tag/abc', 'start' => 'var a="</script><b>&";', 'cookies' => ['_clck']]]);
+    expect($data['trackers'])->toBe([['key' => 'clarity', 'script' => 'https://www.clarity.ms/tag/abc', 'start' => 'var a="</script><b>&";', 'event' => null, 'cookies' => ['_clck']]]);
 });
 
 it('refuses a script that is not https', function () {
