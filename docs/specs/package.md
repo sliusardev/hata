@@ -103,6 +103,16 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.54.5 (Laravel 13.50.0, openspout)
+
+To update: `composer update sliusardev/hata --with-all-dependencies`, then `php artisan view:clear`. No migration, no
+permission, no new assets.
+
+- On Laravel 13.50.0, pages of the admin failed with "Call to undefined function" until their views were compiled: the
+  compiler remembered paths of the folder Blaze folds components in. Hata stops it remembering them on that version
+  alone; Laravel fixes it itself ([laravel/framework#63273](https://github.com/laravel/framework/pull/63273)).
+- Hata now needs openspout 5.21 or newer (a crafted XLSX file took very long to read).
+
 ### What changed for v0.54.4 (security updates of packages)
 
 To update: `composer update sliusardev/hata --with-all-dependencies`, then check `composer audit`. No migration, no

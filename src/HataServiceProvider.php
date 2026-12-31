@@ -189,6 +189,7 @@ use Hata\Support\Seo\PageMeta;
 use Hata\Support\Seo\Sitemap;
 use Hata\Support\Settings\SiteSettings;
 use Hata\Support\Translation\VendorTranslations;
+use Hata\Support\View\ForgetfulPaths;
 use Hata\Themes\ThemeErrorPages;
 use Hata\Themes\ThemeRepository;
 use Hata\Themes\Themes;
@@ -231,6 +232,7 @@ use Illuminate\View\Compilers\BladeCompiler;
 use InvalidArgumentException;
 use Laravel\Fortify\Features;
 use Livewire\Livewire;
+use ReflectionProperty;
 use Spatie\Permission\PermissionRegistrar;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -286,6 +288,7 @@ class HataServiceProvider extends ServiceProvider
     public function register(): void
     {
         HataConfig::apply($this->app, $this->app->make('config'));
+        $this->forgetCompiledViewPaths();
 
         $this->mergeSpatiePermissionDefaults();
         $this->configurePackages();
@@ -1051,6 +1054,17 @@ class HataServiceProvider extends ServiceProvider
         Lang::handleMissingKeysUsing(
             fn (string $key, array $replace, ?string $locale): ?string => VendorTranslations::translate($key, $replace, $locale),
         );
+    }
+
+    private function forgetCompiledViewPaths(): void
+    {
+        if ($this->app->version() !== '13.50.0') {
+            return;
+        }
+
+        $this->callAfterResolving('blade.compiler', function (BladeCompiler $blade): void {
+            (new ReflectionProperty($blade, 'compiledPaths'))->setValue($blade, new ForgetfulPaths);
+        });
     }
 
     /**
