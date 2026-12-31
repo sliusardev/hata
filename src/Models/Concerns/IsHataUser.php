@@ -5,10 +5,13 @@ namespace Hata\Models\Concerns;
 use Hata\Contracts\HataUser;
 use Hata\Enums\SystemRole;
 use Hata\Models\SignUp;
+use Hata\Security\Impersonation;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Support\Str;
 use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
+use Laravel\Passkeys\Passkeys;
 use Spatie\Permission\Traits\HasRoles;
 
 /**
@@ -36,6 +39,19 @@ trait IsHataUser
      * Eloquent's own initializers (the model's traits come first), so the host's `#[Fillable]`, `#[Guarded]` and
      * `#[Unguarded]` are already applied.
      */
+    /**
+     * Who is signed in as this user changes neither how they sign in nor whether the account is there, whatever form of
+     * Hata's or a package's asks.
+     */
+    public static function bootIsHataUser(): void
+    {
+        static::updating(fn (self $user) => app(Impersonation::class)->protect($user, array_keys($user->getDirty())));
+        static::deleting(fn (self $user) => app(Impersonation::class)->protect($user, null));
+
+        Passkeys::passkeyModel()::saving(fn (Model $passkey) => app(Impersonation::class)->refuse());
+        Passkeys::passkeyModel()::deleting(fn (Model $passkey) => app(Impersonation::class)->refuse());
+    }
+
     public function initializeIsHataUser(): void
     {
         // Only a host that lists its fillable columns, or guards everything, gets Hata's columns added to that list. A

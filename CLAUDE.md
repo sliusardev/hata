@@ -182,6 +182,7 @@ name to this index, in the same commit.
 143. The sign-in pages speak the site's languages, and a user without a panel goes where the site says
 144. Online payments are in Hata's core, one class a service, and one writer
 145. The installer writes a `deploy.sh`, and it is the site's file
+146. Signing in as another user: the whole site open, the account's security closed
 
 ## Conventions
 

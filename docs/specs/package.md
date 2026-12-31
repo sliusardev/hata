@@ -105,6 +105,13 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.56.0 (sign in as a user)
+
+To update: `composer update sliusardev/hata`, then `php artisan hata:permissions-sync`. No migration, no new assets.
+
+- A new permission `users.impersonate`, reserved: only a super admin has it until it is ticked for a role
+  ([users](users.md), "Sign in as a user").
+
 ### What changed for v0.55.0 (the deploy script)
 
 To update: `composer update sliusardev/hata`. No migration, no permission, no new assets.

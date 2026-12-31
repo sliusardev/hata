@@ -128,3 +128,16 @@ The site must know the proxy, or every visitor has its address: the limits then 
 | `php artisan hata:mail-pause` | pause the mail |
 | `php artisan hata:mail-resume` | resume it; `--drop=VerifyEmail` deletes a kind instead of sending it |
 | `php artisan hata:unblock 203.0.113.7` | let an address in again, also when it is yours |
+
+## Sign in as a user
+
+To see what a person sees, open "Users", the row's "⋮" and choose "Sign in". You are then that user, on the site and in
+the panels, with a bar at the bottom of every page and its "Return" button.
+
+- Only a super admin has this until the permission "Sign in as a user" is ticked for a role. It never signs in as a super
+  admin or as somebody with more rights than yours.
+- What you do there is real and in that person's name: an order, a message, its letters.
+- Their password, email, two-factor, passkeys and the account itself cannot be changed meanwhile.
+- The security events keep who signed in as whom, and when.
+
+After an update to 0.56 run `php artisan hata:permissions-sync`.

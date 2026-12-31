@@ -22,6 +22,8 @@ enum SecurityEventType: string
     case AddressBlocked = 'address_blocked';
     case AddressUnblocked = 'address_unblocked';
     case AccountsDeleted = 'accounts_deleted';
+    case ImpersonationStarted = 'impersonation_started';
+    case ImpersonationEnded = 'impersonation_ended';
 
     /**
      * The name in the current language.
