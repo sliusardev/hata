@@ -105,6 +105,11 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.57.1 (security update)
+
+No migration, no permission, no new assets. A site keeps its own lock, so it updates the package itself:
+`composer update spomky-labs/cbor-php` (3.5.2, under the passkeys of Fortify).
+
 ### What changed for v0.57.0 (events of a page)
 
 To update: `composer update sliusardev/hata`. No migration, no permission; new assets.
