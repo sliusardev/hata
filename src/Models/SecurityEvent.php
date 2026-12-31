@@ -77,6 +77,7 @@ class SecurityEvent extends Model implements Deliverable
     public function details(): ?string
     {
         return match (true) {
+            isset($this->data['as']) => (string) __('hata::security.events_page.impersonated', ['name' => (string) $this->data['as']]),
             isset($this->data['count']) => trans_choice('hata::security.events_page.accounts', (int) $this->data['count']),
             isset($this->data['deleted']) => trans_choice('hata::security.events_page.letters', (int) $this->data['deleted']),
             default => null,

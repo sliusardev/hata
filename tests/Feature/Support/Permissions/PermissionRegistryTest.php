@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Lang;
 test('it loads the permissions from the configuration, the content types, the resources and the pages', function () {
     expect(app(PermissionRegistry::class)->groups())->toBe([
         'admin' => ['admin.access'],
-        'users' => ['users.view', 'users.create', 'users.edit', 'users.delete'],
+        'users' => ['users.view', 'users.create', 'users.edit', 'users.delete', 'users.impersonate'],
         'roles' => ['roles.view', 'roles.create', 'roles.edit', 'roles.delete'],
         'media' => ['media.view', 'media.upload', 'media.edit', 'media.delete'],
         'forms' => ['forms.view', 'forms.create', 'forms.edit', 'forms.delete'],

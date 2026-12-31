@@ -18,6 +18,7 @@ use Hata\Http\Middleware\LookUpContent;
 use Hata\Inbox\FormsPath;
 use Hata\Panels\Panels;
 use Hata\Payments\PaymentsPath;
+use Hata\Security\Impersonation;
 use Hata\Support\Content\ContentRouter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -51,6 +52,16 @@ Route::middleware(['auth', 'verified', 'signed'])->group(function () {
     Route::get('exports/{token}', [ExportController::class, 'show'])->where('token', '[A-Za-z0-9]{40}')->name('exports.show');
     Route::get('exports/files/{file}', [ExportController::class, 'file'])->where('file', '[0-9A-Za-z]{26}\.(xlsx|csv)')->name('exports.file');
 });
+
+/*
+| Back from being signed in as another user (`Hata\Security\Impersonation`); 404 for anybody else.
+*/
+Route::post('impersonation/leave', function (Impersonation $impersonation) {
+    abort_unless($impersonation->active(), 404);
+    $impersonation->leave();
+
+    return redirect()->route('dashboard');
+})->middleware('auth')->name('impersonation.leave');
 
 /*
 | Fortify's notice page also corrects a mistyped address, before it was confirmed.

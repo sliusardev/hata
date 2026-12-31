@@ -15,6 +15,7 @@ use Hata\Forms\Components\TextInput;
 use Hata\Forms\Components\Toggle;
 use Hata\Hata;
 use Hata\Models\Role;
+use Hata\Security\Impersonation;
 use Hata\Support\Admin\Forms\FormContext;
 use Hata\Support\Localization\ContentLocales;
 use Hata\Support\Localization\LanguageCatalog;
@@ -201,12 +202,34 @@ class UserResource extends Resource
 
     public function recordActions(): array
     {
-        return [$this->confirmEmailAction()];
+        return [$this->impersonateAction(), $this->confirmEmailAction()];
     }
 
     public function getHeaderActions(string $page): array
     {
-        return $page === 'edit' ? [$this->confirmEmailAction()->inMenu()] : [];
+        return $page === 'edit' ? [$this->impersonateAction()->inMenu(), $this->confirmEmailAction()->inMenu()] : [];
+    }
+
+    /**
+     * See the site as this user does (`Impersonation`).
+     */
+    private function impersonateAction(): Action
+    {
+        return Action::make('impersonate')
+            ->label('hata::impersonation.action')
+            ->icon('arrow-right-end-on-rectangle')
+            ->authorize(fn (HataUser $user, ?Model $record): bool => $record instanceof HataUser && app(Impersonation::class)->allows($user, $record))
+            ->requiresConfirmation()
+            ->modalHeading(fn (?Model $record): string => (string) __('hata::impersonation.heading', ['name' => (string) $record?->getAttribute('name')]))
+            ->modalDescription('hata::impersonation.description')
+            ->modalSubmitActionLabel('hata::impersonation.action')
+            ->action(function (Model $record, HataUser $user) {
+                if ($record instanceof HataUser) {
+                    app(Impersonation::class)->start($user, $record);
+                }
+
+                return redirect()->route('dashboard');
+            });
     }
 
     /**

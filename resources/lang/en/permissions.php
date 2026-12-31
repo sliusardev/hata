@@ -39,6 +39,7 @@ return [
             'create' => 'Create users',
             'edit' => 'Edit users and their roles',
             'delete' => 'Delete users',
+            'impersonate' => 'Sign in as a user',
         ],
         'roles' => [
             'view' => 'View roles and their permissions',

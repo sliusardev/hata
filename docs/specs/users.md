@@ -66,6 +66,23 @@ class SiteUserResource extends \Hata\Resources\UserResource
 **Confirm the email** (`confirmEmail`, on a row and in the "⋮" of the edit page) is there while the email is not confirmed, for who may edit this user, by the rules below. It asks first, then calls
 `markEmailAsVerified()`: for a user whom the letter never reaches ([security](security.md)).
 
+## Sign in as a user
+
+Decision 146, `Hata\Security\Impersonation`. **Sign in** (`impersonate`, on a row and in the "⋮" of the edit page) asks first,
+then signs the actor in as that user and goes to `/dashboard` (their first panel, else where the site sends a buyer).
+
+- Permission `users.impersonate`, reserved: no system role gets it by "*"; a super admin passes it.
+- Never oneself, a super admin, a stronger user (rule 8), or while already signed in as somebody. No password or
+  two-factor code of the user is asked, and their "remember me" is not touched.
+- A bar on every HTML page says who you are signed in as and has "Return" (`POST /impersonation/leave`,
+  `impersonation.leave`, 404 otherwise). "Sign out" returns too. Whoever lost the permission meanwhile is signed out instead.
+- Refused meanwhile, with a 403: a change of the user's password, email or two-factor, their passkeys, deleting the
+  account (guarded on the user model, `IsHataUser`, so a package's forms are covered), Fortify's routes of these and
+  Hata's Security page. The Profile page opens.
+- Everything else is real and in that user's name.
+- The security events hold both ends: who, as whom, when ([security](security.md)).
+- Cost: a request reads one session key (`Http\Middleware\Impersonating`); nothing more until somebody uses it.
+
 ## Protection rules (`AccessRules`)
 
 The numbers are the decisions' rules (decisions 21–31). They bind super admins too, except where a rule names them.

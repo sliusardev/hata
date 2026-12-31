@@ -67,6 +67,7 @@ use Hata\Http\Middleware\EnsureFeatureIsActive;
 use Hata\Http\Middleware\EnsureRegistrationIsEnabled;
 use Hata\Http\Middleware\GuardGuestForms;
 use Hata\Http\Middleware\HoldUnconfirmedUsers;
+use Hata\Http\Middleware\Impersonating;
 use Hata\Http\Middleware\LookUpContent;
 use Hata\Http\Middleware\RedirectOldAddresses;
 use Hata\Http\Middleware\RedirectToLanguagePrefix;
@@ -1138,6 +1139,7 @@ class HataServiceProvider extends ServiceProvider
         // A changed password signs the user's other sessions out, at their next request (Livewire's updates are in the group too).
         $kernel->appendMiddlewareToGroup('web', AuthenticateSession::class);
         $kernel->appendMiddlewareToGroup('web', SetLocale::class);
+        $kernel->appendMiddlewareToGroup('web', Impersonating::class);
         $kernel->appendMiddlewareToGroup('web', UseThemeForLivewire::class);
 
         $asSent = fn (Request $request): bool => $request->is(config('hata.forms.path').'/*', config('hata.payments.path').'/notify/*');

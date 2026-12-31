@@ -17,6 +17,8 @@ return [
         'address_blocked' => 'Адресу заблоковано',
         'address_unblocked' => 'Адресу розблоковано',
         'accounts_deleted' => 'Непідтверджені облікові записи видалено',
+        'impersonation_started' => 'Увійшли під користувачем',
+        'impersonation_ended' => 'Повернулися з чужого акаунта',
     ],
 
     'refused' => [
@@ -164,6 +166,7 @@ return [
     ],
 
     'events_page' => [
+        'impersonated' => 'Під ким: :name',
         'title' => 'Події',
         'tabs' => [
             'all' => 'Усі',

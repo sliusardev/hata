@@ -21,6 +21,8 @@ return [
         'address_blocked' => 'An address was blocked',
         'address_unblocked' => 'An address was unblocked',
         'accounts_deleted' => 'Unconfirmed accounts were deleted',
+        'impersonation_started' => 'Signed in as a user',
+        'impersonation_ended' => 'Returned from a user’s account',
     ],
 
     /*
@@ -172,6 +174,7 @@ return [
     ],
 
     'events_page' => [
+        'impersonated' => 'As :name',
         'title' => 'Events',
         'tabs' => [
             'all' => 'All',

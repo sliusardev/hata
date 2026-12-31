@@ -7,6 +7,7 @@ use Hata\Forms\Components\Section;
 use Hata\Forms\Components\TextInput;
 use Hata\Notifications\Notification;
 use Hata\Pages\AccountPage;
+use Hata\Security\Impersonation;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
@@ -89,6 +90,14 @@ final class SecurityPage extends AccountPage
                     TextInput::make('password')->label('hata::common.fields.new_password')->password()->revealable()->confirmed()->required()->rules(fn (): array => $this->passwordRules()),
                 ]),
         ];
+    }
+
+    /**
+     * Not for who is signed in as this user; asked on every request of the page.
+     */
+    public function boot(Impersonation $impersonation): void
+    {
+        $impersonation->refuse();
     }
 
     public function mount(DisableTwoFactorAuthentication $disableTwoFactorAuthentication): void

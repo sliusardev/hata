@@ -20,7 +20,7 @@ return [
 
     'groups' => [
         'admin' => ['access'],
-        'users' => ['view', 'create', 'edit', 'delete'],
+        'users' => ['view', 'create', 'edit', 'delete', 'impersonate'],
         'roles' => ['view', 'create', 'edit', 'delete'],
         'media' => ['view', 'upload', 'edit', 'delete'],
         'forms' => ['view', 'create', 'edit', 'delete'],
@@ -63,10 +63,10 @@ return [
     | Permissions that "*" above does not grant. They reach a role only when a
     | super admin ticks them in the role's matrix on purpose. maintenance.run
     | runs migrations and seeders, and security.* shows the visitors' addresses
-    | and can stop the whole site's mail, so no role gets them by default.
+    | and can stop the whole site's mail, and users.impersonate signs in as somebody else, so no role gets them by default.
     |
     */
 
-    'reserved' => ['maintenance.run', 'security.view', 'security.manage'],
+    'reserved' => ['maintenance.run', 'security.view', 'security.manage', 'users.impersonate'],
 
 ];
