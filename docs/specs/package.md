@@ -57,6 +57,8 @@ Steps, in order:
    - `database/seeders/DatabaseSeeder.php`: `$this->call(HataSeeder::class)`; the skeleton's Test User and
      `WithoutModelEvents` are removed (Faker is dev-only; `WithoutModelEvents` would leave the admin without a
      search index). A changed seeder that uses `WithoutModelEvents` is left for a by-hand fix.
+   - `deploy.sh` from `stubs/deploy.sh`, executable (only when missing; never overwritten): what a server runs to put
+     the newest code live, below in "Deploying" (decision 145).
    - `composer.json` → `scripts.post-autoload-dump`: `@php artisan vendor:publish --tag=hata-assets --force --ansi`
      right after `@php artisan package:discover --ansi` (at the end when that line is missing), and
      `scripts.post-update-cmd`: both `@php artisan vendor:publish --tag=laravel-assets --ansi --force` and
@@ -102,6 +104,13 @@ change needs a route cache rebuild (`php artisan optimize`) on a site that cache
 listed by `php artisan hata:content-check`. `content.prefix_default` (default false) is written by Site settings
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
+
+### What changed for v0.55.0 (the deploy script)
+
+To update: `composer update sliusardev/hata`. No migration, no permission, no new assets.
+
+- `hata:install` writes `deploy.sh` ("Deploying" below). A site installed before runs `php artisan hata:install`
+  again, or copies `vendor/sliusardev/hata/stubs/deploy.sh` and makes it executable.
 
 ### What changed for v0.54.5 (Laravel 13.50.0, openspout)
 
@@ -1403,6 +1412,21 @@ Breaking for code that reached into the old settings page; a site that only inst
 - Access is per section, and the menu item and the page need at least one section the user may open (they no longer need `settings.edit` itself).
 
 ## Deploying
+
+`hata:install` writes `deploy.sh` into the site (decision 145). The file is the site's own: it is written once and no
+update of Hata changes it. A server with git, PHP, Composer, Node with npm and a filled `.env` runs `./deploy.sh`:
+
+1. `git fetch`, so a server that cannot reach git stays as it is.
+2. When `vendor/` is there: `down --retry=60`, and the cached config, routes and events are cleared.
+3. `git merge --ff-only` of the branch's upstream, `composer install --no-dev --optimize-autoloader`, `npm ci` (or
+   `npm install` without a lock file) with the dev dependencies, `npm run build`.
+4. `migrate --force`, `hata:permissions-sync`, `hata:themes-link` when `public/themes` is there, `optimize`,
+   `queue:restart`, `up`.
+
+A step that fails stops the script and leaves the site in maintenance mode. `PHP=…` runs artisan and Composer with
+another PHP, `COMPOSER_BIN=…` names another Composer. The script sets up no new server: seeding, `storage:link`, the
+first administrator, cron and the queue worker are done once, by hand. A site that deploys otherwise deletes the file
+(a later `hata:install` writes it again).
 
 - `HataVite` reads the manifest from the package's own `dist/`, so the tags always name the installed version's
   hashed files; they must also be in `public/vendor/hata`. A deploy that installs from the lock file

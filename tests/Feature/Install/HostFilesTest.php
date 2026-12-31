@@ -480,6 +480,21 @@ describe('addAdminCss', function () {
     });
 });
 
+describe('addDeployScript', function () {
+    it('writes an executable script once and never over a file of the site\'s own', function () {
+        $path = test()->hostDirectory.'/deploy.sh';
+
+        expect(app(HostFiles::class)->addDeployScript($path)->status)->toBe(HostFileStatus::Changed)
+            ->and(File::get($path))->toBe(File::get(Hata\Hata::path('stubs/deploy.sh')))
+            ->and(is_executable($path))->toBeTrue();
+
+        File::put($path, '# mine');
+
+        expect(app(HostFiles::class)->addDeployScript($path)->status)->toBe(HostFileStatus::AlreadyDone)
+            ->and(File::get($path))->toBe('# mine');
+    });
+});
+
 describe('addPanelCss', function () {
     it('writes the panel stub once and never over a file of the site\'s own', function () {
         $path = test()->hostDirectory.'/resources/css/panels/partners.css';

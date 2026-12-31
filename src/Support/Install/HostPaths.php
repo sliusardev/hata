@@ -24,6 +24,7 @@ final readonly class HostPaths
         public string $bootstrapProviders,
         public string $adminCss,
         public string $viteConfig,
+        public string $deployScript,
     ) {}
 
     /**
@@ -45,6 +46,7 @@ final readonly class HostPaths
             bootstrapProviders: $base.'/bootstrap/providers.php',
             adminCss: $base.'/resources/css/admin.css',
             viteConfig: $base.'/vite.config.js',
+            deployScript: $base.'/deploy.sh',
         );
     }
 
@@ -70,6 +72,7 @@ final readonly class HostPaths
             bootstrapProviders: base_path('bootstrap/providers.php'),
             adminCss: resource_path('css/admin.css'),
             viteConfig: base_path('vite.config.js'),
+            deployScript: base_path('deploy.sh'),
         );
     }
 

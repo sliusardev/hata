@@ -59,6 +59,7 @@ function hostSnapshot(string $host): array
         'public/robots.txt',
         'resources/css/admin.css',
         'vite.config.js',
+        'deploy.sh',
     ])->mapWithKeys(fn (string $file) => [$file => File::exists("{$host}/{$file}") ? File::get("{$host}/{$file}") : null])->all();
 }
 
@@ -82,6 +83,7 @@ it('installs on a fresh skeleton', function () {
         ->and($installed['resources/views/welcome.blade.php'])->toBeNull()
         ->and($installed['config/hata.php'])->toBe(File::get(Hata::path('config/hata.php')))
         ->and(is_dir($this->publishedAssets))->toBeTrue()
+        ->and($installed['deploy.sh'])->toBe(File::get(Hata::path('stubs/deploy.sh')))
         ->and(is_link($this->host.'/public/storage'))->toBeTrue();
 
     $owner = User::query()->where('email', 'owner@example.test')->sole();
