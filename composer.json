@@ -21,7 +21,7 @@
         "livewire/blaze": "^1.0",
         "livewire/flux": "~2.22.0",
         "livewire/livewire": "^4.4.14",
-        "openspout/openspout": "^5.20.1",
+        "openspout/openspout": "^5.21",
         "spatie/laravel-permission": "^8.4",
         "symfony/html-sanitizer": "^8.2.2"
     },

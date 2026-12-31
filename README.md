@@ -80,9 +80,21 @@ with `composer update`. Your own code stays in your app: your models, content ty
 - **Blocks and menus**, placed in the positions a theme declares.
 - A sitemap, `robots.txt`, `hreflang` tags and meta tags, printed for you.
 
+**Forms and messages**
+- **Public forms:** a form is an address, so any HTML form of your site can post to it. Messages are stored in the admin
+  and passed on by email, Telegram, Slack or a webhook.
+- **Messages the site writes** to its team and customers: declared in code, their words and channels edited in the admin.
+
 **Online payments**
-- A record of your site, or a sum you type in, is paid on the payment service's own page: monobank to start with, and any
-  other service as one class of your own. Holds, part refunds and a history of every payment.
+- A record of your site, or a sum you type in, is paid on the payment service's own page: monobank, WayForPay, LiqPay,
+  Stripe, PayPal or Paddle, and any other service as one class of your own. Holds, part refunds and a history of every
+  payment.
+
+**Around the site**
+- Redirects from old addresses, analytics counters with a cookie consent banner, structured data for search engines.
+- Lists exported to XLSX and CSV.
+- Parts of the site switched on and off, and fields of the whole site declared in code.
+- Limits on the sign-in pages, a check for robots, a pause of all outgoing mail and blocked addresses.
 
 **Admin**
 - Users, roles and permissions (with a permission matrix), and sign-in with two-factor authentication and passkeys.
@@ -94,6 +106,8 @@ with `composer update`. Your own code stays in your app: your models, content ty
 - Light and dark mode, and phone layouts. The interface is in English and Ukrainian.
 - Extension points for the menu, the dashboard, the widgets over and under any screen, the lists (columns, filters,
   actions) and the forms (cards).
+- Several panels beside the admin, and packages that join a panel as plugins, such as
+  [Hata Shop](https://github.com/sliusardev/hata-shop): a catalogue, a cart and orders.
 
 <p align="center">
   <img src="docs/images/dashboard.webp" alt="The dashboard" width="72%">
