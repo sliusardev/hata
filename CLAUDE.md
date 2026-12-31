@@ -181,6 +181,7 @@ name to this index, in the same commit.
 142. A public form's message may be about a record: a signed field in the page, a tab the resource switches on
 143. The sign-in pages speak the site's languages, and a user without a panel goes where the site says
 144. Online payments are in Hata's core, one class a service, and one writer
+145. The installer writes a `deploy.sh`, and it is the site's file
 
 ## Conventions
 

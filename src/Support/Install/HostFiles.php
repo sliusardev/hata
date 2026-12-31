@@ -272,6 +272,21 @@ final class HostFiles
         return $this->addFromStub($panelCss, 'panel-css.stub');
     }
 
+    /**
+     * `deploy.sh`, what a server runs to put the site's newest code live, written from the stub when it is missing and
+     * made executable. An existing file is the site's own and is never overwritten.
+     */
+    public function addDeployScript(string $deployScript): HostFileResult
+    {
+        $result = $this->addFromStub($deployScript, 'deploy.sh');
+
+        if ($result->status === HostFileStatus::Changed) {
+            @chmod($deployScript, 0755);
+        }
+
+        return $result;
+    }
+
     private function addFromStub(string $file, string $stub): HostFileResult
     {
         if (is_file($file)) {

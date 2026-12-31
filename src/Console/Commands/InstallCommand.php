@@ -134,6 +134,8 @@ class InstallCommand extends Command
         $this->fileStep("Seeder call ({$paths->relative($paths->databaseSeeder)})", $files->addSeederCall($paths->databaseSeeder));
         $this->fileStep("Asset publish on composer install and update ({$paths->relative($paths->composerJson)})", $files->ensureAssetsPublishScript($paths->composerJson));
 
+        $this->fileStep("Deploy script ({$paths->relative($paths->deployScript)})", $files->addDeployScript($paths->deployScript));
+
         if (config('hata.seo.robots')) {
             $this->fileStep("robots.txt ({$paths->relative($paths->robots)})", $files->removeStockRobots($paths->robots));
         }

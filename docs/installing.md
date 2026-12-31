@@ -126,17 +126,16 @@ to `public/vendor/hata`. `composer update` also runs `post-update-cmd` (every pa
 `view:clear`). Without the publish the views print tags for hashed files that are not there, and the admin and the
 site load without CSS and JavaScript.
 
-What runs automatically is the publish (and `view:clear` on update). The deploy script runs the rest itself:
+What runs automatically is the publish (and `view:clear` on update). The rest is `deploy.sh`, which the installer
+writes into the site: on the server, `./deploy.sh`.
 
-```bash
-git pull
-composer install --no-dev --optimize-autoloader
-php artisan migrate --force
-php artisan optimize          # caches config, routes, views and events; never caches the stored site settings
-```
+It closes the site (maintenance mode), takes the branch's newest code, installs without dev packages, builds with
+npm, migrates, stores new permissions, caches, restarts the queue worker and opens the site. A step that fails leaves
+the site closed. The server needs git, PHP, Composer, Node with npm and a filled `.env`; another PHP is named as
+`PHP=/usr/bin/php8.4 ./deploy.sh`. The file is the site's own: change it freely, no update touches it.
 
-`php artisan db:seed --force` is needed only when an update adds permissions (safe to repeat), and a queue worker is
-restarted with `php artisan queue:restart`.
+On a new server, run it once and then, by hand: `php artisan db:seed --force`, `php artisan storage:link`,
+`php artisan hata:admin-create`, cron (`schedule:run` every minute) and a queue worker.
 
 ### Shared hosting without SSH
 
