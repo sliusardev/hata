@@ -45,6 +45,19 @@ a visitor refuses (`*` at the end is any ending). The registry is on Hata's usua
 `modify()`, listed by `hata:admin`. Hata's own keys: `google-analytics`, `google-tag-manager`, `meta-pixel`. The settings page
 names the trackers added in code.
 
+## Events
+
+`window.hataTrack(name, data)` sends an event of the page to the trackers the visitor agreed to; a caller writes
+`window.hataTrack?.(…)`, since a page without trackers has none. The names are Google Analytics' own (`view_item`,
+`add_to_cart`, `begin_checkout`, `purchase`), the data `{currency, value, items: [{item_id, item_name, item_variant,
+price, quantity}], transaction_id?}`. Never anything of the visitor.
+
+- The events of a page are kept until it is left: a yes given later on it sends them, a no sends none.
+- A stub before the script takes what is sent before it has run.
+- Google Analytics gets `gtag('event', …)`, Tag Manager a `dataLayer` entry with `ecommerce`, Meta `ViewContent`,
+  `AddToCart`, `InitiateCheckout` or `Purchase` with `content_ids` (another name is not sent to Meta).
+- A site's tracker takes events with `->event('function(name,data){…}')`. One that throws stops no other.
+
 ## On a public page
 
 `@hataHead` prints, at its end and only while a tracker is on (`partials/site/analytics`): the trackers as JSON, the banner in
@@ -99,10 +112,6 @@ interface, and supports the older form.
 
 No tracker: three config reads. With some: no query, about 2 KB in the page (half of it the banner's style) and one
 file of about 1 KB gzipped, cached by its hashed name.
-
-## Later
-
-`window.hataTrack(name, data)` for the shop ("added to cart", "bought"), passed to the trackers that were agreed to.
 
 ## Tests
 

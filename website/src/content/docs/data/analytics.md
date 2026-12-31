@@ -22,6 +22,12 @@ The banner speaks English, Ukrainian, Polish, Spanish, Italian and Russian. For 
 You may write the banner's text and link your privacy page, each per language. Whether you may switch asking off depends on
 the law where your visitors live. This tool is not legal advice.
 
+## Events of a shop
+
+`window.hataTrack?.('add_to_cart', {currency: 'UAH', value: 120, items: [{item_id: 'A1', item_name: 'Porridge', quantity: 1}]})`
+sends an event to the counters the visitor agreed to. Hata Shop sends `view_item`, `add_to_cart`, `begin_checkout` and `purchase`
+by itself. Events of a page wait for the answer to the banner; nothing is sent after a refusal.
+
 ## In a theme
 
 `@hataHead` prints everything needed. Add one thing to the footer, so that visitors can change their mind:
@@ -62,4 +68,4 @@ Hata::trackers()->add(
 );
 ```
 
-`start('…')` adds JavaScript to run before the script loads. The banner covers this counter as well.
+`start('…')` adds JavaScript to run before the script loads, and `event('function(name,data){…}')` takes the events. The banner covers this counter as well.

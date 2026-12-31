@@ -105,6 +105,13 @@ listed by `php artisan hata:content-check`. `content.prefix_default` (default fa
 (`content_prefix_default`): whether the default language's addresses carry its prefix. Which variant a language uses
 is chosen in Site settings → Languages and stored in `content.locales`. See `docs/specs/languages.md`.
 
+### What changed for v0.57.0 (events of a page)
+
+To update: `composer update sliusardev/hata`. No migration, no permission; new assets.
+
+- A page tells its events through `window.hataTrack(name, data)`; they reach the trackers the visitor agreed to
+  ([analytics](analytics.md), "Events"). A site's tracker may take them with `Tracker::event()`.
+
 ### What changed for v0.56.0 (sign in as a user)
 
 To update: `composer update sliusardev/hata`, then `php artisan hata:permissions-sync`. No migration, no new assets.

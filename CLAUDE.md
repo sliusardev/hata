@@ -183,6 +183,7 @@ name to this index, in the same commit.
 144. Online payments are in Hata's core, one class a service, and one writer
 145. The installer writes a `deploy.sh`, and it is the site's file
 146. Signing in as another user: the whole site open, the account's security closed
+147. A page tells its events to `window.hataTrack`, and only the trackers agreed to get them
 
 ## Conventions
 

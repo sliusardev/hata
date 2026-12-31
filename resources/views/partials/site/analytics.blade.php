@@ -10,5 +10,7 @@
     @if ($data['ask'])
         <template data-hata-consent-banner>{!! $analytics->banner() !!}</template>
     @endif
+    {{-- an event sent before the module runs waits here --}}
+    <script>window.hataTrack=window.hataTrack||function(n,d){(window.hataTrack.q=window.hataTrack.q||[]).push([n,d])};</script>
     @hataAssets(['resources/js/consent.js'])
 @endif

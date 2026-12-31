@@ -35,6 +35,13 @@ final class BuiltInTrackers
         JS;
 
     /**
+     * The four events of a shop under Meta's names; another name is not sent.
+     */
+    private const string META_EVENT = <<<'JS'
+        function(n,d){var m={view_item:'ViewContent',add_to_cart:'AddToCart',begin_checkout:'InitiateCheckout',purchase:'Purchase'}[n];if(!m||!window.fbq)return;var i=d.items||[];fbq('track',m,{value:d.value,currency:d.currency,content_type:'product',content_ids:i.map(function(x){return x.item_id}),num_items:i.reduce(function(s,x){return s+(x.quantity||1)},0)},d.transaction_id?{eventID:String(d.transaction_id)}:{})}
+        JS;
+
+    /**
      * @return list<Tracker>
      */
     public static function all(): array
@@ -44,18 +51,21 @@ final class BuiltInTrackers
                 ->label('hata::site_settings.analytics.google')
                 ->script(fn (): ?string => self::address('google', 'https://www.googletagmanager.com/gtag/js?id='))
                 ->start(fn (): ?string => self::code('google', fn (string $id): string => self::google()."gtag('js',new Date());gtag('config','{$id}');"))
+                ->event("function(n,d){window.gtag&&gtag('event',n,d)}")
                 ->cookies(self::GOOGLE_COOKIES)
                 ->order(10),
             Tracker::make('google-tag-manager')
                 ->label('hata::site_settings.analytics.gtm')
                 ->script(fn (): ?string => self::address('gtm', 'https://www.googletagmanager.com/gtm.js?id='))
                 ->start(fn (): ?string => self::code('gtm', fn (): string => self::google()."dataLayer.push({'gtm.start':new Date().getTime(),event:'gtm.js'});"))
+                ->event('function(n,d){dataLayer.push({ecommerce:null});dataLayer.push({event:n,ecommerce:d})}')
                 ->cookies(self::GOOGLE_COOKIES)
                 ->order(20),
             Tracker::make('meta-pixel')
                 ->label('hata::site_settings.analytics.meta')
                 ->script(fn (): ?string => self::number('meta') === null ? null : 'https://connect.facebook.net/en_US/fbevents.js')
                 ->start(fn (): ?string => self::code('meta', fn (string $id): string => self::META_QUEUE."fbq('init','{$id}');fbq('track','PageView');"))
+                ->event(self::META_EVENT)
                 ->cookies(['_fbp', '_fbc'])
                 ->order(30),
         ];

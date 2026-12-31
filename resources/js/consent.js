@@ -6,6 +6,8 @@
 const STORAGE_KEY = 'hata.consent';
 
 const started = new Set();
+/* The events of this page, kept until it is left: a yes given later on it sends them. */
+let events = window.hataTrack?.q ?? [];
 let banner = null;
 let opener = null;
 let watcher = null;
@@ -34,6 +36,20 @@ function store(accepted, trackers) {
     }
 }
 
+/* A tracker's own code must not stop the page, nor the next tracker. */
+function send(key, [name, data]) {
+    try {
+        window.hataTrackerEvents?.[key]?.(name, data ?? {});
+    } catch (error) {
+        console.warn(error);
+    }
+}
+
+window.hataTrack = (name, data) => {
+    events.push([name, data]);
+    started.forEach((key) => send(key, [name, data]));
+};
+
 function load(tracker) {
     if (started.has(tracker.key)) {
         return;
@@ -47,12 +63,20 @@ function load(tracker) {
         document.head.append(code);
     }
 
+    if (tracker.event) {
+        const code = document.createElement('script');
+        code.textContent = `(window.hataTrackerEvents=window.hataTrackerEvents||{})[${JSON.stringify(tracker.key)}]=(${tracker.event});`;
+        document.head.append(code);
+    }
+
     if (tracker.script) {
         const script = document.createElement('script');
         script.async = true;
         script.src = tracker.script;
         document.head.append(script);
     }
+
+    events.forEach((event) => send(tracker.key, event));
 }
 
 /**
@@ -195,5 +219,7 @@ document.addEventListener('click', (event) => {
         open(link);
     }
 });
+// the next page's events are its own
+document.addEventListener('livewire:navigating', () => { events = []; });
 document.addEventListener('livewire:navigated', start);
 start();
